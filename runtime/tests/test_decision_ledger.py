@@ -16,6 +16,8 @@ class Ledger(Scratch):
 
     def setUp(self):
         super().setUp()
+        c = self.rt / "decision-config.json"  # 0.18.0: was the default line, now whyBelow 0 here (the rule is tested in test_confidence_why)
+        c.write_text(json.dumps(dict(json.loads(c.read_text()), whyBelow=0)))
         self.env["DECISION_NOW"] = "2026-10-10T12:00:00+01:00"
         self.decisions = self.records / "decisions" / "ledger.jsonl"
         self.src = self.work / "rates.csv"

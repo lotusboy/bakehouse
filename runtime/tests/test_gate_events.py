@@ -1377,6 +1377,7 @@ SITE_GATES = [
         "--confidence must be between 0 and 1",
         "decision:confidence",
     ),
+    ("decision.py", "cmd_ask", "--confidence-why is required: the confid", "decision:confidence-why"),  # 0.18.0: was absent, now listed (the two arguments below the line)
     (
         "decision.py",
         "cmd_ask",
@@ -1395,6 +1396,7 @@ SITE_GATES = [
         "--evidence-kind must be one of {}",
         "decision:evidence-kind",
     ),
+    ("decision.py", "cmd_ask", "--proper-fix is required: the confidence", "decision:proper-fix"),  # 0.18.0: was absent, now listed (the two arguments below the line)
     (
         "decision.py",
         "cmd_ask",
@@ -1432,6 +1434,8 @@ SITE_GATES = [
     ('decision.py', 'cmd_unattended', 'unattended mode is already on, since {} ', 'decision:unattended-on'),
     ('decision.py', 'cmd_unattended', 'unattended mode is off for this project;', 'decision:unattended-disabled'),
     ('decision.py', 'main', '', 'decision:unattended-config'),
+    ("decision.py", "proper_fix", "--proper-fix {}: give yes, or no: <the p", "decision:proper-fix"),  # 0.18.0: was absent, now listed (the two arguments below the line)
+    ("decision.py", "why_below", '"whyBelow" in {} is not a number from 0 ', "decision:why-below-config"),  # 0.18.0: was absent, now listed (the two arguments below the line)
     (
         "predict-gate.py",
         "main",
@@ -1619,7 +1623,8 @@ class TestGateIds(unittest.TestCase):
         table = set(re.findall(rf"^\| `({self.ID})` \|", section, re.MULTILINE))
         self.assertEqual(sorted(code - table), [], "in code, not in the docs table")
         self.assertEqual(sorted(table - code), [], "in the docs table, not in code")
-        self.assertEqual(len(code), 76)  # 0.17.0: was 75, now 76 with dispatch:door (owner's yes 13:42). 51, plus V12b's new id, V12c's predict-gate:anchor and stop:seal, less decision:questions-ref (R0), plus dispatch:role-table (R0.1 S6), plus R1's 12 (unattended mode, assumed answers, spend:headroom), plus R1 fix1's 4 (unattended-on, unattended-config, assumed-agreed, assumed-blind), plus 0.7.2's assumed-category and categories-config
+        # 0.18.0: was 76, now 79 with decision:confidence-why, decision:proper-fix, decision:why-below-config
+        self.assertEqual(len(code), 79)  # 0.17.0: was 75, now 76 with dispatch:door (owner's yes 13:42). 51, plus V12b's new id, V12c's predict-gate:anchor and stop:seal, less decision:questions-ref (R0), plus dispatch:role-table (R0.1 S6), plus R1's 12 (unattended mode, assumed answers, spend:headroom), plus R1 fix1's 4 (unattended-on, unattended-config, assumed-agreed, assumed-blind), plus 0.7.2's assumed-category and categories-config
 
     def test_no_refusal_in_decision_or_spend_is_without_a_gate(self):
         """Every fail() outside resolve_project passes a gate id, so a refusal added without one fails here."""
@@ -1644,7 +1649,8 @@ class TestGateIds(unittest.TestCase):
             with self.subTest(file=name):
                 self.assertEqual(bare, [])
                 # 0.17.2: was decision.py 60, now 58 (the two "fix round" text refusals are gone)
-                self.assertEqual(found, {"decision.py": 58, "spend.py": 20}[name])
+                # 0.18.0: was decision.py 58, now 62 (the two required arguments, --proper-fix's form, whyBelow)
+                self.assertEqual(found, {"decision.py": 62, "spend.py": 20}[name])
 
     def test_each_refusal_site_carries_its_own_gate_id(self):
         """Each site, found by its function and message, names the gate it is documented with. A site that

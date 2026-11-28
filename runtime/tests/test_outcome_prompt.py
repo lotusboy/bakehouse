@@ -17,6 +17,8 @@ class Ask(Scratch):
 
     def setUp(self):
         super().setUp()
+        c = self.rt / "decision-config.json"  # 0.18.0: was the default line, now whyBelow 0 here (the rule is tested in test_confidence_why)
+        c.write_text(json.dumps(dict(json.loads(c.read_text()), whyBelow=0)))
         self.decisions = self.records / "decisions" / "ledger.jsonl"
 
     def ask(self, *extra, task="T7", ok=True, env=None, category="process", q="Change the reader to keep the order?"):

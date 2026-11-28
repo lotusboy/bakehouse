@@ -24,6 +24,8 @@ class Ask(Scratch):
 
     def setUp(self):
         super().setUp()
+        c = self.rt / "decision-config.json"  # 0.18.0: was the default line, now whyBelow 0 here (the rule is tested in test_confidence_why)
+        c.write_text(json.dumps(dict(json.loads(c.read_text()), whyBelow=0)))
         self.decisions = self.records / "decisions" / "ledger.jsonl"
 
     def ask(self, *extra, q="Change the reader to keep the column order?", task="T1", options=OPTIONS, ts=None,
@@ -466,7 +468,7 @@ class OtherWriters(twf.Base):
     def change(self, task, *extra):
         return self.tool("decision.sh", "ask", "--repo", self.repo, "--category", "process", "--question",
                          "Change the reader to keep the column order?", "--option", "go on", "--option", ARCH,
-                         "--recommendation", "go on", "--confidence", "0.6", "--evidence-kind", "measured",
+                         "--recommendation", "go on", "--confidence", "0.6", "--confidence-why", "x", "--proper-fix", "yes", "--evidence-kind", "measured",
                          "--evidence", "WIP.md", "--task", task, "--change", "--layer", "in", "--owners", "2",
                          "--area", "row shape", *extra)
 
