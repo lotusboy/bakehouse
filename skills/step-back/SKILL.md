@@ -94,6 +94,8 @@ State the recommendation outright: "do X". Under it, give two lines:
 - "Why 0.N:" what is known, and what keeps the confidence from being higher.
 - "Proper fix: yes / no, because ..." A stopgap says so, and names the proper fix it stands in for.
 
+Record both with the ask: `--proper-fix` takes a bare `yes`, or `no: <the proper fix>`; the "because" goes in the question and in `--confidence-why`.
+
 Ask one question. Do not dispatch the next round until
 the owner answers, unless the owner has already said to keep going for this item; then say which
 signals fired and carry on with the Seesaw or the render first, not another fix round.

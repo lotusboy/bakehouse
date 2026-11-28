@@ -202,10 +202,12 @@ Before sending each question:
 ${CLAUDE_PLUGIN_ROOT}/runtime/decision.sh ask --category <correction|engine-design|…> \
   --question "<the question as sent>" --option yes --option no \
   --recommendation yes --confidence <0-1> \
+  --confidence-why "<what is known; what keeps it lower>" --proper-fix <yes | "no: <the proper fix>"> \
   --evidence-kind blind-readers-agreed --evidence "<run-folder>/agreement.md: <n>/<n> agreed" \
   --read <the example's source file> --read-what "<its page and clause>"   # add --blind for ask-blind
 ```
 
+- A blind ask (`ask-blind`) records both in the ledger and leaves both lines out of the question as sent. Below the project's line (`whyBelow`, 0.8 by default) the tool refuses an ask without both.
 - `--recommendation` and `--confidence` are recorded even for `ask-blind`. The question as sent
   leaves them out; the ledger keeps them, so the score can be measured.
 - `--read` names the source file of the example in the question, opened by the PM itself to check

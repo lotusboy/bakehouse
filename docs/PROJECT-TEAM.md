@@ -1371,9 +1371,11 @@ Both are required when the confidence is below the project's line, and optional 
 line is the key `"whyBelow"` in `runtime/decision-config.json`, 0.8 by default; a project's
 `.team/decision-config.json` overrides it, as it does the other keys. `"whyBelow": 0` turns the
 requirement off. A value that is not a number from 0 to 1 is refused with gate
-`decision:why-below-config`, by every `ask`. A missing argument is refused with gate
-`decision:confidence-why` or `decision:proper-fix`; the message names the argument and the line. An
-autonomous decision follows the same rule. A backfilled ask (`DECISION_BACKFILL=1`) is not checked.
+`decision:why-below-config`, by every `ask` but a backfill. A missing argument is refused with gate
+`decision:confidence-why` or `decision:proper-fix`; the message names the argument and the line, and
+names both when both are missing. An autonomous decision follows the same rule. A backfilled ask
+(`DECISION_BACKFILL=1`) is not checked: a `--proper-fix` of another form is not stored, and `whyBelow` is
+not read. Both values are stored on one line (line breaks become spaces).
 
 `decision.sh review` shows the two fields in a `why conf` and a `proper fix` column, and `DECISIONS.md`
 under the recommendation; `bakehouse status` shows them on an assumed answer to confirm. Each shows them

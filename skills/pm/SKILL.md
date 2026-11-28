@@ -244,7 +244,7 @@ model for that one dispatch, and only with the owner's yes.
      Where the owner keeps a decision ledger (§8), log the question before sending it, with both lines
      as `--confidence-why` and `--proper-fix` (`yes`, or `no: <the proper fix>`), and put its id in the
      question and the closing line; elsewhere both name the question in words. Below the project's line (`whyBelow` in its
-     decision config, 0.8 by default) the tool refuses an ask without both.
+     decision config, 0.8 by default) the tool refuses an ask without both. `--proper-fix` takes a bare `yes`, or `no: <the proper fix>`; the "because" goes in the question and in `--confidence-why`. A blind ask (`ask-blind`) records both in the ledger and leaves both lines out of the question as sent.
   3. The closing line always says whether the owner needs to respond, and when the
      next update comes, as a concrete time.
 
@@ -376,7 +376,8 @@ confirm on return.
   ceiling when the estimates hold.
 - **At the ceiling, start no agent.** Finish the work that needs no AI, and park the rest with its reason.
 - **On return, the status list comes first.** Hand the owner `bakehouse status` before anything else: the
-  mode, and each assumed answer to confirm (id, question, confidence, estimate). The owner confirms or
+  mode, and each assumed answer to confirm (id, question, confidence, estimate, and the why and proper-fix
+  lines when the ask has them). The owner confirms or
   reverses each with the normal `decision.sh answer`.
 - **Routine seals while away.** The PM may take its own go on a prediction only when every predicted key
   is named, key by key, in what the owner already approved: the work order's `expected`, an earlier sealed
