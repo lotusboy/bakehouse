@@ -5,7 +5,8 @@ when a category has earned autonomy. Pure computation; no AI. Called through run
 
 Ledger: <records>/decisions/ledger.jsonl, append-only; the source of truth for scoring. Three event
 kinds share one decision id:
-  ask      the question, options, recommendation, confidence, evidence, blind, autonomous
+  ask      the question, options, recommendation, confidence, confidenceWhy and properFix (when given),
+           evidence, blind, autonomous
   answer   the owner's choice and whether it agreed with the recommendation. An assumed answer
            (`answer --assumed`, unattended mode) is the recommendation, recorded by the PM with
            "assumed": true and its estTokens; it is left out of the scores and approves no gate
@@ -158,13 +159,21 @@ def why_below(project):
     return v
 
 
-def proper_fix(text):
-    """--proper-fix: "yes", or "no: <the proper fix>" (a stopgap names the fix it stands in for)."""
-    t = text.strip()
+def one_line(text):
+    """A value joined into one line: a line break would break DECISIONS.md and the plain review table."""
+    return " ".join((text or "").split())
+
+
+def proper_fix(text, strict=True):
+    """--proper-fix: "yes", or "no: <the proper fix>" (a stopgap names the fix it stands in for). Not strict (a
+    backfill): another form is not stored, and not refused."""
+    t = one_line(text)
     if t.lower() == "yes":
         return {"verdict": "yes"}
     if t[:3].lower() == "no:" and t[3:].strip():
         return {"verdict": "no", "fix": t[3:].strip()}
+    if not strict:
+        return None
     fail(f"--proper-fix {text!r}: give yes, or no: <the proper fix>", "decision:proper-fix")
 
 
@@ -290,15 +299,17 @@ def cmd_ask(a):
         fail("--recommendation must be one of the --option values", "decision:recommendation")
     if a.approves is not None and a.approves not in a.option:
         fail("--approves must be one of the --option values", "decision:approves")
-    fix = proper_fix(a.proper_fix) if a.proper_fix is not None else None
-    why = (a.confidence_why or "").strip() or None
+    fix = proper_fix(a.proper_fix, strict=not loose) if a.proper_fix is not None else None
+    why = one_line(a.confidence_why) or None
     triggers = check_grounding(a, config(project)) if not loose else []
     cats = categories(project)
-    line = why_below(project)
+    line = why_below(project) if not loose else None
     if not loose and conf is not None and conf < line:
         if not why:
             fail(f"--confidence-why is required: the confidence {conf} is below the project's line (whyBelow {line});"
-                 " say what is known and what keeps the score from being higher", "decision:confidence-why")
+                 " say what is known and what keeps the score from being higher"
+                 + ("; --proper-fix is required too: give yes, or no: <the proper fix>" if fix is None else ""),
+                 "decision:confidence-why")
         if fix is None:
             fail(f"--proper-fix is required: the confidence {conf} is below the project's line (whyBelow {line});"
                  " give yes, or no: <the proper fix>", "decision:proper-fix")
@@ -943,6 +954,11 @@ def cmd_should_ask(a):
 
 # ---------- review and DECISIONS.md ----------
 
+def sentence(t):
+    """t as a sentence: its own stop kept (. ? !), a full stop added when it has none."""
+    return t if t.endswith((".", "?", "!")) else t + "."
+
+
 def proper_fix_text(q):
     """An ask's properFix as it was given ("yes", or "no: <fix>"); "" when the ask has none."""
     f = q.get("properFix") or {}
@@ -975,9 +991,9 @@ def render(project):
         out.append(f"- **Recommended:** {q.get('recommendation') or 'not recorded'}"
                    f" (confidence {fmt(q.get('confidence'))}).")
         if q.get("confidenceWhy"):
-            out.append(f"- **Why that confidence:** {q['confidenceWhy'].rstrip('.')}.")
+            out.append(f"- **Why that confidence:** {sentence(q['confidenceWhy'])}")
         if q.get("properFix"):
-            out.append(f"- **Proper fix:** {proper_fix_text(q).rstrip('.')}.")
+            out.append(f"- **Proper fix:** {sentence(proper_fix_text(q))}")
         if ev.get("kind") or ev.get("pointer"):
             out.append(f"- **Evidence:** {ev.get('kind') or 'kind not recorded'}: {ev.get('pointer') or '-'}.")
         if q.get("questionsRef"):
