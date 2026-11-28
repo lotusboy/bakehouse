@@ -2062,6 +2062,16 @@
    "enforcer": "code",
    "proof": "test_decision_ledger.Ledger.test_a_question_about_a_fix_round_on_a_task_is_recorded_with_a_note",
    "note": "0.17.2, decision.sh ask; with no --task: test_a_question_about_a_fix_round_with_no_task_is_recorded_with_a_note; the door's round count: test_a_question_inside_round_1_opens_no_round_for_the_door; the used round: test_opening_round_1_twice_is_still_refused_and_says_a_question_needs_no_flag"
+  },
+  {
+   "id": "pm-34",
+   "file": "skills/pm/SKILL.md",
+   "sentences": [
+    "Below the project's line (`whyBelow` in its decision config, 0.8 by default) the tool refuses an ask without both."
+   ],
+   "enforcer": "code",
+   "proof": "test_confidence_why.Why.test_below_the_line_both_are_required_and_both_are_recorded",
+   "note": "0.18.0, decision.sh ask; at or above the line: test_at_or_above_the_line_neither_is_needed_and_neither_is_written; whyBelow 0 and a bad value: test_why_below_zero_turns_the_requirement_off_and_a_bad_value_is_refused; backfill: test_a_backfilled_ask_is_not_refused"
   }
  ],
  "notRules": [

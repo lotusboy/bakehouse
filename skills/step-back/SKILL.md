@@ -89,12 +89,18 @@ Add another option only when a real one exists (for example, an owner decision t
 
 ## 4. Recommend one, and ask
 
-State the recommendation outright: "do X". Ask one question. Do not dispatch the next round until
+State the recommendation outright: "do X". Under it, give two lines:
+
+- "Why 0.N:" what is known, and what keeps the confidence from being higher.
+- "Proper fix: yes / no, because ..." A stopgap says so, and names the proper fix it stands in for.
+
+Ask one question. Do not dispatch the next round until
 the owner answers, unless the owner has already said to keep going for this item; then say which
 signals fired and carry on with the Seesaw or the render first, not another fix round.
 
 Where the owner keeps the decision ledger, record the question with `${CLAUDE_PLUGIN_ROOT}/runtime/decision.sh
-ask` before sending it (category, the options, the recommendation and your confidence), and record the
+ask` before sending it (category, the options, the recommendation and your confidence, with the two lines as
+`--confidence-why` and `--proper-fix`, `yes` or `no: <the proper fix>`), and record the
 owner's reply with `decision.sh answer`. The tool also asks for the evidence you read (`--read`) and,
 for a fix, what feeds the failing step (`--upstream`); the PM role's records section
 (the `bakehouse:pm` skill, §8) lists every flag.

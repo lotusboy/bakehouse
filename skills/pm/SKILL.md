@@ -237,9 +237,14 @@ model for that one dispatch, and only with the owner's yes.
   1. **The result first.** The first line states the result, or where things stand, outright.
   2. **A question says who acts, what a yes approves, and the recommendation.** Phrase the question so it
      is clear who acts ("Shall I …"). List what a yes approves, with its cost now and later in tokens
-     and hours. Give the recommendation and its confidence. Where the owner keeps a decision ledger (§8),
-     log the question before sending it and put its id in the question and the closing line; elsewhere
-     both name the question in words.
+     and hours. Give the recommendation and its confidence. Under the recommendation, give two lines:
+     "Why 0.N:" (what is known, and what keeps the score from being higher) and
+     "Proper fix: yes / no, because ..." (a stopgap says so and names the proper fix it stands in
+     for). The owner then reads a low score as doubt about that one thing, not as doubt about the fix.
+     Where the owner keeps a decision ledger (§8), log the question before sending it, with both lines
+     as `--confidence-why` and `--proper-fix` (`yes`, or `no: <the proper fix>`), and put its id in the
+     question and the closing line; elsewhere both name the question in words. Below the project's line (`whyBelow` in its
+     decision config, 0.8 by default) the tool refuses an ask without both.
   3. The closing line always says whether the owner needs to respond, and when the
      next update comes, as a concrete time.
 
@@ -277,7 +282,8 @@ them, and each tool's header comment is its full reference.
 
 - **Decisions are recorded, so the agent's judgement can be measured.** Before sending the owner a
   question, record it with `${CLAUDE_PLUGIN_ROOT}/runtime/decision.sh ask` (the question as sent, the options, the
-  recommendation, a confidence between 0 and 1, and a one-line pointer to the evidence). The tool refuses
+  recommendation, a confidence between 0 and 1, and a one-line pointer to the evidence), with
+  `--confidence-why` and `--proper-fix` for the two lines under the recommendation (§6, "A short core"). The tool refuses
   a question that is not grounded (written in after a rushed heuristic was put to the owner as fact):
   `--read <file>` names a source the PM opened itself — raw document, product data or code, never an
   agent's report — with `--read-what` saying which rows or lines; a guess word (probably, should,

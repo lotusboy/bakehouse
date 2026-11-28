@@ -1354,6 +1354,31 @@ its brief gave it and its agent type's `maxTurns` (`agents/<name>.md`). ops-even
 for more work than fits the agent type, so before each dispatch the PM states a turn estimate against
 the cap beside the token estimate, and splits or cuts a brief that does not fit.
 
+### Why the confidence, and whether it is the proper fix
+
+A confidence alone does not say what the doubt is about. A score of 0.7 can mean doubt about the fix,
+or doubt about a bumpy step, a flaky suite or a cost that may run over. So `decision.sh ask` takes two
+more arguments (0.18.0):
+
+- `--confidence-why <text>`: one line, what is known and what keeps the score from being higher. The
+  ask event keeps it as `confidenceWhy`.
+- `--proper-fix <text>`: `yes`, or `no: <the proper fix>`. A stopgap says so and names the fix it stands
+  in for. The ask event keeps it as `properFix`: `{"verdict": "yes"}` or `{"verdict": "no", "fix":
+  "<text>"}`. Any other form is refused with gate `decision:proper-fix`, and so is `no:` with nothing
+  after it.
+
+Both are required when the confidence is below the project's line, and optional at or above it. The
+line is the key `"whyBelow"` in `runtime/decision-config.json`, 0.8 by default; a project's
+`.team/decision-config.json` overrides it, as it does the other keys. `"whyBelow": 0` turns the
+requirement off. A value that is not a number from 0 to 1 is refused with gate
+`decision:why-below-config`, by every `ask`. A missing argument is refused with gate
+`decision:confidence-why` or `decision:proper-fix`; the message names the argument and the line. An
+autonomous decision follows the same rule. A backfilled ask (`DECISION_BACKFILL=1`) is not checked.
+
+`decision.sh review` shows the two fields in a `why conf` and a `proper fix` column, and `DECISIONS.md`
+under the recommendation; `bakehouse status` shows them on an assumed answer to confirm. Each shows them
+only when the ask has them, so an older ledger reads as before.
+
 ### Unattended mode
 
 When the owner is away, a question can wait for hours on a decision the PM could make well.
@@ -1628,6 +1653,9 @@ refusals can be counted per tool and per check. The event is ops-event.sh's, wit
 | `decision:assumed-category` | decision.sh | `answer --assumed` on an ask whose category is not in the project's categories (`categories` in `.team/decision-config.json`, which replaces the default list; case and spaces ignored) |
 | `decision:assumed-cost` | decision.sh | `answer --assumed` with an estimate above the top cost band |
 | `decision:assumed-confidence` | decision.sh | `answer --assumed` with a confidence not above the line of the estimate's band |
+| `decision:confidence-why` | decision.sh | `ask` with a confidence below the project's line (`whyBelow`) and no `--confidence-why` |
+| `decision:proper-fix` | decision.sh | `--proper-fix` that is not `yes` or `no: <the proper fix>`, or `ask` with a confidence below the project's line (`whyBelow`) and no `--proper-fix` |
+| `decision:why-below-config` | decision.sh | `ask` while `whyBelow` in the project's `.team/decision-config.json` is not a number from 0 to 1 |
 | `spend:wave-args` | spend.sh | `wave open` with no name or no `--ceiling` |
 | `spend:wave-exists` | spend.sh | the wave name is already used |
 | `spend:wave-ambiguous` | spend.sh | no wave named, and not exactly one open |
@@ -1693,7 +1721,7 @@ The JSON object:
 | `workOrders` | each open work order: one with a `sealed` event in the ops ledger and no `work-order-closed` event after it (a work order with no seal is not open): `workOrder`, `events` (how many), `latestRound` (the `round` of its latest event that has one, else `null`), `latestKind` and `latestAt` (the kind and `ts` of its latest event) |
 | `waitingDecisions` | each decision asked, not decided autonomously, and not answered: `id`, `category`, `question`, `askedAt` |
 | `unattended` | whether unattended mode is on ("Unattended mode"): `on`, and `since`, `why` and `wave` from its start event (`null` when off) |
-| `assumedToConfirm` | each decision whose latest answer is an assumed one, for the owner to confirm or reverse: `id`, `question`, `confidence`, `estTokens` |
+| `assumedToConfirm` | each decision whose latest answer is an assumed one, for the owner to confirm or reverse: `id`, `question`, `confidence`, `estTokens`, and `confidenceWhy` and `properFix` when the ask has them |
 | `closedSince` | each `work-order-closed` event at or after `--since` (all of them without it): `workOrder`, `closedAt`, `commit` (the commit the close event names), `overridden` (`true` when the close was the owner's override) |
 | `sync` | records format 2 ([Records sync](#records-sync)): `upstream` (`"<remote>/<branch>"`, or `null` when there is none to sync with), `waiting` (the local records commits not on the upstream, from local refs, so only as current as the last sync), `lastFailure` (`at` and `line` of the last sync failure; `null` after a sync that ends level). `null` in format 1 |
 

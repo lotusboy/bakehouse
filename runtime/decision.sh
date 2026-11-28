@@ -10,6 +10,8 @@
 #
 #   decision.sh ask --category spend --question "Run the audit now?" --option yes --option no \
 #       --recommendation yes --confidence 0.8 --evidence-kind measured --evidence "estimate in WIP.md"
+#       [--confidence-why "what is known; what keeps the score lower"] [--proper-fix yes|"no: <the proper fix>"]
+#       (both required below the project's "whyBelow" line, 0.8 by default; 0 turns that off)
 #   decision.sh ask ... --task <id> --change --layer in|out --owners N --area <name> \
 #       [--architect-option <the --option that is the architect check>]   # a proposed code change
 #       (--fix-round implies --change); every trigger prints `decision: <name> trigger: <why>`
