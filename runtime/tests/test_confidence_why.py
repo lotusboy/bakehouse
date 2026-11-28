@@ -15,7 +15,7 @@ WHY = ["--confidence-why", "measured on the suite; one flaky test keeps it lower
 FIX = ["--proper-fix", "yes"]
 
 
-class Why(Scratch):
+class Base(Scratch):
     def setUp(self):
         super().setUp()
         self.env["DECISION_NOW"] = "2026-10-10T12:00:00+01:00"
@@ -49,6 +49,7 @@ class Why(Scratch):
     def rows(self):
         return [json.loads(x) for x in self.decisions.read_text().splitlines()] if self.decisions.exists() else []
 
+class Why(Base):
     # 1
     def test_below_the_line_both_are_required_and_both_are_recorded(self):
         self.config(whyBelow=0.8)
@@ -140,6 +141,53 @@ class Why(Scratch):
         self.assertIn(f"why {WHY[1]}; proper fix: yes", p.stdout)
         self.assertEqual(p.stdout.count("why "), 1)
 
+
+
+class Fix1(Base):
+    """Review fix round 1 (0.18.0)."""
+
+    def test_f1_a_backfill_is_not_refused_by_the_form_or_the_config(self):
+        env = {"DECISION_BACKFILL": "1", "DECISION_TS": "2026-10-09T08:00:00+01:00"}
+        self.config(whyBelow=0.8)
+        row = self.recorded(self.ask(0.5, "--proper-fix", "maybe", env=env))
+        self.assertNotIn("properFix", row)
+        self.config(whyBelow="x")
+        self.recorded(self.ask(0.5, env=env))
+
+    def test_f3_both_missing_are_named_in_one_refusal(self):
+        self.config(whyBelow=0.8)
+        self.refused(self.ask(0.7), "decision:confidence-why", "--confidence-why", "--proper-fix", "0.8")
+
+    def test_f5_a_value_is_one_line_and_its_own_stop_is_kept(self):
+        self.config(whyBelow=0.8)
+        row = self.recorded(self.ask(0.7, "--confidence-why", "line one\n  line | two?",
+                                     "--proper-fix", "no:  do it\nright!"))
+        self.assertEqual(row["confidenceWhy"], "line one line | two?")
+        self.assertEqual(row["properFix"], {"verdict": "no", "fix": "do it right!"})
+        md = (self.records / "DECISIONS.md").read_text()
+        self.assertIn("- **Why that confidence:** line one line | two?\n", md)
+        self.assertIn("- **Proper fix:** no: do it right!\n", md)
+        self.assertNotIn("?.", md)
+
+
+class Fix1Text(unittest.TestCase):
+    BLIND = "A blind ask (`ask-blind`) records both in the ledger and leaves both lines out of the question as sent."
+    BARE = "`--proper-fix` takes a bare `yes`, or `no: <the proper fix>`"
+
+    def test_f2_a_blind_ask_records_both_and_sends_neither(self):
+        for f in ("skills/pm/SKILL.md", "skills/blind-readers/SKILL.md"):
+            with self.subTest(file=f):
+                self.assertIn(self.BLIND, " ".join((ROOT / f).read_text().split()))
+        text = (ROOT / "skills" / "blind-readers" / "SKILL.md").read_text()
+        step7 = text[text.index("Before sending each question:"):]
+        step7 = step7[:step7.index("```", step7.index("```") + 3)]
+        for words in ("--confidence-why", "--proper-fix"):
+            self.assertIn(words, step7)
+
+    def test_f4_the_skills_say_the_argument_is_bare(self):
+        for f in ("skills/pm/SKILL.md", "skills/step-back/SKILL.md"):
+            with self.subTest(file=f):
+                self.assertIn(self.BARE, " ".join((ROOT / f).read_text().split()))
 
 # 7
 class Text(unittest.TestCase):
