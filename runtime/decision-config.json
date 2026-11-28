@@ -4,6 +4,7 @@
   "groundingExempt": ["spend", "process", "scope"],
   "halfLifeDays": 14,
   "blindSampleRate": 0.2,
+  "whyBelow": 0.8,
   "autonomy": {
     "minAnswered": 20,
     "minRecencyAgreement": 0.95,

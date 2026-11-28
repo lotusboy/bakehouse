@@ -148,6 +148,26 @@ def categories(project):
     return cats
 
 
+def why_below(project):
+    """The line below which an ask needs --confidence-why and --proper-fix ("whyBelow"; 0 turns it off). A value
+    that is not a number from 0 to 1 is refused, as "categories" is."""
+    v = config(project).get("whyBelow")
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 <= v <= 1:
+        fail(f'"whyBelow" in {project.decision_config} is not a number from 0 to 1: fix it there',
+             "decision:why-below-config")
+    return v
+
+
+def proper_fix(text):
+    """--proper-fix: "yes", or "no: <the proper fix>" (a stopgap names the fix it stands in for)."""
+    t = text.strip()
+    if t.lower() == "yes":
+        return {"verdict": "yes"}
+    if t[:3].lower() == "no:" and t[3:].strip():
+        return {"verdict": "no", "fix": t[3:].strip()}
+    fail(f"--proper-fix {text!r}: give yes, or no: <the proper fix>", "decision:proper-fix")
+
+
 def read_events(project):
     """Every event, from the ledger's files in read order (locator.ledger_files): the ledger itself, then in
     records format 2 each writer's file."""
@@ -270,8 +290,18 @@ def cmd_ask(a):
         fail("--recommendation must be one of the --option values", "decision:recommendation")
     if a.approves is not None and a.approves not in a.option:
         fail("--approves must be one of the --option values", "decision:approves")
+    fix = proper_fix(a.proper_fix) if a.proper_fix is not None else None
+    why = (a.confidence_why or "").strip() or None
     triggers = check_grounding(a, config(project)) if not loose else []
     cats = categories(project)
+    line = why_below(project)
+    if not loose and conf is not None and conf < line:
+        if not why:
+            fail(f"--confidence-why is required: the confidence {conf} is below the project's line (whyBelow {line});"
+                 " say what is known and what keeps the score from being higher", "decision:confidence-why")
+        if fix is None:
+            fail(f"--proper-fix is required: the confidence {conf} is below the project's line (whyBelow {line});"
+                 " give yes, or no: <the proper fix>", "decision:proper-fix")
     if norm(a.category) not in {norm(c) for c in cats}:
         print(f"decision: note: category '{a.category}' is outside the project's categories ({', '.join(cats)}):"
               " an assumed answer is refused for it", file=sys.stderr)
@@ -293,6 +323,10 @@ def cmd_ask(a):
           "area": a.area.strip() if a.area else None, "architectOption": a.architect_option, "triggers": triggers}
     if a.approves is not None:
         ev["approves"] = a.approves
+    if why:
+        ev["confidenceWhy"] = why
+    if fix:
+        ev["properFix"] = fix
     if loose:
         ev["backfilled"] = True
     append(project, ev)
@@ -909,6 +943,12 @@ def cmd_should_ask(a):
 
 # ---------- review and DECISIONS.md ----------
 
+def proper_fix_text(q):
+    """An ask's properFix as it was given ("yes", or "no: <fix>"); "" when the ask has none."""
+    f = q.get("properFix") or {}
+    return "yes" if f.get("verdict") == "yes" else (f"no: {f.get('fix')}" if f.get("verdict") == "no" else "")
+
+
 def flags_of(q):
     return [f for f, on in (("blind", q["blind"]), ("autonomous", q["autonomous"]),
                             ("backfilled", q.get("backfilled"))) if on]
@@ -934,6 +974,10 @@ def render(project):
             out.append(f"- **Options:** {' / '.join(q['options'])}.")
         out.append(f"- **Recommended:** {q.get('recommendation') or 'not recorded'}"
                    f" (confidence {fmt(q.get('confidence'))}).")
+        if q.get("confidenceWhy"):
+            out.append(f"- **Why that confidence:** {q['confidenceWhy'].rstrip('.')}.")
+        if q.get("properFix"):
+            out.append(f"- **Proper fix:** {proper_fix_text(q).rstrip('.')}.")
         if ev.get("kind") or ev.get("pointer"):
             out.append(f"- **Evidence:** {ev.get('kind') or 'kind not recorded'}: {ev.get('pointer') or '-'}.")
         if q.get("questionsRef"):
@@ -970,6 +1014,8 @@ def cmd_review(a):
     if a.since:
         ds = [d for d in ds if d["ask"]["ts"][:10] >= a.since]
     rows = []
+    # the two columns show only when a decision in view carries one of the fields: an older ledger reads as before
+    why_cols = any(d["ask"].get("confidenceWhy") or d["ask"].get("properFix") for d in ds)
     for d in ds:
         q = d["ask"]
         flags = flags_of(q)
@@ -978,6 +1024,7 @@ def cmd_review(a):
         rows.append([q["ts"][:16].replace("T", " "), q["id"], q["category"], q.get("project") or "",
                      q["question"], " / ".join(q.get("options") or []), q.get("recommendation") or "",
                      fmt(q.get("confidence")),
+                     *([q.get("confidenceWhy") or "", proper_fix_text(q)] if why_cols else []),
                      f"{ev.get('kind') or ''}: {ev.get('pointer') or ''}".strip(": "),
                      "(decided by agent)" if q["autonomous"] else (
                          (ans["choice"] + (" (assumed, to confirm)" if ans.get("assumed") else "")) if ans
@@ -987,7 +1034,7 @@ def cmd_review(a):
                      ", ".join(flags), (ans or {}).get("notes") or "",
                      heading_question(q["questionsRef"]) if q.get("questionsRef") else ""])
     out += table(["when", "id", "category", "project", "question", "options", "recommended", "conf",
-                  "evidence", "owner's choice", "agreed", "outcomes", "flags", "notes", "QUESTIONS.md entry"],
+                  *(["why conf", "proper fix"] if why_cols else []), "evidence", "owner's choice", "agreed", "outcomes", "flags", "notes", "QUESTIONS.md entry"],
                  rows, a.md)
     print("\n".join(out) + "\n")
 
@@ -1006,6 +1053,8 @@ def main():
     s.add_argument("--option", action="append", default=[], help="repeat once per option")
     s.add_argument("--recommendation")
     s.add_argument("--confidence", type=float)
+    s.add_argument("--confidence-why", help="one line: what is known, and what keeps the confidence from being higher")
+    s.add_argument("--proper-fix", help='"yes", or "no: <the proper fix>" (a stopgap names the fix it stands in for)')
     s.add_argument("--evidence-kind")
     s.add_argument("--evidence", help="one-line pointer to the evidence")
     s.add_argument("--project")

@@ -14,7 +14,7 @@ The JSON object (docs/PROJECT-TEAM.md, "Reading team state"):
                     {id, category, question, askedAt}
   unattended        whether unattended mode is on: {on, since, why, wave} (null since, why, wave when off)
   assumedToConfirm  each decision whose latest answer is an assumed one, for the owner to confirm or reverse:
-                    {id, question, confidence, estTokens}
+                    {id, question, confidence, estTokens}, and confidenceWhy and properFix when the ask has them
   closedSince       each work-order-closed event at or after --since (all of them without it):
                     {workOrder, closedAt, commit, overridden}
   sync              records format 2: {upstream, waiting, lastFailure}: the records branch's upstream
@@ -137,8 +137,9 @@ def decision_part(project, events):
                 "askedAt": d["ask"].get("ts")}
                for d in decided.values() if not d["ask"].get("autonomous") and not d["answers"]]
     away = decision.unattended(project, events)
-    assumed = [{"id": d["ask"]["id"], "question": d["ask"].get("question"),
-                "confidence": d["ask"].get("confidence"), "estTokens": d["answers"][-1].get("estTokens")}
+    assumed = [dict({"id": d["ask"]["id"], "question": d["ask"].get("question"),
+                     "confidence": d["ask"].get("confidence"), "estTokens": d["answers"][-1].get("estTokens")},
+                    **{k: d["ask"][k] for k in ("confidenceWhy", "properFix") if d["ask"].get(k)})
                for d in decided.values() if d["answers"] and d["answers"][-1].get("assumed")]
     return waiting, away, assumed
 
@@ -162,6 +163,13 @@ def state(project, since) -> dict:
             "unattended": away, "assumedToConfirm": assumed, "sync": records_sync.status(project.records)}
 
 
+def why_fix(d) -> str:
+    """ " (why <text>; proper fix: <yes | no: fix>)" for the fields the ask has; "" when it has neither."""
+    parts = ([f"why {d['confidenceWhy']}"] if d.get("confidenceWhy") else []) + \
+        ([f"proper fix: {decision.proper_fix_text(d)}"] if d.get("properFix") else [])
+    return f" ({'; '.join(parts)})" if parts else ""
+
+
 def plain(s: dict, since_arg) -> str:
     out = [f"project: {s['project']}", f"records: {s['records']}", f"open work orders: {len(s['workOrders'])}"]
     out += [f"  {w['workOrder']}: {w['events']} event(s), latest {w['latestKind']} at {w['latestAt']}"
@@ -173,7 +181,8 @@ def plain(s: dict, since_arg) -> str:
                if u["on"] else "unattended mode: off")
     out.append(f"assumed, to confirm: {len(s['assumedToConfirm'])}")
     out += [f"  {d['id']} confidence {d['confidence']}, estimate "
-            + (f"{d['estTokens']:,}" if isinstance(d["estTokens"], int) else "-") + f" tokens: {d['question']}"
+            + (f"{d['estTokens']:,}" if isinstance(d["estTokens"], int) else "-") + " tokens"
+            + why_fix(d) + f": {d['question']}"
             for d in s["assumedToConfirm"]]
     out.append(f"closed since {since_arg}: {len(s['closedSince'])}" if since_arg else
                f"closed: {len(s['closedSince'])}")
