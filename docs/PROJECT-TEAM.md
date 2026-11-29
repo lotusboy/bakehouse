@@ -1354,6 +1354,8 @@ false alarm, such as a web path `/home/index.html`.
 A relative path in a record does not say which root it is relative to: the project's repository and its
 records worktree both write `ops/a` for their own `ops/a`. No bakehouse tool reads such a path back. A
 path under neither a root nor a home folder (for example `/tmp/...` or `/srv/...`) is left as it is.
+Two forms read oddly but leak nothing: a root that ends a sentence becomes `.` before the full stop
+(`see ..`), and a user name holding a space keeps the part after the space (`~ last/a`).
 
 `predict-gate.sh` and `save-report.sh` keep no ledger: the first compares a written prediction with
 measured outputs and refuses any move nobody predicted; the second saves an agent's report
