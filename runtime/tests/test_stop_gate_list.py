@@ -70,7 +70,9 @@ class TestRecordsModeStopGateList(tge.Scratch):
         self.git("commit", "-q", "-m", "a gate file that is not there")
         for name, cwd in [("work", self.work), ("records", self.records)]:
             with self.subTest(cwd=name):
-                v, out = self.review(cwd, "unit")
+                # fix1 F2: was gate "unit", blocked with the file named; now a row whose gate is in no list read
+                # (a gate file nothing needed no longer blocks: test_stop_gate_list_fix1)
+                v, out = self.review(cwd, "nosuch")
                 self.assertEqual(v, "block", out)
                 self.assertIn(f"the gate list could not be read: .team/missing.json (a `gates` pointer of the "
                               f"binding) cannot be read in {self.work}", out)
