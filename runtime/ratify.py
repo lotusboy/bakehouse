@@ -344,6 +344,7 @@ def cmd_record(a):
         fail(str(e))
     path.parent.mkdir(parents=True, exist_ok=True)
     evidence = str(Path(a.agreement).resolve())
+    roots = locator.record_roots(path, project.root)  # no absolute home paths in a record (0.18.1)
     counts = {}
     with path.open("a") as f:
         for r in agreement["entries"]:
@@ -356,7 +357,7 @@ def cmd_record(a):
                    "reason": r.get("reason") or None, "evidence": evidence, "reports": agreement["reports"]}
             if approved:
                 row["note"] = a.note or "owner approved a held entry"
-            f.write(json.dumps(row, ensure_ascii=False) + "\n")
+            f.write(json.dumps(locator.scrub(row, roots), ensure_ascii=False) + "\n")
             counts[v] = counts.get(v, 0) + 1
     print(f"recorded {len(agreement['entries'])} rows in {path}: " +
           ", ".join(f"{k} {v}" for k, v in sorted(counts.items())) +

@@ -544,8 +544,14 @@ def records_owner(folder, env=os.environ) -> Project | None:
 
 # No home paths in records (0.18.1): every path bakehouse writes into a record is relative to the repository root it is
 # under, or ~/... under a home folder outside every root. A path is matched only at its start (not inside another).
-_EDGE = r"(?<![\w.~/-])"
-_HOMES = re.compile(_EDGE + r"/(?:Users|home)/[^/\s\"'`]+(?=/|$|[^\w.-])")
+# A path starts at the start of the text or after a character that cannot be inside a path. A home path may also follow
+# file:// or a one-letter option glued to it (-I/Users/<name>/inc); a root path may not (it would read as -Iinc).
+_EDGE = r"(?P<pre>^|(?<=[^\w.~/-]))"
+_HOME_EDGE = r"(?P<pre>^|(?<=[^\w.~/-])|file://|(?<![\w-])-[A-Za-z])"
+_STOP = r"(?=/|$|[^\w.-]|\.(?![\w-]))"  # a path's end: a slash, the end, a non-path character, or a closing full stop
+_HOMES = re.compile(_HOME_EDGE + r"/(?:Users|home)/[\w-]+(?:\.[\w-]+)*(?![\w-])(?!\.[\w-])")
+_COUNTED = re.compile(r"/(?:Users|home)/[\w-]+")  # the status count: looser than scrub, so it sees what scrub misses
+_URL_HOST = re.compile(r"[A-Za-z][\w+.-]*://[^/\s]+$")
 
 
 def scrub(value, roots=()):
@@ -564,12 +570,12 @@ def scrub(value, roots=()):
             forms |= {str(r).rstrip("/"), os.path.realpath(str(r))}
     forms |= {f[len("/private"):] for f in forms if f.startswith("/private/")}
     for r in sorted((f for f in forms if f and f != "/"), key=len, reverse=True):
-        value = re.sub(_EDGE + re.escape(r) + r"(/|(?=$|[^\w.-]))",
-                       lambda m: "" if m.group(1) else ".", value)
+        value = re.sub(_EDGE + re.escape(r) + r"(?:(?P<sl>/+)(?=[\w.~-])|/*(?=$|[^\w.~/-]|\.(?![\w-])))",
+                       lambda m: m.group("pre") + ("" if m.group("sl") else "."), value)
     home = os.environ.get("HOME", "").rstrip("/")
     for h in sorted({home, os.path.realpath(home)} if home and home != "/" else set(), key=len, reverse=True):
-        value = re.sub(_EDGE + re.escape(h) + r"(?=/|$|[^\w.-])", "~", value)
-    return _HOMES.sub("~", value)
+        value = re.sub(_HOME_EDGE + re.escape(h) + _STOP, lambda m: m.group("pre") + "~", value)
+    return _HOMES.sub(lambda m: m.group("pre") + "~", value)
 
 
 def record_roots(path, *more) -> list:
@@ -588,6 +594,11 @@ def record_roots(path, *more) -> list:
     return roots
 
 
+def _home_hit(line) -> bool:
+    """True when the line holds a home path anywhere except as a path on a URL's host (https://host/Users/x)."""
+    return any(not _URL_HOST.search(line[:m.start()]) for m in _COUNTED.finditer(line))
+
+
 def home_path_lines(path) -> tuple:
     """(how many lines of a record file still hold an absolute home path, the first one's number); (0, None) when
     none do or the file is missing."""
@@ -595,7 +606,7 @@ def home_path_lines(path) -> tuple:
         lines = Path(path).read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
         return 0, None
-    hit = [n for n, line in enumerate(lines, 1) if _HOMES.search(line)]
+    hit = [n for n, line in enumerate(lines, 1) if _home_hit(line)]
     return len(hit), (hit[0] if hit else None)
 
 

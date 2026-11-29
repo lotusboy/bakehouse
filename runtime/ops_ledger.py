@@ -92,11 +92,12 @@ def append(path: Path, make, start: bool = False, then=None, roots=()) -> dict:
     after the write, still under the lock (the anchor's commit). The line is scrubbed of absolute paths first
     (locator.scrub, against the ledger's repositories and roots), so prev and the anchor hash the bytes written."""
     path.parent.mkdir(parents=True, exist_ok=True)
+    known = locator.record_roots(path, *roots)  # git runs here, outside the lock
     with locked(path):
         raw = path.read_bytes() if path.exists() else b""
         lines = lines_of(raw)
         events = [parse(x) for x in lines]
-        ev = locator.scrub(make(events), locator.record_roots(path, *roots))
+        ev = locator.scrub(make(events), known)
         if start or any(chained(e) for e in events):
             ev = dict(ev, prev=line_sha(lines[-1]) if lines else None)
         torn = b"\n" if raw and not raw.endswith(b"\n") else b""
