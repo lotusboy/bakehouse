@@ -61,6 +61,69 @@ class Scrub(unittest.TestCase):
                          {"a": [{"p": "a"}, 3, None, True], "b": {"c": "~/q"}, "n": 1.5})
 
 
+class ScrubFix1(unittest.TestCase):
+    """fix1 (0.18.1 review F2 to F5, F9): edges, punctuation, a root with a bare slash or before a full stop."""
+    ROOTS = ["/srv/x/notes-app"]
+
+    def s(self, v):
+        return locator.scrub(v, self.ROOTS)
+
+    def test_f2_a_file_url_and_an_option_glued_to_a_home_path_are_scrubbed(self):
+        self.assertEqual(self.s("file:///Users/bob/a"), "file://~/a")
+        self.assertEqual(self.s("cc -I/Users/bob/inc -L/home/sam/lib"), "cc -I~/inc -L~/lib")
+        old = os.environ.get("HOME")
+        os.environ["HOME"] = "/opt/people/alex"
+        try:
+            self.assertEqual(self.s("ld -L/opt/people/alex/lib"), "ld -L~/lib")
+        finally:
+            os.environ["HOME"] = old
+
+    def test_f2_a_url_host_path_is_left_alone(self):
+        for v in ("https://example.invalid/Users/bob/a", "http://example.invalid/home/sam/x"):
+            self.assertEqual(self.s(v), v)
+
+    def test_f3_punctuation_after_a_user_name_is_kept(self):
+        self.assertEqual(self.s("see /Users/john, then /Users/amy) ok"), "see ~, then ~) ok")
+        self.assertEqual(self.s("PATH=/Users/bob:/Users/amy/bin"), "PATH=~:~/bin")
+        self.assertEqual(self.s("(/home/sam)"), "(~)")
+        self.assertEqual(self.s("ask /Users/jo.smith."), "ask ~.")
+
+    def test_f4_a_root_with_a_bare_or_doubled_slash(self):
+        self.assertEqual(self.s("/srv/x/notes-app/"), ".")
+        self.assertEqual(self.s("cd /srv/x/notes-app/ && ls"), "cd . && ls")
+        self.assertEqual(self.s("/srv/x/notes-app//a"), "a")
+        self.assertEqual(self.s("/srv/x/notes-app:/srv/x/notes-app/bin"), ".:bin")
+
+    def test_f5_a_root_before_a_full_stop(self):
+        self.assertEqual(self.s("see /srv/x/notes-app."), "see ..")
+        self.assertEqual(self.s("/srv/x/notes-app.bak/a"), "/srv/x/notes-app.bak/a")
+
+    def test_f2_the_status_count_sees_what_scrub_might_miss(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "l.jsonl"
+            f.write_text("ok\nfile:///Users/bob/a\ncc -I/Users/bob/inc\nhttps://example.invalid/Users/b/a\n")
+            self.assertEqual(locator.home_path_lines(f), (2, 2))
+
+
+class RatifyWriter(unittest.TestCase):
+    """fix1 (0.18.1 review F1): the ratify ledger is scrubbed like the others."""
+
+    def test_the_ratify_ledger(self):
+        import test_ratify
+        r = test_ratify.Ratify("test_record_rows")
+        r.setUp()
+        try:
+            r.run_dir = r.proj / "run"
+            rows = r.recorded()
+            text = r.ledger.read_text()
+            self.assertNotIn(str(r.t) + "/", text)
+            self.assertEqual({x["evidence"] for x in rows}, {"run/agreement.json"})
+            self.assertTrue(all(not p.startswith("/") for x in rows for p in x["reports"]), rows[0]["reports"])
+        finally:
+            r.tearDown()
+
+
 class Writers(Scratch):
     """Each writer, given fields that hold absolute paths, writes a line that holds none."""
 

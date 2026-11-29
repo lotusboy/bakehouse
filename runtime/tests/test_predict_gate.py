@@ -824,6 +824,8 @@ class CloseRecord(Close):
         self.assertIn(f"Recorded in {self.ledger}", p.stdout)
         # 0.18.1: was the absolute ledger path, now relative to the records worktree (no home paths in records)
         self.assertIn("ledger: ops/events.jsonl", self.events()[-1]["note"])
+        # 0.18.1 fix1 (review F7): the note no longer names the project, so prove the other project got no event
+        self.assertEqual(list((Path(self.tmp.name) / "elsewhere").rglob("*.jsonl")), [])
 
     def test_the_id_must_match_the_tracker_form_whole(self):
         self.trio()
