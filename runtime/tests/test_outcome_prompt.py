@@ -10,6 +10,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_gate_events import RESULT, Scratch  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import locator  # noqa: E402
 
 
 class Ask(Scratch):
@@ -192,7 +194,8 @@ class ReadWhat(Ask):
     def stored(self, files, *whats, **kw):
         self.read(files, *whats, **kw)
         read = self.rows()[-1]["read"]
-        self.assertEqual([r["path"] for r in read], self.files[:files])
+        # 0.18.1: was self.files[:files] as given, now as locator.scrub stores them (~/... when the temp folder is under a home, as on CI)
+        self.assertEqual([r["path"] for r in read], [locator.scrub(f) for f in self.files[:files]])
         self.assertTrue(all(set(r) == {"path", "what"} for r in read))
         return [r["what"] for r in read]
 
@@ -218,7 +221,8 @@ class ReadWhat(Ask):
 
     def test_where_none_is_needed_none_is_stored_as_null(self):
         self.ask("--read", self.files[0])  # "process" is exempt
-        self.assertEqual(self.rows()[-1]["read"], [{"path": self.files[0], "what": None}])
+        # 0.18.1: was self.files[0] as given, now as locator.scrub stores it
+        self.assertEqual(self.rows()[-1]["read"], [{"path": locator.scrub(self.files[0]), "what": None}])
         self.assertEqual(self.stored(2, env={"DECISION_BACKFILL": "1"}), [None, None])
         self.ask("--read-what", "rows 1-2", "--read-what", "cell B3")
         self.assertIsNone(self.rows()[-1]["read"])

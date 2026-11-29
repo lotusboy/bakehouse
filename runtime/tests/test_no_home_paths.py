@@ -33,10 +33,10 @@ class Scrub(unittest.TestCase):
         self.assertEqual(locator.scrub("/srv/x/notes-app/vendor/b.c", roots), "vendor/b.c")
 
     def test_a_home_path_outside_every_root_becomes_tilde(self):
-        self.assertEqual(locator.scrub("/Users/alex/notes/plan.md", self.ROOTS), "~/notes/plan.md")
+        self.assertEqual(locator.scrub("/Users/Alex/notes/plan.md", self.ROOTS), "~/notes/plan.md")
 
     def test_another_users_home_becomes_tilde(self):
-        self.assertEqual(locator.scrub("/home/sam/x.txt", self.ROOTS), "~/x.txt")
+        self.assertEqual(locator.scrub("/home/Sam/x.txt", self.ROOTS), "~/x.txt")
 
     def test_the_current_home_becomes_tilde_whatever_its_shape(self):
         old = os.environ.get("HOME")
@@ -47,7 +47,7 @@ class Scrub(unittest.TestCase):
             os.environ["HOME"] = old
 
     def test_a_path_inside_a_sentence_is_scrubbed_in_place(self):
-        s = "refused: python3 /srv/x/notes-app/runtime/tool.py --read '/Users/alex/notes/a.md' /usr/bin/env"
+        s = "refused: python3 /srv/x/notes-app/runtime/tool.py --read '/Users/Alex/notes/a.md' /usr/bin/env"
         self.assertEqual(locator.scrub(s, self.ROOTS),
                          "refused: python3 runtime/tool.py --read '~/notes/a.md' /usr/bin/env")
 
@@ -56,7 +56,7 @@ class Scrub(unittest.TestCase):
             self.assertEqual(locator.scrub(s, self.ROOTS), s)
 
     def test_nested_dicts_and_lists_and_non_strings(self):
-        v = {"a": [{"p": "/srv/x/notes-app/a"}, 3, None, True], "b": {"c": "/home/sam/q"}, "n": 1.5}
+        v = {"a": [{"p": "/srv/x/notes-app/a"}, 3, None, True], "b": {"c": "/home/Sam/q"}, "n": 1.5}
         self.assertEqual(locator.scrub(v, self.ROOTS),
                          {"a": [{"p": "a"}, 3, None, True], "b": {"c": "~/q"}, "n": 1.5})
 
@@ -69,8 +69,8 @@ class ScrubFix1(unittest.TestCase):
         return locator.scrub(v, self.ROOTS)
 
     def test_f2_a_file_url_and_an_option_glued_to_a_home_path_are_scrubbed(self):
-        self.assertEqual(self.s("file:///Users/bob/a"), "file://~/a")
-        self.assertEqual(self.s("cc -I/Users/bob/inc -L/home/sam/lib"), "cc -I~/inc -L~/lib")
+        self.assertEqual(self.s("file:///Users/Bob/a"), "file://~/a")
+        self.assertEqual(self.s("cc -I/Users/Bob/inc -L/home/Sam/lib"), "cc -I~/inc -L~/lib")
         old = os.environ.get("HOME")
         os.environ["HOME"] = "/opt/people/alex"
         try:
@@ -79,14 +79,14 @@ class ScrubFix1(unittest.TestCase):
             os.environ["HOME"] = old
 
     def test_f2_a_url_host_path_is_left_alone(self):
-        for v in ("https://example.invalid/Users/bob/a", "http://example.invalid/home/sam/x"):
+        for v in ("https://example.invalid/Users/Bob/a", "http://example.invalid/home/Sam/x"):
             self.assertEqual(self.s(v), v)
 
     def test_f3_punctuation_after_a_user_name_is_kept(self):
-        self.assertEqual(self.s("see /Users/john, then /Users/amy) ok"), "see ~, then ~) ok")
-        self.assertEqual(self.s("PATH=/Users/bob:/Users/amy/bin"), "PATH=~:~/bin")
-        self.assertEqual(self.s("(/home/sam)"), "(~)")
-        self.assertEqual(self.s("ask /Users/jo.smith."), "ask ~.")
+        self.assertEqual(self.s("see /Users/John, then /Users/Amy) ok"), "see ~, then ~) ok")
+        self.assertEqual(self.s("PATH=/Users/Bob:/Users/Amy/bin"), "PATH=~:~/bin")
+        self.assertEqual(self.s("(/home/Sam)"), "(~)")
+        self.assertEqual(self.s("ask /Users/Jo.smith."), "ask ~.")
 
     def test_f4_a_root_with_a_bare_or_doubled_slash(self):
         self.assertEqual(self.s("/srv/x/notes-app/"), ".")
@@ -102,7 +102,7 @@ class ScrubFix1(unittest.TestCase):
         import tempfile
         with tempfile.TemporaryDirectory() as d:
             f = Path(d) / "l.jsonl"
-            f.write_text("ok\nfile:///Users/bob/a\ncc -I/Users/bob/inc\nhttps://example.invalid/Users/b/a\n")
+            f.write_text("ok\nfile:///Users/Bob/a\ncc -I/Users/Bob/inc\nhttps://example.invalid/Users/B/a\n")
             self.assertEqual(locator.home_path_lines(f), (2, 2))
 
 
@@ -129,7 +129,7 @@ class ScrubFix2(unittest.TestCase):
         import tempfile
         with tempfile.TemporaryDirectory() as d:
             f = Path(d) / "l.jsonl"
-            f.write_text("src/home/page.tsx\napp/Users/list.py\n~/a/Users/amy/b\nsee /Users/bob/x\n")
+            f.write_text("src/home/Page.tsx\napp/Users/List.py\n~/a/Users/Amy/b\nsee /Users/Bob/x\n")
             self.assertEqual(locator.home_path_lines(f), (1, 4))
 
 
@@ -162,7 +162,7 @@ class Writers(Scratch):
         self.env["DECISION_NOW"] = "2026-10-10T12:00:00+01:00"
         self.here = Path(os.environ["HOME"]) / "elsewhere" / "notes.md"
         self.paths = [str(self.work / "src" / "a.py"), str(self.records / "ops" / "x.json"),
-                      "/Users/alex/notes-app/b.py", str(self.here)]
+                      "/Users/Alex/notes-app/b.py", str(self.here)]
 
     def sh(self, tool, *args):
         p = subprocess.run([str(self.rt / tool), *args], cwd=self.work, capture_output=True, text=True,
@@ -242,8 +242,8 @@ class StatusCount(Scratch):
         self.assertNotIn("absolute home path", self.status())
         self.ledger.parent.mkdir(parents=True)
         self.ledger.write_text(json.dumps({"kind": "note", "note": "clean"}) + "\n"
-                               + json.dumps({"kind": "note", "note": "ledger: /Users/alex/notes-app/x"}) + "\n"
-                               + json.dumps({"kind": "note", "note": "/home/sam/y"}) + "\n")
+                               + json.dumps({"kind": "note", "note": "ledger: /Users/Alex/notes-app/x"}) + "\n"
+                               + json.dumps({"kind": "note", "note": "/home/Sam/y"}) + "\n")
         out = self.status()
         self.assertIn("records lines holding an absolute home path: ops/events.jsonl 2 (first line 2)", out)
 
