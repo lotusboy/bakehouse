@@ -1346,8 +1346,14 @@ and `DECISIONS.md` passes through one function (`locator.scrub`) first: a path u
 repository or its records worktree becomes relative to that root (the longest one), and any other path
 under a home folder (`/Users/<name>/`, `/home/<name>/` or `$HOME`) becomes `~/...`. A chained ops line's
 `prev` hashes the scrubbed bytes, so the chain stays whole. Older lines are never rewritten: `bakehouse
-status` prints one line counting the record lines that still hold an absolute home path, per file, with
-the first line's number, and refuses nothing.
+status` prints one line counting the record lines that still hold an absolute home path, in each of the
+five ledgers' files, with the first line's number, and refuses nothing. The count looks wider than the
+rewrite does (any `/Users/<name>` or `/home/<name>` not on a URL's host), so a line it names may be a
+false alarm, such as a web path `/home/index.html`.
+
+A relative path in a record does not say which root it is relative to: the project's repository and its
+records worktree both write `ops/a` for their own `ops/a`. No bakehouse tool reads such a path back. A
+path under neither a root nor a home folder (for example `/tmp/...` or `/srv/...`) is left as it is.
 
 `predict-gate.sh` and `save-report.sh` keep no ledger: the first compares a written prediction with
 measured outputs and refuses any move nobody predicted; the second saves an agent's report
