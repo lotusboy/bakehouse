@@ -550,7 +550,11 @@ _EDGE = r"(?P<pre>^|(?<=[^\w.~/-]))"
 _HOME_EDGE = r"(?P<pre>^|(?<=[^\w.~/-])|file://|(?<![\w-])-[A-Za-z])"
 _STOP = r"(?=/|$|[^\w.-]|\.(?![\w-]))"  # a path's end: a slash, the end, a non-path character, or a closing full stop
 _HOMES = re.compile(_HOME_EDGE + r"/(?:Users|home)/[\w-]+(?:\.[\w-]+)*(?![\w-])(?!\.[\w-])")
-_COUNTED = re.compile(r"/(?:Users|home)/[\w-]+")  # the status count: looser than scrub, so it sees what scrub misses
+# After a root's slashes, what ends the path (the root becomes "."): the end, a space, a slash, closing punctuation, or a
+# closing quote. Anything else (a name, a glob, a brace, $, an opening quote) continues it (the root and slashes go).
+_ENDS = r"""$|[\s/)\]},;:]|["'`](?:$|[\s)\]},;:])"""
+# the status count: scrub's edges, with a looser name, so it sees a home path scrub leaves; never a relative path
+_COUNTED = re.compile(_HOME_EDGE + r"/(?:Users|home)/[\w-]+")
 _URL_HOST = re.compile(r"[A-Za-z][\w+.-]*://[^/\s]+$")
 
 
@@ -570,7 +574,7 @@ def scrub(value, roots=()):
             forms |= {str(r).rstrip("/"), os.path.realpath(str(r))}
     forms |= {f[len("/private"):] for f in forms if f.startswith("/private/")}
     for r in sorted((f for f in forms if f and f != "/"), key=len, reverse=True):
-        value = re.sub(_EDGE + re.escape(r) + r"(?:(?P<sl>/+)(?=[\w.~-])|/*(?=$|[^\w.~/-]|\.(?![\w-])))",
+        value = re.sub(_EDGE + re.escape(r) + r"(?:(?P<sl>/+)(?!" + _ENDS + r")|/*(?=$|[^\w.~/-]|\.(?![\w-])))",
                        lambda m: m.group("pre") + ("" if m.group("sl") else "."), value)
     home = os.environ.get("HOME", "").rstrip("/")
     for h in sorted({home, os.path.realpath(home)} if home and home != "/" else set(), key=len, reverse=True):
