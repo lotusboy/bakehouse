@@ -223,12 +223,15 @@ def load_binding(path, log=None):
     return read_binding(path, log)[0]
 
 
-def read_binding(path, log=None, timeout=RESOLVE_TIMEOUT, env=os.environ, owner=False):
+def read_binding(path, log=None, timeout=RESOLVE_TIMEOUT, env=os.environ, owner=False, found=None):
     """(binding, problem) for the repo at path. ({}, None): there is no binding (the locator finds no team
     there). ({}, problem): there may be one, and it cannot be read; problem names the cause and what to fix:
     the locator cannot be run or did not answer in time, the project needs setup, or binding.json does not
-    parse, is not a JSON object, cannot be read or is a dangling symlink."""
+    parse, is not a JSON object, cannot be read or is a dangling symlink. found: a list, given the binding file's
+    path when the locator names one (the stop hook reads its gate list in the repository that holds it, 0.18.3)."""
     where, why = locate("binding", path, log, timeout, env, owner)
+    if found is not None and where:
+        found.append(where)
     if why or not where:
         return {}, why
     bpath = Path(where)

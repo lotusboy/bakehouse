@@ -164,6 +164,9 @@ class Unreadable(Exception):
 
 
 _BINDINGS = {}
+_BINDING_FILES = {}
+# records-check's words for a mutation row whose gate is in no gate list (and is no path)
+NOT_A_GATE = "is neither a gate id from the binding's gate list"
 
 
 def lookup_paths(path, named):
@@ -180,10 +183,11 @@ def binding_at(path, named=False):
     k = str(path)
     if (k, named) not in _BINDINGS:
         for at in lookup_paths(k, named):
-            t = min(team_roles.RESOLVE_TIMEOUT, left())
-            b, why = team_roles.read_binding(at, log, timeout=t, env=NAMED_ENV, owner=named)
+            t, found = min(team_roles.RESOLVE_TIMEOUT, left()), []
+            b, why = team_roles.read_binding(at, log, timeout=t, env=NAMED_ENV, owner=named, found=found)
             if b or why:
                 break
+        _BINDING_FILES[k, named] = found[0] if found else None
         if why and t < team_roles.RESOLVE_TIMEOUT and ("did not answer" in why or "was not run" in why):
             why = (f"the hook's {RUN_BUDGET_S} s run deadline ran out: earlier calls in this run (a slow locator or "
                    f"git) used {time.monotonic() - START:.1f} s of it, so {why}")
@@ -191,6 +195,11 @@ def binding_at(path, named=False):
         if why:
             log(f"UNREADABLE binding for {k}: {why}")
     return _BINDINGS[k, named]
+
+
+def binding_path(path, named=False):
+    """The binding file binding_at(path, named) read, or None (not read in this run, or the locator named none)."""
+    return _BINDING_FILES.get((str(path), named))
 
 
 def bound(path, named=False):
@@ -605,8 +614,10 @@ def records_of(path, named=False):
     if k not in _RECORDS:
         rec = None
         for at in lookup_paths(str(path), named):
-            rec = team_roles.locate("records", at, log, timeout=min(team_roles.RESOLVE_TIMEOUT, left()),
-                                    env=NAMED_ENV, owner=True)[0]
+            rec, why = team_roles.locate("records", at, log, timeout=min(team_roles.RESOLVE_TIMEOUT, left()),
+                                         env=NAMED_ENV, owner=True)
+            if why:
+                log(f"NO records worktree for {at}: {why}")
             if rec:
                 break
         _RECORDS[k] = Path(rec).resolve() if rec else None
@@ -634,15 +645,18 @@ def dispatch_runs_text(binding, cwd):
     return runs_text(binding, cwd)
 
 
-def code_root(cwd, rec):
+def code_root(cwd, rec, bfile):
     """The code checkout a records-mode record's code paths are read in: the cwd's repository when it is a
-    checkout of the project whose records worktree is rec, else that project's own folder."""
+    checkout of the project whose records worktree is rec, else the repository that holds bfile, the binding
+    file this run read for the record (0.18.3: no second locator call, whose failure fell back to the cwd's
+    repository without a word). With no bfile, the cwd's repository, logged."""
     top = repo_root(cwd)
     if top.resolve() != rec and records_of(top) == rec:
         return top
-    root = team_roles.locate("root", str(rec), log, timeout=min(team_roles.RESOLVE_TIMEOUT, left()), env=NAMED_ENV,
-                             owner=True)[0]
-    return Path(root) if root else top
+    if bfile:
+        return repo_root(str(Path(bfile).parent))
+    log(f"CODE-ROOT for {rec}: no binding file was read for the record, so its code paths are read in {top}")
+    return top
 
 
 def is_above(model, ceiling):
@@ -1004,9 +1018,10 @@ def prediction_stop(d):
     binding = binding_at(cwd)[0]
     line, note = stop_line(prompt, cwd, binding)
     kind = line[0] if line else None
+    bfile = binding_path(cwd)
     if kind == "repo" and line[4]:
         # decided at dispatch: the bound repo the line names, not the stop's cwd
-        binding = binding_at(line[4], named=True)[0]
+        binding, bfile = binding_at(line[4], named=True)[0], binding_path(line[4], named=True)
     if not binding:
         if marked:
             log(f"PREDICTION check skipped for {agent}: no binding for {cwd}")
@@ -1054,7 +1069,7 @@ def prediction_stop(d):
         # worktree, which has no binding: the project's code checkout instead (code_root, as the run-record
         # check reads it), so the event reaches the project's ledger as in tree mode (0.17.5)
         if mode == "records" and folders:
-            return code_root(cwd, (line[1] if kind == "repo" else rec).resolve())
+            return code_root(cwd, (line[1] if kind == "repo" else rec).resolve(), bfile)
         return folders[0] if folders else cwd
 
     for f in folders:
@@ -1184,8 +1199,16 @@ def record_problems(rname, root, folder, started, binding, code=None):
         if not made:
             return out
         code = code or root
-        gates = rc.gate_ids(binding, lambda x: (code / x).read_text(encoding="utf-8", errors="replace")
-                            if (code / x).is_file() else None)
+        unread = []  # the gate files a `gates` pointer names that cannot be read in code (0.18.3)
+
+        def text_at(x):
+            if (code / x).is_file():
+                return (code / x).read_text(encoding="utf-8", errors="replace")
+            unread.append(x)
+            return None
+        gates = rc.gate_ids(binding, text_at)
+        out += [f"the gate list could not be read: {x} (a `gates` pointer of the binding) cannot be read in {code}"
+                for x in dict.fromkeys(unread)]
         read = DiskReader(code)
         # records mode: a mutation row's gate may name a driver in the record folder, in the records worktree
         # (runs/<run>/drivers/<file>); only the gate check reads there
@@ -1193,8 +1216,10 @@ def record_problems(rname, root, folder, started, binding, code=None):
         roots = rc.test_roots(binding, contracts)
         for f in sorted(made):
             files = {q.name: q for q in f.iterdir() if q.is_file()}
+            # with a gate file unread, a row's gate may be in it: name the file (above), not the row
             out += [f"{f.relative_to(root)}: {what}"
-                    for _, _, what in rc.check_folder(files, job, read, gates, roots=roots, open_ok=True, also=also)]
+                    for _, _, what in rc.check_folder(files, job, read, gates, roots=roots, open_ok=True, also=also)
+                    if not (unread and NOT_A_GATE in what)]
             # a findings file this run wrote owes rows this run wrote, not an earlier round's file
             out += [f"{f.relative_to(root)}: {n} was not written during this run (owed by {m})"
                     for r in job["require"] if r.get("per") and r.get("active") is not False
@@ -1274,7 +1299,8 @@ def subagent_stop(d):
                 fresh = fresh_folders(checks[-1][0] / folder, started)
     if not checks:
         return with_note(None, note)
-    code = code_root(cwd, checks[0][0].resolve()) if mode == "records" else None
+    bfile = binding_path(line[4], named=True) if kind == "repo" and line[4] else binding_path(cwd)
+    code = code_root(cwd, checks[0][0].resolve(), bfile) if mode == "records" else None
     bad = [x for root, f, b in checks for x in record_problems(rname, root, f, started, b, code)]
     fix = (f" Role '{rname}' must also leave its job's artefacts in each record folder it wrote: "
            + "; ".join(bad) + ". A reviewer writes mutations.json beside findings.md (a re-check's "
