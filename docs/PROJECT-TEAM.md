@@ -1341,6 +1341,14 @@ reference.
 In records format 2 each ledger above is its frozen legacy file plus one file per writer, read in that
 order ([One records file per writer](#one-records-file-per-writer)).
 
+No record holds an absolute home path (0.18.1). Every line bakehouse writes to a ledger, the lanes ledger
+and `DECISIONS.md` passes through one function (`locator.scrub`) first: a path under the project's
+repository or its records worktree becomes relative to that root (the longest one), and any other path
+under a home folder (`/Users/<name>/`, `/home/<name>/` or `$HOME`) becomes `~/...`. A chained ops line's
+`prev` hashes the scrubbed bytes, so the chain stays whole. Older lines are never rewritten: `bakehouse
+status` prints one line counting the record lines that still hold an absolute home path, per file, with
+the first line's number, and refuses nothing.
+
 `predict-gate.sh` and `save-report.sh` keep no ledger: the first compares a written prediction with
 measured outputs and refuses any move nobody predicted; the second saves an agent's report
 byte-for-byte.
