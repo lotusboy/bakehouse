@@ -822,7 +822,8 @@ class CloseRecord(Close):
         p = self.close(env=dict(self.env, CLAUDE_PROJECT_DIR=str(Path(self.tmp.name) / "elsewhere")))
         self.assertEqual(p.returncode, 0, p.stdout)
         self.assertIn(f"Recorded in {self.ledger}", p.stdout)
-        self.assertIn(f"ledger: {self.ledger}", self.events()[-1]["note"])
+        # 0.18.1: was the absolute ledger path, now relative to the records worktree (no home paths in records)
+        self.assertIn("ledger: ops/events.jsonl", self.events()[-1]["note"])
 
     def test_the_id_must_match_the_tracker_form_whole(self):
         self.trio()

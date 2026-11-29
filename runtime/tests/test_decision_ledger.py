@@ -119,7 +119,8 @@ class Ledger(Scratch):
             self.assertNotEqual(p.returncode, 0, grounding)
         self.assertFalse(self.decisions.exists())
         did = self.ask()
-        self.assertEqual(self.rows()[0]["read"], [{"path": str(self.src), "what": "rows 1-2"}])
+        # 0.18.1: was the absolute path str(self.src), now relative to the repository root (no home paths in records)
+        self.assertEqual(self.rows()[0]["read"], [{"path": "rates.csv", "what": "rows 1-2"}])
         self.assertTrue(did)
 
     def test_b5_a_blind_readers_report_or_agreement_is_not_a_read_source(self):
