@@ -653,9 +653,15 @@ def code_root(cwd, rec, bfile):
     top = repo_root(cwd)
     if top.resolve() != rec and records_of(top) == rec:
         return top
-    if bfile:
-        return repo_root(str(Path(bfile).parent))
-    log(f"CODE-ROOT for {rec}: no binding file was read for the record, so its code paths are read in {top}")
+    if bfile and Path(bfile).parent.name == ".team":
+        return Path(bfile).parent.parent  # <repo>/.team/binding.json, as the locator printed it: no git call
+    # a sidecar team's binding is outside the repository (fix1 F1): ask the locator once, and say when it cannot answer
+    root, why = team_roles.locate("root", str(rec), log, timeout=min(team_roles.RESOLVE_TIMEOUT, left()), env=NAMED_ENV,
+                                  owner=True)
+    if root:
+        return Path(root)
+    log(f"CODE-ROOT for {rec}: the locator gave no project root ({why or 'no answer'}), so its code paths are read "
+        f"in {top}")
     return top
 
 
@@ -1207,8 +1213,7 @@ def record_problems(rname, root, folder, started, binding, code=None):
             unread.append(x)
             return None
         gates = rc.gate_ids(binding, text_at)
-        out += [f"the gate list could not be read: {x} (a `gates` pointer of the binding) cannot be read in {code}"
-                for x in dict.fromkeys(unread)]
+        unchecked = 0  # rows whose gate may be in an unread gate file: not blamed (fix1 F2, F3)
         read = DiskReader(code)
         # records mode: a mutation row's gate may name a driver in the record folder, in the records worktree
         # (runs/<run>/drivers/<file>); only the gate check reads there
@@ -1216,10 +1221,12 @@ def record_problems(rname, root, folder, started, binding, code=None):
         roots = rc.test_roots(binding, contracts)
         for f in sorted(made):
             files = {q.name: q for q in f.iterdir() if q.is_file()}
-            # with a gate file unread, a row's gate may be in it: name the file (above), not the row
-            out += [f"{f.relative_to(root)}: {what}"
-                    for _, _, what in rc.check_folder(files, job, read, gates, roots=roots, open_ok=True, also=also)
-                    if not (unread and NOT_A_GATE in what)]
+            # with a gate file unread, a row's gate may be in it: name the file (below), not the row
+            for _, _, what in rc.check_folder(files, job, read, gates, roots=roots, open_ok=True, also=also):
+                if unread and NOT_A_GATE in what:
+                    unchecked += 1
+                else:
+                    out.append(f"{f.relative_to(root)}: {what}")
             # a findings file this run wrote owes rows this run wrote, not an earlier round's file
             out += [f"{f.relative_to(root)}: {n} was not written during this run (owed by {m})"
                     for r in job["require"] if r.get("per") and r.get("active") is not False
@@ -1229,6 +1236,10 @@ def record_problems(rname, root, folder, started, binding, code=None):
             above = [f] + [p for p in f.parents if p == runs or runs in p.parents]
             if rname == "reviewer" and not any(q.is_file() for d in above for q in d.glob("*contract*.md")):
                 out.append(f"{f.relative_to(root)}: no contract.md here or in a folder above it, inside {folder}")
+        if unchecked:  # named only when it stopped a row's check: a gate file nothing needed is preflight's to report
+            out += [f"the gate list could not be read: {x} (a `gates` pointer of the binding) cannot be read in {code}, "
+                    f"so the gates of {unchecked} row{'s' if unchecked != 1 else ''} were not checked"
+                    for x in dict.fromkeys(unread)]
         return out
     except Exception as e:  # fail open, as the hook does
         log(f"ERROR record check for {rname}: {e!r}")
