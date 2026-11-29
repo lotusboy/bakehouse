@@ -106,6 +106,33 @@ class ScrubFix1(unittest.TestCase):
             self.assertEqual(locator.home_path_lines(f), (2, 2))
 
 
+class ScrubFix2(unittest.TestCase):
+    """fix2 (0.18.1 re-check F10, F11): a root before a glob, brace, quote or $; the count's false alarms."""
+    ROOTS = ["/srv/x/notes-app"]
+
+    def s(self, v):
+        return locator.scrub(v, self.ROOTS)
+
+    def test_f10_a_root_before_a_glob_brace_quote_or_dollar_is_dropped_with_its_slash(self):
+        for v, want in (("/srv/x/notes-app/*.py", "*.py"), ("ls /srv/x/notes-app/{a,b}", "ls {a,b}"),
+                        ("/srv/x/notes-app/$f", "$f"), ("/srv/x/notes-app/'a b'", "'a b'"),
+                        ("/srv/x/notes-app/[ab].py", "[ab].py")):
+            self.assertEqual(self.s(v), want, v)
+
+    def test_f10_a_root_that_ends_a_path_is_still_a_dot(self):
+        for v, want in (("/srv/x/notes-app/", "."), ("cd /srv/x/notes-app/ && ls", "cd . && ls"),
+                        ("(/srv/x/notes-app/)", "(.)"), ("cd '/srv/x/notes-app/'", "cd '.'"),
+                        ("cd /srv/x/notes-app// && ls", "cd . && ls"), ("/srv/x/notes-app:/srv/x/notes-app/bin", ".:bin")):
+            self.assertEqual(self.s(v), want, v)
+
+    def test_f11_the_count_skips_a_relative_path_and_scrubs_own_output(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "l.jsonl"
+            f.write_text("src/home/page.tsx\napp/Users/list.py\n~/a/Users/amy/b\nsee /Users/bob/x\n")
+            self.assertEqual(locator.home_path_lines(f), (1, 4))
+
+
 class RatifyWriter(unittest.TestCase):
     """fix1 (0.18.1 review F1): the ratify ledger is scrubbed like the others."""
 
