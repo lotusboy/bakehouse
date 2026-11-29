@@ -196,6 +196,22 @@ def plain(s: dict, since_arg) -> str:
     return "\n".join(out)
 
 
+def home_paths(project) -> str | None:
+    """One line counting the record lines that still hold an absolute home path (/Users/<name>/ or /home/<name>/),
+    per ledger file, with the first line's number; None when there are none. It reports; it never refuses (0.18.1)."""
+    hits = []
+    for field in locator.LEDGERS:
+        for f in project.read_files(field):
+            n, first = locator.home_path_lines(f)
+            if n:
+                try:
+                    name = f.resolve().relative_to(project.records.resolve()).as_posix()
+                except ValueError:
+                    name = str(f)
+                hits.append(f"{name} {n} (first line {first})")
+    return ("records lines holding an absolute home path: " + "; ".join(hits)) if hits else None
+
+
 def main(argv, root) -> int:
     as_json, since_arg, folder, args = False, None, None, list(argv)
     while args:
@@ -243,4 +259,7 @@ def main(argv, root) -> int:
         print(f"bakehouse status: {e}", file=sys.stderr)
         return 1
     print(json.dumps(s, ensure_ascii=False, indent=2) if as_json else plain(s, since_arg))
+    old = None if as_json else home_paths(project)
+    if old:
+        print(old)
     return 0

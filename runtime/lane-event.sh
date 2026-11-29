@@ -21,9 +21,11 @@ OUT="$(env -u CLAUDE_PROJECT_DIR python3 "${HERE}/locator.py" --write lanes_ledg
   [ $? -eq 3 ] && echo "lane-event: $REPO has no team (no .team/binding.json)" >&2
   exit 1; }
 mkdir -p "$(dirname "$OUT")"
-python3 - "$OUT" "$@" <<'PY'
+python3 - "$HERE" "$OUT" "$REPO" "$@" <<'PY'
 import datetime, json, os, sys
-out, kind, *pairs = sys.argv[1:]
+sys.path.insert(0, sys.argv.pop(1))
+import locator
+out, repo, kind, *pairs = sys.argv[1:]
 KINDS = {"lane-opened", "lane-closed", "footprint-judged", "resource-waited", "resource-started",
          "resource-ended", "merge", "remeasure", "question-asked", "question-answered"}
 if kind not in KINDS:
@@ -42,5 +44,5 @@ for p in pairs:
         pass
     ev[k] = v
 with open(out, "a", encoding="utf-8") as f:
-    f.write(json.dumps(ev, ensure_ascii=False, sort_keys=True) + "\n")
+    f.write(json.dumps(locator.scrub(ev, locator.record_roots(out, repo)), ensure_ascii=False, sort_keys=True) + "\n")
 PY

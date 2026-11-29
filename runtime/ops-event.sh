@@ -107,6 +107,6 @@ if outcome == "turn-cap":
     ev["turnsBriefed"], ev["turnCap"] = num(m.group(1)), int(m.group(2))
 if gate:
     ev["gate"] = gate
-ev = ops_ledger.append(Path(out), lambda events: ev)
+ev = ops_ledger.append(Path(out), lambda events: ev, roots=[repo])
 print(json.dumps(ev, ensure_ascii=False))
 PY

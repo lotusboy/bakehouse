@@ -27,6 +27,8 @@ import subprocess
 import time
 from pathlib import Path
 
+import locator
+
 try:
     import fcntl
 except (
@@ -83,17 +85,18 @@ def lines_of(raw: bytes) -> list:
     return [x for x in raw.split(b"\n") if x.strip()]
 
 
-def append(path: Path, make, start: bool = False, then=None) -> dict:
+def append(path: Path, make, start: bool = False, then=None, roots=()) -> dict:
     """Append make(earlier events) as one line, under the lock. make may raise to write nothing; it gets
     None for a line it cannot read. With start, or once an earlier line is chained, the event gets
     prev: the sha256 of the last line (None on an empty ledger). then(line bytes), when given, runs
-    after the write, still under the lock (the anchor's commit)."""
+    after the write, still under the lock (the anchor's commit). The line is scrubbed of absolute paths first
+    (locator.scrub, against the ledger's repositories and roots), so prev and the anchor hash the bytes written."""
     path.parent.mkdir(parents=True, exist_ok=True)
     with locked(path):
         raw = path.read_bytes() if path.exists() else b""
         lines = lines_of(raw)
         events = [parse(x) for x in lines]
-        ev = make(events)
+        ev = locator.scrub(make(events), locator.record_roots(path, *roots))
         if start or any(chained(e) for e in events):
             ev = dict(ev, prev=line_sha(lines[-1]) if lines else None)
         torn = b"\n" if raw and not raw.endswith(b"\n") else b""

@@ -227,7 +227,13 @@ def write_whole(path, text):
     os.replace(tmp, path)
 
 
+def roots(project) -> list:
+    """The repository roots a path in this project's records is made relative to (locator.scrub)."""
+    return locator.record_roots(project.records, project.root)
+
+
 def append(project, event):
+    event = locator.scrub(event, roots(project))  # no absolute home paths in a record
     with locked(project):
         _append(project, event)
     if locator.records_format(project.records) != locator.FORMAT:
@@ -1012,7 +1018,7 @@ def render(project):
             out.append(f"- **Later ({o['ts'][:10]}):** {o['verdict']}, shown by {o['by']}"
                        + (f" ({o['pointer']})" if o.get("pointer") else "") + ".")
         out.append("")
-    write_whole(project.decisions_view, "\n".join(out))
+    write_whole(project.decisions_view, locator.scrub("\n".join(out), roots(project)))  # clean even where older lines are not
 
 
 def cmd_render(a):

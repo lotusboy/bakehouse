@@ -542,6 +542,63 @@ def records_owner(folder, env=os.environ) -> Project | None:
     return project if project is not None and project.records.resolve() == top.resolve() else None
 
 
+# No home paths in records (0.18.1): every path bakehouse writes into a record is relative to the repository root it is
+# under, or ~/... under a home folder outside every root. A path is matched only at its start (not inside another).
+_EDGE = r"(?<![\w.~/-])"
+_HOMES = re.compile(_EDGE + r"/(?:Users|home)/[^/\s\"'`]+(?=/|$|[^\w.-])")
+
+
+def scrub(value, roots=()):
+    """A copy of a JSON-able value with only its strings changed: inside each string, an absolute path under one of
+    roots becomes relative to the longest such root (the root itself becomes "."); any other path under a home folder
+    (/Users/<name>, /home/<name>, or $HOME) becomes ~/...; every other path is left alone."""
+    if isinstance(value, dict):
+        return {k: scrub(v, roots) for k, v in value.items()}
+    if isinstance(value, list):
+        return [scrub(v, roots) for v in value]
+    if not isinstance(value, str) or "/" not in value:
+        return value
+    forms = set()
+    for r in roots:
+        if r:
+            forms |= {str(r).rstrip("/"), os.path.realpath(str(r))}
+    forms |= {f[len("/private"):] for f in forms if f.startswith("/private/")}
+    for r in sorted((f for f in forms if f and f != "/"), key=len, reverse=True):
+        value = re.sub(_EDGE + re.escape(r) + r"(/|(?=$|[^\w.-]))",
+                       lambda m: "" if m.group(1) else ".", value)
+    home = os.environ.get("HOME", "").rstrip("/")
+    for h in sorted({home, os.path.realpath(home)} if home and home != "/" else set(), key=len, reverse=True):
+        value = re.sub(_EDGE + re.escape(h) + r"(?=/|$|[^\w.-])", "~", value)
+    return _HOMES.sub("~", value)
+
+
+def record_roots(path, *more) -> list:
+    """The repository roots a record file's writer knows: the repo that holds path (the records worktree), its main
+    clone (git's common dir), and any more given (the project's own repo)."""
+    here = Path(path)
+    while not here.is_dir() and here != here.parent:
+        here = here.parent
+    roots = [str(m) for m in more if m]
+    top = _git(here, "rev-parse", "--show-toplevel")
+    if top:
+        roots.append(top)
+        common = _git(here, "rev-parse", "--path-format=absolute", "--git-common-dir")
+        if common and Path(common).name == ".git":
+            roots.append(str(Path(common).parent))
+    return roots
+
+
+def home_path_lines(path) -> tuple:
+    """(how many lines of a record file still hold an absolute home path, the first one's number); (0, None) when
+    none do or the file is missing."""
+    try:
+        lines = Path(path).read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return 0, None
+    hit = [n for n, line in enumerate(lines, 1) if _HOMES.search(line)]
+    return len(hit), (hit[0] if hit else None)
+
+
 def main(argv) -> int:
     owner = bool(argv) and argv[0] == "--owner"
     argv = argv[1:] if owner else argv

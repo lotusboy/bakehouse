@@ -113,6 +113,7 @@ def read_events(project):
 
 
 def append(project, event):
+    event = locator.scrub(event, locator.record_roots(project.records, project.root))  # no absolute home paths
     p = project.write_file("spend_ledger")  # the ledger, or this writer's own file; resolve_project(write=True) checked it
     p.parent.mkdir(parents=True, exist_ok=True)
     with p.open("a", encoding="utf-8") as f:
@@ -389,6 +390,7 @@ def stub_lesson(project, a, here):
              f"- **Predicted:** {predicted}; {size}.\n"
              f"- **Actual:** {result}; {used} tokens ({a.source}); outcome {a.outcome}.\n"
              f"- **Lesson:** TODO — what to do differently with this tool, or the tool this shows we need.\n")
+    entry = locator.scrub(entry, locator.record_roots(path, project.root))  # no absolute home paths
     with path.open("a", encoding="utf-8") as f:
         f.write(entry)
     return f"TOOLS.md: lesson stub added for {a.agent} ({a.outcome}); write the lesson before the next dispatch"
