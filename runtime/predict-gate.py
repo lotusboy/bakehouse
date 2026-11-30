@@ -902,44 +902,57 @@ class NoMerge(Exception):
     """git merge-tree --write-tree failed for another reason (its first error line)."""
 
 
-def default_head(repo: Path, b: dict, wo: str) -> tuple[str | None, str, str | None]:
-    """(the ref --merged reads as the default branch, its name for the notes, a refusal or None). A remote called
-    origin: origin/HEAD's branch, refused when origin/HEAD is unset; remotes but none called origin: refused. No
-    remote: the checkout's branch, refused when HEAD is detached or on the work order's job branch
-    (binding.branches.change, filled as change.md step 3 fills it, ignoring case)."""
+def default_head(repo: Path, b: dict, wo: str) -> tuple[str | None, str, str | None, str | None]:
+    """(the ref --merged reads as the default branch, its short name for the notes, a refusal or None, a note or
+    None). A remote called origin: origin/HEAD's branch, refused when origin/HEAD is unset; remotes but none called
+    origin: refused. No remote: the checkout's branch, refused when HEAD is detached or on a job branch
+    (binding.branches.change with each placeholder read as any text, ignoring case). A pattern that starts with a
+    placeholder would match any branch, so it refuses only this work order's own job branch (its {id} filled with
+    the work order, every other placeholder any text), and the note says other job branches cannot be told apart.
+    A pattern that starts with a placeholder and has no {id} refuses nothing, with the same note."""
     remotes = git(repo, "remote", check=False).stdout.split()
     if remotes:
         if "origin" not in remotes:
             return None, "", (f"this repository's remotes ({', '.join(remotes)}) include none called origin, so "
-                              "--merged cannot tell which branch is the default one (it reads origin/HEAD)")
+                              "--merged cannot tell which branch is the default one (it reads origin/HEAD)"), None
         r = git(repo, "symbolic-ref", "-q", "refs/remotes/origin/HEAD", check=False).stdout.strip()
         if not r.startswith("refs/remotes/origin/") or git(repo, "rev-parse", "-q", "--verify", r,
                                                            check=False).returncode:
             return None, "", ("origin/HEAD is not set, so --merged cannot tell which branch is the default one: set "
                               "it once with `git remote set-head origin <the branch pull requests go into>` (`git "
-                              "remote set-head origin -a` asks the remote, over the network), then run it again")
-        return r, r.removeprefix("refs/remotes/"), None
+                              "remote set-head origin -a` asks the remote, over the network), then run it again"), None
+        return r, r.removeprefix("refs/remotes/"), None, None
     branch = git(repo, "symbolic-ref", "-q", "--short", "HEAD", check=False).stdout.strip()
     if not branch:
         return None, "", ("this repository has no remote, so --merged reads the checkout's branch as the default one, "
-                          "and HEAD is detached: check out the default branch, then run it again")
+                          "and HEAD is detached: check out the default branch, then run it again"), None
+    name = f"the checkout's branch {branch}"
     change = b.get("branches").get("change") if isinstance(b.get("branches"), dict) else None
-    if isinstance(change, str) and change.startswith("{"):
-        return "HEAD", (f"the checkout's branch {branch}; binding.branches.change ({change}) starts with a placeholder, "
-                        "so a job branch cannot be told from the default one: run --merged on the default branch"), None
-    if isinstance(change, str):
-        job = re.sub(r"\{(\w+)\}", "*", change)  # any work order's job branch, this one's or the next one's
-        if fnmatch.fnmatchcase(branch.lower(), job.lower()):
-            return None, "", (f"this repository has no remote, so --merged reads the checkout's branch as the default "
-                              f"one, and the checkout is on {branch}, a job's branch (binding.branches.change): "
-                              "check out the default branch, then run it again")
-    return "HEAD", f"the checkout's branch {branch}", None
+    if not isinstance(change, str):
+        return "HEAD", name, None, None
+    loose = change.startswith("{")
+    if loose:  # read as any text, a leading placeholder matches every branch: only this work order's own is told
+        job = re.sub(r"\{(\w+)\}", lambda m: wo if m.group(1) == "id" else "*", change)
+    else:  # any work order's job branch, this one's or the next one's
+        job = re.sub(r"\{(\w+)\}", "*", change)
+    if (not loose or "{id}" in change) and fnmatch.fnmatchcase(branch.lower(), job.lower()):
+        whose = "this work order's job branch" if loose else "a job's branch"
+        return None, "", (f"this repository has no remote, so --merged reads the checkout's branch as the default "
+                          f"one, and the checkout is on {branch}, {whose} (binding.branches.change): "
+                          "check out the default branch, then run it again"), None
+    if loose:
+        return "HEAD", name, None, (f"binding.branches.change ({change}) starts with a placeholder, so another "
+                                    "work order's job branch cannot be told from the default one: run --merged on "
+                                    "the default branch")
+    return "HEAD", name, None, None
 
 
 def merged_at(repo: Path, commit: str, head: str, roots: list) -> tuple[bool, list]:
     """(True, []) when merging head into commit changes nothing under the code roots: commit already held every
     change head made since their merge base. Else (False, the files under the roots the merge would change or that
-    conflict). A conflict outside the roots does not count. OldGit when git cannot run `merge-tree --write-tree`; NoMerge when it fails otherwise."""
+    conflict). A conflict outside the roots does not count itself. While the merge would change anything or conflicts,
+    each file the job changed under the roots that the commit no longer holds counts (the commit moved it out of the
+    roots, so the job's change would land outside them). OldGit when git cannot run `merge-tree --write-tree`; NoMerge when it fails otherwise."""
     p = subprocess.run(["git", "-C", str(repo), "merge-tree", "--write-tree", "-z", "--name-only", commit, head],
                        capture_output=True, check=False)
     if p.returncode not in (0, 1):
@@ -957,7 +970,24 @@ def merged_at(repo: Path, commit: str, head: str, roots: list) -> tuple[bool, li
              .stdout.decode("utf-8", "replace").split("\0") if x]
     # a conflict git resolves without markers (a binary file, a delete against a change) leaves the commit's own
     # file in the merged tree, so the diff misses it: a conflicted path under the roots counts as a change
-    files += [f for f in conflicted if f not in files and any(f == r or f.startswith(r + "/") for r in tops)]
+    def under(f):
+        return any(f == r or f.startswith(r + "/") for r in tops)
+
+    files += [f for f in conflicted if f not in files and under(f)]
+    base = None
+    if conflicted or tree != git(repo, "rev-parse", f"{commit}^{{tree}}").stdout.strip():
+        base = git(repo, "merge-base", commit, head, check=False).stdout.strip()
+    if base:
+        # the commit moved a file the job changed out of the roots: the merge carries the job's change to the new
+        # path, outside the roots, and the merged tree holds nothing under them to differ. While the merge would
+        # still change something, or conflicts, a file the job changed under the roots that the commit no longer
+        # holds counts as a change
+        def names(*args):
+            return [x for x in subprocess.run(["git", "-C", str(repo), *args], capture_output=True, check=False)
+                    .stdout.decode("utf-8", "replace").split("\0") if x]
+        held = set(names("ls-tree", "-r", "-z", "--name-only", commit, "--", *roots))
+        files += [f for f in names("diff", "-z", "--name-only", "--no-renames", "--diff-filter=AMT", base, head,
+                                   "--", *roots) if f not in held and f not in files]
     return not files, files
 
 
@@ -995,9 +1025,15 @@ def merge_refusals(repo: Path, ledger, wo: str, roots: list | None, form, b: dic
     changes to the same files and a later revert all pass. Every refusal here is the owner's to override."""
     if not roots:
         return [], ["the binding names no code roots, so the merge of the code was not checked"]
-    target, name, why = default_head(repo, b, wo)
+    target, name, why, note = default_head(repo, b, wo)
     if why:
         return [why], []
+    refusals, notes = merge_check(repo, ledger, wo, roots, form, target, name)
+    return refusals, notes + ([note] if note else [])
+
+
+def merge_check(repo: Path, ledger, wo: str, roots: list, form, target: str, name: str) -> tuple[list, list]:
+    """merge_refusals once the default branch is known: target, the ref; name, its short name for the lines."""
     head = trees = None
     _, evs, _ = sealed_state(ledger, wo)
     measured = [e for e in evs if e.get("kind") in ("sealed", "revised") and e.get("fileKind") == "measured"
@@ -1023,8 +1059,10 @@ def merge_refusals(repo: Path, ledger, wo: str, roots: list | None, form, b: dic
     base = git(repo, "merge-base", target, head, check=False).stdout.strip()
     walk = git(repo, "rev-list", "--first-parent", "--reverse", target, *([f"^{base}"] if base else []),
                "--", *roots).stdout.split()
+    # the tip too: a commit that carried the change to a file moved out of the roots touches none of them
+    tip = git(repo, "rev-parse", target).stdout.strip()
     try:
-        for c in ([base] if base else []) + walk[:MERGE_WALK_CAP]:
+        for c in ([base] if base else []) + walk[:MERGE_WALK_CAP] + ([] if tip in walk[:MERGE_WALK_CAP] else [tip]):
             if merged_at(repo, c, head, roots)[0]:
                 return [], [f"the code head of {wo}, {head[:8]} ({how}), is not an ancestor of the default branch "
                             f"({name}), and {c[:8]} on its first-parent line already held every change it made under the code roots: "
