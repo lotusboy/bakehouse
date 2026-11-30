@@ -923,6 +923,9 @@ def default_head(repo: Path, b: dict, wo: str) -> tuple[str | None, str, str | N
         return None, "", ("this repository has no remote, so --merged reads the checkout's branch as the default one, "
                           "and HEAD is detached: check out the default branch, then run it again")
     change = b.get("branches").get("change") if isinstance(b.get("branches"), dict) else None
+    if isinstance(change, str) and change.startswith("{"):
+        return "HEAD", (f"the checkout's branch {branch}; binding.branches.change ({change}) starts with a placeholder, "
+                        "so a job branch cannot be told from the default one: run --merged on the default branch"), None
     if isinstance(change, str):
         job = re.sub(r"\{(\w+)\}", "*", change)  # any work order's job branch, this one's or the next one's
         if fnmatch.fnmatchcase(branch.lower(), job.lower()):
@@ -935,19 +938,25 @@ def default_head(repo: Path, b: dict, wo: str) -> tuple[str | None, str, str | N
 def merged_at(repo: Path, commit: str, head: str, roots: list) -> tuple[bool, list]:
     """(True, []) when merging head into commit changes nothing under the code roots: commit already held every
     change head made since their merge base. Else (False, the files under the roots the merge would change or that
-    conflict: a conflicted file holds its conflict markers in the merged tree, so it differs). A conflict outside the
-    roots does not count. OldGit when git cannot run `merge-tree --write-tree`; NoMerge when it fails otherwise."""
-    p = subprocess.run(["git", "-C", str(repo), "merge-tree", "--write-tree", commit, head], capture_output=True,
-                       check=False)
+    conflict). A conflict outside the roots does not count. OldGit when git cannot run `merge-tree --write-tree`; NoMerge when it fails otherwise."""
+    p = subprocess.run(["git", "-C", str(repo), "merge-tree", "--write-tree", "-z", "--name-only", commit, head],
+                       capture_output=True, check=False)
     if p.returncode not in (0, 1):
         if p.returncode == 129 or b"usage" in p.stderr.lower():
             raise OldGit(git(repo, "--version", check=False).stdout.strip() or "this git")
         raise NoMerge((p.stderr.decode("utf-8", "replace").strip().split("\n") or [""])[0]
                       or f"exit {p.returncode}")
-    tree = p.stdout.split(b"\n", 1)[0].decode().strip()
+    # -z --name-only: the tree id, then each conflicted path, each ended by NUL, then an empty field
+    first = p.stdout.split(b"\0\0", 1)[0].split(b"\0")
+    tree = first[0].decode().strip()
+    tops = [r.rstrip("/") for r in roots]
+    conflicted = [x.decode("utf-8", "replace") for x in first[1:] if x] if p.returncode == 1 else []
     files = [x for x in subprocess.run(["git", "-C", str(repo), "diff", "-z", "--name-only", "--no-renames", commit,
                                         tree, "--", *roots], capture_output=True, check=False)
              .stdout.decode("utf-8", "replace").split("\0") if x]
+    # a conflict git resolves without markers (a binary file, a delete against a change) leaves the commit's own
+    # file in the merged tree, so the diff misses it: a conflicted path under the roots counts as a change
+    files += [f for f in conflicted if f not in files and any(f == r or f.startswith(r + "/") for r in tops)]
     return not files, files
 
 
@@ -1772,7 +1781,7 @@ def run_close(wo: str, repo_arg: str | None, binding_arg: str | None, merged: bo
                 print(f"OVERRIDE REFUSED: {why}")
             print("Result: REFUSED. The work order does not close. Owner-approved exception only: "
                   f'{CLOSE_OVERRIDE}="<reason> | covers: <the ids of the refusals you accept>" predict-gate.sh '
-                  f"close {wo}{' --merged' if merged else ''}; it must name every refusal id above" + (" (the full close; --merged has no override for the record's hashes)" if shut else ""))
+                  f"close {wo}{' --merged' if merged and not shut else ''}; it must name every refusal id above" + (" (the full close; --merged has no override for the record's hashes)" if shut else ""))
             refusal_event("predict-gate:close", "work order close refused",
                           "work order close refused | refused: " + "; ".join(f"{refusal_id(r)} {r}" for r in refused),
                           wo, len(refused), repo, whole=True)
