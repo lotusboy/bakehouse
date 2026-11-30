@@ -505,12 +505,21 @@ After the pull request that carries the job's branch **has merged**:
   field in `approvals.json`, and commit that one file by its path. A consumed approval never starts
   a job again.
 - **The owner's repo**: the engineer's result entry marks the item done. Check that it is there on
-  `origin/<default>`. Run `predict-gate.sh close <id> --merged` on the merged default branch. It
-  checks one thing: the record's files at the default branch's head hash to the sha256 values in
-  step 9's `work-order-closed` line (after an overridden close, the files of the rounds it overrode
-  too). It does not re-run the history, trailer or named-baseline checks,
-  so a squash merge closes too. With no step-9 line, it says so and refuses. It writes a `note` line,
-  not a second close. The work order is not done until it exits 0.
+  `origin/<default>`. Run `git fetch`, then `predict-gate.sh close <id> --merged` on the merged
+  default branch. It checks that the record's files at `HEAD` (in records mode, the records
+  worktree's `HEAD`) hash to the sha256 values in step 9's `work-order-closed` line (after an
+  overridden close, the files of the rounds it overrode too). It does not re-run the history, trailer
+  or named-baseline checks, so a squash merge closes too. With no step-9 line, it says so and refuses.
+  In records mode it also checks that the code is merged: at some commit on the default branch's
+  first-parent line (`origin/HEAD`'s branch; with no remote, the checkout's branch), the code roots
+  held every change the work order made. A merge, a fast-forward, a squash, a rebase, a later change
+  to the same lines and a later revert all pass. Before the merge, and after a squash that left a
+  file out, it refuses and names the files. Its other stops name their fix: `origin/HEAD` not set
+  (`git remote set-head origin <branch>`); no remote, and the checkout detached or on the job's
+  branch (check out the default branch); a code head not in this clone whose branch was deleted
+  (fetch the host's pull-request ref); git older than 2.38. The owner's override clears a stop on the
+  code's merge; a changed record has none. It writes a `note` line, not a second close. The work
+  order is not done until it exits 0.
 - Commit the ops ledger when it changed, by its path, with `git -C {records}`.
 
 ## The predicted-moves gate

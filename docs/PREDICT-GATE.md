@@ -316,14 +316,48 @@ format 2 close reads `ops/events.jsonl` and then every writer file, and writes t
 `ops/events/<writer>.jsonl` ([PROJECT-TEAM.md, "One records file per writer"](./PROJECT-TEAM.md#one-records-file-per-writer)).
 
 **Step 10: `close <work-order> --merged`.** After the merge, `/bakehouse:change` step 10 runs close
-with `--merged` on the default branch. It checks one thing: each file the work order's latest
-`work-order-closed` event hashed hashes the same at `HEAD` (in records mode, the records worktree's
-`HEAD`, where the close hashed them). An overridden close hashes the files of each round it read and
-overrode too, marked `overridden`, so `--merged` compares them like passed pairs. It does not run the history, trailer,
-named-baseline or code-order checks again, so a squash merge (which folds every trailer into one
-commit) closes. It refuses, saying why, when there is no such event, when that event hashes no
-file, and when a file differs or is missing. It has no override: the full close's override is the
-owner's exception. A pass writes a `note` event, never a second `work-order-closed` event. Close also unsets `OPS_TS` and `OPS_COMMIT`, the backfill variables: a close is stamped
+with `--merged` on the default branch. It checks the record, and in records mode the code's merge.
+
+1. **The record.** Each file the work order's latest `work-order-closed` event hashed hashes the same
+   at the checkout's `HEAD` (in records mode, the records worktree's `HEAD`, where the close hashed
+   them). An overridden close hashes the files of each round it read and overrode too, marked
+   `overridden`, so `--merged` compares them like passed pairs. It does not run the history, trailer,
+   named-baseline or code-order checks again, so a squash merge (which folds every trailer into one
+   commit) closes. It refuses, saying why, when there is no such event, when that event hashes no
+   file, and when a file differs or is missing. These refusals have no override: the full close's
+   override is the owner's exception.
+2. **The code's merge (records mode only).** In tree mode the record is in the code branch, so its
+   hashes prove the merge. In records mode the record is on the records branch, which a merge does
+   not change. So `--merged` also checks that at some commit on the default branch's first-parent
+   line, the code roots held every change the work order made.
+   - **The default branch** is `origin/HEAD`'s branch. When `origin/HEAD` is not set, it refuses and
+     names the fix: `git remote set-head origin <branch>` (`-a` asks the remote, over the network).
+     A repository with remotes but none called `origin` refuses too. With no remote, it is the
+     checkout's branch, and the note names it. It refuses when `HEAD` is detached, or on the work
+     order's job branch (`binding.branches.change`, filled as `/bakehouse:change` step 3 fills it).
+   - **The code head** is the `head` of the latest measured seal. Unsealed, it is the latest commit
+     under the code roots whose subject names the work order and that is not on the default branch,
+     on any local or remote branch except the records branch. When there is none, nothing is left to
+     merge: it passes, with a note.
+   - **It passes** when the code head is an ancestor of the default branch (a merge or a
+     fast-forward). Otherwise it takes the merge base, then each first-parent commit of the default
+     branch since then that touches the code roots, oldest first, at most 300. At each it runs
+     `git merge-tree --write-tree <commit> <code head>`. It passes at the first commit where that
+     merge is clean and changes nothing under the code roots. So a squash, a rebase after the default
+     branch moved, a later change to the same lines, and a squash later reverted all pass.
+   - **It refuses** when no such commit is found, and names the files that merging the code head at
+     the default branch would still change: before the merge, or after a squash that left a file
+     out. Past the cap of 300 commits, it refuses and says how many it walked.
+   - **A code head not in the repository** (a host squash, its branch deleted, never fetched) passes
+     when the code roots at one of the latest 500 first-parent commits of the default branch are the
+     trees its measured seal recorded (`headTrees`). Otherwise it refuses: fetch the branch, or the
+     host's pull-request ref.
+   - **git older than 2.38** cannot run `git merge-tree --write-tree`. It refuses and names the git
+     version found.
+   - **The owner's override** (below) clears these refusals of the code's merge, but only when the
+     same run has no refusal of the record's hashes.
+
+A pass writes a `note` event, never a second `work-order-closed` event. Close also unsets `OPS_TS` and `OPS_COMMIT`, the backfill variables: a close is stamped
 with its own time and the repository's own commit.
 
 **The owner's exception:** `PREDICT_GATE_CLOSE_OVERRIDE="<reason> | covers: <refusal id>,..."

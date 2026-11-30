@@ -1814,6 +1814,16 @@
    "proof": "test_predict_gate.CloseMerged.test_merged_close_refuses_with_no_step_9_close"
   },
   {
+   "id": "bakehouse-change-81",
+   "file": "commands/change.md",
+   "sentences": [
+    "Before the merge, and after a squash that left a file out, it refuses and names the files."
+   ],
+   "enforcer": "code",
+   "proof": "test_close_faults.MergedRefusesUnmergedCode.test_a_squash_that_left_a_file_out_refuses_and_names_it",
+   "note": "0.18.5: records mode only; before the merge: test_close_faults.MergedRefusesUnmergedCode.test_before_the_merge_merged_refuses_and_names_the_files"
+  },
+  {
    "id": "bakehouse-change-62",
    "file": "commands/change.md",
    "sentences": [
