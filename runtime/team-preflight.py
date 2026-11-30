@@ -23,7 +23,8 @@ contracts (`records`, runtime/records-check.py), has a well-formed `mutation`
 block when it has one (runtime/mutate.py), says where the run folders are with a `runs` the locator reads
 ("records" or "tree", and "records" never beside `reviews`; runtime/locator.py runs_mode; a binding with `reviews`
 and no `runs` is noted), has a `mainFollows` of the form {"branch": "<a branch>"} when it has one
-(runtime/locator.py main_follows), and uses only the closed placeholder list; 3 every path
+(runtime/locator.py main_follows), and uses only the closed placeholder list (a careLimits.paths glob that can
+match nothing under a code root is noted); 3 every path
 field (each `records.codeRoots` entry among them, which is never a git pathspec or a glob; `reviews` by the
 role hook's rule, locator.reviews_problem), and every test
 path the `mutation` block names, exists in the checkout, and the main clone has the branch `mainFollows`
@@ -363,6 +364,31 @@ def check_signal_rules(sig, repo, job):
     return fails, notes
 
 
+def care_notes(b):
+    """Check 2's notes: each careLimits.paths glob that can match nothing under a code root. A work order that
+    changes only such files commits no code under the roots, so seal-code finds nothing to seal. A glob can match
+    under a root when its text before the first wildcard is under the root, or the root's path starts with it."""
+    care = b.get("careLimits")
+    globs = care.get("paths") if isinstance(care, dict) else None
+    try:
+        roots = locator.code_roots(b)
+    except locator.BadCodeRoots:
+        return []  # check 2 names the form
+    if not roots or not isinstance(globs, list):
+        return []
+    tops = [r.rstrip("/") for r in roots if isinstance(r, str)]
+    notes = []
+    for g in globs:
+        if not isinstance(g, str) or not g:
+            continue  # the door names a malformed careLimits
+        lead = re.split(r"[*?\[]", g, 1)[0]
+        if not any(lead.startswith(t + "/") or (t + "/").startswith(lead) for t in tops):
+            notes.append(f"check 2: careLimits.paths '{g}' is under no code root ({', '.join(roots)}): a work order "
+                         "that changes only files it matches commits no code under the code roots, so seal-code "
+                         "finds nothing to seal; if those files are code, add their folder to the code roots")
+    return notes
+
+
 def check_main_follows(b, repo):
     """Check 2: a `mainFollows` is {"branch": "<a branch>"} (locator.main_follows). Check 3: the main clone has that
     branch (locator.main_tip), the one the first baseline's seal reads."""
@@ -473,6 +499,7 @@ def main(argv):
         f4, notes = check_pointers(b, repo, job)
         fails += f4
     fails += check_main_follows(b, repo)
+    notes += care_notes(b)
     if "reviews" in b and "runs" not in b:
         notes.append('check 2: the run folders stay in the code tree, under "reviews": the binding names "reviews" '
                      'and no "runs"; add "runs": "tree" to say so')
