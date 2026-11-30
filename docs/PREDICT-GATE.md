@@ -352,8 +352,11 @@ with `--merged` on the default branch. It checks the record, and in records mode
      counts as a change, even one git resolves without markers (a binary file, a delete against a
      change); a conflict outside them does not count itself. When the default branch moved a file the
      job changed out of the code roots, the merge would carry the job's change to the new path, outside
-     the roots: while the merge would change anything or conflicts, each file the job changed under the
-     roots that the commit no longer holds counts as a change (0.18.6). So a
+     the roots: each file the job changed under the roots that the commit no longer holds counts as a
+     change when the merge would change or conflict the path it moved to (found with `git diff -M` from the
+     merge base), or when no move is found (0.18.6). So a squash that carried the job's change into the
+     moved file passes. A known limit: when the default branch changes that line again after such a squash,
+     and the squash itself touched no code root, it refuses; the owner's override clears it. So a
      squash, a rebase after the default branch moved, a later change to the same lines, and a squash
      later reverted all pass. A squash or rebase whose conflict was resolved by hand, other than as
      the job had it, refuses; the owner's override clears it.

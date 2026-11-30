@@ -50,10 +50,11 @@ dispatches, plus the PM session that runs them.
 Measured on one real project (one owner, a data pipeline whose outputs scripts can measure), 27 Oct to 29 Nov 2026,
 from its spend ledger (the harness's token counts; the PM session is not included):
 
-- 226 work orders used agents: 1,063 agent runs, 159.5M tokens, about 34M a week.
+- 226 work orders used agents: 1,063 agent runs, 159.5M tokens, about 33M a week.
 - Per work order: median 523k tokens; the middle half 274k to 823k; 1 in 10 above 1.2M.
 - Median 3 agent runs per work order; 47 of the 226 ran with one agent.
-- Engineers took 45% of the tokens and reviewers 26%. Fix rounds after a review took 30%.
+- Engineers took 45% of the tokens and reviewers 26%. Fix rounds after a review took 30% of all tokens, counted
+  across roles.
 
 Each work order's agents run inside a spend wave with a ceiling set before it starts. `spend.sh` warns at 80% and
 stops at 100%; a raise needs the owner's decision.

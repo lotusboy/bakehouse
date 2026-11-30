@@ -1491,7 +1491,8 @@ A ceiling raise the owner approves keeps the wave: `spend.sh wave raise <wave> -
 writes one `wave-raise` line (the new ceiling, the one it replaces, the decision), so one chain's spend stays in one
 wave (0.18.6). The wave must be open and the new ceiling above the old one. The decision is the owner's, in this
 project's decision ledger: its latest answer is not an assumed one, and it chose the ask's approving option (an ask
-with no approving option: answered agreed true). Each refusal is gate `spend:wave-raise` and writes nothing.
+with no approving option: answered agreed true). A decision approves one raise: a decision an earlier raise
+names is refused. Each refusal is gate `spend:wave-raise` and writes nothing.
 Before 0.18.6 a raise was a new wave (close the wave, open one with the new ceiling); those waves stay as they are.
 
 ### Decision triggers
