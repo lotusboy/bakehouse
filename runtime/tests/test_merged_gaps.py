@@ -98,6 +98,68 @@ class F1RenamedOutOfTheRoots(cf.Merge):
         rc, out = self.merged()
         self.assertEqual(rc, 0, out)
 
+
+class Fix1MovedPath(cf.Merge):
+    """0.18.6 review F1: a file the job changed that the commit moved out of the roots counts only when the merge
+    changes or conflicts the path it moved to (or no move is found)."""
+
+    moved_out = F1RenamedOutOfTheRoots.moved_out
+
+    def squash_carried(self, doc_main=None):
+        self.commit("a module", BEFORE)
+        self.sealed_job(dict(JOB, **{"doc.txt": "job\n"}))
+        if doc_main:
+            self.commit("main's doc", {"doc.txt": doc_main})
+        self.moved_out(3)
+        self.commit("Squashed job: its line carried into the moved file, its doc left out",
+                    {"vendor/mod.py": "a = 2\nb = 1\nc = 1\nd = 1\n"})
+
+    def test_a_squash_carried_into_the_moved_file_that_left_a_doc_out_passes(self):
+        self.squash_carried()
+        rc, out = self.merged()
+        self.assertEqual(rc, 0, out)
+
+    def test_the_same_with_the_doc_changed_on_both_sides_passes(self):
+        self.squash_carried(doc_main="main\n")
+        rc, out = self.merged()
+        self.assertEqual(rc, 0, out)
+
+    def test_before_the_squash_with_a_doc_conflict_still_refuses_naming_the_moved_file(self):
+        self.commit("a module", BEFORE)
+        self.sealed_job(dict(JOB, **{"doc.txt": "job\n"}))
+        self.commit("main's doc", {"doc.txt": "main\n"})
+        self.moved_out(1)
+        rc, out = self.merged()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("src/mod.py", out)
+
+    def test_a_binary_file_moved_out_and_changed_on_both_sides_refuses_before_the_merge(self):
+        body = "".join(f"row {i}\x00\n" for i in range(200))
+        self.commit("a binary", {"src/blob.dat": body})
+        self.sealed_job({"src/blob.dat": body.replace("row 7\x00", "row J\x00")})
+        self._commit(self.repo, "main moves and changes it", {"vendor/blob.dat": body.replace("row 7\x00", "row M\x00")},
+                     rm=["src/blob.dat"])
+        rc, out = self.merged()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("src/blob.dat", out)
+
+    def test_a_file_moved_and_rewritten_past_recognition_counts(self):
+        self.commit("a module", BEFORE)
+        self.sealed_job(JOB)
+        self._commit(self.repo, "main replaces mod", {"vendor/other.py": "z = 9\n"}, rm=["src/mod.py"])
+        rc, out = self.merged()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("src/mod.py", out)
+
+    def test_known_limit_main_changing_the_moved_line_again_after_the_squash_refuses_and_the_override_clears_it(self):
+        self.commit("a module", BEFORE)
+        self.sealed_job(JOB)
+        self.moved_out(3)
+        self.commit("Squashed job into the moved file", {"vendor/mod.py": "a = 2\nb = 1\nc = 1\nd = 1\n"})
+        self.commit("main changes the line again", {"vendor/mod.py": "a = 5\nb = 1\nc = 1\nd = 1\n"})
+        out = self.refused_then_overridden()
+        self.assertIn("src/mod.py", out)
+
 class F2PlaceholderPatternOwnBranch(cf.Merge):
     binding = dict(rf.BINDING, branches={"change": "{id}-{name}"})
 

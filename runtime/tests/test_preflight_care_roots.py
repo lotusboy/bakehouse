@@ -33,6 +33,14 @@ class CareLimitsUnderCodeRoots(tp.Fixture):
     def test_a_folder_that_only_starts_like_a_root_is_noted(self):
         self.assertEqual(len(self.notes(["docsx/**", "schema/*.sql", "docs/ok"])), 2)
 
+    def test_a_leading_dot_slash_or_slash_is_the_same_path(self):
+        """0.18.6 review F3: `./src/a.py` and `/src/x` against root `src`, and `src/a.py` against root `./src/`."""
+        for g in ("./docs/a.md", "/docs/x", "././docs/**"):
+            with self.subTest(glob=g):
+                self.assertEqual(self.notes([g]), [])
+        self.assertEqual(self.notes(["docs/a.md"], roots=("./docs/",)), [])
+        self.assertEqual(len(self.notes(["./ci/x"])), 1)
+
     def test_signal_code_roots_count_when_they_are_the_roots(self):
         self.owned(signal={"codeRoots": ["src/"]}, records={"codeRoots": ["docs/"]},
                    careLimits={"paths": ["docs/a.md"]})

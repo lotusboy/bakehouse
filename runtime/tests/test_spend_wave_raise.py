@@ -85,6 +85,20 @@ class WaveRaise(sr.Spend):
         self.assertEqual(len(self.rows()), before)
         self.assertEqual(self.refusals()[-1]["gate"], "spend:wave-raise")
 
+    def test_a_decision_approves_one_raise_only(self):
+        """0.18.6 review F2: one approving decision raised any wave, any number of times."""
+        self.raise_("w1", "--ceiling", "2000", "--decision", OK_ID)
+        self.run_("wave", "open", "w2", "--ceiling", "10")
+        before = len(self.rows())
+        for wave in ("w1", "w2"):
+            with self.subTest(wave=wave):
+                p = self.raise_(wave, "--ceiling", "9000000", "--decision", OK_ID, ok=False)
+                self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+                self.assertIn(f"decision {OK_ID} already approved a raise (wave w1 to 2000, ", p.stderr)
+                self.assertIn("each raise needs its own decision", p.stderr)
+        self.assertEqual(len(self.rows()), before)
+        self.raise_("w1", "--ceiling", "3000", "--decision", PLAIN_ID)
+
     def test_open_and_close_are_unchanged_by_a_raise(self):
         self.raise_("w1", "--ceiling", "3000", "--decision", OK_ID)
         p = self.run_("wave", "close", "w1")
