@@ -21,60 +21,195 @@ BEFORE = {"src/mod.py": "a = 1\nb = 1\nc = 1\nd = 1\n"}
 JOB = {"src/mod.py": "a = 2\nb = 1\nc = 1\nd = 1\n"}
 
 
-class F1RenamedOutOfTheRoots(cf.Merge):
+def body(ch=(), tail=""):
+    """20 plain lines; the lines in ch changed; tail added."""
+    return "".join(f"changed row {i} zz\n" if i in ch else f"a plain line number {i}\n" for i in range(20)) + tail
+
+
+JOBA = body().replace("number 0\n", "number 0 JOB\n")
+
+
+class MovedOutOfTheRoots(cf.Merge):
+    """0.18.6 (architect, Option A): --merged asks whether git's own merge of the job's code changes (the base with
+    each code root replaced by the head's) writes nothing anywhere at a first-parent commit of the default branch.
+    A file the default branch moved out of the code roots is followed by git's merge, not by a path rule."""
+
     def moved_out(self, a):
         """main moves src/mod.py to vendor/mod.py and sets its first line to a."""
         self._commit(self.repo, "main moves mod out of src", {"vendor/mod.py": f"a = {a}\nb = 1\nc = 1\nd = 1\n"},
                      rm=["src/mod.py"])
 
-    def test_main_moving_the_file_out_and_changing_its_line_refuses_before_the_merge(self):
+    def carried(self, a=2):
+        self.commit("Squashed job into the moved file", {"vendor/mod.py": f"a = {a}\nb = 1\nc = 1\nd = 1\n"})
+
+    def test_1_before_the_merge_refuses_and_names_the_moved_path(self):
+        self.commit("a module", BEFORE)
+        self.sealed_job(JOB)
+        for a in (3, 1):  # main changed the job's line too; then main left it as it was
+            with self.subTest(main_line=a):
+                if a == 1:
+                    self.commit("main sets it back", {"vendor/mod.py": "a = 1\nb = 1\nc = 1\nd = 1\n"})
+                else:
+                    self.moved_out(a)
+                rc, out = self.merged()
+                self.assertEqual(rc, 1, out)
+                self.assertIn("vendor/mod.py", out)
+                self.assertIn("is not on the default branch", out)
+
+    def test_2_a_squash_into_the_moved_file_passes(self):
         self.commit("a module", BEFORE)
         self.sealed_job(JOB)
         self.moved_out(3)
-        rc, out = self.merged()
-        self.assertEqual(rc, 1, out)
-        self.assertIn("src/mod.py", out)
-        self.assertIn("is not on the default branch", out)
-
-    def test_main_moving_the_file_out_with_no_conflict_refuses_before_the_merge(self):
-        self.commit("a module", BEFORE)
-        self.sealed_job(JOB)
-        self.moved_out(1)
-        rc, out = self.merged()
-        self.assertEqual(rc, 1, out)
-        self.assertIn("src/mod.py", out)
-
-    def test_a_squash_after_the_move_that_carried_the_job_s_line_then_more_work_passes(self):
-        self.commit("a module", BEFORE)
-        self.sealed_job(JOB)
-        self.moved_out(1)
-        self.commit("Squashed job into the moved file", {"vendor/mod.py": "a = 2\nb = 1\nc = 1\nd = 1\n"})
-        self.commit("later work in the roots", {"src/other.py": "o = 1\n"})
-        self.commit("later work outside them", {"notes.txt": "n\n"})
+        self.carried()
         rc, out = self.merged()
         self.assertEqual(rc, 0, out)
 
-    def test_a_squash_that_kept_main_s_line_and_dropped_the_job_s_refuses(self):
+    def test_3_a_later_change_to_the_moved_line_still_passes(self):
+        self.commit("a module", BEFORE)
+        self.sealed_job(JOB)
+        self.moved_out(3)
+        self.carried()
+        self.carried(5)
+        self.commit("later work outside the roots", {"notes.txt": "n\n"})
+        rc, out = self.merged()
+        self.assertEqual(rc, 0, out)
+
+    def doc_case(self, doc_main):
+        self.commit("a module", BEFORE)
+        self.sealed_job(dict(JOB, **{"doc.txt": "job\n"}))
+        if doc_main:
+            self.commit("main's doc", {"doc.txt": doc_main})
+        self.moved_out(3)
+        self.carried()
+        rc, out = self.merged()
+        self.assertEqual(rc, 0, out)
+
+    def test_4_a_squash_into_the_moved_file_that_left_a_doc_out_passes(self):
+        self.doc_case(None)
+
+    def test_5_the_same_with_the_doc_changed_on_both_sides_and_hand_resolved_passes(self):
+        self.doc_case("main\n")
+
+    def test_6_a_squash_that_kept_main_s_line_refuses(self):
         self.commit("a module", BEFORE)
         self.sealed_job(JOB)
         self.moved_out(3)
         self.commit("Squashed job, the conflict resolved as main had it")
         rc, out = self.merged()
         self.assertEqual(rc, 1, out)
-        self.assertIn("src/mod.py", out)
+        self.assertIn("vendor/mod.py", out)
 
-    def test_a_squash_that_carried_the_job_s_line_to_the_moved_file_passes(self):
-        self.commit("a module", BEFORE)
-        self.sealed_job(JOB)
-        self.moved_out(3)
-        self.commit("Squashed job into the moved file", {"vendor/mod.py": "a = 2\nb = 1\nc = 1\nd = 1\n"})
+    def test_7_two_similar_moved_files_refuse_before_and_pass_after_the_squash_git_makes(self):
+        self.commit("two", {"src/a.py": body(), "src/b.py": body({18, 19})})
+        self.sealed_job({"src/a.py": JOBA})
+        y = body({18, 19}, "one more\n")
+        self._commit(self.repo, "main moves both out", {"vendor/y.py": y, "vendor/x.py": body(set(range(10, 18)))},
+                     rm=["src/a.py", "src/b.py"])
+        rc, out = self.merged()
+        self.assertEqual(rc, 1, out)
+        self.commit("Squashed job where git puts it", {"vendor/y.py": y.replace("number 0\n", "number 0 JOB\n")})
         rc, out = self.merged()
         self.assertEqual(rc, 0, out)
 
-    def test_a_real_merge_passes(self):
+    def test_14_a_binary_file_moved_out_and_changed_on_both_sides_refuses_before_the_merge(self):
+        rows = "".join(f"row {i}\x00\n" for i in range(200))
+        self.commit("a binary", {"src/blob.dat": rows})
+        self.sealed_job({"src/blob.dat": rows.replace("row 7\x00", "row J\x00")})
+        self._commit(self.repo, "main moves and changes it", {"vendor/blob.dat": rows.replace("row 7\x00", "row M\x00")},
+                     rm=["src/blob.dat"])
+        rc, out = self.merged()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("blob.dat", out)
+
+
+class MovedFolder(cf.Merge):
+    C = body(set(range(1, 13)))
+
+    def setup_moved_folder(self):
+        self.commit("m", {"src/a.py": body(), "src/c.py": self.C})
+        self.sealed_job({"src/a.py": JOBA, "src/new.py": "n = 1\n"})
+        # git follows a folder's move only when the whole folder moved: main moves every file under src/
+        files = self.git(self.repo, "ls-tree", "-r", "--name-only", "HEAD", "src").split()
+        moved = {f.replace("src/", "vendor/", 1): (self.repo / f).read_text() for f in files}
+        self._commit(self.repo, "main moves src out", moved, rm=files)
+
+    def test_8d_a_folder_only_partly_moved_keeps_the_added_file_where_git_would_put_it(self):
+        self.commit("m", {"src/a.py": body(), "src/c.py": self.C})
+        self.sealed_job({"src/a.py": JOBA, "src/new.py": "n = 1\n"})
+        self._commit(self.repo, "main moves two files out", {"vendor/a.py": body(), "vendor/c.py": self.C},
+                     rm=["src/a.py", "src/c.py"])
+        self.commit("Squashed job, new.py where git keeps it", {"vendor/a.py": JOBA, "src/new.py": "n = 1\n"})
+        rc, out = self.merged()
+        self.assertEqual(rc, 0, out)
+
+    def test_8_a_file_the_job_added_in_a_moved_folder(self):
+        self.setup_moved_folder()
+        rc, out = self.merged()
+        self.assertEqual(rc, 1, out)
+        self.commit("Squashed job into the moved folder", {"vendor/a.py": JOBA, "vendor/new.py": "n = 1\n"})
+        rc, out = self.merged()
+        self.assertEqual(rc, 0, out)
+
+    def test_8b_the_squash_kept_the_added_file_at_its_old_path_passes(self):
+        self.setup_moved_folder()
+        self.commit("Squashed job, new.py where the job had it", {"vendor/a.py": JOBA, "src/new.py": "n = 1\n"})
+        rc, out = self.merged()
+        self.assertEqual(rc, 0, out)
+
+    def test_8c_the_squash_left_the_added_file_out_refuses(self):
+        self.setup_moved_folder()
+        self.commit("Squashed job without new.py", {"vendor/a.py": JOBA})
+        rc, out = self.merged()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("new.py", out)
+
+    def test_11_the_user_s_merge_and_rename_config_does_not_change_the_answer(self):
+        for k, v in (("merge.directoryRenames", "false"), ("merge.renames", "false"), ("diff.renameLimit", "1"),
+                     ("merge.renameLimit", "1")):
+            self.git(self.repo, "config", k, v)
+        self.setup_moved_folder()
+        rc, out = self.merged()
+        self.assertEqual(rc, 1, out)
+        self.commit("Squashed job into the moved folder", {"vendor/a.py": JOBA, "vendor/new.py": "n = 1\n"})
+        rc, out = self.merged()
+        self.assertEqual(rc, 0, out)
+
+
+class MovedKnownLimitAndDeletes(cf.Merge):
+    def test_9_known_limit_a_twin_refuses_after_an_honest_squash_and_the_override_clears_it(self):
+        self.commit("m", {"src/a.py": body()})
+        self.sealed_job({"src/a.py": JOBA, "doc.txt": "job\n"})
+        self._commit(self.repo, "main moves it and adds a twin", {"vendor/a.py": body(), "vendor/twin.py": body()},
+                     rm=["src/a.py"])
+        rc, out = self.merged()
+        self.assertEqual(rc, 1, out)
+        self.commit("Squashed, the doc left out", {"vendor/a.py": JOBA})
+        self.refused_then_overridden()
+
+    def test_10_a_file_the_job_deleted_that_main_moved_out(self):
+        self.commit("a file", {"src/gone.py": body(), "src/keep.py": "k = 1\n"})
+        (self.repo / "src" / "gone.py").unlink()
+        self.sealed_job({})  # the job's only change: it deletes src/gone.py
+        self._commit(self.repo, "main moves it out", {"vendor/gone.py": body()}, rm=["src/gone.py"])
+        rc, out = self.merged()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("vendor/gone.py", out)
+        self._commit(self.repo, "Squashed job: the moved file deleted", {}, rm=["vendor/gone.py"])
+        rc, out = self.merged()
+        self.assertEqual(rc, 0, out)
+
+    def test_a_file_the_job_deleted_is_not_counted_when_a_squash_left_a_file_outside_the_roots_out(self):
+        self.commit("a file", {"src/gone.py": "g = 1\n"})
+        (self.repo / "src" / "gone.py").unlink()
+        self.sealed_job({"doc.txt": "job\n"})
+        self._commit(self.repo, "Squashed the code of job only", {}, rm=["src/gone.py"])
+        rc, out = self.merged()
+        self.assertEqual(rc, 0, out)
+
+    def test_a_real_merge_after_the_move_passes(self):
         self.commit("a module", BEFORE)
         self.sealed_job(JOB)
-        self.moved_out(3)
+        MovedOutOfTheRoots.moved_out(self, 3)
         self.git(self.repo, "merge", "-q", "--no-ff", "-m", "Merge job", "job", check=False)
         self.write(self.repo, {"vendor/mod.py": "a = 2\nb = 1\nc = 1\nd = 1\n"})
         self.git(self.repo, "add", "-A")
@@ -82,83 +217,32 @@ class F1RenamedOutOfTheRoots(cf.Merge):
         rc, out = self.merged()
         self.assertEqual(rc, 0, out)
 
-    def test_a_conflict_outside_the_roots_with_every_job_file_present_still_passes(self):
-        self.sealed_job({"src/app.py": "v = 2\n", "doc.txt": "job\n"})
-        self.commit("main doc", {"doc.txt": "main\n"})
-        self.commit("Squashed the code of job, the doc as main has it", {"src/app.py": "v = 2\n"})
-        rc, out = self.merged()
-        self.assertEqual(rc, 0, out)
 
+class NestedRoots(cf.Merge):
+    binding = dict(rf.BINDING, signal={"codeRoots": ["src/", "src/lib/"]})
 
-    def test_a_file_the_job_deleted_is_not_counted_when_a_squash_left_a_file_outside_the_roots_out(self):
-        self.commit("a file", {"src/gone.py": "g = 1\n"})
-        (self.repo / "src" / "gone.py").unlink()
-        self.sealed_job({"doc.txt": "job\n"})  # deletes src/gone.py, changes doc.txt
-        self._commit(self.repo, "Squashed the code of job only", {}, rm=["src/gone.py"])
-        rc, out = self.merged()
-        self.assertEqual(rc, 0, out)
-
-
-class Fix1MovedPath(cf.Merge):
-    """0.18.6 review F1: a file the job changed that the commit moved out of the roots counts only when the merge
-    changes or conflicts the path it moved to (or no move is found)."""
-
-    moved_out = F1RenamedOutOfTheRoots.moved_out
-
-    def squash_carried(self, doc_main=None):
-        self.commit("a module", BEFORE)
-        self.sealed_job(dict(JOB, **{"doc.txt": "job\n"}))
-        if doc_main:
-            self.commit("main's doc", {"doc.txt": doc_main})
-        self.moved_out(3)
-        self.commit("Squashed job: its line carried into the moved file, its doc left out",
-                    {"vendor/mod.py": "a = 2\nb = 1\nc = 1\nd = 1\n"})
-
-    def test_a_squash_carried_into_the_moved_file_that_left_a_doc_out_passes(self):
-        self.squash_carried()
-        rc, out = self.merged()
-        self.assertEqual(rc, 0, out)
-
-    def test_the_same_with_the_doc_changed_on_both_sides_passes(self):
-        self.squash_carried(doc_main="main\n")
-        rc, out = self.merged()
-        self.assertEqual(rc, 0, out)
-
-    def test_before_the_squash_with_a_doc_conflict_still_refuses_naming_the_moved_file(self):
-        self.commit("a module", BEFORE)
-        self.sealed_job(dict(JOB, **{"doc.txt": "job\n"}))
-        self.commit("main's doc", {"doc.txt": "main\n"})
-        self.moved_out(1)
+    def test_13_a_root_inside_another(self):
+        self.commit("a lib file", {"src/lib/x.py": "x = 1\n"})
+        self.sealed_job({"src/lib/x.py": "x = 2\n"})
         rc, out = self.merged()
         self.assertEqual(rc, 1, out)
-        self.assertIn("src/mod.py", out)
+        self.commit("Squashed job", {"src/lib/x.py": "x = 2\n"})
+        rc, out = self.merged()
+        self.assertEqual(rc, 0, out)
 
-    def test_a_binary_file_moved_out_and_changed_on_both_sides_refuses_before_the_merge(self):
-        body = "".join(f"row {i}\x00\n" for i in range(200))
-        self.commit("a binary", {"src/blob.dat": body})
-        self.sealed_job({"src/blob.dat": body.replace("row 7\x00", "row J\x00")})
-        self._commit(self.repo, "main moves and changes it", {"vendor/blob.dat": body.replace("row 7\x00", "row M\x00")},
-                     rm=["src/blob.dat"])
+
+class RootAbsentAtTheBase(cf.Merge):
+    binding = dict(rf.BINDING, signal={"codeRoots": ["src/", "lib/"]})
+
+    def test_13b_a_root_the_job_created(self):
+        self.sealed_job({"lib/new.py": "n = 1\n"})
         rc, out = self.merged()
         self.assertEqual(rc, 1, out)
-        self.assertIn("src/blob.dat", out)
-
-    def test_a_file_moved_and_rewritten_past_recognition_counts(self):
-        self.commit("a module", BEFORE)
-        self.sealed_job(JOB)
-        self._commit(self.repo, "main replaces mod", {"vendor/other.py": "z = 9\n"}, rm=["src/mod.py"])
+        self.assertIn("lib/new.py", out)
+        self.commit("Squashed job", {"lib/new.py": "n = 1\n"})
         rc, out = self.merged()
-        self.assertEqual(rc, 1, out)
-        self.assertIn("src/mod.py", out)
+        self.assertEqual(rc, 0, out)
 
-    def test_known_limit_main_changing_the_moved_line_again_after_the_squash_refuses_and_the_override_clears_it(self):
-        self.commit("a module", BEFORE)
-        self.sealed_job(JOB)
-        self.moved_out(3)
-        self.commit("Squashed job into the moved file", {"vendor/mod.py": "a = 2\nb = 1\nc = 1\nd = 1\n"})
-        self.commit("main changes the line again", {"vendor/mod.py": "a = 5\nb = 1\nc = 1\nd = 1\n"})
-        out = self.refused_then_overridden()
-        self.assertIn("src/mod.py", out)
 
 class F2PlaceholderPatternOwnBranch(cf.Merge):
     binding = dict(rf.BINDING, branches={"change": "{id}-{name}"})
