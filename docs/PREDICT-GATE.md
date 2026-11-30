@@ -360,6 +360,15 @@ with `--merged` on the default branch. It checks the record, and in records mode
      branch moved the job's file and also added a copy of the file's earlier content (a twin), git
      pairs the old file with the twin after the squash, and an honest squash refuses; the override
      clears it.
+     The walk tries the first-parent commits that touch the code roots first, then the others. The
+     commit of the job's code changes is built from both trees' listings, so a root written `./src/` or
+     `.`, a file root and a sparse checkout all work. git's merge follows the repository's own
+     `.gitattributes`: a file with a merge driver is merged by that driver (its command runs in the work
+     tree), so a driver that keeps one side can pass before the merge; --merged names such files in a
+     note, to check by hand. Line endings follow the user's `merge.renormalize`: a hand-made squash
+     after the default branch renormalised them can refuse. A code root in neither the merge base nor
+     the code head is named in a note (a misspelt root checks nothing). A refused walk leaves about one
+     tree object per commit tried, unreachable; `git gc` removes them.
    - **It refuses** when no such commit is found, and names the files, anywhere in the tree, that
      merging the job's code changes at the default branch would still change: before the merge, or after a squash that left a file
      out. Past the cap of 300 commits, it refuses and says how many it walked. When
