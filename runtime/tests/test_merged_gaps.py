@@ -244,6 +244,96 @@ class RootAbsentAtTheBase(cf.Merge):
         self.assertEqual(rc, 0, out)
 
 
+
+# ---------- 0.18.6 fix round 2 (review of Option A: F1, F2, F3, F4, F6) ----------
+
+class RootSpelling(cf.Merge):
+    """Review F1: the job-code commit is built from tree listings, so any spelling of a root works."""
+
+    def squash_passes(self):
+        self.commit("a", {"src/app.py": "v = 1\n", "setup.py": "s = 1\n"})
+        self.sealed_job({"src/app.py": "v = 2\n"})
+        rc, out = self.merged()
+        self.assertEqual(rc, 1, out)
+        self.squash()
+        rc, out = self.merged()
+        self.assertEqual(rc, 0, out)
+
+
+class RootDotSlash(RootSpelling):
+    binding = dict(rf.BINDING, signal={"codeRoots": ["./src/"]})
+
+    def test_an_honest_squash_passes_and_before_it_refuses(self):
+        self.squash_passes()
+
+
+class RootWholeTree(RootSpelling):
+    binding = dict(rf.BINDING, signal={"codeRoots": ["."]})
+
+    def test_an_honest_squash_passes_and_before_it_refuses(self):
+        self.squash_passes()
+
+
+class RootWithAFile(RootSpelling):
+    binding = dict(rf.BINDING, signal={"codeRoots": ["src/", "setup.py"]})
+
+    def test_an_honest_squash_passes_and_before_it_refuses(self):
+        self.squash_passes()
+
+
+class SparseCheckout(cf.Merge):
+    binding = dict(rf.BINDING, signal={"codeRoots": ["src/", "lib/"]})
+
+    def test_a_root_outside_the_sparse_set_still_passes_after_an_honest_squash(self):
+        self.commit("a", {"src/app.py": "v = 1\n", "lib/l.py": "l = 1\n"})
+        self.sealed_job({"src/app.py": "v = 2\n"})
+        self.squash()
+        self.git(self.repo, "sparse-checkout", "set", "--cone", "src", ".team", "runs")
+        rc, out = self.merged()
+        self.assertEqual(rc, 0, out)
+
+
+class SquashFarAfterTheBase(cf.Merge):
+    def test_a_squash_after_more_than_300_unrelated_commits_then_a_same_line_change_passes(self):
+        """Review F4: the first-parent commits touching the roots are tried first, as in 0.18.5."""
+        self.sealed_job({"src/app.py": "v = 2\n"})
+        base = self.git(self.repo, "rev-parse", "HEAD")
+        tree = self.git(self.repo, "rev-parse", "HEAD^{tree}")
+        tip = base
+        for i in range(310):  # unrelated commits, made fast: same tree, own message
+            tip = self.git(self.repo, "commit-tree", tree, "-p", tip, "-m", f"unrelated {i}")
+        self.git(self.repo, "reset", "-q", "--hard", tip)
+        self.squash()
+        self.commit("the next job changes the same line", {"src/app.py": "v = 3\n"})
+        rc, out = self.merged()
+        self.assertEqual(rc, 0, out)
+
+
+class MergeDriverNote(cf.Merge):
+    def test_a_file_with_a_merge_driver_is_named_in_a_note(self):
+        """Review F3: git's merge follows a repository merge driver, so --merged notes the files it merges."""
+        self.commit("driver", {".gitattributes": "src/gen.py merge=keep\n", "src/gen.py": "g = 1\n"})
+        self.git(self.repo, "config", "merge.keep.driver", "true")
+        self.sealed_job({"src/gen.py": "g = 2\n", "src/app.py": "v = 2\n"})
+        rc, out = self.merged()
+        self.assertIn("use the merge driver keep (.gitattributes): src/gen.py", out)
+        self.squash()
+        rc, out = self.merged()
+        self.assertEqual(rc, 0, out)
+        self.assertIn("use the merge driver keep", out)
+
+
+class MisspeltRoot(cf.Merge):
+    binding = dict(rf.BINDING, signal={"codeRoots": ["src/", "SRCX/"]})
+
+    def test_a_root_in_neither_tree_is_noted(self):
+        """Review F6: a misspelt root checks nothing, so --merged says so."""
+        self.sealed_job({"src/app.py": "v = 2\n"})
+        self.squash()
+        rc, out = self.merged()
+        self.assertEqual(rc, 0, out)
+        self.assertIn("the code root SRCX/ is in neither the merge base nor the code head", out)
+
 class F2PlaceholderPatternOwnBranch(cf.Merge):
     binding = dict(rf.BINDING, branches={"change": "{id}-{name}"})
 
