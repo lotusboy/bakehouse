@@ -7,6 +7,7 @@ Standard library only; every test builds scratch repositories in a temporary fol
 python3 -m unittest test_close_faults.py
 """
 
+import json
 import re
 import sys
 import unittest
@@ -409,6 +410,123 @@ class NoMoveOwnBaseline(Faults):
         rc, out = self.gate("close", "W-9")
         self.assertEqual(rc, 1, out)
         self.assertIn("evidence of another work order", out)
+
+
+
+# ---------- 0.18.5 fix round 1 (review of 61d85a2: F1, F3, F4, F5, F6) ----------
+
+class FixMergedHint(Merge):
+    def test_the_way_out_of_a_merge_refusal_names_close_merged(self):
+        self.sealed_job(TWO)
+        rc, out = self.merged()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("predict-gate.sh close W-1 --merged; it must name every refusal id above", out)
+
+    def test_a_record_hash_refusal_beside_a_merge_refusal_is_not_overridden(self):
+        self.git(self.repo, "checkout", "-q", "-b", "job")
+        self.unsealed_flow()
+        self.assertEqual(self.gate("close", "W-1")[0], 0)
+        self.git(self.repo, "checkout", "-q", "main")
+        self.rcommit("W-1: edit", {"moves.measured.json": {"out:v": 2, "out:w": 5, "out:x": 0}})
+        rc, out = self.merged()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("is not on the default branch", out)
+        rc, out = self.gate("close", "W-1", "--merged", env=self.override(out))
+        self.assertEqual(rc, 1, out)
+        self.assertNotIn("OVERRIDDEN by the owner", out)
+
+
+class FixMergedUnderTheRoots(Merge):
+    def test_a_conflict_outside_the_code_roots_does_not_refuse(self):
+        self.sealed_job({"src/app.py": "v = 2\n", "doc.txt": "job\n"})
+        self.commit("main doc", {"doc.txt": "main\n"})
+        self.git(self.repo, "merge", "-q", "--squash", "job", check=False)
+        self.write(self.repo, {"doc.txt": "main\n"})
+        self.git(self.repo, "add", "-A")
+        self.commit("Squashed job, the doc kept as main has it")
+        rc, out = self.merged()
+        self.assertEqual(rc, 0, out)
+
+    def test_a_file_outside_the_code_roots_left_out_of_a_squash_does_not_refuse(self):
+        self.sealed_job({"src/app.py": "v = 2\n", "doc.txt": "job\n"})
+        self.git(self.repo, "checkout", "job", "--", "src/app.py")
+        self.commit("Squashed the code of job only")
+        rc, out = self.merged()
+        self.assertEqual(rc, 0, out)
+
+    def test_a_change_held_only_on_a_side_branch_merged_with_ours_refuses(self):
+        self.sealed_job(TWO)
+        self.git(self.repo, "checkout", "-q", "-b", "side")
+        self.squash()
+        self.git(self.repo, "checkout", "-q", "main")
+        self.git(self.repo, "merge", "-q", "-s", "ours", "--no-edit", "side")
+        rc, out = self.merged()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("is not on the default branch", out)
+
+    def test_unsealed_a_later_commit_naming_it_outside_the_code_roots_is_not_its_code(self):
+        self.unsealed_flow()
+        self.assertEqual(self.gate("close", "W-1")[0], 0)
+        self.git(self.repo, "checkout", "-q", "-b", "notes")
+        self.commit("W-1: notes", {"doc.txt": "n = 1\n"})
+        self.git(self.repo, "checkout", "-q", "main")
+        rc, out = self.merged()
+        self.assertEqual(rc, 0, out)
+        self.assertIn("none is left to merge", out)
+
+
+class FixMergedJobBranch(Merge):
+    binding = CHANGE
+
+    def test_no_remote_on_the_job_branch_in_another_case_refuses(self):
+        self.sealed_job(TWO, branch="Fix/W-1-Thing", stay=True)
+        out = self.refused_then_overridden()
+        self.assertIn("Fix/W-1-Thing", out)
+
+    def test_no_remote_on_the_next_work_orders_job_branch_refuses(self):
+        self.sealed_job(TWO, branch="fix/W-1-thing", stay=True)
+        self.git(self.repo, "checkout", "-q", "-b", "fix/W-2-next")
+        out = self.refused_then_overridden()
+        self.assertIn("fix/W-2-next", out)
+
+
+class FixMergedTwoRoots(Merge):
+    binding = dict(rf.BINDING, signal={"codeRoots": ["src/", "lib/"]})
+
+    def test_a_head_gone_with_a_root_absent_passes_on_its_sealed_trees(self):
+        head = self.sealed_job(TWO)
+        self.squash()
+        self.drop("job", head)
+        rc, out = self.merged()
+        self.assertEqual(rc, 0, out)
+        self.assertIn("not in this repository", out)
+
+
+class FixMergedNoRoots(Merge):
+    binding = dict(rf.BINDING, signal={})
+
+    def test_no_code_roots_passes_with_a_note_before_reading_origin_head(self):
+        self.unsealed_flow()
+        self.assertEqual(self.gate("close", "W-1")[0], 0)
+        self.origin(False)
+        rc, out = self.merged()
+        self.assertEqual(rc, 0, out)
+        self.assertIn("the merge of the code was not checked", out)
+
+
+class FixMergedTreeMode(Merge):
+    binding = dict(rf.BINDING, reviews="axis/runs/")
+
+    def test_tree_mode_with_a_remote_and_no_origin_head_is_the_hash_check_only(self):
+        rec = f"axis/runs/{rf.REC}"
+        self.commit("W-1: prediction", {f"{rec}/moves.prediction.json": json.dumps(rf.GOOD_P),
+                                        f"{rec}/moves.baseline.json": json.dumps(rf.BASE_M)})
+        self.commit("W-1: the change", {"src/app.py": "v = 2\n"})
+        self.commit("W-1: measurement", {f"{rec}/moves.measured.json": json.dumps(rf.PASS_M)})
+        self.assertEqual(self.gate("close", "W-1")[0], 0)
+        self.origin(False)
+        rc, out = self.merged()
+        self.assertEqual(rc, 0, out)
 
 
 if __name__ == "__main__":
