@@ -32,6 +32,8 @@ what the old one let through". Test both halves.
    `drivers/`, directly inside the run directory you were given, not in a subfolder of it. The driver
    signal (`runtime/driver-signal.py`) reads driver scripts only from a `drivers*` folder directly
    inside a run's record folder, so it can count the same script written again in run after run.
+   A driver takes its output paths as full paths: a relative one resolves against the folder the driver
+   runs in, which can differ from the run directory.
 
 ## 2. Pass 1 — is behaviour preserved?
 

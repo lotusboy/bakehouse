@@ -725,7 +725,8 @@ is fine); say "read, not run" where you could not run it.
 Drivers (the scripts you write to run it, measure or attack the change): in drivers/, directly inside
 the record folder below, not in a subfolder of it. The driver signal (runtime/driver-signal.py) reads
 driver scripts only from a drivers* folder directly inside a run's record folder, so it can count the
-same script written again in run after run.
+same script written again in run after run. A driver takes its output paths as full paths: a relative one
+resolves against the folder the driver runs in.
 Record folder: [tree mode: {root}/ + binding.reviews + binding.reviewName; records mode: {records}/runs/ + binding.reviewName; filled: a full path, in ~/ form; this line holds the path only, in backticks if it has a space; notes go on the next line]
 Write contract.md first, then each pass file as you finish it, then findings.md, into
 that record folder. Round: [PM: "the first review: findings.md and
