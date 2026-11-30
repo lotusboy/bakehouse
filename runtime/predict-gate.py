@@ -94,6 +94,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 PREDICTION_NAMES = ("moves.prediction.json", "moves.prediction.yaml", "moves.prediction.yml")
@@ -890,7 +891,7 @@ def merged_check(repo: Path, ledger, wo: str) -> tuple[list, list, list]:
     return refused, matched, [f"compared with the work-order-closed event at {evs[-1].get('ts')}"]
 
 
-MERGE_WALK_CAP = 300  # first-parent commits touching the code roots that --merged merges the code head into
+MERGE_WALK_CAP = 300  # first-parent commits of the default branch that --merged merges the job's code changes into
 HEAD_TREES_WALK = 500  # first-parent commits of the default branch searched for a gone code head's sealed trees
 
 
@@ -947,13 +948,38 @@ def default_head(repo: Path, b: dict, wo: str) -> tuple[str | None, str, str | N
     return "HEAD", name, None, None
 
 
-def merged_at(repo: Path, commit: str, head: str, roots: list) -> tuple[bool, list]:
-    """(True, []) when merging head into commit changes nothing under the code roots: commit already held every
-    change head made since their merge base. Else (False, the files under the roots the merge would change or that
-    conflict). A conflict outside the roots does not count itself. While the merge would change anything or conflicts,
-    each file the job changed under the roots that the commit no longer holds counts (the commit moved it out of the
-    roots, so the job's change would land outside them). OldGit when git cannot run `merge-tree --write-tree`; NoMerge when it fails otherwise."""
-    p = subprocess.run(["git", "-C", str(repo), "merge-tree", "--write-tree", "-z", "--name-only", commit, head],
+def job_code_commit(repo: Path, base: str, head: str, roots: list) -> str:
+    """A commit holding the job's code changes and nothing else: the merge base's tree with each code root replaced by
+    the code head's (a root absent at the head is left out), parent the merge base. Built in a temporary index with a
+    fixed identity and date, so it never reads the user's config. NoMerge when git cannot build it."""
+    tops = sorted({r.rstrip("/") for r in roots})
+    tops = [t for t in tops if not any(t.startswith(o + "/") for o in tops if o != t)]  # a root inside another: once
+    with tempfile.TemporaryDirectory() as t:
+        stamp = "2000-01-01T00:00:00+00:00"
+        env = dict(os.environ, GIT_INDEX_FILE=str(Path(t) / "index"), GIT_AUTHOR_NAME="bakehouse",
+                   GIT_AUTHOR_EMAIL="bakehouse@localhost", GIT_COMMITTER_NAME="bakehouse",
+                   GIT_COMMITTER_EMAIL="bakehouse@localhost", GIT_AUTHOR_DATE=stamp, GIT_COMMITTER_DATE=stamp)
+        try:
+            git(repo, "read-tree", base, env=env)
+            git(repo, "rm", "-r", "-q", "-f", "--cached", "--ignore-unmatch", "--", *tops, env=env)
+            for top in tops:
+                if git(repo, "cat-file", "-t", f"{head}:{top}", check=False).stdout.strip() == "tree":
+                    git(repo, "read-tree", f"--prefix={top}/", f"{head}:{top}", env=env)
+            tree = git(repo, "write-tree", env=env).stdout.strip()
+            return git(repo, "commit-tree", tree, "-p", base, "-m", "bakehouse --merged: the job's code changes",
+                       env=env).stdout.strip()
+        except subprocess.CalledProcessError as e:
+            raise NoMerge(f"cannot build the commit of the job's code changes: {(e.stderr or '').strip() or e}")
+
+
+def merged_at(repo: Path, commit: str, job: str, commit_tree: str | None = None) -> tuple[bool, list]:
+    """(True, []) when git's own merge of job (job_code_commit: the job's code changes and nothing else) into commit
+    writes nothing anywhere in the tree and conflicts nowhere: commit already held every change the job made under
+    the code roots, wherever the default branch has since moved those files. Else (False, the files the merge would
+    change or that conflict, anywhere). Renames and directory renames are on, whatever the user's config says.
+    OldGit when git cannot run `merge-tree --write-tree`; NoMerge when it fails otherwise."""
+    p = subprocess.run(["git", "-C", str(repo), "-c", "merge.renames=true", "-c", "merge.directoryRenames=true",
+                        "-c", "merge.renameLimit=7000", "merge-tree", "--write-tree", "-z", "--name-only", commit, job],
                        capture_output=True, check=False)
     if p.returncode not in (0, 1):
         if p.returncode == 129 or b"usage" in p.stderr.lower():
@@ -963,38 +989,14 @@ def merged_at(repo: Path, commit: str, head: str, roots: list) -> tuple[bool, li
     # -z --name-only: the tree id, then each conflicted path, each ended by NUL, then an empty field
     first = p.stdout.split(b"\0\0", 1)[0].split(b"\0")
     tree = first[0].decode().strip()
-    tops = [r.rstrip("/") for r in roots]
-    conflicted = [x.decode("utf-8", "replace") for x in first[1:] if x] if p.returncode == 1 else []
-    files = [x for x in subprocess.run(["git", "-C", str(repo), "diff", "-z", "--name-only", "--no-renames", commit,
-                                        tree, "--", *roots], capture_output=True, check=False)
-             .stdout.decode("utf-8", "replace").split("\0") if x]
-    # a conflict git resolves without markers (a binary file, a delete against a change) leaves the commit's own
-    # file in the merged tree, so the diff misses it: a conflicted path under the roots counts as a change
-    def under(f):
-        return any(f == r or f.startswith(r + "/") for r in tops)
-
-    files += [f for f in conflicted if f not in files and under(f)]
-    base = None
-    if conflicted or tree != git(repo, "rev-parse", f"{commit}^{{tree}}").stdout.strip():
-        base = git(repo, "merge-base", commit, head, check=False).stdout.strip()
-    if base:
-        # the commit moved a file the job changed out of the roots: the merge carries the job's change to the new
-        # path, outside the roots, and the merged tree holds nothing under them to differ. A file the job changed
-        # under the roots that the commit no longer holds counts as a change when the merge changes or conflicts
-        # the path it moved to, or when no move to another path is found (moved past recognition, or deleted)
-        def names(*args):
-            return [x for x in subprocess.run(["git", "-C", str(repo), *args], capture_output=True, check=False)
-                    .stdout.decode("utf-8", "replace").split("\0") if x]
-        held = set(names("ls-tree", "-r", "-z", "--name-only", commit, "--", *roots))
-        gone = [f for f in names("diff", "-z", "--name-only", "--no-renames", "--diff-filter=AMT", base, head,
-                                 "--", *roots) if f not in held and f not in files]
-        if gone:
-            moved, out = {}, names("diff", "-z", "--name-status", "-M", "--diff-filter=R", base, commit)
-            for i in range(0, len(out) - 2, 3):  # R<score>, the old path, the new path
-                moved[out[i + 1]] = out[i + 2]
-            touched = set(conflicted) | set(names("diff", "-z", "--name-only", "--no-renames", commit, tree))
-            files += [f for f in gone if f not in moved or moved[f] in touched]
-    return not files, files
+    own = commit_tree or git(repo, "rev-parse", f"{commit}^{{tree}}").stdout.strip()
+    if p.returncode == 0 and tree == own:
+        return True, []
+    files = [x.decode("utf-8", "replace") for x in first[1:] if x] if p.returncode == 1 else []
+    files += [x for x in subprocess.run(["git", "-C", str(repo), "diff", "-z", "--name-only", "--no-renames", commit,
+                                         tree], capture_output=True, check=False)
+              .stdout.decode("utf-8", "replace").split("\0") if x and x not in files]
+    return False, files
 
 
 def gone_head(repo: Path, target: str, name: str, wo: str, head: str, trees: dict | None) -> tuple[list, list]:
@@ -1026,9 +1028,10 @@ def merge_refusals(repo: Path, ledger, wo: str, roots: list | None, form, b: dic
     once held every change the work order made under the code roots. Its code head: the head of its latest live
     measured seal; unsealed, the latest code commit naming it that is not on the default branch, on any branch but
     the records branch (none: it passes, with a note). It passes when the code head is an ancestor of the default
-    branch, or when merging it changes nothing under the code roots at the merge base or at one of the first
-    MERGE_WALK_CAP first-parent commits since then that touch them, oldest first: a squash, a rebase, later
-    changes to the same files and a later revert all pass. Every refusal here is the owner's to override."""
+    branch, or when git's merge of the job's code changes (job_code_commit) writes nothing anywhere at the merge base,
+    at one of the first MERGE_WALK_CAP first-parent commits since then, oldest first, or at the tip: a squash, a
+    rebase, later changes to the same files, a later revert and a squash into a file the default branch moved out of
+    the code roots all pass. Every refusal here is the owner's to override."""
     if not roots:
         return [], ["the binding names no code roots, so the merge of the code was not checked"]
     target, name, why, note = default_head(repo, b, wo)
@@ -1063,17 +1066,23 @@ def merge_check(repo: Path, ledger, wo: str, roots: list, form, target: str, nam
     if is_ancestor(repo, head, target):
         return [], [f"the code head of {wo}, {head[:8]} ({how}), is on the default branch ({name})"]
     base = git(repo, "merge-base", target, head, check=False).stdout.strip()
-    walk = git(repo, "rev-list", "--first-parent", "--reverse", target, *([f"^{base}"] if base else []),
-               "--", *roots).stdout.split()
-    # the tip too: a commit that carried the change to a file moved out of the roots touches none of them
+    # every first-parent commit since the base, with no path limit: a squash into a file the default branch moved
+    # out of the code roots touches none of them. Each line: the commit and its tree
+    walk = [x.split() for x in git(repo, "log", "--first-parent", "--reverse", "--format=%H %T", target,
+                                   *([f"^{base}"] if base else [])).stdout.splitlines() if x.strip()]
     tip = git(repo, "rev-parse", target).stdout.strip()
     try:
-        for c in ([base] if base else []) + walk[:MERGE_WALK_CAP] + ([] if tip in walk[:MERGE_WALK_CAP] else [tip]):
-            if merged_at(repo, c, head, roots)[0]:
+        # no merge base: the code head itself, which git refuses to merge as unrelated histories (NoMerge)
+        job = job_code_commit(repo, base, head, roots) if base else head
+        tries = ([[base, None]] if base else []) + walk[:MERGE_WALK_CAP]
+        if tip not in (c for c, _ in tries):
+            tries.append([tip, None])
+        for c, t in tries:
+            if merged_at(repo, c, job, t)[0]:
                 return [], [f"the code head of {wo}, {head[:8]} ({how}), is not an ancestor of the default branch "
-                            f"({name}), and {c[:8]} on its first-parent line already held every change it made under the code roots: "
-                            "merging it there changes nothing under the code roots"]
-        files = merged_at(repo, target, head, roots)[1]
+                            f"({name}), and {c[:8]} on its first-parent line already held every change it made under "
+                            "the code roots: git's merge of those changes there writes nothing"]
+        files = merged_at(repo, target, job)[1]
     except OldGit as e:
         return [f"{e} cannot run `git merge-tree --write-tree`, which --merged needs when the code head {head[:8]} "
                 f"of {wo} is not an ancestor of the default branch ({name}), as after a squash or a rebase: git "
@@ -1083,12 +1092,12 @@ def merge_check(repo: Path, ledger, wo: str, roots: list, form, target: str, nam
                 f"({name}): {e}"], []
     if len(walk) > MERGE_WALK_CAP:
         return [f"the code head of {wo}, {head[:8]} ({how}), is not an ancestor of the default branch ({name}), and "
-                f"the walk reached its cap of {MERGE_WALK_CAP} first-parent commits touching the code roots since "
+                f"the walk reached its cap of {MERGE_WALK_CAP} first-parent commits since "
                 f"{base[:8] if base else 'the start of its history'} with none holding every change it made: walked {MERGE_WALK_CAP} of {len(walk)}, and the tip"], []
     return [f"the code of {wo} is not on the default branch ({name}): its code head {head[:8]} ({how}) is not an "
             f"ancestor of it, and neither {base[:8] if base else 'a merge base (it has none)'} nor any of the {len(walk)} first-parent "
-            f"commit(s) since then that touch the code roots held every change it made; merging it at {name} would "
-            f"still change {len(files)} file(s): " + ", ".join(files[:10])
+            f"commit(s) since then held every change it made under the code roots; git's merge of those changes at "
+            f"{name} would still change {len(files)} file(s): " + ", ".join(files[:10])
             + (f"; and {len(files) - 10} more" if len(files) > 10 else "")], []
 
 
@@ -2389,7 +2398,8 @@ def main(argv) -> int:
             ap.add_argument("--repo", help="default: the working directory's repository")
             ap.add_argument("--binding", help="default: the project's .team/binding.json")
             ap.add_argument("--merged", action="store_true",
-                            help="step 10: only check the record's files against the last close's sha256 values")
+                            help="step 10: check the record's files against the last close's sha256 values, and in records "
+                                 "mode that the code merged into the default branch")
             a = ap.parse_args(rest)
             # close writes only to the project the locator finds for the repository (run_close), so its bad input does too
             where.update(task=a.work_order, path=a.repo or os.getcwd())
