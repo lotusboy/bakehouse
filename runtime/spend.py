@@ -12,6 +12,7 @@ runtime/locator.py.
 Event kinds:
   wave-open   wave, ceiling
   wave-close  wave
+  wave-raise  wave, ceiling (the new one), from (the one it replaces), decision (the owner's decision id)
   agent       agent, label, tokens, wave, kind, source, task, model, note, corrects,
               why, predicted, predictedTokens, result, outcome
 Every first record of an agent states the role it ran as (`--kind`), why that tool was chosen, what was
@@ -137,13 +138,15 @@ def tokens_arg(v):
 # ---------- state ----------
 
 def waves(events):
-    """name -> {ceiling, opened, closed} in the order they were opened."""
+    """name -> {ceiling, opened, closed} in the order they were opened. A raise replaces the ceiling."""
     out = {}
     for e in events:
         if e["event"] == "wave-open":
             out[e["wave"]] = {"ceiling": e["ceiling"], "opened": e["ts"], "closed": None}
         elif e["event"] == "wave-close" and e["wave"] in out:
             out[e["wave"]]["closed"] = e["ts"]
+        elif e["event"] == "wave-raise" and e["wave"] in out:
+            out[e["wave"]]["ceiling"] = e["ceiling"]
     return out
 
 
@@ -231,6 +234,17 @@ def cmd_wave(a):
         append(project, {"ts": stamp(), "event": "wave-open", "wave": a.name, "ceiling": a.ceiling})
         print(f"wave {a.name} open in {label}: ceiling {a.ceiling:,} tokens")
         return
+    if a.action == "raise":
+        why = raise_problem(project, known, a)
+        if why:
+            fail(f"wave raise {a.name or '(no name)'}: {why}", "spend:wave-raise")
+        was = known[a.name]["ceiling"]
+        append(project, {"ts": stamp(), "event": "wave-raise", "wave": a.name, "ceiling": a.ceiling, "from": was,
+                         "decision": a.decision})
+        s = wave_summary(read_events(project), a.name)
+        print(f"wave {a.name} in {label}: ceiling raised from {was:,} to {a.ceiling:,} tokens (decision {a.decision});"
+              f" spent {s['spent']:,}, {a.ceiling - s['spent']:,} left")
+        return
     name = a.name
     if not name:
         live = open_waves(ev)
@@ -245,6 +259,46 @@ def cmd_wave(a):
     s = wave_summary(read_events(project), name)
     print(f"wave {name} closed in {label}: spent {s['spent']:,} of {s['ceiling']:,} "
           f"({s['fraction'] * 100:.0f}%) across {len(s['agents'])} agents")
+
+
+DECISION_ID = re.compile(r"d\d{8}-[0-9a-f]{6}")
+
+
+def raise_problem(project, known, a):
+    """Why `wave raise` is refused, or None. It needs an open wave by name, a --ceiling above the wave's ceiling, and
+    --decision naming an owner's decision in this project's decision ledger whose latest answer is the owner's
+    (not assumed) and approves: its approving option when the ask names one, else agreed true."""
+    if not a.name:
+        return "name the wave to raise"
+    if a.name not in known:
+        return f"no wave {a.name} in {name_of(project)}"
+    w = known[a.name]
+    if w["closed"]:
+        return f"the wave was closed at {w['closed']}; a closed wave's ceiling stays as it was"
+    if a.ceiling is None:
+        return "give --ceiling <tokens>, the wave's new ceiling for this wave alone"
+    if a.ceiling <= w["ceiling"]:
+        return f"--ceiling {a.ceiling:,} is not above the wave's ceiling of {w['ceiling']:,}"
+    if not a.decision:
+        return "give --decision <id>, the owner's decision that approves the new ceiling"
+    if not DECISION_ID.fullmatch(a.decision):
+        return f"--decision {a.decision} is not a decision id (d<yyyymmdd>-<6 hex>)"
+    import decision
+    d = decision.decisions(project)[0].get(a.decision)
+    if not d:
+        return f"decision {a.decision} is not in {name_of(project)}'s decision ledger"
+    if not d["answers"]:
+        return f"decision {a.decision} has no answer yet"
+    last, ask = d["answers"][-1], d["ask"]
+    if last.get("assumed"):
+        return f"decision {a.decision}: its latest answer is an assumed yes, not the owner's"
+    if ask.get("approves") is not None:
+        if decision.norm(last.get("choice")) != decision.norm(ask["approves"]):
+            return (f"decision {a.decision}: its latest answer chose {last.get('choice')!r}, not the approving option "
+                    f"{ask['approves']!r}")
+    elif last.get("agreed") is not True:
+        return f"decision {a.decision}: its latest answer is not agreed true"
+    return None
 
 
 def cmd_headroom(a):
@@ -477,10 +531,11 @@ def main():
     r.add_argument("--repo", help="the project's repository folder; default: the current folder")
     r.set_defaults(fn=cmd_record)
 
-    w = sub.add_parser("wave", help="open or close a wave")
-    w.add_argument("action", choices=("open", "close"))
+    w = sub.add_parser("wave", help="open, close or raise a wave")
+    w.add_argument("action", choices=("open", "close", "raise"))
     w.add_argument("name", nargs="?")
-    w.add_argument("--ceiling", type=tokens_arg, help="for this wave alone, never a running total")
+    w.add_argument("--ceiling", type=tokens_arg, help="for this wave alone, never a running total; raise: the new one")
+    w.add_argument("--decision", help="raise: the owner's decision id that approves the new ceiling")
     w.add_argument("--repo", help="the project's repository folder; default: the current folder")
     w.set_defaults(fn=cmd_wave)
 
