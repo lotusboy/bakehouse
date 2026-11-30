@@ -335,8 +335,9 @@ with `--merged` on the default branch. It checks the record, and in records mode
      A repository with remotes but none called `origin` refuses too. With no remote, it is the
      checkout's branch, and the note names it. It refuses when `HEAD` is detached, or on any job
      branch (`binding.branches.change` with every placeholder as `*`, case ignored), this work
-     order's or the next one's. With no remote and no `branches.change`, it cannot tell a job branch
-     from the default one: run it on the default branch.
+     order's or the next one's. With no remote, and no `branches.change` or one that starts with a
+     placeholder (`{id}-{name}` would match any branch), it cannot tell a job branch from the default
+     one: run it on the default branch; the note says so.
    - **The code head** is the `head` of the latest measured seal. Unsealed, it is the latest commit
      under the code roots whose subject names the work order and that is not on the default branch,
      on any local or remote branch except the records branch. When there is none, nothing is left to
@@ -345,7 +346,9 @@ with `--merged` on the default branch. It checks the record, and in records mode
      fast-forward). Otherwise it takes the merge base, then each first-parent commit of the default
      branch since then that touches the code roots, oldest first, at most 300. At each it runs
      `git merge-tree --write-tree <commit> <code head>`. It passes at the first commit where that
-     merge changes nothing under the code roots (a conflict outside them does not count). So a
+     merge changes nothing under the code roots. A conflict under them counts as a change, even one
+     git resolves without markers (a binary file, a delete against a change); a conflict outside them
+     does not count. So a
      squash, a rebase after the default branch moved, a later change to the same lines, and a squash
      later reverted all pass. A squash or rebase whose conflict was resolved by hand, other than as
      the job had it, refuses; the owner's override clears it.

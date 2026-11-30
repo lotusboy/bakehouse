@@ -61,7 +61,8 @@ close WORK-ORDER --merged (step 10): checks that the files the latest work-order
 event of the work order hashed (an overridden close's too) hash the same at HEAD; refuses when
 there is no such event. These refusals have no override. In records mode it also checks the merge of
 the code: the default branch (origin/HEAD's branch; with no remote, the checkout's branch, refused when
-HEAD is detached or on any binding.branches.change branch) held, at some commit on its
+HEAD is detached or on any binding.branches.change branch; a pattern that starts with a placeholder
+is only noted) held, at some commit on its
 first-parent line, every change the work order made under the code roots. Its code head is the latest
 measured seal's head; unsealed, the latest code commit naming it that is not on the default branch (the
 records branch excluded; none: it passes, with a note). It passes when the code head is an ancestor, or

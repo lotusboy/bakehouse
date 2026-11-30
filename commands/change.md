@@ -519,8 +519,9 @@ After the pull request that carries the job's branch **has merged**:
   (`git remote set-head origin <branch>`); no remote, and the checkout detached or on a job branch
   (check out the default branch); a code head not in this clone whose branch was deleted
   (fetch the host's pull-request ref); git older than 2.38. The owner's override clears a stop on the
-  code's merge; a changed record has none. With no remote and no `branches.change` in the binding,
-  it cannot tell a job branch from the default one, so run it on the default branch. With no code
+  code's merge; a changed record has none. With no remote, and no `branches.change` in the binding
+  or one that starts with a placeholder, it cannot tell a job branch from the default one, so run it
+  on the default branch. With no code
   roots in the binding it passes, and says the merge of the code was not checked. It writes a `note` line, not a second close. The work
   order is not done until it exits 0.
 - Commit the ops ledger when it changed, by its path, with `git -C {records}`.
