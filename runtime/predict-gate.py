@@ -91,6 +91,7 @@ import hashlib
 import json
 import math
 import os
+import posixpath
 import re
 import subprocess
 import sys
@@ -948,28 +949,76 @@ def default_head(repo: Path, b: dict, wo: str) -> tuple[str | None, str, str | N
     return "HEAD", name, None, None
 
 
+def plain_roots(roots: list) -> list:
+    """The code roots as repository paths: `./src/`, `/src/` and `src/` are `src`; `.` is "" (the whole tree)."""
+    out = []
+    for r in roots:
+        n = posixpath.normpath(r).lstrip("/")
+        out.append("" if n in (".", "") else n)
+    return out
+
+
 def job_code_commit(repo: Path, base: str, head: str, roots: list) -> str:
-    """A commit holding the job's code changes and nothing else: the merge base's tree with each code root replaced by
-    the code head's (a root absent at the head is left out), parent the merge base. Built in a temporary index with a
-    fixed identity and date, so it never reads the user's config. NoMerge when git cannot build it."""
-    tops = sorted({r.rstrip("/") for r in roots})
-    tops = [t for t in tops if not any(t.startswith(o + "/") for o in tops if o != t)]  # a root inside another: once
+    """A commit holding the job's code changes and nothing else: the merge base's tree with everything under the code
+    roots replaced by the code head's (a root absent at the head is left out), parent the merge base. Built from both
+    trees' listings into a temporary index, never from pathspecs, so any spelling of a root, a file or symlink root,
+    a gitlink and a sparse checkout all work; a fixed identity and date, so it never reads the user's config.
+    NoMerge when git cannot build it."""
+    tops = [n.encode() for n in plain_roots(roots)]
+
+    def under(path: bytes) -> bool:
+        return any(t == b"" or path == t or path.startswith(t + b"/") for t in tops)
+
+    def listing(commit: str) -> list:
+        out = subprocess.run(["git", "-C", str(repo), "ls-tree", "-r", "-z", "--full-tree", commit],
+                             capture_output=True, check=True).stdout
+        return [e for e in out.split(b"\0") if e]  # b"<mode> <type> <id>\t<path>"
+
     with tempfile.TemporaryDirectory() as t:
         stamp = "2000-01-01T00:00:00+00:00"
         env = dict(os.environ, GIT_INDEX_FILE=str(Path(t) / "index"), GIT_AUTHOR_NAME="bakehouse",
                    GIT_AUTHOR_EMAIL="bakehouse@localhost", GIT_COMMITTER_NAME="bakehouse",
                    GIT_COMMITTER_EMAIL="bakehouse@localhost", GIT_AUTHOR_DATE=stamp, GIT_COMMITTER_DATE=stamp)
         try:
-            git(repo, "read-tree", base, env=env)
-            git(repo, "rm", "-r", "-q", "-f", "--cached", "--ignore-unmatch", "--", *tops, env=env)
-            for top in tops:
-                if git(repo, "cat-file", "-t", f"{head}:{top}", check=False).stdout.strip() == "tree":
-                    git(repo, "read-tree", f"--prefix={top}/", f"{head}:{top}", env=env)
+            entries = ([e for e in listing(base) if not under(e.split(b"\t", 1)[1])]
+                       + [e for e in listing(head) if under(e.split(b"\t", 1)[1])])
+            subprocess.run(["git", "-C", str(repo), "update-index", "-z", "--index-info"],
+                           input=b"".join(e + b"\0" for e in entries), capture_output=True, check=True, env=env)
             tree = git(repo, "write-tree", env=env).stdout.strip()
             return git(repo, "commit-tree", tree, "-p", base, "-m", "bakehouse --merged: the job's code changes",
                        env=env).stdout.strip()
         except subprocess.CalledProcessError as e:
-            raise NoMerge(f"cannot build the commit of the job's code changes: {(e.stderr or '').strip() or e}")
+            err = e.stderr.decode("utf-8", "replace") if isinstance(e.stderr, bytes) else (e.stderr or "")
+            raise NoMerge(f"cannot build the commit of the job's code changes: {err.strip() or e}")
+
+
+def merge_notes(repo: Path, base: str, head: str, roots: list) -> list:
+    """Notes beside --merged's answer: a code root in neither the merge base nor the code head (a misspelt root
+    checks nothing), and files the job changed under the code roots that a repository merge driver merges (git's
+    merge, which --merged reads, follows the driver, so one that keeps one side can pass before the merge)."""
+    out = []
+    for r, n in zip(roots, plain_roots(roots)):
+        if n and all(git(repo, "cat-file", "-e", f"{c}:{n}", check=False).returncode for c in (base, head)):
+            out.append(f"the code root {r} is in neither the merge base nor the code head: check its spelling in the "
+                       "binding, since --merged checks nothing under it")
+    changed = [x for x in subprocess.run(["git", "-C", str(repo), "diff", "-z", "--name-only", "--no-renames", base,
+                                          head], capture_output=True, check=False)
+               .stdout.decode("utf-8", "replace").split("\0") if x]
+    tops = plain_roots(roots)
+    changed = [f for f in changed if any(t == "" or f == t or f.startswith(t + "/") for t in tops)]
+    if changed:
+        got = subprocess.run(["git", "-C", str(repo), "check-attr", "-z", "--stdin", "merge"],
+                             input="".join(f + "\0" for f in changed).encode(), capture_output=True, check=False)
+        parts = got.stdout.decode("utf-8", "replace").split("\0")
+        drivers = {}
+        for i in range(0, len(parts) - 2, 3):  # path, attribute, value
+            if parts[i + 2] not in ("unspecified", "set", "unset", "text", "binary", "union"):
+                drivers.setdefault(parts[i + 2], []).append(parts[i])
+        for d, fs in drivers.items():
+            out.append(f"{len(fs)} file(s) the job changed use the merge driver {d} (.gitattributes): "
+                       + ", ".join(fs[:5]) + ("; and more" if len(fs) > 5 else "") + ". git's merge, which --merged "
+                       "reads, follows it, so check by hand that those changes are on the default branch")
+    return out
 
 
 def merged_at(repo: Path, commit: str, job: str, commit_tree: str | None = None) -> tuple[bool, list]:
@@ -1066,39 +1115,47 @@ def merge_check(repo: Path, ledger, wo: str, roots: list, form, target: str, nam
     if is_ancestor(repo, head, target):
         return [], [f"the code head of {wo}, {head[:8]} ({how}), is on the default branch ({name})"]
     base = git(repo, "merge-base", target, head, check=False).stdout.strip()
-    # every first-parent commit since the base, with no path limit: a squash into a file the default branch moved
-    # out of the code roots touches none of them. Each line: the commit and its tree
-    walk = [x.split() for x in git(repo, "log", "--first-parent", "--reverse", "--format=%H %T", target,
-                                   *([f"^{base}"] if base else [])).stdout.splitlines() if x.strip()]
+    notes = merge_notes(repo, base, head, roots) if base else []
+    since = [target, *([f"^{base}"] if base else [])]
+    literal = dict(os.environ, GIT_LITERAL_PATHSPECS="1")
+    # first the first-parent commits that touch the code roots, as 0.18.5 walked them (a squash many unrelated
+    # commits after the base is reached); then every other first-parent commit, since a squash into a file the
+    # default branch moved out of the code roots touches none of them. Each: the commit and its tree
+    near = git(repo, "rev-list", "--first-parent", "--reverse", *since, "--",
+               *[n or "." for n in plain_roots(roots)], env=literal).stdout.split()
+    walk = [x.split() for x in git(repo, "log", "--first-parent", "--reverse", "--format=%H %T", *since)
+            .stdout.splitlines() if x.strip()]
     tip = git(repo, "rev-parse", target).stdout.strip()
     try:
         # no merge base: the code head itself, which git refuses to merge as unrelated histories (NoMerge)
         job = job_code_commit(repo, base, head, roots) if base else head
-        tries = ([[base, None]] if base else []) + walk[:MERGE_WALK_CAP]
-        if tip not in (c for c, _ in tries):
+        tries = ([[base, None]] if base else []) + [[c, None] for c in near[:MERGE_WALK_CAP]]
+        seen = {c for c, _ in tries}
+        tries += [x for x in walk[:MERGE_WALK_CAP] if x[0] not in seen]
+        if tip not in {c for c, _ in tries}:
             tries.append([tip, None])
         for c, t in tries:
             if merged_at(repo, c, job, t)[0]:
                 return [], [f"the code head of {wo}, {head[:8]} ({how}), is not an ancestor of the default branch "
                             f"({name}), and {c[:8]} on its first-parent line already held every change it made under "
-                            "the code roots: git's merge of those changes there writes nothing"]
+                            "the code roots: git's merge of those changes there writes nothing"] + notes
         files = merged_at(repo, target, job)[1]
     except OldGit as e:
         return [f"{e} cannot run `git merge-tree --write-tree`, which --merged needs when the code head {head[:8]} "
                 f"of {wo} is not an ancestor of the default branch ({name}), as after a squash or a rebase: git "
-                "2.38 or later is needed"], []
+                "2.38 or later is needed"], notes
     except NoMerge as e:
         return [f"git merge-tree could not compute the merge of the code head {head[:8]} of {wo} on the default branch "
-                f"({name}): {e}"], []
-    if len(walk) > MERGE_WALK_CAP:
+                f"({name}): {e}"], notes
+    if len(walk) > MERGE_WALK_CAP or len(near) > MERGE_WALK_CAP:
         return [f"the code head of {wo}, {head[:8]} ({how}), is not an ancestor of the default branch ({name}), and "
                 f"the walk reached its cap of {MERGE_WALK_CAP} first-parent commits since "
-                f"{base[:8] if base else 'the start of its history'} with none holding every change it made: walked {MERGE_WALK_CAP} of {len(walk)}, and the tip"], []
+                f"{base[:8] if base else 'the start of its history'} with none holding every change it made: walked {MERGE_WALK_CAP} of {max(len(walk), len(near))}, and the tip"], notes
     return [f"the code of {wo} is not on the default branch ({name}): its code head {head[:8]} ({how}) is not an "
             f"ancestor of it, and neither {base[:8] if base else 'a merge base (it has none)'} nor any of the {len(walk)} first-parent "
             f"commit(s) since then held every change it made under the code roots; git's merge of those changes at "
             f"{name} would still change {len(files)} file(s): " + ", ".join(files[:10])
-            + (f"; and {len(files) - 10} more" if len(files) > 10 else "")], []
+            + (f"; and {len(files) - 10} more" if len(files) > 10 else "")], notes
 
 
 
