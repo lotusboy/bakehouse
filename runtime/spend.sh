@@ -24,6 +24,7 @@
 #   spend.sh report [--since 2026-10-10] [--json]
 #   spend.sh headroom wave-1 --est 120000   # exit 0: spent + estimate fits the ceiling; exit 1: it does not
 #   spend.sh wave close [wave-1]
+#   spend.sh wave raise wave-1 --ceiling 600000 --decision d20261130-1a2b3c   # the owner's approving decision
 #
 # `record` run from inside an owned repo also writes that repo's ops ledger agent-run row (through
 # ops-event.sh), so one command records both. --no-ops skips it; --repo and --correct never write it.

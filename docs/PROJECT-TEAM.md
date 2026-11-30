@@ -200,7 +200,7 @@ points. One function does it for every caller: `runtime/records_sync.py` `sync`.
    - After each close. The close first commits its own line, by path, as an anchor does (the commit
      carries a `Closed-line: <sha256 of the line>` trailer). Then it syncs.
    - After each line `decision.sh` writes (an ask, an answer, an outcome, an unattended start or stop,
-     a backfilled line) and each line `spend.sh` writes (a record, a wave open or close), from bakehouse
+     a backfilled line) and each line `spend.sh` writes (a record, a wave open, close or raise), from bakehouse
      0.12.0. The tool first commits this writer's file, alone and by path: `decisions/ledger/<writer>.jsonl`
      or `spend/ledger/<writer>.jsonl`, with a plain subject such as `decisions: ask d20261121-f1d97f
      (decision.sh)`. It holds this writer's ops ledger lock around the commit, as every seal anchor and close
@@ -1487,8 +1487,12 @@ The waves, and no wave, always sum to the agents' totals. Only what the agent ad
 (all the agent's rounds in the wave) are always for this wave alone, never a running total, also when shown to
 the owner.
 
-A ceiling raise the owner approves is a new wave: close the wave (`spend.sh wave close <wave>`) and open one with
-the new ceiling (`spend.sh wave open <name> --ceiling <tokens>`), named for what it is (`wave-2-raise`, say).
+A ceiling raise the owner approves keeps the wave: `spend.sh wave raise <wave> --ceiling <tokens> --decision <id>`
+writes one `wave-raise` line (the new ceiling, the one it replaces, the decision), so one chain's spend stays in one
+wave (0.18.6). The wave must be open and the new ceiling above the old one. The decision is the owner's, in this
+project's decision ledger: its latest answer is not an assumed one, and it chose the ask's approving option (an ask
+with no approving option: answered agreed true). Each refusal is gate `spend:wave-raise` and writes nothing.
+Before 0.18.6 a raise was a new wave (close the wave, open one with the new ceiling); those waves stay as they are.
 
 ### Decision triggers
 
@@ -1682,6 +1686,7 @@ refusals can be counted per tool and per check. The event is ops-event.sh's, wit
 | `spend:wave-ambiguous` | spend.sh | no wave named, and not exactly one open |
 | `spend:wave-unknown` | spend.sh | the named wave does not exist |
 | `spend:wave-closed` | spend.sh | the wave is already closed (`wave close`, `headroom`) |
+| `spend:wave-raise` | spend.sh | `wave raise` with no open wave of that name, no `--ceiling` above the wave's, or no `--decision` the owner answered approving |
 | `spend:backfill-note` | spend.sh | a backfilled row (SPEND_TS) with no `--note` |
 | `spend:already-recorded` | spend.sh | the agent already has a row and `--correct` is not given |
 | `spend:correct-no-row` | spend.sh | `--correct` for an agent with no row |
