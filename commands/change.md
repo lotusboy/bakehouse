@@ -511,9 +511,10 @@ After the pull request that carries the job's branch **has merged**:
   overridden close, the files of the rounds it overrode too). It does not re-run the history, trailer
   or named-baseline checks, so a squash merge closes too. With no step-9 line, it says so and refuses.
   In records mode it also checks that the code is merged: at some commit on the default branch's
-  first-parent line (`origin/HEAD`'s branch; with no remote, the checkout's branch), the code roots
-  held every change the work order made. A merge, a fast-forward, a squash, a rebase, a later change
-  to the same lines and a later revert all pass. A squash or rebase whose conflict was resolved by
+  first-parent line (`origin/HEAD`'s branch; with no remote, the checkout's branch), git's merge of
+  every change the work order made under the code roots writes nothing, wherever the default branch has
+  since moved those files. A merge, a fast-forward, a squash, a rebase, a later change to the same lines
+  and a later revert all pass. A squash or rebase whose conflict was resolved by
   hand, other than as the job had it, can stop it; the owner's override clears that stop. Before the merge, and after a squash that left a
   file out, it refuses and names the files. Its other stops name their fix: `origin/HEAD` not set
   (`git remote set-head origin <branch>`); no remote, and the checkout detached or on a job branch

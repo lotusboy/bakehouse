@@ -345,23 +345,23 @@ with `--merged` on the default branch. It checks the record, and in records mode
      on any local or remote branch except the records branch. When there is none, nothing is left to
      merge: it passes, with a note.
    - **It passes** when the code head is an ancestor of the default branch (a merge or a
-     fast-forward). Otherwise it takes the merge base, then each first-parent commit of the default
-     branch since then that touches the code roots, oldest first, at most 300. At each it runs
-     `git merge-tree --write-tree <commit> <code head>`, and last at the default branch's tip. It passes
-     at the first commit where that merge changes nothing under the code roots. A conflict under them
-     counts as a change, even one git resolves without markers (a binary file, a delete against a
-     change); a conflict outside them does not count itself. When the default branch moved a file the
-     job changed out of the code roots, the merge would carry the job's change to the new path, outside
-     the roots: each file the job changed under the roots that the commit no longer holds counts as a
-     change when the merge would change or conflict the path it moved to (found with `git diff -M` from the
-     merge base), or when no move is found (0.18.6). So a squash that carried the job's change into the
-     moved file passes. A known limit: when the default branch changes that line again after such a squash,
-     and the squash itself touched no code root, it refuses; the owner's override clears it. So a
-     squash, a rebase after the default branch moved, a later change to the same lines, and a squash
-     later reverted all pass. A squash or rebase whose conflict was resolved by hand, other than as
-     the job had it, refuses; the owner's override clears it.
-   - **It refuses** when no such commit is found, and names the files that merging the code head at
-     the default branch would still change: before the merge, or after a squash that left a file
+     fast-forward). Otherwise it builds one commit holding the job's code changes and nothing else: the
+     merge base's tree with each code root replaced by the code head's. It merges that commit with
+     `git merge-tree --write-tree` (renames and directory renames on, whatever the user's config says)
+     at the merge base, then at each first-parent commit of the default branch since then, oldest
+     first, at most 300, and last at the tip. It passes at the first commit where that merge writes
+     nothing anywhere in the tree and conflicts nowhere (0.18.6). The job's code is what it changed
+     under the code roots; where that code lands is git's own merge's answer. So a squash, a rebase
+     after the default branch moved, a later change to the same lines, a squash later reverted, a
+     squash that left a non-code file out, and a squash into a file the default branch moved out of
+     the code roots all pass. Before the merge, a job whose file the default branch moved out of the
+     code roots refuses. A squash or rebase whose conflict was resolved by hand, other than as git's
+     merge would resolve it, refuses; the owner's override clears it. A known limit: when the default
+     branch moved the job's file and also added a copy of the file's earlier content (a twin), git
+     pairs the old file with the twin after the squash, and an honest squash refuses; the override
+     clears it.
+   - **It refuses** when no such commit is found, and names the files, anywhere in the tree, that
+     merging the job's code changes at the default branch would still change: before the merge, or after a squash that left a file
      out. Past the cap of 300 commits, it refuses and says how many it walked. When
      `git merge-tree` fails for another reason, it refuses and names git's error.
    - **No code roots** in the binding: there is nothing to compare, so it passes, with a note that the
