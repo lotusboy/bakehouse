@@ -2125,6 +2125,17 @@ def run_seal(cmd: str, wo: str, rnd: str, file: str, repo_arg: str | None, repor
             raise BadInput(f"{path.name} is a round {frnd!r} file, not round {rnd!r}")
         if cmd == "revise" and fkind != "prediction":
             raise BadInput(f"{rel} is a {fkind} file: revise follows a prediction changed after its first seal")
+        if fkind == "prediction":
+            # the field check `check` runs, so a prediction `check` would refuse is refused before any code is
+            # written, not after its measurement
+            try:
+                text = data.decode("utf-8")
+            except UnicodeDecodeError:
+                raise BadInput(f"{rel} is not UTF-8 text")
+            try:
+                check_prediction(load(path, text), path)
+            except BadInput as e:
+                raise BadInput(f"{e}; fix the prediction and {cmd} it again")
     extra, rc = {}, 0
     if cmd in ("revise", "retire"):
         if not DECISION_ID.fullmatch(decision_id):
