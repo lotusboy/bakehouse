@@ -545,5 +545,53 @@ class FixMergedTreeMode(Merge):
         self.assertEqual(rc, 0, out)
 
 
+
+# ---------- 0.18.5 fix round 2 (short review of a313cd2: F1, F2, F3) ----------
+
+class Fix2ConflictsUnderTheRoots(Merge):
+    def test_a_binary_file_both_sides_changed_refuses_before_the_merge(self):
+        self.commit("a binary", {"src/blob.dat": "a\x00b\n"})
+        self.sealed_job({"src/blob.dat": "a\x00J\n"})
+        self.commit("main's own change", {"src/blob.dat": "a\x00M\n"})
+        rc, out = self.merged()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("src/blob.dat", out)
+
+    def test_a_file_the_job_deleted_and_main_changed_refuses_before_the_merge(self):
+        self.commit("a file", {"src/gone.py": "g = 1\n"})
+        (self.repo / "src" / "gone.py").unlink()
+        self.sealed_job({})  # the job's only change: it deletes src/gone.py
+        self.assertNotIn("src/gone.py", self.git(self.repo, "ls-tree", "-r", "--name-only", "job"))
+        self.commit("main changes it", {"src/gone.py": "g = 2\n"})
+        rc, out = self.merged()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("src/gone.py", out)
+
+
+class Fix2Hint(Merge):
+    def test_a_record_hash_refusal_points_to_the_full_close_not_to_merged(self):
+        self.git(self.repo, "checkout", "-q", "-b", "job")
+        self.unsealed_flow()
+        self.assertEqual(self.gate("close", "W-1")[0], 0)
+        self.git(self.repo, "checkout", "-q", "main")
+        self.rcommit("W-1: edit", {"moves.measured.json": {"out:v": 2, "out:w": 5, "out:x": 0}})
+        rc, out = self.merged()
+        self.assertEqual(rc, 1, out)
+        self.assertNotIn("close W-1 --merged;", out)
+        self.assertIn("predict-gate.sh close W-1; it must name every refusal id above", out)
+
+
+class Fix2PatternWithNoPrefix(Merge):
+    binding = dict(rf.BINDING, branches={"change": "{id}-{name}"})
+
+    def test_no_remote_and_a_job_pattern_with_no_literal_prefix_passes_on_main_with_a_note(self):
+        self.sealed_job(TWO, branch="W-1-thing")
+        self.git(self.repo, "checkout", "-q", "-b", "release-main")
+        self.git(self.repo, "merge", "-q", "--no-ff", "-m", "Merge the job", "W-1-thing")
+        rc, out = self.merged()
+        self.assertEqual(rc, 0, out)
+        self.assertIn("starts with a placeholder", out)
+
+
 if __name__ == "__main__":
     unittest.main()
