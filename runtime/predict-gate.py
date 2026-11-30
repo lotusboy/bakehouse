@@ -58,8 +58,8 @@ override names every refusal it covers: PREDICT_GATE_CLOSE_OVERRIDE="<reason> | 
 recorded as a `gate-refused` event first, with every refusal.
 
 close WORK-ORDER --merged (step 10): checks only that the files the latest work-order-closed
-event of the work order hashed hash the same at HEAD; refuses when there is no such event. No
-override. It writes a `note` event, never a work-order-closed one.
+event of the work order hashed (an overridden close's too) hash the same at HEAD; refuses when
+there is no such event. No override. It writes a `note` event, never a work-order-closed one.
 
 seal, revise, retire, verify-chain: docs/PREDICT-GATE.md, "Sealing". Each writes
 one event to the project's ops ledger, under the ledger lock, chained to the line before it
@@ -1397,6 +1397,7 @@ def run_close(wo: str, repo_arg: str | None, binding_arg: str | None, merged: bo
     if mode == "records":
         pattern = f"{rec}/{pattern}"
     refused, passed, notes = [], [], []
+    held = []  # the files of each round read and then refused: hashed, marked overridden, when an override closes it
     if not merged:  # every close, sealed or not: the ledger reads whole and matches its commit
         refused += ledger_refusals(ledgers, wo, project)
 
@@ -1509,6 +1510,11 @@ def run_close(wo: str, repo_arg: str | None, binding_arg: str | None, merged: bo
             if base_n not in top_names:
                 refused.append(f"{rel(base)} not found: the prediction {n} has no baseline (none in git at HEAD)")
                 continue
+            missed_n = f"moves.missed{rnd}.json"
+            held.append(f"overridden {rel(pred)} sha256:{sha256(raw(n))}, {rel(meas)} sha256:{sha256(raw(meas_n))}, "
+                        f"baseline {rel(base)} (sha256 {sha256(raw(base_n))})"
+                        + (f", missed {rel(folder / missed_n)} sha256:{sha256(raw(missed_n))}"
+                           if missed_n in top_names else ""))
             commits = git(rec, "log", "--format=%h", "HEAD", "--", rel(pred)).stdout.split()
             meas_at = first(rel(meas))
             late = git(rec, "log", "--format=%H", f"{meas_at}..HEAD", "--", rel(pred)).stdout.split() if meas_at else []
@@ -1540,17 +1546,20 @@ def run_close(wo: str, repo_arg: str | None, binding_arg: str | None, merged: bo
                 refused.append(f"{rel(pred)}: 0 keys moved, and the prediction names {result['named']} move(s). "
                                f"{meas_n} is a stale measurement (it equals the baseline).")
                 continue
-            missed_n = f"moves.missed{rnd}.json"
             if why := missed_refusals(rel(folder / missed_n), result["missed"],
                                       text(missed_n) if missed_n in top_names else None):
                 refused += why
                 continue
             hp, hm = sha256(raw(n)), sha256(raw(meas_n))
-            again = [f"{x} (sha256 already recorded by the close of {earlier[h]})"
-                     for x, h in ((rel(pred), hp), (rel(meas), hm)) if h in earlier]
+            # a no-move round that measured its own baseline, byte for byte, measured no other work order's code,
+            # and its prediction says only that nothing moves, which two such work orders may say in the same bytes
+            own = result["noMoves"] and raw(meas_n) == raw(base_n)
+            again = [] if own else [f"{x} (sha256 already recorded by the close of {earlier[h]})"
+                                    for x, h in ((rel(pred), hp), (rel(meas), hm)) if h in earlier]
             if again:
                 refused.append("evidence of another work order: " + "; ".join(again))
                 continue
+            held.pop()  # this round passed
             passed.append(f"{rel(pred)} sha256:{hp} commits {','.join(commits)}, {rel(meas)} sha256:{hm}, "
                           f"baseline {rel(base)} (sha256 {sha256(raw(base_n))})"
                           + (f", missed {rel(folder / missed_n)} sha256:{sha256(raw(missed_n))}"
@@ -1612,6 +1621,7 @@ def run_close(wo: str, repo_arg: str | None, binding_arg: str | None, merged: bo
             return 1
         print(f"OVERRIDDEN by the owner, recorded in the ops ledger: {reason}, covering {', '.join(covers)}")
     note = "; ".join((["OVERRIDDEN, see the gate-refused line"] if refused else []) + (passed or ["no pair passed"])
+                     + (held if refused else [])
                      + [f"note: {n}" for n in notes] + [f"ledger: {ledger}"])
     kind, purpose = (("note", "work order close confirmed on the default branch (--merged)") if merged else
                      ("work-order-closed", "work order closed behind the predicted-moves gate"))
