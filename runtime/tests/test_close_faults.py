@@ -464,6 +464,22 @@ class FixMergedUnderTheRoots(Merge):
         self.assertEqual(rc, 1, out)
         self.assertIn("is not on the default branch", out)
 
+    def test_a_merge_that_kept_a_side_branchs_other_code_but_dropped_the_job_refuses(self):
+        # main's merge of the side branch is not the same as either parent under the roots, so a walk that is not
+        # first-parent would also visit the side branch's squash of the job, which main's own line never held
+        self.sealed_job(TWO)
+        self.git(self.repo, "checkout", "-q", "-b", "side")
+        self.squash()
+        self.commit("side work", {"src/side.py": "s = 1\n"})
+        self.git(self.repo, "checkout", "-q", "main")
+        self.git(self.repo, "merge", "-q", "--no-ff", "--no-commit", "side")
+        self.git(self.repo, "checkout", "HEAD", "--", "src/app.py")
+        self.git(self.repo, "rm", "-q", "-f", "src/more.py")
+        self.commit("Merge side, without the job")
+        rc, out = self.merged()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("is not on the default branch", out)
+
     def test_unsealed_a_later_commit_naming_it_outside_the_code_roots_is_not_its_code(self):
         self.unsealed_flow()
         self.assertEqual(self.gate("close", "W-1")[0], 0)
