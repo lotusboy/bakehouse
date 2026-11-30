@@ -42,6 +42,26 @@ Do not switch bakehouse on in a repo where another project-team plugin already r
 own plan, build, review or push rules. Their skills compete for the same requests, and the other
 plugin's rules may refuse bakehouse's branches. Install bakehouse in a different repo instead.
 
+## What it costs to run
+
+The gate, the records and the checks are scripts: they cost no AI tokens. The cost is the agents each work order
+dispatches, plus the PM session that runs them.
+
+Measured on one real project (one owner, a data pipeline whose outputs scripts can measure), 27 Oct to 29 Nov 2026,
+from its spend ledger (the harness's token counts; the PM session is not included):
+
+- 226 work orders used agents: 1,063 agent runs, 159.5M tokens, about 34M a week.
+- Per work order: median 523k tokens; the middle half 274k to 823k; 1 in 10 above 1.2M.
+- Median 3 agent runs per work order; 47 of the 226 ran with one agent.
+- Engineers took 45% of the tokens and reviewers 26%. Fix rounds after a review took 30%.
+
+Each work order's agents run inside a spend wave with a ceiling set before it starts. `spend.sh` warns at 80% and
+stops at 100%; a raise needs the owner's decision.
+
+When it pays: code whose outputs a script can measure, where a wrong change is expensive, so a review that catches a
+defect before release is worth its tokens. When it does not: a repository with nothing to measure (the gate has
+nothing to check), or small one-off changes where a review costs more than the risk it removes.
+
 ## Install
 
 New here? [`docs/GETTING-STARTED.md`](docs/GETTING-STARTED.md) takes one project from install to its first
