@@ -513,12 +513,15 @@ After the pull request that carries the job's branch **has merged**:
   In records mode it also checks that the code is merged: at some commit on the default branch's
   first-parent line (`origin/HEAD`'s branch; with no remote, the checkout's branch), the code roots
   held every change the work order made. A merge, a fast-forward, a squash, a rebase, a later change
-  to the same lines and a later revert all pass. Before the merge, and after a squash that left a
+  to the same lines and a later revert all pass. A squash or rebase whose conflict was resolved by
+  hand, other than as the job had it, can stop it; the owner's override clears that stop. Before the merge, and after a squash that left a
   file out, it refuses and names the files. Its other stops name their fix: `origin/HEAD` not set
-  (`git remote set-head origin <branch>`); no remote, and the checkout detached or on the job's
-  branch (check out the default branch); a code head not in this clone whose branch was deleted
+  (`git remote set-head origin <branch>`); no remote, and the checkout detached or on a job branch
+  (check out the default branch); a code head not in this clone whose branch was deleted
   (fetch the host's pull-request ref); git older than 2.38. The owner's override clears a stop on the
-  code's merge; a changed record has none. It writes a `note` line, not a second close. The work
+  code's merge; a changed record has none. With no remote and no `branches.change` in the binding,
+  it cannot tell a job branch from the default one, so run it on the default branch. With no code
+  roots in the binding it passes, and says the merge of the code was not checked. It writes a `note` line, not a second close. The work
   order is not done until it exits 0.
 - Commit the ops ledger when it changed, by its path, with `git -C {records}`.
 

@@ -61,7 +61,7 @@ close WORK-ORDER --merged (step 10): checks that the files the latest work-order
 event of the work order hashed (an overridden close's too) hash the same at HEAD; refuses when
 there is no such event. These refusals have no override. In records mode it also checks the merge of
 the code: the default branch (origin/HEAD's branch; with no remote, the checkout's branch, refused when
-HEAD is detached or on the work order's binding.branches.change branch) held, at some commit on its
+HEAD is detached or on any binding.branches.change branch) held, at some commit on its
 first-parent line, every change the work order made under the code roots. Its code head is the latest
 measured seal's head; unsealed, the latest code commit naming it that is not on the default branch (the
 records branch excluded; none: it passes, with a note). It passes when the code head is an ancestor, or
@@ -69,7 +69,8 @@ when merging it at the merge base or at one of the first 300 first-parent commit
 touch the code roots changes nothing under them (git merge-tree --write-tree, git 2.38 or later). A
 code head not in the repository passes when the code roots at one of the latest 500 first-parent
 commits are the trees its seal recorded (headTrees). The owner's override clears these merge
-refusals, and only when no record-hash refusal is among them. It writes a `note` event, never a
+refusals, and only when no record-hash refusal is among them. No code roots: it passes, with a
+note. It writes a `note` event, never a
 work-order-closed one.
 
 seal, revise, retire, verify-chain: docs/PREDICT-GATE.md, "Sealing". Each writes
