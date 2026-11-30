@@ -104,5 +104,312 @@ class OverriddenClose(Faults):
         self.assertIn(f"runs/{rf.REC}/moves.baseline.json: sha256", out)
 
 
+
+# ---------- 0.18.5: in records mode, --merged checks the merge ----------
+# The default branch's first-parent line once held every change the work order made: its code head is an ancestor,
+# or at some first-parent commit since the fork that touches the code roots, merging the code head would change
+# nothing under them (git merge-tree). A code head not in the repository: the seal's headTrees on the default branch.
+# Every merge refusal is cleared by the owner's override; a record-hash refusal never.
+
+import os  # noqa: E402
+import shutil  # noqa: E402
+import subprocess  # noqa: E402
+
+LIB = "a = 1\nb = 1\nc = 1\nd = 1\ne = 1\nf = 1\n"
+TWO = {"src/app.py": "v = 2\n", "src/more.py": "m = 1\n"}
+CHANGE = dict(rf.BINDING, branches={"refactor": "refactor/{id}-step{n}-{name}", "change": "fix/{id}-{name}"})
+
+
+def lib(**kw):
+    return "".join(f"{k} = {kw.get(k, 1)}\n" for k in "abcdef")
+
+
+class Merge(Faults):
+    def sealed_job(self, code, branch="job", pre=None, stay=False):
+        """W-1, sealed, with its code on branch; the close runs there, then the code checkout returns to main
+        (unless stay). pre runs on the branch before the prediction. Returns the code head."""
+        self.git(self.repo, "checkout", "-q", "-b", branch)
+        if pre:
+            pre()
+        self.write(self.rec(), {"moves.prediction.json": rf.GOOD_P, "moves.baseline.json": rf.BASE_M})
+        self.commit_named("W-1: prediction", ("moves.prediction.json", "moves.baseline.json"))
+        for n in ("moves.prediction.json", "moves.baseline.json"):
+            rc, out = self.seal("first", n)
+            self.assertEqual(rc, 0, out)
+        base = self.git(self.repo, "rev-parse", "HEAD")
+        rc, out = self.seal_code("W-1: the change", code)
+        self.assertEqual(rc, 0, out)
+        head = self.git(self.repo, "rev-parse", "HEAD")
+        self.write(self.rec(), {"moves.measured.json": rf.PASS_M,
+                                "measure-report.json": {"base": {"sha": base}, "head": {"sha": head}}})
+        rc, out = self.seal("first", "moves.measured.json")
+        self.assertEqual(rc, 0, out)
+        self.commit_named("W-1: measurement", ("moves.measured.json", "measure-report.json"))
+        rc, out = self.gate("close", "W-1")
+        self.assertEqual(rc, 0, out)
+        if not stay:
+            self.git(self.repo, "checkout", "-q", "main")
+        return head
+
+    def squash(self, branch="job", msg="Squashed job"):
+        self.git(self.repo, "merge", "-q", "--squash", branch)
+        self.commit(msg)
+
+    def drop(self, branch, head):
+        """The branch is deleted and its commits are gone from the repository (a host squash never fetched)."""
+        self.git(self.repo, "branch", "-D", branch)
+        self.git(self.repo, "reflog", "expire", "--expire=now", "--all")
+        self.git(self.repo, "gc", "-q", "--prune=now")
+        self.assertEqual(self.git(self.repo, "rev-parse", "-q", "--verify", f"{head}^{{commit}}", check=False), "")
+
+    def origin(self, set_head=True, *push):
+        bare = self.t / "origin.git"
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(bare)], check=True, env=self.env,
+                       capture_output=True)
+        self.git(self.repo, "remote", "add", "origin", str(bare))
+        self.git(self.repo, "push", "-q", "origin", "main", *push)
+        if set_head:
+            self.git(self.repo, "remote", "set-head", "origin", "main")
+
+    def refused_then_overridden(self, env=None):
+        rc, out = self.gate("close", "W-1", "--merged", env=env)
+        self.assertEqual(rc, 1, out)
+        rc, out2 = self.gate("close", "W-1", "--merged", env=dict(self.override(out), PATH=(env or self.env)["PATH"]))
+        self.assertEqual(rc, 0, out2)
+        self.assertIn("OVERRIDDEN by the owner", out2)
+        return out
+
+
+class MergedRefusesUnmergedCode(Merge):
+    def test_before_the_merge_merged_refuses_and_names_the_files(self):
+        self.sealed_job(TWO)
+        rc, out = self.merged()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("is not on the default branch", out)
+        self.assertIn("src/app.py", out)
+        self.assertIn("src/more.py", out)
+
+    def test_a_squash_that_left_a_file_out_refuses_and_names_it(self):
+        self.sealed_job(TWO)
+        self.git(self.repo, "checkout", "job", "--", "src/app.py")
+        self.commit("Squashed part of job")
+        rc, out = self.merged()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("src/more.py", out)
+        self.assertIn("is not on the default branch", out)
+
+    def test_a_non_ascii_path_left_out_is_named_as_it_is(self):
+        self.sealed_job({"src/app.py": "v = 2\n", "src/café.py": "c = 1\n"})
+        self.git(self.repo, "checkout", "job", "--", "src/app.py")
+        self.commit("Squashed part of job")
+        rc, out = self.merged()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("src/café.py", out)
+
+
+class MergedPassesHonestMerges(Merge):
+    def setUp(self):
+        super().setUp()
+        self.commit("lib", {"src/lib.py": LIB})
+
+    def test_a_rebase_merge_after_main_moved_passes(self):
+        self.sealed_job({"src/lib.py": lib(a=2)})
+        self.commit("other", {"src/other.py": "o = 1\n"})
+        self.git(self.repo, "checkout", "-q", "job")
+        self.git(self.repo, "rebase", "-q", "main")
+        self.git(self.repo, "checkout", "-q", "main")
+        self.git(self.repo, "merge", "-q", "--ff-only", "job")
+        rc, out = self.merged()
+        self.assertEqual(rc, 0, out)
+
+    def test_f1a_a_squash_after_main_changed_other_lines_of_the_file_passes(self):
+        self.sealed_job({"src/lib.py": lib(a=2)})
+        self.commit("other lines", {"src/lib.py": lib(f=2)})
+        self.squash()
+        rc, out = self.merged()
+        self.assertEqual(rc, 0, out)
+
+    def test_f1b_the_next_work_order_changed_the_same_lines_before_merged_passes(self):
+        self.sealed_job({"src/lib.py": lib(a=2)})
+        self.squash()
+        self.commit("W-2: the next change", {"src/lib.py": lib(a=3)})
+        rc, out = self.merged()
+        self.assertEqual(rc, 0, out)
+
+    def test_f1c_main_merged_into_the_job_then_main_changed_the_file_passes(self):
+        def pre():
+            self.git(self.repo, "checkout", "-q", "main")
+            self.commit("main moves", {"src/lib.py": lib(f=2)})
+            self.git(self.repo, "checkout", "-q", "job")
+            self.git(self.repo, "merge", "-q", "--no-edit", "main")
+        self.sealed_job({"src/lib.py": lib(a=2, f=2)}, pre=pre)
+        self.commit("main moves again", {"src/lib.py": lib(f=3)})
+        self.squash()
+        rc, out = self.merged()
+        self.assertEqual(rc, 0, out)
+
+    def test_a_squash_later_reverted_passes(self):
+        self.sealed_job({"src/lib.py": lib(a=2)})
+        self.squash()
+        self.git(self.repo, "revert", "--no-edit", "HEAD")
+        rc, out = self.merged()
+        self.assertEqual(rc, 0, out)
+
+
+class MergedHeadGone(Merge):
+    def test_a_head_not_in_the_repository_passes_when_main_holds_its_sealed_trees(self):
+        head = self.sealed_job(TWO)
+        self.squash()
+        self.drop("job", head)
+        rc, out = self.merged()
+        self.assertEqual(rc, 0, out)
+        self.assertIn("not in this repository", out)
+
+    def test_a_head_not_in_the_repository_refuses_when_main_never_held_its_trees_and_the_override_clears_it(self):
+        head = self.sealed_job(TWO)
+        self.commit("other", {"src/other.py": "o = 1\n"})
+        self.squash()
+        self.drop("job", head)
+        out = self.refused_then_overridden()
+        self.assertIn("not in this repository", out)
+
+
+class MergedFindsTheDefaultBranch(Merge):
+    binding = CHANGE
+
+    def test_no_remote_on_the_job_branch_refuses_and_names_it(self):
+        self.sealed_job(TWO, branch="fix/W-1-thing", stay=True)
+        out = self.refused_then_overridden()
+        self.assertIn("fix/W-1-thing", out)
+
+    def test_no_remote_on_main_after_the_merge_passes_and_names_the_branch(self):
+        self.sealed_job(TWO, branch="fix/W-1-thing")
+        self.git(self.repo, "merge", "-q", "--no-ff", "-m", "Merge the job", "fix/W-1-thing")
+        rc, out = self.merged()
+        self.assertEqual(rc, 0, out)
+        self.assertIn("the checkout's branch main", out)
+
+    def test_a_detached_head_with_no_remote_refuses(self):
+        self.sealed_job(TWO)
+        self.git(self.repo, "merge", "-q", "--no-ff", "-m", "Merge the job", "job")
+        self.git(self.repo, "checkout", "-q", "--detach")
+        out = self.refused_then_overridden()
+        self.assertIn("detached", out)
+
+    def test_origin_head_set_reads_origin_main_not_the_checkout(self):
+        self.origin()
+        self.sealed_job(TWO)
+        self.git(self.repo, "merge", "-q", "--no-ff", "-m", "Merge the job", "job")
+        rc, out = self.merged()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("origin/main", out)
+        self.git(self.repo, "push", "-q", "origin", "main")
+        rc, out = self.merged()
+        self.assertEqual(rc, 0, out)
+        self.assertIn("origin/main", out)
+
+    def test_origin_head_unset_refuses_with_set_head_and_the_override_clears_it(self):
+        self.origin(False)
+        self.sealed_job(TWO)
+        self.git(self.repo, "merge", "-q", "--no-ff", "-m", "Merge the job", "job")
+        self.git(self.repo, "push", "-q", "origin", "main")
+        out = self.refused_then_overridden()
+        self.assertIn("git remote set-head origin", out)
+
+
+class MergedUnsealed(Merge):
+    def test_a_records_branch_commit_naming_the_work_order_is_not_its_code(self):
+        self.unsealed_flow()
+        self.assertEqual(self.gate("close", "W-1")[0], 0)
+        self._commit(self.records, "W-1: a stray file", {"src/stray.py": "s = 1\n"})
+        self.origin(True, "bakehouse-records")
+        rc, out = self.merged()
+        self.assertEqual(rc, 0, out)
+
+    def test_a_partial_squash_naming_the_work_order_refuses_and_names_the_file_left_out(self):
+        self.rcommit("W-1: prediction", {"moves.prediction.json": rf.GOOD_P, "moves.baseline.json": rf.BASE_M})
+        self.git(self.repo, "checkout", "-q", "-b", "job")
+        self.commit("W-1: the change", {"src/app.py": "v = 2\n"})
+        self.commit("W-1: more", {"src/more.py": "m = 1\n"})
+        self.rcommit("W-1: measurement", {"moves.measured.json": rf.PASS_M})
+        rc, out = self.gate("close", "W-1")
+        self.assertEqual(rc, 0, out)
+        self.git(self.repo, "checkout", "-q", "main")
+        self.git(self.repo, "checkout", "job", "--", "src/app.py")
+        self.commit("W-1: part of the job")
+        rc, out = self.merged()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("src/more.py", out)
+
+    def test_an_abandoned_branch_naming_the_work_order_refuses_and_the_override_clears_it(self):
+        self.git(self.repo, "checkout", "-q", "-b", "job")
+        self.unsealed_flow()
+        self.assertEqual(self.gate("close", "W-1")[0], 0)
+        self.git(self.repo, "checkout", "-q", "main")
+        self.git(self.repo, "merge", "-q", "--no-ff", "-m", "Merge the job", "job")
+        self.assertEqual(self.merged()[0], 0)
+        self.git(self.repo, "checkout", "-q", "-b", "spare")
+        self.commit("W-1: an abandoned try", {"src/try.py": "t = 1\n"})
+        self.git(self.repo, "checkout", "-q", "main")
+        out = self.refused_then_overridden()
+        self.assertIn("src/try.py", out)
+
+
+class MergedOverrideLimits(Merge):
+    def test_a_record_hash_refusal_is_never_overridden(self):
+        self.unsealed_flow()
+        self.assertEqual(self.gate("close", "W-1")[0], 0)
+        self.rcommit("W-1: edit", {"moves.measured.json": {"out:v": 2, "out:w": 5, "out:x": 0}})
+        rc, out = self.merged()
+        self.assertEqual(rc, 1, out)
+        rc, out = self.gate("close", "W-1", "--merged", env=self.override(out))
+        self.assertEqual(rc, 1, out)
+        self.assertNotIn("OVERRIDDEN by the owner", out)
+        self.assertIn("--merged has no override", out)
+
+    def test_an_old_git_refuses_naming_its_version_and_the_override_clears_it(self):
+        self.sealed_job(TWO)
+        self.squash()
+        bin_ = self.t / "bin"
+        bin_.mkdir()
+        real = shutil.which("git", path=self.env["PATH"])
+        (bin_ / "git").write_text(
+            '#!/bin/sh\nfor a in "$@"; do if [ "$a" = merge-tree ]; then\n'
+            '  echo "usage: git merge-tree <base-tree> <branch1> <branch2>" >&2; exit 129; fi; done\n'
+            f'exec "{real}" "$@"\n')
+        (bin_ / "git").chmod(0o755)
+        env = dict(self.env, PATH=f"{bin_}{os.pathsep}{self.env['PATH']}")
+        version = self.git(self.repo, "--version").split()[-1]
+        out = self.refused_then_overridden(env)
+        self.assertIn("2.38 or later", out)
+        self.assertIn(version, out)
+
+    def test_the_walk_stops_at_its_cap_and_the_override_clears_it(self):
+        self.sealed_job(TWO)
+        tip = self.git(self.repo, "rev-parse", "main")
+        stream = []
+        for i in range(301):
+            msg, data = f"main {i}\n".encode(), f"n = {i}\n".encode()
+            stream += [b"commit refs/heads/main", f"committer t <t@t> {1800000000 + i} +0000".encode(),
+                       b"data %d" % len(msg), msg] + ([f"from {tip}".encode()] if i == 0 else []) + \
+                      [b"M 100644 inline src/n.py", b"data %d" % len(data), data]
+        subprocess.run(["git", "-C", str(self.repo), "fast-import", "--quiet"], input=b"\n".join(stream) + b"\n",
+                       check=True, env=self.env, capture_output=True)
+        self.git(self.repo, "reset", "-q", "--hard", "main")
+        out = self.refused_then_overridden()
+        self.assertIn("cap of 300", out)
+        self.assertIn("walked 300", out)
+
+
+class NoMoveOwnBaseline(Faults):
+    def test_a_prediction_naming_its_own_measured_file_as_baseline_is_still_checked_by_rule_9(self):
+        self.unsealed("W-8", rf.GOOD_P, rf.BASE_M, rf.PASS_M, {"src/app.py": "v = 2\n"})
+        self.assertEqual(self.gate("close", "W-8")[0], 0)
+        self.unsealed("W-9", dict(NO_MOVES, baseline="moves.measured.json"), rf.PASS_M, rf.PASS_M)
+        rc, out = self.gate("close", "W-9")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("evidence of another work order", out)
+
+
 if __name__ == "__main__":
     unittest.main()
