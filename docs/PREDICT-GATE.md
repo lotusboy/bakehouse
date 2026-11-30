@@ -467,7 +467,9 @@ by these events ("Closing a sealed work order", below).
    name), its path in its repository, its sha256, the tool's own time, the repository's `HEAD`, and
    `prev` (below). `<round>` is `first` for the first round's files and the round label otherwise
    (`fix1` for `moves.prediction.fix1.json` or `moves.prediction-fix1.json`). A file whose name is not
-   that round's is refused. When the project's binding names a `tracker.id` form, the work order of a
+   that round's is refused. A prediction is read as `check` reads it before it is sealed (and before it is
+   revised): one whose fields or moves `check` would refuse is refused here (exit 2, nothing written), with
+   the reason, so it is fixed before any code is written rather than after its measurement. When the project's binding names a `tracker.id` form, the work order of a
    record in the bound repository must match it, as close requires. In records mode the file must be under
    `runs/` in the records worktree (exit 2 otherwise), and a file there is that project's: its path is the
    one in the records worktree, as close reads it. The `HEAD` the seal names is the code checkout's:
