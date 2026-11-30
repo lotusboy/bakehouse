@@ -235,7 +235,7 @@ def cmd_wave(a):
         print(f"wave {a.name} open in {label}: ceiling {a.ceiling:,} tokens")
         return
     if a.action == "raise":
-        why = raise_problem(project, known, a)
+        why = raise_problem(project, known, a, ev)
         if why:
             fail(f"wave raise {a.name or '(no name)'}: {why}", "spend:wave-raise")
         was = known[a.name]["ceiling"]
@@ -264,10 +264,11 @@ def cmd_wave(a):
 DECISION_ID = re.compile(r"d\d{8}-[0-9a-f]{6}")
 
 
-def raise_problem(project, known, a):
+def raise_problem(project, known, a, events):
     """Why `wave raise` is refused, or None. It needs an open wave by name, a --ceiling above the wave's ceiling, and
     --decision naming an owner's decision in this project's decision ledger whose latest answer is the owner's
-    (not assumed) and approves: its approving option when the ask names one, else agreed true."""
+    (not assumed) and approves: its approving option when the ask names one, else agreed true. A decision approves
+    one raise: one an earlier wave-raise line names is refused."""
     if not a.name:
         return "name the wave to raise"
     if a.name not in known:
@@ -283,6 +284,10 @@ def raise_problem(project, known, a):
         return "give --decision <id>, the owner's decision that approves the new ceiling"
     if not DECISION_ID.fullmatch(a.decision):
         return f"--decision {a.decision} is not a decision id (d<yyyymmdd>-<6 hex>)"
+    used = next((e for e in events if e.get("event") == "wave-raise" and e.get("decision") == a.decision), None)
+    if used:
+        return (f"decision {a.decision} already approved a raise (wave {used.get('wave')} to {used.get('ceiling')}, "
+                f"{used.get('ts')}): each raise needs its own decision")
     import decision
     d = decision.decisions(project)[0].get(a.decision)
     if not d:

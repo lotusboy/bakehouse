@@ -376,12 +376,17 @@ def care_notes(b):
         return []  # check 2 names the form
     if not roots or not isinstance(globs, list):
         return []
-    tops = [r.rstrip("/") for r in roots if isinstance(r, str)]
+    def plain(x):  # `./src/` and `src/` name one folder; a glob's leading `/` is the repository's top
+        while x.startswith("./"):
+            x = x[2:]
+        return x.lstrip("/")
+
+    tops = [plain(r).rstrip("/") for r in roots if isinstance(r, str)]
     notes = []
     for g in globs:
         if not isinstance(g, str) or not g:
             continue  # the door names a malformed careLimits
-        lead = re.split(r"[*?\[]", g, 1)[0]
+        lead = plain(re.split(r"[*?\[]", g, 1)[0])
         if not any(lead.startswith(t + "/") or (t + "/").startswith(lead) for t in tops):
             notes.append(f"check 2: careLimits.paths '{g}' is under no code root ({', '.join(roots)}): a work order "
                          "that changes only files it matches commits no code under the code roots, so seal-code "

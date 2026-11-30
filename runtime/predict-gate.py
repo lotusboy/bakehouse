@@ -979,15 +979,21 @@ def merged_at(repo: Path, commit: str, head: str, roots: list) -> tuple[bool, li
         base = git(repo, "merge-base", commit, head, check=False).stdout.strip()
     if base:
         # the commit moved a file the job changed out of the roots: the merge carries the job's change to the new
-        # path, outside the roots, and the merged tree holds nothing under them to differ. While the merge would
-        # still change something, or conflicts, a file the job changed under the roots that the commit no longer
-        # holds counts as a change
+        # path, outside the roots, and the merged tree holds nothing under them to differ. A file the job changed
+        # under the roots that the commit no longer holds counts as a change when the merge changes or conflicts
+        # the path it moved to, or when no move to another path is found (moved past recognition, or deleted)
         def names(*args):
             return [x for x in subprocess.run(["git", "-C", str(repo), *args], capture_output=True, check=False)
                     .stdout.decode("utf-8", "replace").split("\0") if x]
         held = set(names("ls-tree", "-r", "-z", "--name-only", commit, "--", *roots))
-        files += [f for f in names("diff", "-z", "--name-only", "--no-renames", "--diff-filter=AMT", base, head,
-                                   "--", *roots) if f not in held and f not in files]
+        gone = [f for f in names("diff", "-z", "--name-only", "--no-renames", "--diff-filter=AMT", base, head,
+                                 "--", *roots) if f not in held and f not in files]
+        if gone:
+            moved, out = {}, names("diff", "-z", "--name-status", "-M", "--diff-filter=R", base, commit)
+            for i in range(0, len(out) - 2, 3):  # R<score>, the old path, the new path
+                moved[out[i + 1]] = out[i + 2]
+            touched = set(conflicted) | set(names("diff", "-z", "--name-only", "--no-renames", commit, tree))
+            files += [f for f in gone if f not in moved or moved[f] in touched]
     return not files, files
 
 
@@ -1078,7 +1084,7 @@ def merge_check(repo: Path, ledger, wo: str, roots: list, form, target: str, nam
     if len(walk) > MERGE_WALK_CAP:
         return [f"the code head of {wo}, {head[:8]} ({how}), is not an ancestor of the default branch ({name}), and "
                 f"the walk reached its cap of {MERGE_WALK_CAP} first-parent commits touching the code roots since "
-                f"{base[:8] if base else 'the start of its history'} with none holding every change it made: walked {MERGE_WALK_CAP} of {len(walk)}"], []
+                f"{base[:8] if base else 'the start of its history'} with none holding every change it made: walked {MERGE_WALK_CAP} of {len(walk)}, and the tip"], []
     return [f"the code of {wo} is not on the default branch ({name}): its code head {head[:8]} ({how}) is not an "
             f"ancestor of it, and neither {base[:8] if base else 'a merge base (it has none)'} nor any of the {len(walk)} first-parent "
             f"commit(s) since then that touch the code roots held every change it made; merging it at {name} would "
