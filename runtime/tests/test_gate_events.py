@@ -1535,6 +1535,7 @@ SITE_GATES = [
     ("spend.py", "cmd_wave", "no wave {} in {}", "spend:wave-unknown"),
     ("spend.py", "cmd_wave", "wave open needs --ceiling <tokens>", "spend:wave-args"),
     ("spend.py", "cmd_wave", "wave open needs a name", "spend:wave-args"),
+    ("spend.py", "cmd_wave", "wave raise {}: {}", "spend:wave-raise"),  # 0.18.6 (owner's yes 14:42)
     (
         "spend.py",
         "cmd_wave",
@@ -1624,7 +1625,8 @@ class TestGateIds(unittest.TestCase):
         self.assertEqual(sorted(code - table), [], "in code, not in the docs table")
         self.assertEqual(sorted(table - code), [], "in the docs table, not in code")
         # 0.18.0: was 76, now 79 with decision:confidence-why, decision:proper-fix, decision:why-below-config
-        self.assertEqual(len(code), 79)  # 0.17.0: was 75, now 76 with dispatch:door (owner's yes 13:42). 51, plus V12b's new id, V12c's predict-gate:anchor and stop:seal, less decision:questions-ref (R0), plus dispatch:role-table (R0.1 S6), plus R1's 12 (unattended mode, assumed answers, spend:headroom), plus R1 fix1's 4 (unattended-on, unattended-config, assumed-agreed, assumed-blind), plus 0.7.2's assumed-category and categories-config
+        # 0.18.6: was 79, now 80 with spend:wave-raise (owner's yes 14:42)
+        self.assertEqual(len(code), 80)  # 0.17.0: was 75, now 76 with dispatch:door (owner's yes 13:42). 51, plus V12b's new id, V12c's predict-gate:anchor and stop:seal, less decision:questions-ref (R0), plus dispatch:role-table (R0.1 S6), plus R1's 12 (unattended mode, assumed answers, spend:headroom), plus R1 fix1's 4 (unattended-on, unattended-config, assumed-agreed, assumed-blind), plus 0.7.2's assumed-category and categories-config
 
     def test_no_refusal_in_decision_or_spend_is_without_a_gate(self):
         """Every fail() outside resolve_project passes a gate id, so a refusal added without one fails here."""
@@ -1650,7 +1652,8 @@ class TestGateIds(unittest.TestCase):
                 self.assertEqual(bare, [])
                 # 0.17.2: was decision.py 60, now 58 (the two "fix round" text refusals are gone)
                 # 0.18.0: was decision.py 58, now 62 (the two required arguments, --proper-fix's form, whyBelow)
-                self.assertEqual(found, {"decision.py": 62, "spend.py": 20}[name])
+                # 0.18.6: was spend.py 20, now 21 (wave raise; owner's yes 14:42)
+                self.assertEqual(found, {"decision.py": 62, "spend.py": 21}[name])
 
     def test_each_refusal_site_carries_its_own_gate_id(self):
         """Each site, found by its function and message, names the gate it is documented with. A site that
