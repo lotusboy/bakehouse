@@ -896,6 +896,10 @@ class OldGit(Exception):
     """git merge-tree --write-tree is not supported (git older than 2.38)."""
 
 
+class NoMerge(Exception):
+    """git merge-tree --write-tree failed for another reason (its first error line)."""
+
+
 def default_head(repo: Path, b: dict, wo: str) -> tuple[str | None, str, str | None]:
     """(the ref --merged reads as the default branch, its name for the notes, a refusal or None). A remote called
     origin: origin/HEAD's branch, refused when origin/HEAD is unset; remotes but none called origin: refused. No
@@ -919,29 +923,31 @@ def default_head(repo: Path, b: dict, wo: str) -> tuple[str | None, str, str | N
                           "and HEAD is detached: check out the default branch, then run it again")
     change = b.get("branches").get("change") if isinstance(b.get("branches"), dict) else None
     if isinstance(change, str):
-        job = re.sub(r"\{(\w+)\}", lambda m: glob.escape(wo) if m.group(1) == "id" else "*", change)
+        job = re.sub(r"\{(\w+)\}", "*", change)  # any work order's job branch, this one's or the next one's
         if fnmatch.fnmatchcase(branch.lower(), job.lower()):
             return None, "", (f"this repository has no remote, so --merged reads the checkout's branch as the default "
-                              f"one, and the checkout is on {branch}, the job's branch of {wo} (binding.branches."
-                              "change): check out the default branch, then run it again")
+                              f"one, and the checkout is on {branch}, a job's branch (binding.branches.change): "
+                              "check out the default branch, then run it again")
     return "HEAD", f"the checkout's branch {branch}", None
 
 
 def merged_at(repo: Path, commit: str, head: str, roots: list) -> tuple[bool, list]:
     """(True, []) when merging head into commit changes nothing under the code roots: commit already held every
     change head made since their merge base. Else (False, the files under the roots the merge would change or that
-    conflict). A conflict is never merged. OldGit when git cannot run `merge-tree --write-tree`."""
+    conflict: a conflicted file holds its conflict markers in the merged tree, so it differs). A conflict outside the
+    roots does not count. OldGit when git cannot run `merge-tree --write-tree`; NoMerge when it fails otherwise."""
     p = subprocess.run(["git", "-C", str(repo), "merge-tree", "--write-tree", commit, head], capture_output=True,
                        check=False)
     if p.returncode not in (0, 1):
         if p.returncode == 129 or b"usage" in p.stderr.lower():
             raise OldGit(git(repo, "--version", check=False).stdout.strip() or "this git")
-        return False, []
+        raise NoMerge((p.stderr.decode("utf-8", "replace").strip().split("\n") or [""])[0]
+                      or f"exit {p.returncode}")
     tree = p.stdout.split(b"\n", 1)[0].decode().strip()
     files = [x for x in subprocess.run(["git", "-C", str(repo), "diff", "-z", "--name-only", "--no-renames", commit,
                                         tree, "--", *roots], capture_output=True, check=False)
              .stdout.decode("utf-8", "replace").split("\0") if x]
-    return p.returncode == 0 and not files, files
+    return not files, files
 
 
 def gone_head(repo: Path, target: str, name: str, wo: str, head: str, trees: dict | None) -> tuple[list, list]:
@@ -950,7 +956,7 @@ def gone_head(repo: Path, target: str, name: str, wo: str, head: str, trees: dic
     default branch."""
     fetch = ("fetch the branch that holds it (or the host's pull-request ref, when the branch was deleted), then "
              "run --merged again")
-    if not trees:
+    if not trees or all(v is None for v in trees.values()):
         return [f"the code head of {wo}, {head[:8]}, is not in this repository, and its seal holds no code trees: "
                 + fetch], []
     roots = list(trees)
@@ -976,11 +982,11 @@ def merge_refusals(repo: Path, ledger, wo: str, roots: list | None, form, b: dic
     branch, or when merging it changes nothing under the code roots at the merge base or at one of the first
     MERGE_WALK_CAP first-parent commits since then that touch them, oldest first: a squash, a rebase, later
     changes to the same files and a later revert all pass. Every refusal here is the owner's to override."""
+    if not roots:
+        return [], ["the binding names no code roots, so the merge of the code was not checked"]
     target, name, why = default_head(repo, b, wo)
     if why:
         return [why], []
-    if not roots:
-        return [], ["the binding names no code roots, so the merge of the code was not checked"]
     head = trees = None
     _, evs, _ = sealed_state(ledger, wo)
     measured = [e for e in evs if e.get("kind") in ("sealed", "revised") and e.get("fileKind") == "measured"
@@ -1010,19 +1016,22 @@ def merge_refusals(repo: Path, ledger, wo: str, roots: list | None, form, b: dic
         for c in ([base] if base else []) + walk[:MERGE_WALK_CAP]:
             if merged_at(repo, c, head, roots)[0]:
                 return [], [f"the code head of {wo}, {head[:8]} ({how}), is not an ancestor of the default branch "
-                            f"({name}), and {c[:8]} on its first-parent line already held every change it made: "
+                            f"({name}), and {c[:8]} on its first-parent line already held every change it made under the code roots: "
                             "merging it there changes nothing under the code roots"]
         files = merged_at(repo, target, head, roots)[1]
     except OldGit as e:
         return [f"{e} cannot run `git merge-tree --write-tree`, which --merged needs when the code head {head[:8]} "
                 f"of {wo} is not an ancestor of the default branch ({name}), as after a squash or a rebase: git "
                 "2.38 or later is needed"], []
+    except NoMerge as e:
+        return [f"git merge-tree could not compute the merge of the code head {head[:8]} of {wo} on the default branch "
+                f"({name}): {e}"], []
     if len(walk) > MERGE_WALK_CAP:
         return [f"the code head of {wo}, {head[:8]} ({how}), is not an ancestor of the default branch ({name}), and "
                 f"the walk reached its cap of {MERGE_WALK_CAP} first-parent commits touching the code roots since "
-                f"{base[:8]} with none holding every change it made: walked {MERGE_WALK_CAP} of {len(walk)}"], []
+                f"{base[:8] if base else 'the start of its history'} with none holding every change it made: walked {MERGE_WALK_CAP} of {len(walk)}"], []
     return [f"the code of {wo} is not on the default branch ({name}): its code head {head[:8]} ({how}) is not an "
-            f"ancestor of it, and neither {(base or 'its merge base')[:8]} nor any of the {len(walk)} first-parent "
+            f"ancestor of it, and neither {base[:8] if base else 'a merge base (it has none)'} nor any of the {len(walk)} first-parent "
             f"commit(s) since then that touch the code roots held every change it made; merging it at {name} would "
             f"still change {len(files)} file(s): " + ", ".join(files[:10])
             + (f"; and {len(files) - 10} more" if len(files) > 10 else "")], []
@@ -1762,7 +1771,7 @@ def run_close(wo: str, repo_arg: str | None, binding_arg: str | None, merged: bo
                 print(f"OVERRIDE REFUSED: {why}")
             print("Result: REFUSED. The work order does not close. Owner-approved exception only: "
                   f'{CLOSE_OVERRIDE}="<reason> | covers: <the ids of the refusals you accept>" predict-gate.sh '
-                  f"close {wo}; it must name every refusal id above" + (" (the full close; --merged has no override for the record's hashes)" if shut else ""))
+                  f"close {wo}{' --merged' if merged else ''}; it must name every refusal id above" + (" (the full close; --merged has no override for the record's hashes)" if shut else ""))
             refusal_event("predict-gate:close", "work order close refused",
                           "work order close refused | refused: " + "; ".join(f"{refusal_id(r)} {r}" for r in refused),
                           wo, len(refused), repo, whole=True)
