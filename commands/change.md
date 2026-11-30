@@ -507,7 +507,8 @@ After the pull request that carries the job's branch **has merged**:
 - **The owner's repo**: the engineer's result entry marks the item done. Check that it is there on
   `origin/<default>`. Run `predict-gate.sh close <id> --merged` on the merged default branch. It
   checks one thing: the record's files at the default branch's head hash to the sha256 values in
-  step 9's `work-order-closed` line. It does not re-run the history, trailer or named-baseline checks,
+  step 9's `work-order-closed` line (after an overridden close, the files of the rounds it overrode
+  too). It does not re-run the history, trailer or named-baseline checks,
   so a squash merge closes too. With no step-9 line, it says so and refuses. It writes a `note` line,
   not a second close. The work order is not done until it exits 0.
 - Commit the ops ledger when it changed, by its path, with `git -C {records}`.

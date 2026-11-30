@@ -262,7 +262,10 @@ When close refuses (exit 1). Each reason names the file:
      first commit (the same commit counts as not before).
 8. The folder, or any file in it, is a symbolic link.
 9. A prediction or measured file whose sha256 an earlier close of ANOTHER work order recorded. Close
-   may run again for the same work order.
+   may run again for the same work order. A no-move round (`noMoves`) whose measured file is its own
+   baseline, byte for byte, is exempt: it measured no other work order's code, even when its bytes are
+   the last measurement of the work order merged before it, and its prediction says only that nothing
+   moves, which two such work orders may say in the same bytes.
 10. The code-order rules, when the binding names code roots: `signal.codeRoots`, else `records.codeRoots`. A code
     commit of the work order is a non-merge commit that touches a code root and whose subject's first
     tracker id is the work order. Close refuses one that comes after the latest top-level measured
@@ -315,7 +318,8 @@ format 2 close reads `ops/events.jsonl` and then every writer file, and writes t
 **Step 10: `close <work-order> --merged`.** After the merge, `/bakehouse:change` step 10 runs close
 with `--merged` on the default branch. It checks one thing: each file the work order's latest
 `work-order-closed` event hashed hashes the same at `HEAD` (in records mode, the records worktree's
-`HEAD`, where the close hashed them). It does not run the history, trailer,
+`HEAD`, where the close hashed them). An overridden close hashes the files of each round it read and
+overrode too, marked `overridden`, so `--merged` compares them like passed pairs. It does not run the history, trailer,
 named-baseline or code-order checks again, so a squash merge (which folds every trailer into one
 commit) closes. It refuses, saying why, when there is no such event, when that event hashes no
 file, and when a file differs or is missing. It has no override: the full close's override is the
