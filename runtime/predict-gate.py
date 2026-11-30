@@ -57,9 +57,20 @@ roots refuses any close, with no cut-off. Each refusal is listed with its id (re
 override names every refusal it covers: PREDICT_GATE_CLOSE_OVERRIDE="<reason> | covers: R-xxxxxx,...",
 recorded as a `gate-refused` event first, with every refusal.
 
-close WORK-ORDER --merged (step 10): checks only that the files the latest work-order-closed
+close WORK-ORDER --merged (step 10): checks that the files the latest work-order-closed
 event of the work order hashed (an overridden close's too) hash the same at HEAD; refuses when
-there is no such event. No override. It writes a `note` event, never a work-order-closed one.
+there is no such event. These refusals have no override. In records mode it also checks the merge of
+the code: the default branch (origin/HEAD's branch; with no remote, the checkout's branch, refused when
+HEAD is detached or on the work order's binding.branches.change branch) held, at some commit on its
+first-parent line, every change the work order made under the code roots. Its code head is the latest
+measured seal's head; unsealed, the latest code commit naming it that is not on the default branch (the
+records branch excluded; none: it passes, with a note). It passes when the code head is an ancestor, or
+when merging it at the merge base or at one of the first 300 first-parent commits since then that
+touch the code roots changes nothing under them (git merge-tree --write-tree, git 2.38 or later). A
+code head not in the repository passes when the code roots at one of the latest 500 first-parent
+commits are the trees its seal recorded (headTrees). The owner's override clears these merge
+refusals, and only when no record-hash refusal is among them. It writes a `note` event, never a
+work-order-closed one.
 
 seal, revise, retire, verify-chain: docs/PREDICT-GATE.md, "Sealing". Each writes
 one event to the project's ops ledger, under the ledger lock, chained to the line before it
@@ -72,6 +83,7 @@ Exit: 0 pass (or failed and overridden, recorded); 1 the gate refused; 2 bad inp
 from __future__ import annotations
 
 import datetime
+import fnmatch
 import glob
 import hashlib
 import json
@@ -876,6 +888,146 @@ def merged_check(repo: Path, ledger, wo: str) -> tuple[list, list, list]:
     return refused, matched, [f"compared with the work-order-closed event at {evs[-1].get('ts')}"]
 
 
+MERGE_WALK_CAP = 300  # first-parent commits touching the code roots that --merged merges the code head into
+HEAD_TREES_WALK = 500  # first-parent commits of the default branch searched for a gone code head's sealed trees
+
+
+class OldGit(Exception):
+    """git merge-tree --write-tree is not supported (git older than 2.38)."""
+
+
+def default_head(repo: Path, b: dict, wo: str) -> tuple[str | None, str, str | None]:
+    """(the ref --merged reads as the default branch, its name for the notes, a refusal or None). A remote called
+    origin: origin/HEAD's branch, refused when origin/HEAD is unset; remotes but none called origin: refused. No
+    remote: the checkout's branch, refused when HEAD is detached or on the work order's job branch
+    (binding.branches.change, filled as change.md step 3 fills it, ignoring case)."""
+    remotes = git(repo, "remote", check=False).stdout.split()
+    if remotes:
+        if "origin" not in remotes:
+            return None, "", (f"this repository's remotes ({', '.join(remotes)}) include none called origin, so "
+                              "--merged cannot tell which branch is the default one (it reads origin/HEAD)")
+        r = git(repo, "symbolic-ref", "-q", "refs/remotes/origin/HEAD", check=False).stdout.strip()
+        if not r.startswith("refs/remotes/origin/") or git(repo, "rev-parse", "-q", "--verify", r,
+                                                           check=False).returncode:
+            return None, "", ("origin/HEAD is not set, so --merged cannot tell which branch is the default one: set "
+                              "it once with `git remote set-head origin <the branch pull requests go into>` (`git "
+                              "remote set-head origin -a` asks the remote, over the network), then run it again")
+        return r, r.removeprefix("refs/remotes/"), None
+    branch = git(repo, "symbolic-ref", "-q", "--short", "HEAD", check=False).stdout.strip()
+    if not branch:
+        return None, "", ("this repository has no remote, so --merged reads the checkout's branch as the default one, "
+                          "and HEAD is detached: check out the default branch, then run it again")
+    change = b.get("branches").get("change") if isinstance(b.get("branches"), dict) else None
+    if isinstance(change, str):
+        job = re.sub(r"\{(\w+)\}", lambda m: glob.escape(wo) if m.group(1) == "id" else "*", change)
+        if fnmatch.fnmatchcase(branch.lower(), job.lower()):
+            return None, "", (f"this repository has no remote, so --merged reads the checkout's branch as the default "
+                              f"one, and the checkout is on {branch}, the job's branch of {wo} (binding.branches."
+                              "change): check out the default branch, then run it again")
+    return "HEAD", f"the checkout's branch {branch}", None
+
+
+def merged_at(repo: Path, commit: str, head: str, roots: list) -> tuple[bool, list]:
+    """(True, []) when merging head into commit changes nothing under the code roots: commit already held every
+    change head made since their merge base. Else (False, the files under the roots the merge would change or that
+    conflict). A conflict is never merged. OldGit when git cannot run `merge-tree --write-tree`."""
+    p = subprocess.run(["git", "-C", str(repo), "merge-tree", "--write-tree", commit, head], capture_output=True,
+                       check=False)
+    if p.returncode not in (0, 1):
+        if p.returncode == 129 or b"usage" in p.stderr.lower():
+            raise OldGit(git(repo, "--version", check=False).stdout.strip() or "this git")
+        return False, []
+    tree = p.stdout.split(b"\n", 1)[0].decode().strip()
+    files = [x for x in subprocess.run(["git", "-C", str(repo), "diff", "-z", "--name-only", "--no-renames", commit,
+                                        tree, "--", *roots], capture_output=True, check=False)
+             .stdout.decode("utf-8", "replace").split("\0") if x]
+    return p.returncode == 0 and not files, files
+
+
+def gone_head(repo: Path, target: str, name: str, wo: str, head: str, trees: dict | None) -> tuple[list, list]:
+    """merge_refusals for a code head not in the repository (a host squash, its branch deleted, never fetched): the
+    trees its measured seal recorded (headTrees) at one of the latest HEAD_TREES_WALK first-parent commits of the
+    default branch."""
+    fetch = ("fetch the branch that holds it (or the host's pull-request ref, when the branch was deleted), then "
+             "run --merged again")
+    if not trees:
+        return [f"the code head of {wo}, {head[:8]}, is not in this repository, and its seal holds no code trees: "
+                + fetch], []
+    roots = list(trees)
+    line = git(repo, "rev-list", "--first-parent", f"--max-count={HEAD_TREES_WALK}", target).stdout.split()
+    ask = "".join(f"{c}:{r.rstrip('/')}\n" for c in line for r in roots)
+    got = subprocess.run(["git", "-C", str(repo), "cat-file", "--batch-check=%(objectname)"], input=ask,
+                         capture_output=True, text=True, check=False).stdout.split("\n")
+    for i, c in enumerate(line):
+        at = {r: (None if x.endswith(" missing") else x) for r, x in zip(roots, got[i * len(roots):])}
+        if at == trees:
+            return [], [f"the code head of {wo}, {head[:8]}, is not in this repository; the code roots at {c[:8]} on "
+                        f"the default branch ({name}) are the trees its measured seal recorded (headTrees)"]
+    return [f"the code head of {wo}, {head[:8]}, is not in this repository, and the code roots at none of the latest "
+            f"{len(line)} first-parent commits of the default branch ({name}) are the trees its measured seal "
+            "recorded: " + fetch], []
+
+
+def merge_refusals(repo: Path, ledger, wo: str, roots: list | None, form, b: dict) -> tuple[list, list]:
+    """Records mode, step 10, the code's half: (refusals, notes) for whether the default branch's first-parent line
+    once held every change the work order made under the code roots. Its code head: the head of its latest live
+    measured seal; unsealed, the latest code commit naming it that is not on the default branch, on any branch but
+    the records branch (none: it passes, with a note). It passes when the code head is an ancestor of the default
+    branch, or when merging it changes nothing under the code roots at the merge base or at one of the first
+    MERGE_WALK_CAP first-parent commits since then that touch them, oldest first: a squash, a rebase, later
+    changes to the same files and a later revert all pass. Every refusal here is the owner's to override."""
+    target, name, why = default_head(repo, b, wo)
+    if why:
+        return [why], []
+    if not roots:
+        return [], ["the binding names no code roots, so the merge of the code was not checked"]
+    head = trees = None
+    _, evs, _ = sealed_state(ledger, wo)
+    measured = [e for e in evs if e.get("kind") in ("sealed", "revised") and e.get("fileKind") == "measured"
+                and isinstance(e.get("path"), str) and not retire_of(e, evs)]
+    if measured:
+        m = latest_measured(measured)[0]
+        head, trees, how = m.get("head"), m.get("headTrees"), "its latest measured seal's head"
+    if not head:  # the records branch holds no code: its commits name the work order too
+        import locator
+        rb = locator.RECORDS_BRANCH
+        named = [h for h, subject in (x.split("\t", 1) for x in git(
+            repo, "log", f"--exclude={rb}", "--branches", f"--exclude=*/{rb}", "--remotes", f"^{target}",
+            "--no-merges", "--format=%H%x09%s", "--", *roots, check=False).stdout.splitlines())
+            if names_wo(subject, wo, form)]
+        if not named:
+            return [], [f"no code commit under the code roots that names {wo} is off the default branch ({name}): "
+                        "none is left to merge"]
+        head, how = named[0], f"the latest code commit naming {wo} off the default branch"
+    if code_trees(repo, head, roots) is None:
+        return gone_head(repo, target, name, wo, head, trees)
+    if is_ancestor(repo, head, target):
+        return [], [f"the code head of {wo}, {head[:8]} ({how}), is on the default branch ({name})"]
+    base = git(repo, "merge-base", target, head, check=False).stdout.strip()
+    walk = git(repo, "rev-list", "--first-parent", "--reverse", target, *([f"^{base}"] if base else []),
+               "--", *roots).stdout.split()
+    try:
+        for c in ([base] if base else []) + walk[:MERGE_WALK_CAP]:
+            if merged_at(repo, c, head, roots)[0]:
+                return [], [f"the code head of {wo}, {head[:8]} ({how}), is not an ancestor of the default branch "
+                            f"({name}), and {c[:8]} on its first-parent line already held every change it made: "
+                            "merging it there changes nothing under the code roots"]
+        files = merged_at(repo, target, head, roots)[1]
+    except OldGit as e:
+        return [f"{e} cannot run `git merge-tree --write-tree`, which --merged needs when the code head {head[:8]} "
+                f"of {wo} is not an ancestor of the default branch ({name}), as after a squash or a rebase: git "
+                "2.38 or later is needed"], []
+    if len(walk) > MERGE_WALK_CAP:
+        return [f"the code head of {wo}, {head[:8]} ({how}), is not an ancestor of the default branch ({name}), and "
+                f"the walk reached its cap of {MERGE_WALK_CAP} first-parent commits touching the code roots since "
+                f"{base[:8]} with none holding every change it made: walked {MERGE_WALK_CAP} of {len(walk)}"], []
+    return [f"the code of {wo} is not on the default branch ({name}): its code head {head[:8]} ({how}) is not an "
+            f"ancestor of it, and neither {(base or 'its merge base')[:8]} nor any of the {len(walk)} first-parent "
+            f"commit(s) since then that touch the code roots held every change it made; merging it at {name} would "
+            f"still change {len(files)} file(s): " + ", ".join(files[:10])
+            + (f"; and {len(files) - 10} more" if len(files) > 10 else "")], []
+
+
 
 # ---------- close of a SEALED work order ----------
 
@@ -1397,6 +1549,7 @@ def run_close(wo: str, repo_arg: str | None, binding_arg: str | None, merged: bo
     if mode == "records":
         pattern = f"{rec}/{pattern}"
     refused, passed, notes = [], [], []
+    merge_only = False  # --merged: every refusal is the merge check's, which the owner's override may clear
     held = []  # the files of each round read and then refused: hashed, marked overridden, when an override closes it
     if not merged:  # every close, sealed or not: the ledger reads whole and matches its commit
         refused += ledger_refusals(ledgers, wo, project)
@@ -1423,6 +1576,11 @@ def run_close(wo: str, repo_arg: str | None, binding_arg: str | None, merged: bo
 
     if merged:
         refused, passed, notes = merged_check(rec, ledgers, wo)
+        if mode == "records":  # tree mode: the record is in the code branch, so its hashes prove the merge
+            more, also = merge_refusals(repo, ledgers, wo, roots, form, b)
+            merge_only = bool(more) and not refused  # a record-hash refusal is never overridden
+            refused += more
+            notes += also
     elif not folders:
         refused.append(f"no record folder matches {pattern} (with {{date}} as YYYY-MM-DD)")
     for folder in [] if merged else folders:
@@ -1553,7 +1711,7 @@ def run_close(wo: str, repo_arg: str | None, binding_arg: str | None, merged: bo
             hp, hm = sha256(raw(n)), sha256(raw(meas_n))
             # a no-move round that measured its own baseline, byte for byte, measured no other work order's code,
             # and its prediction says only that nothing moves, which two such work orders may say in the same bytes
-            own = result["noMoves"] and raw(meas_n) == raw(base_n)
+            own = result["noMoves"] and base_n != meas_n and raw(meas_n) == raw(base_n)
             again = [] if own else [f"{x} (sha256 already recorded by the close of {earlier[h]})"
                                     for x, h in ((rel(pred), hp), (rel(meas), hm)) if h in earlier]
             if again:
@@ -1597,13 +1755,14 @@ def run_close(wo: str, repo_arg: str | None, binding_arg: str | None, merged: bo
         print(f"Refused: {len(refused)}.")
         for r in refused:
             print(f"  - {refusal_id(r)}: {r}")
-        why = None if not override or merged else override_refusal(override, ids)
-        if not override or merged or why:
+        shut = merged and not merge_only
+        why = None if not override or shut else override_refusal(override, ids)
+        if not override or shut or why:
             if why:
                 print(f"OVERRIDE REFUSED: {why}")
             print("Result: REFUSED. The work order does not close. Owner-approved exception only: "
                   f'{CLOSE_OVERRIDE}="<reason> | covers: <the ids of the refusals you accept>" predict-gate.sh '
-                  f"close {wo}; it must name every refusal id above" + (" (the full close; --merged has no override)" if merged else ""))
+                  f"close {wo}; it must name every refusal id above" + (" (the full close; --merged has no override for the record's hashes)" if shut else ""))
             refusal_event("predict-gate:close", "work order close refused",
                           "work order close refused | refused: " + "; ".join(f"{refusal_id(r)} {r}" for r in refused),
                           wo, len(refused), repo, whole=True)
