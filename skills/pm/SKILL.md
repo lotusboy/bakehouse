@@ -101,6 +101,9 @@ limit. It is never one of the things in the paragraph above. When the engineer t
 it leaves a comment at that line: `shortcut: <the limit>, <when to upgrade>`. For example:
 `# shortcut: holds the whole file in memory, upgrade when files pass 50 MB`. A shortcut with no
 upgrade condition is a guess, not a decision: write the condition.
+A shortcut comment in a code root is code to close, like any other line there: it goes in inside a
+round, before that round's code is sealed. A shortcut found after the last round goes in the work
+order's notes, or into a new round through `seal-code`.
 
 The health watch lists every marker it can find, so a shortcut is found again without anyone having
 to remember it. (That sentence is for the PM. It names a team command, so it does not go into a
