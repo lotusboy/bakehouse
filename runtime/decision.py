@@ -508,7 +508,8 @@ def check_change(a, events, plan):
     if not changes(a):
         if a.layer is not None or a.owners is not None or a.area is not None or a.architect_option is not None:
             fail("--layer, --owners, --area and --architect-option go with --change (or --fix-round): the question"
-                 " proposes a code change on --task", "decision:change")
+                 " proposes a code change on --task; inside a round, give --change; --fix-round only opens a round",
+                 "decision:change")
         return []
     if not a.task:
         fail("--change needs --task (the work order id the change is on)", "decision:change")
