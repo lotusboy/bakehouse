@@ -1844,6 +1844,16 @@
    "note": "0.18.7, from the second project's STATUS 7"
   },
   {
+   "id": "bakehouse-change-83",
+   "file": "commands/change.md",
+   "sentences": [
+    "The `Co-Authored-By` line shares that last paragraph: a paragraph after the trailer hides it from git, and `bakehouse record commit` refuses a `Prediction-approved:` line git would not read."
+   ],
+   "enforcer": "code",
+   "proof": "test_record_trailer.RecordTrailer.test_a_trailer_followed_by_a_co_author_paragraph_is_refused",
+   "note": "0.18.10, from the first project's A1682: records mode only; in tree mode the docs carry it (a pre-commit hook cannot read the message)"
+  },
+  {
    "id": "bakehouse-change-62",
    "file": "commands/change.md",
    "sentences": [

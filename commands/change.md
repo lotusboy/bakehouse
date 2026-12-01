@@ -140,7 +140,8 @@ the job's re-entry state.
   `docs/PREDICT-GATE.md`, "Closing a work order").
 - **Record commits.** In records mode a record file (a prediction, a measured file, `history/`,
   `disposition.md`) is committed with `bakehouse record commit <record folder> -m <message>`, one `-m`
-  per paragraph and a trailer in its own; `git mv` into `history/` runs in `{records}`. In tree mode a
+  per paragraph. git reads trailers from the last paragraph only, so the trailers (a `Prediction-approved:`
+  line and the `Co-Authored-By` line) go together in the last `-m`, each on its own line; `git mv` into `history/` runs in `{records}`. In tree mode a
   record file is committed with git, by path, as this file says.
 - **Commit trailer.** Every commit this job makes or asks for ends with the session's own
   `Co-Authored-By` line, taken from its attribution instructions. Never hardcode a model.
@@ -377,6 +378,8 @@ branch), `BASE` and the record folder. Commit by path, with the trailer. Fill th
    its measured file was committed needs that go recorded as a decision (`decision.sh ask`, then the
    owner's `decision.sh answer`) and cited in git: the commit that changes it ends with the trailer
    `Prediction-approved: <decision id>`, in the last paragraph of the message, never the subject.
+   The `Co-Authored-By` line shares that last paragraph: a paragraph after the trailer hides it from
+   git, and `bakehouse record commit` refuses a `Prediction-approved:` line git would not read.
    Ask it with `--task <id>` and `--approves <option>`, the one option that approves. Close accepts
    the decision only when its answer, recorded before the commit, chose that option and its task is
    this work order. A decision asked without `--approves` is read as before: answered `agreed: true`.
@@ -642,7 +645,7 @@ Serves: [tracker: the item's serves: line]. The FIRST line of your prediction an
 a count of what the change touches or is judged on, in scope against out of scope; the result also
 says what moved in a live output, as a number ("nothing" is said plainly).
 Record folder: [tree mode: {root}/ + binding.reviews + binding.reviewName; records mode: {records}/runs/ + binding.reviewName; filled: a full path, in ~/ form; this line holds the path only, in backticks if it has a space; notes go on the next line]
-Record commits: [tree mode: "commit record files with git, by path"; records mode: "commit record files with `bakehouse record commit <the record folder> -m <message>`, a trailer in its own -m"]
+Record commits: [tree mode: "commit record files with git, by path"; records mode: "commit record files with `bakehouse record commit <the record folder> -m <message>`, the trailers (Prediction-approved, Co-Authored-By) together in the last -m, each on its own line"]
 Gate (predicted moves): every gate in [binding.gates.predictedMoves.gates, resolved: each gate's id,
 command, pass and when]. The gates that prove the need: [work order: gates].
   Before your first edit, write the prediction (shadow run with calls per site and the unreached

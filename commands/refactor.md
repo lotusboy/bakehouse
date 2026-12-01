@@ -75,7 +75,8 @@ tokens and wait for the owner's go.
   notes go on the next line: the hook refuses any text after the path.
 - **Record commits.** In records mode a record file (a prediction, a measured file, `history/`,
   `disposition.md`) is committed with `bakehouse record commit <record folder> -m <message>`, one `-m`
-  per paragraph and a trailer in its own; `git mv` into `history/` runs in `{records}`. In tree mode a
+  per paragraph. git reads trailers from the last paragraph only, so the trailers (a `Prediction-approved:`
+  line and the `Co-Authored-By` line) go together in the last `-m`, each on its own line; `git mv` into `history/` runs in `{records}`. In tree mode a
   record file is committed with git, by path, as this file says.
 - **Commit trailer.** Every commit this job makes or asks for ends with the session's own
   `Co-Authored-By` line, taken from its attribution instructions. Never hardcode a model.
@@ -415,7 +416,7 @@ words: "[register: parts.{part}.decision.reason]".
 Kind: [tracker: pure move | phase split | meaning change | vocabulary].
 Target: [tracker: what moves where / what becomes one table / which meaning changes].
 Record folder: [tree mode: {root}/ + binding.reviews + binding.reviewName; records mode: {records}/runs/ + binding.reviewName; filled: a full path, in ~/ form; this line holds the path only, in backticks if it has a space; notes go on the next line]
-Record commits: [tree mode: "commit record files with git, by path"; records mode: "commit record files with `bakehouse record commit <the record folder> -m <message>`, a trailer in its own -m"]
+Record commits: [tree mode: "commit record files with git, by path"; records mode: "commit record files with `bakehouse record commit <the record folder> -m <message>`, the trailers (Prediction-approved, Co-Authored-By) together in the last -m, each on its own line"]
 Gate (byte-identical): every gate in [binding.gates.byteIdentical, resolved: each gate's id,
 command, pass and when].
   Move code verbatim. Stop on any output change. Never edit a test or an output to make a gate

@@ -443,7 +443,10 @@ stream's decision ledger, and cited on the commit that made the exception:
    `Prediction-approved: d20260101-a1b2c3`. A git trailer is a `Key: value` line in the last
    paragraph of the commit message, as `git interpret-trailers` reads it; git matches the key
    without regard to case. The subject line is never a trailer. A quoted line (`> Prediction-approved:`)
-   is not one either.
+   is not one either. A `Co-Authored-By` line in a paragraph of its own after it hides it, because git
+   then reads only that last paragraph: put both lines in one last paragraph (one last `-m`, each line
+   on its own). In records mode, `bakehouse record commit` refuses a `Prediction-approved:` line that git
+   would not read as a trailer, and commits nothing.
 3. The value is the decision id alone: `d`, 8 digits, `-`, 6 hex digits. Anything else refuses.
 4. Close reads the project's decision ledger, `decisions/ledger.jsonl` in its records folder, through
    `decision.py`'s own reader. The decision must have an `answer` recorded before the commit's
