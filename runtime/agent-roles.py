@@ -440,6 +440,10 @@ def place(v):
     if mode == "records":
         # records mode: a folder under runs/ in the project's records worktree (the path's own project)
         rec = records_of(path, named=True)
+        why = _RECORDS_WHY.get((str(path), True)) if rec is None else None
+        if why and ("did not answer" in why or "was not run" in why):
+            # the lookup did not happen: the hook's own input, never a path in no project (0.18.9)
+            raise Unreadable(why)
         if rec and (rec / locator.RUNS).resolve() in p.parents:
             return "repo", rec, p.relative_to(rec).as_posix(), v, str(path)
         return None
@@ -604,6 +608,7 @@ def runs_mode(binding):
 
 
 _RECORDS = {}
+_RECORDS_WHY = {}  # (path, named) -> why the last records lookup gave no answer, when it gave a reason
 
 
 def records_of(path, named=False):
@@ -621,6 +626,7 @@ def records_of(path, named=False):
             if rec:
                 break
         _RECORDS[k] = Path(rec).resolve() if rec else None
+        _RECORDS_WHY[k] = None if rec else why
     return _RECORDS[k]
 
 
