@@ -1854,6 +1854,16 @@
    "note": "0.18.10, from the first project's A1682: records mode only; in tree mode the docs carry it (a pre-commit hook cannot read the message)"
   },
   {
+   "id": "bakehouse-change-84",
+   "file": "commands/change.md",
+   "sentences": [
+    "The role hook refuses a change engineer's dispatch whose `Record folder:` does not match it."
+   ],
+   "enforcer": "code",
+   "proof": "test_record_name_dispatch.TreeMode.test_a_folder_close_cannot_find_is_refused_naming_the_one_it_looks_for",
+   "note": "0.18.11, from the first project's A1528 (gate dispatch:record-name); run as TreeMode and RecordsMode"
+  },
+  {
    "id": "bakehouse-change-62",
    "file": "commands/change.md",
    "sentences": [

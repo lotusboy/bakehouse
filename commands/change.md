@@ -120,6 +120,9 @@ the job's re-entry state.
   A brief names it on its `Record folder:` line as a full path, `{root}/` + the folder, in `~/`
   form: the role hook decides the folder at dispatch and refuses a relative line.
   In records mode that full path is `{records}/runs/` + the folder's name.
+  In a change job `{n}` is 1: close finds a work order's record folder by that name alone, so one
+  tracker id has one record folder, and a second piece of work that needs its own record gets its own
+  id. The role hook refuses a change engineer's dispatch whose `Record folder:` does not match it.
   The line holds the path only (backticks or quotes may wrap it, and a path with a space needs them);
   notes go on the next line: the hook refuses any text after the path.
 - **The prediction file**: `binding.gates.predictedMoves.prediction`, inside the record folder. It
