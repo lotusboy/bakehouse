@@ -670,7 +670,8 @@ class Friction(RepoFixture):
         self.assertNotEqual(p.returncode, 0)
         self.assertIn("(round .fix1)", p.stdout + p.stderr)
         self.assertIn("rules:fired: 120 -> 130.", p.stdout + p.stderr)
-        self.assertNotIn("999", p.stdout + p.stderr)
+        # 0.18.10: was assertNotIn("999"), now the round's line: the output prints the temp folder, whose random name can hold 999
+        self.assertNotIn("-> 999", p.stdout + p.stderr)
         self.assertIn("moves.measured.proto.json is staged, and no moves.prediction.proto.json", p.stdout + p.stderr)
         (self.run_dir / "moves.measured.fix1.json").write_text(json.dumps(BASE))
         (self.run_dir / "history").mkdir()
