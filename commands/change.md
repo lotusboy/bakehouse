@@ -719,6 +719,9 @@ Prose gates to run and record: [preflight: check 4 ids, read from the binding's 
 Known suspects: [the engineer's report: its found-not-fixed list].
 Serves: [tracker: the item's serves: line]. Open findings.md with your own count of what the change
 touches, in scope against out of scope, and say whether the prediction's first line is true.
+Always map each acceptance criterion (the expected moves, the must-not-move outputs, the evidence no longer
+failing, any the work order lists) to the evidence that proves it: a gate id, a test, a mutant id, or a by-hand
+check written in the findings. A criterion with no evidence is a finding.
 Give each finding its "Reach:", "Layer:", "Site:" and "Origin:" lines, the layer judged against the
 owning layer above.
 RUN the risky case and the work order's evidence on real inputs in a scratch dir (a constructed case

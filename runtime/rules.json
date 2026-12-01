@@ -1715,6 +1715,16 @@
    "note": "the stop hook runs the same check_folder (runtime/agent-roles.py)"
   },
   {
+   "id": "reviewer-08",
+   "file": "agents/reviewer.md",
+   "sentences": [
+    "Always map each acceptance criterion in findings.md: the expected moves, the must-not-move outputs, the evidence no longer failing, and any criterion the work order lists, each with the evidence that proves it (a gate id, a test, a mutant id, or a by-hand check written in the findings)."
+   ],
+   "enforcer": "prompt",
+   "proof": "prompt only: no tool, hook or review brief checks findings.md for the map",
+   "note": "0.18.7, from the second project's STATUS 7"
+  },
+  {
    "id": "bakehouse-change-51",
    "file": "commands/change.md",
    "sentences": [
@@ -1822,6 +1832,16 @@
    "enforcer": "code",
    "proof": "test_close_faults.MergedRefusesUnmergedCode.test_a_squash_that_left_a_file_out_refuses_and_names_it",
    "note": "0.18.5: records mode only; before the merge: test_close_faults.MergedRefusesUnmergedCode.test_before_the_merge_merged_refuses_and_names_the_files"
+  },
+  {
+   "id": "bakehouse-change-82",
+   "file": "commands/change.md",
+   "sentences": [
+    "Always map each acceptance criterion (the expected moves, the must-not-move outputs, the evidence no longer failing, any the work order lists) to the evidence that proves it: a gate id, a test, a mutant id, or a by-hand check written in the findings."
+   ],
+   "enforcer": "prompt",
+   "proof": "prompt only: the reviewer brief tells the reviewer; no tool checks findings.md for the map",
+   "note": "0.18.7, from the second project's STATUS 7"
   },
   {
    "id": "bakehouse-change-62",

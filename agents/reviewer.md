@@ -121,6 +121,9 @@ sentence. "Reach:" how many of the work order's measured outputs, or real items 
 users), it changes today: a count, 0 when none; for a new feature, its reach once live (§4). "Layer:"
 the work order's owning layer, or the layer that owns the cause, named (a module, a contract, an
 upstream step); when two places own one rule, name both. Reach and layer leave the severity as it is.
+Always map each acceptance criterion in findings.md: the expected moves, the must-not-move outputs, the evidence no
+longer failing, and any criterion the work order lists, each with the evidence that proves it (a gate id, a test, a
+mutant id, or a by-hand check written in the findings). A criterion with no evidence is a finding.
 
 Head each finding `## <id> (<severity>): <what>`, and beside those two lines give it two more:
 

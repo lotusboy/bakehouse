@@ -367,11 +367,13 @@ with `--merged` on the default branch. It checks the record, and in records mode
      tree), so a driver that keeps one side can pass before the merge; --merged names such files in a
      note, to check by hand. Line endings follow the user's `merge.renormalize`: a hand-made squash
      after the default branch renormalised them can refuse. A code root in neither the merge base nor
-     the code head is named in a note (a misspelt root checks nothing). A refused walk leaves about one
+     the code head is named in a note (a misspelt root checks nothing), and so is a root that names the
+     whole repository (such as `src/..`) unless it is written `.` or `./`. A refused walk leaves about one
      tree object per commit tried, unreachable; `git gc` removes them.
    - **It refuses** when no such commit is found, and names the files, anywhere in the tree, that
      merging the job's code changes at the default branch would still change: before the merge, or after a squash that left a file
-     out. Past the cap of 300 commits, it refuses and says how many it walked. When
+     out. Past the cap of 300 commits, it refuses and says how many it walked of each: the commits that
+     touch the code roots, and all first-parent commits. When
      `git merge-tree` fails for another reason, it refuses and names git's error.
    - **No code roots** in the binding: there is nothing to compare, so it passes, with a note that the
      merge of the code was not checked.

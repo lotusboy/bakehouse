@@ -1661,6 +1661,7 @@ refusals can be counted per tool and per check. The event is ops-event.sh's, wit
 | `decision:autonomous-answer` | decision.sh | `answer` on a decision taken autonomously |
 | `decision:choice` | decision.sh | `--choice` is empty |
 | `decision:agreed` | decision.sh | the choice differs from the recommendation and `--agreed` is not given |
+| `decision:not-an-option` | decision.sh | `answer` on an ask that names its approving option (`--approves`), with a choice that is not one of its options |
 | `decision:by` | decision.sh | `--by` is empty |
 | `decision:unattended-disabled` | decision.sh | `unattended start` while the project has not turned unattended mode on |
 | `decision:unattended-on` | decision.sh | `unattended start` while unattended mode is already on |
