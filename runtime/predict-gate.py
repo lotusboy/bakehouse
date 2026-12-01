@@ -982,9 +982,10 @@ def job_code_commit(repo: Path, base: str, head: str, roots: list) -> str:
         try:
             entries = ([e for e in listing(base) if not under(e.split(b"\t", 1)[1])]
                        + [e for e in listing(head) if under(e.split(b"\t", 1)[1])])
-            subprocess.run(["git", "-C", str(repo), "update-index", "-z", "--index-info"],
+            # core.splitIndex=false: a split temporary index would leave a shared index file in the real .git
+            subprocess.run(["git", "-C", str(repo), "-c", "core.splitIndex=false", "update-index", "-z", "--index-info"],
                            input=b"".join(e + b"\0" for e in entries), capture_output=True, check=True, env=env)
-            tree = git(repo, "write-tree", env=env).stdout.strip()
+            tree = git(repo, "-c", "core.splitIndex=false", "write-tree", env=env).stdout.strip()
             return git(repo, "commit-tree", tree, "-p", base, "-m", "bakehouse --merged: the job's code changes",
                        env=env).stdout.strip()
         except subprocess.CalledProcessError as e:
@@ -998,6 +999,9 @@ def merge_notes(repo: Path, base: str, head: str, roots: list) -> list:
     merge, which --merged reads, follows the driver, so one that keeps one side can pass before the merge)."""
     out = []
     for r, n in zip(roots, plain_roots(roots)):
+        if not n and r.strip() not in (".", "./"):
+            out.append(f"the code root {r} names the whole repository, so --merged checks every file: write it . "
+                       "if that is meant, else correct it in the binding")
         if n and all(git(repo, "cat-file", "-e", f"{c}:{n}", check=False).returncode for c in (base, head)):
             out.append(f"the code root {r} is in neither the merge base nor the code head: check its spelling in the "
                        "binding, since --merged checks nothing under it")
@@ -1150,7 +1154,8 @@ def merge_check(repo: Path, ledger, wo: str, roots: list, form, target: str, nam
     if len(walk) > MERGE_WALK_CAP or len(near) > MERGE_WALK_CAP:
         return [f"the code head of {wo}, {head[:8]} ({how}), is not an ancestor of the default branch ({name}), and "
                 f"the walk reached its cap of {MERGE_WALK_CAP} first-parent commits since "
-                f"{base[:8] if base else 'the start of its history'} with none holding every change it made: walked {MERGE_WALK_CAP} of {max(len(walk), len(near))}, and the tip"], notes
+                f"{base[:8] if base else 'the start of its history'} with none holding every change it made: walked {min(len(near), MERGE_WALK_CAP)} of the {len(near)} that touch "
+                f"the code roots and the first {min(len(walk), MERGE_WALK_CAP)} of all {len(walk)}, and the tip"], notes
     return [f"the code of {wo} is not on the default branch ({name}): its code head {head[:8]} ({how}) is not an "
             f"ancestor of it, and neither {base[:8] if base else 'a merge base (it has none)'} nor any of the {len(walk)} first-parent "
             f"commit(s) since then held every change it made under the code roots; git's merge of those changes at "

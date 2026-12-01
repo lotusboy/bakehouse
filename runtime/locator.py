@@ -447,9 +447,13 @@ def ledger_name(ledger, project) -> str:
 
 
 def is_code_root(r) -> bool:
-    """One entry of a code-roots list: a folder name, a string with more than slashes in it. The one rule for
-    code_roots and preflight check 4."""
-    return isinstance(r, str) and bool(r.strip("/"))
+    """One entry of a code-roots list: a path inside the repository, written from its top: a string with more than
+    slashes in it, with no leading / (git reads `/src/` as a path outside the repository) and no .. that leaves the
+    repository. The one rule for code_roots and preflight check 4."""
+    if not (isinstance(r, str) and r.strip("/")) or r.startswith("/"):
+        return False
+    n = os.path.normpath(r)
+    return n != ".." and not n.startswith("../")
 
 
 def code_roots(binding: dict):
@@ -467,6 +471,7 @@ def code_roots(binding: dict):
         return None
     if not isinstance(roots, list) or not all(is_code_root(r) for r in roots):
         raise BadCodeRoots(f"the binding's {field} = {json.dumps(roots)} is not a list of repository folders, "
+                           'each written from the repository\'s top, with no leading / and no .. that leaves it, '
                            'for example ["src/"]')
     return roots
 

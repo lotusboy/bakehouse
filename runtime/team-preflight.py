@@ -351,6 +351,7 @@ def check_signal_rules(sig, repo, job):
     if roots and not (isinstance(roots, list) and all(locator.is_code_root(r) for r in roots)):
         # the shipped script reads a list of folders (health-signal.py): any other form is one line here
         fails.append(f"check 4: signal.codeRoots = {json.dumps(roots)} is not a list of one or more folders, "
+                     "each written from the repository's top, with no leading / and no .. that leaves it, "
                      'for example ["src/"]')
         roots = []
     ref = sig.get("ref")

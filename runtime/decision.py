@@ -12,7 +12,8 @@ kinds share one decision id:
            "assumed": true and its estTokens; it is left out of the scores and approves no gate
            until the owner answers.
 An ask may name its approving option (--approves): the one choice that approves an exception to
-`predict-gate.sh close`. Agreeing with the recommendation is not approval.
+`predict-gate.sh close`. Agreeing with the recommendation is not approval. Its answer is one of
+the ask's options (case and spacing aside); any other choice is refused.
   outcome  later evidence that the decision held, was reversed, or was refined
 One more event kind carries no decision id: `unattended` (action start, with why and wave; or stop),
 the switch for unattended mode. The project turns the mode on in its config ("unattended").
@@ -678,6 +679,10 @@ def cmd_answer(a):
         return
     if not a.choice.strip():
         fail("--choice is empty", "decision:choice")
+    opts = ask.get("options") or []
+    if ask.get("approves") is not None and opts and norm(a.choice) not in {norm(o) for o in opts}:
+        fail(f"{a.id} names its approving option, so the choice is one of its options: " + " / ".join(opts),
+             "decision:not-an-option")
     agreed = {"yes": True, "no": False, None: None}[a.agreed]
     if agreed is None and ask.get("recommendation") and norm(a.choice) == norm(ask["recommendation"]):
         agreed = True
