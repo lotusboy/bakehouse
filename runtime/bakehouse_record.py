@@ -12,7 +12,10 @@ commit that check would have judged:
    nothing. PREDICT_GATE_OVERRIDE="<reason>" [PREDICT_GATE_TASK=<id>] works as it does for the hook.
 3. It stages and commits that folder only, by path (`git add -- <folder>`, `git commit -m ... -- <folder>`),
    retrying while git's index.lock is held, as the ledger's anchor does, then reports. Each -m passes to git
-   unchanged, so a trailer such as `Prediction-approved: <decision id>` goes in its own -m. When git does not
+   unchanged, and each -m is its own paragraph. git reads trailers from the last paragraph only, so a trailer
+   such as `Prediction-approved: <decision id>` goes in the last -m, with any Co-Authored-By line, each on its own
+   line. Before anything else, a `Prediction-approved:` line that git would not read as a trailer (in the
+   subject, or in an earlier paragraph) is refused (exit 2): close could never see that approval. When git does not
    commit (a project's own pre-commit hook refuses, say), the folder is unstaged again: nothing is left staged.
 
 Exit 0 committed; 1 the gate refused, or git did not commit (its message is shown); 2 bad usage or a folder this
@@ -65,6 +68,26 @@ def parse(argv):
     return argv[1], msgs
 
 
+def lost_trailers(msgs: list) -> list:
+    """The `Prediction-approved:` lines of the message git would not read as trailers (git matches the key without
+    regard to case, and reads trailers from the last paragraph only, never the subject)."""
+    key = "prediction-approved:"
+    text = "\n\n".join(msgs) + "\n"
+    lines = [ln.strip() for ln in text.splitlines() if ln.lower().startswith(key)]
+    if not lines:
+        return []
+    p = subprocess.run(["git", "interpret-trailers", "--parse", "--only-input"], input=text, capture_output=True,
+                       text=True, check=False)
+    read = [ln.strip() for ln in p.stdout.splitlines() if ln.lower().startswith(key)]
+    lost = []
+    for ln in lines:
+        if ln in read:
+            read.remove(ln)
+        else:
+            lost.append(ln)
+    return lost
+
+
 def checked(rec: Path, rel: str, team: Path) -> int:
     """The hook's check on the folder, staged into a copy of the records worktree's index: the real index is
     never touched before the check passes."""
@@ -102,6 +125,12 @@ def main(argv, root) -> int:
     got = parse(argv)
     if got is None:
         print(USAGE, file=sys.stderr)
+        return 2
+    lost = lost_trailers(got[1])
+    if lost:
+        say(f"nothing committed: '{lost[0]}' is not in the message's last paragraph, so git does not read it as a "
+            "trailer and close would not see the approval. Put it and any Co-Authored-By line in one last -m, each on "
+            "its own line: -m $'Prediction-approved: <decision id>\\nCo-Authored-By: <name> <email>'")
         return 2
     folder = Path(os.path.normpath(Path(got[0]).expanduser().absolute()))
     if not folder.is_dir():
