@@ -362,8 +362,8 @@ def cmd_record(a):
         a.wave = live[0] if live else None
     seen = {r["agent"] for r in agents(ev)}
     if a.agent in seen and not a.correct:
-        fail(f"agent {a.agent} is already recorded in {label}; pass --correct to replace its row",
-             "spend:already-recorded")
+        fail(f"agent {a.agent} is already recorded in {label}; pass --correct to replace its row. --agent takes "
+             "the agent's unique id from its completion notification, not its role", "spend:already-recorded")
     if a.correct and a.agent not in seen:
         fail(f"--correct given but agent {a.agent} has no row in {label} to correct", "spend:correct-no-row")
     # The gate is on the record: spend.sh runs after an agent finishes, so it cannot stop the run

@@ -826,6 +826,19 @@ def pre_tool_use(d):
         if not binding:
             tabs = tabs[:1]
     rname, r = team_roles.role_of(st, tabs, users)
+    # a brief naming a findings file no review round declares: the stop hook refuses that file only after the
+    # review; refused here instead, naming the declared pair (0.18.8)
+    wrong = misnamed_findings(rname, lambda: binding if binding is not None else bound(cwd), before)
+    if wrong:
+        reason = (f"bakehouse agent-roles: this {rname} brief names "
+                  + "; ".join(f"{n}, which no review round declares: write {exp} and its rows as {mut}"
+                              for n, exp, mut in wrong)
+                  + " (record-contracts.json, rounds). Correct the brief and dispatch again.")
+        log(f"DENY {reason}")
+        refusal_event("dispatch:findings-name", reason, before, cwd)
+        return {"hookSpecificOutput": {"hookEventName": "PreToolUse",
+                                       "permissionDecision": "deny",
+                                       "permissionDecisionReason": reason}}
     if not r and role_entry:
         # an agent no table lists takes only the dispatched role's model
         r = {"model": role_entry.get("model")}
@@ -1150,6 +1163,30 @@ def prediction_stop(d):
                                        f"stop check accepts: {what}. It was let stop this time; "
                                        "`predict-gate.sh close` is the hard gate, and checks the round's prediction "
                                        "again."}, note)
+
+
+def misnamed_findings(rname, get_binding, prompt) -> list:
+    """[(name, the declared findings name, its mutations name)] for each file name in a dispatch's brief that
+    starts with "findings" and that no round of the role's record job declares. [] when the dispatch is no role's,
+    the brief names no such file, the role has no such job, the repository no binding, or the contracts cannot be
+    read (fail open). get_binding is called only for a role's brief that names such a file, so a built-in agent's
+    dispatch never reads the binding."""
+    if not rname or not isinstance(prompt, str):
+        return []
+    names = sorted({n for n in re.findall(r"[\w.\-]+\.md", prompt) if n.lower().startswith("findings")})
+    if not names:
+        return []
+    binding = get_binding()
+    if not binding:
+        return []
+    try:
+        rc = records_check()
+        jobs = rc.merged_jobs(binding, rc.load_contracts())
+        job = jobs.get(rname)
+        return rc.misnamed(names, job, rc.claimed(jobs, rname)) if job and job.get("rounds") else []
+    except Exception as e:  # noqa: BLE001 - fail open, as the hook does
+        log(f"WARN findings-name check skipped: {e}")
+        return []
 
 
 def records_check():

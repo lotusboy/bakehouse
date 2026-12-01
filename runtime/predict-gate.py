@@ -2349,7 +2349,8 @@ def run_seal_code(wo: str, rnd: str, repo_arg: str | None, commit_args: list) ->
                        "told apart")
     if not git(repo, "diff", "--cached", "--name-only", "--", *roots).stdout.strip():
         raise BadInput(f"nothing under the code roots ({', '.join(roots)}) is staged: seal-code commits the round's "
-                       "first code")
+                       "first code. A commit that changes nothing under them (tests only) needs no seal: make it a "
+                       "plain git commit, before or after the round's sealed code commit")
     p = subprocess.run(["git", "-C", str(repo), "commit", *commit_args], check=False)
     if p.returncode != 0:
         raise BadInput(f"git commit exited {p.returncode}: nothing is sealed")
