@@ -348,7 +348,8 @@ branch), `BASE` and the record folder. Commit by path, with the trailer. Fill th
    The engineer commits each round's first code through `predict-gate.sh seal-code {id} <round> --
    <git commit args>`, which commits the staged code and seals that commit in one step; close compares
    that seal with the round's prediction seal. That commit is not amended or rebased afterwards; a later
-   change goes in a new commit. The role hook also sends the engineer back once for a
+   change goes in a new commit. A commit that changes nothing under the code roots (tests only) is a plain
+   git commit, before or after the sealed one. The role hook also sends the engineer back once for a
    moves file whose bytes no seal names.
 2. **The prediction check (PM → owner).** Compare the prediction with the work order:
    - every move in `expected` appears in the prediction;
@@ -667,7 +668,7 @@ command, pass and when]. The gates that prove the need: [work order: gates].
   without it, give each seal `--repo <the main clone>`. If it still refuses with `--repo`, stop and report it to
   the PM. Never set `OPS_TS` or `OPS_COMMIT` for a seal. Commit the round's first code through `predict-gate.sh seal-code {id} <round> --
   <git commit args>`, which commits the staged code and seals that commit; that commit is not amended or
-  rebased afterwards. Seal each measured file as you write it, after its baseline is sealed:
+  rebased afterwards. A commit that changes nothing under the code roots (tests only) is a plain git commit. Seal each measured file as you write it, after its baseline is sealed:
   `predict-gate.sh seal {id} <round> <measured file> --report <measure report>`. Afterwards read it back exactly; stop on any unpredicted move. Never edit a
   test or an output to make a gate pass.
   The record folder holds, before close: the prediction, moves.baseline.json, moves.measured.json

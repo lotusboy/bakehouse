@@ -73,7 +73,8 @@ decided. Then the gate is **predicted moves**, not byte-identical:
 5. In a change job you must seal what you commit, as your brief says: the prediction at the commit that
    adds it and the baseline at the commit that adds it (`predict-gate.sh seal`), the baseline before its
    measured file; each measured file as you write it, with `--report <measure report>`; and the round's
-   first code, committed through `predict-gate.sh seal-code`. With the binding's `mainFollows` set, the
+   first code, committed through `predict-gate.sh seal-code`. A commit that changes nothing under the code
+   roots (tests only) is a plain git commit, before or after the sealed one. With the binding's `mainFollows` set, the
    first round's baseline seals only when the main clone's `<branch>` is merged into this branch; if the
    seal refuses for that reason, stop and report it to the PM.
 
