@@ -661,11 +661,11 @@ def code_roots(b: dict) -> list | None:
         raise BadInput(str(e))
 
 
-def record_folders(repo: Path, b: dict, wo: str, reviews=None) -> tuple[str, list]:
-    """(the glob, the matching folders) for the work order: `reviews` + `reviewName`. {date} must be a
-    date (YYYY-MM-DD), {n} is 1, {id} is the work order; any other placeholder is one path part. repo and
-    reviews: where runs_where says the record folders are (the records worktree and runs/ in records mode);
-    reviews None reads the binding's `reviews`."""
+def record_name(b: dict, wo: str, reviews=None) -> tuple[str, str, "re.Pattern"]:
+    """(reviews, the name's glob, the name's exact pattern) of the work order's record folder: `reviews` +
+    `reviewName`. {date} must be a date (YYYY-MM-DD), {n} is 1, {id} is the work order; any other placeholder
+    is one path part. The one reader of the name: close finds folders by it, and the dispatch hook refuses a
+    change engineer's `Record folder:` that does not match it (0.18.11). reviews None reads the binding's."""
     reviews = (b.get("reviews") if reviews is None else reviews) or "axis/runs/"
     name = b.get("reviewName") or "{date}-{id}-step{n}-review"
     if not isinstance(reviews, str) or os.path.isabs(reviews) or ".." in Path(reviews).parts:
@@ -677,6 +677,14 @@ def record_folders(repo: Path, b: dict, wo: str, reviews=None) -> tuple[str, lis
     rx = {"date": r"\d{4}-\d{2}-\d{2}", "id": re.escape(wo), "n": "1"}
     exact = re.compile("".join(rx.get(t[1:-1], r"[^/]+") if re.fullmatch(r"\{\w+\}", t) else re.escape(t)
                                for t in re.split(r"(\{\w+\})", name) if t))
+    return reviews, pattern, exact
+
+
+def record_folders(repo: Path, b: dict, wo: str, reviews=None) -> tuple[str, list]:
+    """(the glob, the matching folders) for the work order (record_name). repo and reviews: where runs_where
+    says the record folders are (the records worktree and runs/ in records mode); reviews None reads the
+    binding's `reviews`."""
+    reviews, pattern, exact = record_name(b, wo, reviews)
     found = sorted(p for p in (repo / reviews).glob(pattern) if p.is_dir() and exact.fullmatch(p.name))
     return f"{reviews.rstrip('/')}/{pattern}", found
 

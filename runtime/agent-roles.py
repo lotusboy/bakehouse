@@ -822,6 +822,28 @@ def pre_tool_use(d):
             log(f"WARN {msg}")
             warn = f"{warn} {msg}" if warn else msg
 
+    # close finds a work order's record folder only by the binding's reviewName (predict-gate.py record_name); a
+    # change engineer's `Record folder:` that close would never find is refused here, before any work (0.18.11)
+    if wo and decided:
+        gate = predict_gate()
+        try:
+            in_records = runs_mode(binding)[0] == "records"
+            reviews, pattern, exact = gate.record_name(binding, wo, locator.RUNS if in_records else None)
+        except gate.BadInput:
+            reviews = None  # a bad binding field: the stop and close checks report it
+        under = Path(reviews or ".").as_posix().rstrip("/")
+        rel = Path(decided[2])
+        if reviews and (rel.parent.as_posix() != under or not exact.fullmatch(rel.name)):
+            reason = (f"bakehouse agent-roles: work order {wo}'s `Record folder:` line names {decided[3]}, but close "
+                      f"finds work order {wo}'s record only as {under}/{pattern} (the binding's reviewName, with "
+                      "{n} as 1), so close would never see this folder. Name the folder to match it (a second "
+                      "piece of work under one id needs its own work order id), then dispatch again.")
+            log(f"DENY {reason}")
+            refusal_event("dispatch:record-name", reason, before, cwd)
+            return {"hookSpecificOutput": {"hookEventName": "PreToolUse",
+                                           "permissionDecision": "deny",
+                                           "permissionDecisionReason": reason}}
+
     # Without a `role:` dispatch, the SHIPPED table touches a plain agent name only in a repository
     # that has opted in with a binding: anywhere else a same-named agent may be the user's own
     # (review 2026-10-11, H2). The owner's own table (the personal one) is their explicit choice and
