@@ -1242,8 +1242,8 @@ SITE_GATES = [
     ("agent-roles.py", "on_pre_tool_use", "", "dispatch:binding-unreadable"),
     ("agent-roles.py", "pre_tool_use", "", "dispatch:door"),  # 0.17.0: was absent, now the dispatch:door gate (owner's yes 13:42)
     ("agent-roles.py", "pre_tool_use", "", "dispatch:findings-name"),  # 0.18.8 (owner's yes 1 Dec 12:06)
-    ("agent-roles.py", "pre_tool_use", "", "dispatch:record-name"),  # 0.18.11 (owner's yes 1 Dec 17:25)
     ("agent-roles.py", "pre_tool_use", "", "dispatch:record-folder"),
+    ("agent-roles.py", "pre_tool_use", "", "dispatch:record-name"),  # 0.18.11 (owner's yes 1 Dec 17:25)
     ("agent-roles.py", "pre_tool_use", "", "dispatch:role-table"),
     ("agent-roles.py", "pre_tool_use", "", "dispatch:role-unresolved"),
     ("agent-roles.py", "prediction_stop", "", "stop:prediction"),

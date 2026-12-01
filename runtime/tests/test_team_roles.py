@@ -1048,10 +1048,13 @@ class TestRecordLineFix1(RecordFixture):
                 refactor = self.sent("role:refactor:engineer", brief, cwd)
                 self.assertEqual(len(log.read_text().splitlines()), n + 1)
                 self.assertEqual(self.stop_in(refactor, {self.rf / "result.md": "r"}, cwd=cwd, agent="engineer"), "")
-                change = self.sent("role:change:engineer", "Change. " + brief, cwd)
+                # 0.18.11: was the refactor's folder (2026-01-03-T7-x), now one close finds for W1 (reviewName), as
+                # the dispatch now refuses a change engineer's folder close cannot find (owner's yes 1 Dec 17:46)
+                wf = self.rf.parent / "2026-01-03-W1-step1-review"
+                change = self.sent("role:change:engineer", f"Change. Case {cwd.name}.\nWork order W1: x\nRecord folder: {wf}/\n", cwd)
                 self.assertEqual(len(log.read_text().splitlines()), n + 2)
-                self.assertIn("records/2026-01-03-T7-x holds no moves.prediction.json",
-                              self.stop_in(change, {self.rf / "prediction.md": "p"}, cwd=cwd, agent="engineer"))
+                self.assertIn("records/2026-01-03-W1-step1-review holds no moves.prediction.json",
+                              self.stop_in(change, {wf / "prediction.md": "p"}, cwd=cwd, agent="engineer"))
         line = "Record folder: records/2026-01-02-T7-step1-review/"
         refactor = self.sent("role:refactor:engineer", f"Work order T7: x\n{line}\n", self.repo)
         self.assertEqual(self.stop_in(refactor, {self.rf / "result.md": "r"}, cwd=self.repo, agent="engineer"), "")
@@ -1435,8 +1438,11 @@ class TestB1SpacedPath(DecisionFixture):
             with self.subTest(line=line):
                 rec, _ = self.folder("role:reviewer", f"Review T7.\n{line}\n", cwd)
                 self.assertEqual((rec["kind"], rec["folder"], rec["line"]), ("repo", "records/2026-01-03-T7-x", str(self.rf)))
-        rec, sent = self.folder("role:change:engineer", f"Work order T7: x\nRecord folder: `{self.rf}/`\n", self.repo)
-        self.assertIn(f"your record folder {self.rf}/ must hold the prediction", sent)
+        # 0.18.11: was {self.rf} (2026-01-03-T7-x), now its sibling close finds for T7 (reviewName), still under the
+        # spaced folder, as the dispatch now refuses a change engineer's folder close cannot find (owner's yes 1 Dec 17:46)
+        sf = self.rf.parent / "2026-01-03-T7-step1-review"
+        rec, sent = self.folder("role:change:engineer", f"Work order T7: x\nRecord folder: `{sf}/`\n", self.repo)
+        self.assertIn(f"your record folder {sf}/ must hold the prediction", sent)
         got, why = self.decide("role:reviewer", f"Review T7.\nRecord folder: {self.rf}/\n", self.ws)
         self.assertEqual(got, "DENY")
         self.assertIn("a path with a space goes in backticks; notes go on the next line", why)
