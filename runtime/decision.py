@@ -1067,6 +1067,14 @@ def cmd_review(a):
     print("\n".join(out) + "\n")
 
 
+def fix_round_number(value: str) -> int:
+    """--fix-round's value: a whole number, or fix<N> as the round's files are named (0.18.14); kept as N."""
+    m = re.fullmatch(r"(?:fix)?([0-9]+)", value.strip())
+    if not m:
+        raise argparse.ArgumentTypeError(f"{value!r} is not a fix round: give 1 or fix1")
+    return int(m.group(1))
+
+
 def main():
     p = argparse.ArgumentParser(prog="decision.sh", description=__doc__.split("\n")[0])
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -1094,7 +1102,8 @@ def main():
                    help="the rows, cells or lines you looked at in it; repeat, one per --read in order, or one for all")
     s.add_argument("--task", help="the work order id the question serves")
     s.add_argument("--approves", help="the option that approves a close exception (predict-gate.sh close); one of --option")
-    s.add_argument("--fix-round", type=int, help="which fix round of --task this question opens")
+    s.add_argument("--fix-round", type=fix_round_number,
+                   help="which fix round of --task this question opens: 1, or fix1 as its files are named")
     s.add_argument("--rechecked", help="for fix round 2+: what you re-checked at the source first")
     s.add_argument("--stepped-back", help="fix round 3+ of a task: the step-back done first")
     s.add_argument("--recheck", action="store_true",

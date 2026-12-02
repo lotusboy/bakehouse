@@ -502,6 +502,9 @@ def main(argv, root) -> int:
     found = ground.prepare(ap, a, "--task", "bakehouse door")
     if isinstance(found, int):
         return found
+    for given in a.paths:  # 0.18.14: a work-order id given as a path, with no such path here
+        if found[2].fullmatch(given) and not os.path.lexists(found[0].root / given):
+            ap.error(f"{given} is a work-order id, not a path here: give it as --task {given}")
     if not a.paths:
         line, where = ground_line(found[0], found[1], a.leave_out)
         if not line:

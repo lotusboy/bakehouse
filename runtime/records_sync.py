@@ -434,6 +434,13 @@ def main(argv, root=None) -> int:
         print(f"bakehouse: {e}", file=sys.stderr)
         return locator.SETUP_NEEDED
     if project is None:
+        top = locator.toplevel(folder or Path.cwd())
+        if top and locator._git(top, "symbolic-ref", "-q", "HEAD") == f"refs/heads/{locator.RECORDS_BRANCH}":
+            common = locator._git(top, "rev-parse", "--path-format=absolute", "--git-common-dir")
+            root = Path(common).parent if common else "<the repo root>"
+            print(f"bakehouse sync: {top} is the records worktree: run bakehouse sync from the project's repo root, "
+                  f"or give --repo {root}", file=sys.stderr)
+            return locator.NO_TEAM
         print(f"bakehouse sync: {folder or Path.cwd()}: no team here (no .team/binding.json)", file=sys.stderr)
         return locator.NO_TEAM
     r = sync(project.records)
