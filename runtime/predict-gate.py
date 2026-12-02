@@ -21,7 +21,8 @@ The three files:
        {"moves": [{"what": KEY, "from": X, "to": Y, "scope": TEXT}, ...],
         "mustNotMove": [KEY, ...], "tolerance": 0, "baseline": FILE}
      A move says how its key moves by exactly one of: "to" (with "from" optional), "delta",
-     "range" [lo, hi] (inclusive, the value after), or nothing ("moves, any value", for a hash).
+     "range" [lo, hi] (inclusive, the value after), "gone": true (the key is absent after), or
+     nothing ("moves, any value", for a hash).
      KEY may hold * (any text) and ? (one character). Every other character, [ and ] included, is
      literal; the fnmatch escapes [[] and []] still read as [ and ]. "scope" is a label for the
      reader; it does not change matching.
@@ -198,12 +199,14 @@ def check_prediction(p, path: Path) -> dict:
     for i, m in enumerate(moves):
         if not isinstance(m, dict) or not isinstance(m.get("what"), str):
             raise BadInput(f"{path}: move {i + 1} needs a 'what' key")
-        extra = set(m) - {"what", "from", "to", "delta", "range", "scope"}
+        extra = set(m) - {"what", "from", "to", "delta", "range", "gone", "scope"}
         if extra:
             raise BadInput(f"{path}: move {m['what']!r} has unknown field(s) {sorted(extra)}")
-        kinds = [k for k in ("to", "delta", "range") if k in m]
+        kinds = [k for k in ("to", "delta", "range", "gone") if k in m]
         if len(kinds) > 1:
-            raise BadInput(f"{path}: move {m['what']!r} gives {kinds}; give one of to/delta/range")
+            raise BadInput(f"{path}: move {m['what']!r} gives {kinds}; give one of to/delta/range/gone")
+        if "gone" in m and m["gone"] is not True:
+            raise BadInput(f"{path}: move {m['what']!r}: 'gone' must be true")
         if "from" in m and "to" not in m:
             raise BadInput(f"{path}: move {m['what']!r} gives 'from' without 'to'")
         r = m.get("range")
@@ -312,6 +315,8 @@ def expected(m: dict) -> str:
         return f"change of {m['delta']:+}"
     if "range" in m:
         return f"after in [{m['range'][0]}, {m['range'][1]}]"
+    if "gone" in m:
+        return "-> (absent)"
     return "moves, any value"
 
 
@@ -330,6 +335,8 @@ def matches(m: dict, before, after, tol) -> str | None:
         if not _num(after):
             return f"it reached {show(after)}, not a number"
         return None if lo - tol <= after <= hi + tol else f"it reached {show(after)}"
+    if "gone" in m:
+        return None if after is ABSENT else f"it reached {show(after)}"
     return None
 
 
@@ -409,6 +416,9 @@ def report(r: dict, files: dict) -> str:
         lines.append(f"Result: REFUSED. {r['failures']} line(s) in sections 3 to 6. "
                      "An unpredicted move goes to the owner. Do not edit the prediction, a test or an "
                      "output to make this pass; a new prediction needs the owner's go.")
+    elif r["missed"]:  # first project, 2 Dec: a bare PASS read as done with every predicted move missed
+        lines.append(f"Result: PASS. {len(r['missed'])} predicted move(s) did not happen (section 2): close refuses "
+                     "until each has a one-line reason in the round's moves.missed<R>.json.")
     else:
         lines.append("Result: PASS. Every move was predicted, and nothing in mustNotMove moved.")
     return "\n".join(lines)
