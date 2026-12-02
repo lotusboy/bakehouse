@@ -1450,7 +1450,10 @@ def sealed_refusals(repo: Path, folders: list, evs: list, decided: dict, wo: str
     now = datetime.datetime.now().astimezone()
     at_head = {}
     rec = rec or repo
-    for f in folders:
+    # 0.18.12: the record is read in every folder that holds a seal of the work order, not only in the folders found
+    # by reviewName, so a seal made elsewhere (before 0.18.11's dispatch check) is seen at HEAD, or retired in history/
+    elsewhere = sorted({Path(e["path"]).parent.as_posix() for e in evs if isinstance(e.get("path"), str)} - set(folders))
+    for f in [*folders, *elsewhere]:
         for e in git(rec, "ls-tree", "-r", "-z", "HEAD", "--", f"{f}/").stdout.split("\0"):
             if e:
                 at_head[e.split("\t", 1)[1]] = blob_sha(rec, e.split()[2])
@@ -1495,6 +1498,12 @@ def sealed_refusals(repo: Path, folders: list, evs: list, decided: dict, wo: str
             elif why := approved(e, "revise"):
                 out.append(f"{path}: revised to sha256:{str(e.get('sha256'))[:12]} without the owner's approval: {why}")
             cur = e.get("sha256")
+        if Path(path).parent.as_posix() not in folders and not retire_of(last, evs):
+            folder = Path(path).parent.as_posix()
+            out.append(f"{path} is sealed in {folder}, which is not this work order's record folder (close finds it "
+                       "by the binding's reviewName): move it to that folder's history/ and predict-gate.sh retire it, "
+                       "with the owner's decision")
+            continue
         if path in at_head:
             if at_head[path] != cur:
                 out.append(f"{path} at HEAD hashes sha256:{str(at_head[path])[:12]}, and its latest seal is "
