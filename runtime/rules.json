@@ -2122,6 +2122,16 @@
    "enforcer": "code",
    "proof": "test_confidence_why.Why.test_below_the_line_both_are_required_and_both_are_recorded",
    "note": "0.18.0, decision.sh ask; at or above the line: test_at_or_above_the_line_neither_is_needed_and_neither_is_written; whyBelow 0 and a bad value: test_why_below_zero_turns_the_requirement_off_and_a_bad_value_is_refused; backfill: test_a_backfilled_ask_is_not_refused"
+  },
+  {
+   "id": "pm-35",
+   "file": "skills/pm/SKILL.md",
+   "sentences": [
+    "While the agent runs, check the file's size only (`wc -c < <output file>`, divided by 10), and never read the file: it would fill the PM's context."
+   ],
+   "enforcer": "prompt",
+   "proof": "prompt only: no tool, hook or review brief checks it",
+   "note": "0.18.13, the spend gauge (a stopgap until the platform shows an agent its own spend)"
   }
  ],
  "notRules": [

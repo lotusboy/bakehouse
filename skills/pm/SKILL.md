@@ -333,6 +333,15 @@ them, and each tool's header comment is its full reference.
   closes. A raise keeps the wave: `spend.sh wave raise <wave> --ceiling <tokens> --decision <the owner's decision id>`. `--tokens` is that agent's total so far: when an agent is continued, record its new total with
   `spend.sh record --correct`; its wave gets only what it added. A ceiling, an estimate and a
   `--predicted-tokens` are always for this wave alone, never a running total, also when shown to the owner.
+- **Watch a running agent's spend by its output file's size (a stopgap, 0.18.13).** An agent cannot see its
+  own token use, so the stop line in its brief is a guess on its side. The PM can see it. At dispatch the
+  Agent tool returns the agent's output file, and that file grows by about 10 bytes per token (2 agents
+  measured: 2.37 MB at 235k tokens, 0.89 MB at 96k). While the agent runs, check the file's size only
+  (`wc -c < <output file>`, divided by 10), and never read the file: it would fill the PM's context. When
+  the estimate reaches the brief's stop line, tell the agent by SendMessage to stop and write up what it
+  has. When the agent finishes, divide the file's size by the harness's count and say the ratio in the next
+  update; if it is off 10 by more than a quarter, use the new figure and say so. The spend record still
+  takes the harness's figure. This holds until the platform shows an agent its own spend.
 - **Turns are estimated, like tokens.** Before each dispatch, state the turns the brief needs against the
   agent type's cap (`maxTurns` in ${CLAUDE_PLUGIN_ROOT}/agents/<name>.md), and put that cap, not a larger number, in the
   brief. A brief that does not fit is split across agents or cut before it starts. An agent that stops at
