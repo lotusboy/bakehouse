@@ -40,7 +40,8 @@ The prediction file is JSON. A `.yaml` file works too, when PyYAML is installed.
 Rules for the prediction:
 
 1. A move gives exactly one of: `to` (with `from` optional), `delta`, `range` [low, high] for the
-   value after, or nothing. Nothing means "moves, any value". Use it for a hash.
+   value after, `"gone": true`, or nothing. Nothing means "moves, any value". Use it for a hash.
+   `"gone": true` means the key is absent after. It takes no `from`, and its value is exactly `true`.
 2. `what` and `mustNotMove` entries may use `*` (any text) and `?` (one character). Every other
    character is literal, `[` and `]` included, so a key such as `verdict:== [true]` is written as it
    is. The fnmatch escapes `[[]` and `[]]` that older predictions used still read as `[` and `]`.
@@ -130,6 +131,8 @@ It reports six sections:
 6. A `mustNotMove` entry matched no measured key, so it is unproven. This stops the commit.
 
 A key that appears or disappears counts as a move. Exit codes: 0 pass, 1 refused, 2 bad input.
+When check passes with lines in section 2, its last line counts them and says that close needs a
+reason for each one. A pass with nothing in section 2 ends "Every move was predicted".
 
 **The owner's exception.** `--override "<reason>" [--task <id>]` turns a refusal into a pass. The
 gate writes one `gate-refused` line, outcome `done`, to the repository's ops ledger through
