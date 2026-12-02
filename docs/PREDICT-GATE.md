@@ -633,6 +633,11 @@ then refuses, naming each:
    A seal that comes after the retire of the path's latest bytes starts a new chain (a re-measure, point
    7 of "Sealing"). Its first seal stands. The retire that ended the earlier chain still needs its
    approving decision, and its copy in `history/` must still be at `HEAD` with the retired bytes.
+   **A seal in another folder** (0.18.12). Close reads the record at `HEAD` in the folders it finds by
+   `reviewName` and in every other folder that holds a seal of the work order. A seal made in another folder
+   (a folder that does not match `reviewName`, which 0.18.11's dispatch check now refuses) leaves the record
+   the usual way: move it to that folder's `history/` and run `predict-gate.sh retire` with the owner's
+   decision. Its retired copy there is judged as any other. A live seal there refuses, and names the retire.
 3. **Each moves file at `HEAD`** (top level of a record folder) has a committed seal. One exception: a
    `moves.baseline` file that a top-level prediction uses as its round's baseline (its `baseline`
    field, else the round's own or the first round's baseline) needs no seal of its own when a live seal
