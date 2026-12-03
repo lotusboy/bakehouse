@@ -1,5 +1,5 @@
 {
-  "description": "bakehouse: the role tables on every agent dispatch, and the session-start PM instruction.",
+  "description": "bakehouse: the role tables on every agent dispatch, the stop line in an agent's brief, and the session-start PM instruction.",
   "hooks": {
     "SessionStart": [
       {
@@ -14,6 +14,12 @@
         "matcher": "Agent",
         "hooks": [
           { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/runtime/agent-roles.py\"" }
+        ]
+      },
+      {
+        "matcher": "*",
+        "hooks": [
+          { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/runtime/stop-line.py\"" }
         ]
       }
     ],
