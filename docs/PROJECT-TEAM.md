@@ -1373,6 +1373,23 @@ its brief gave it and its agent type's `maxTurns` (`agents/<name>.md`). ops-even
 for more work than fits the agent type, so before each dispatch the PM states a turn estimate against
 the cap beside the token estimate, and splits or cuts a brief that does not fit.
 
+### Stop lines
+
+An agent cannot see its own token use, so a stop line written only in its brief is a guess on its side.
+`runtime/stop-line.py` (0.18.16), a PreToolUse hook on every tool, holds it. For a tool call made inside a
+subagent, it reads the agent's transcript: the first record is the dispatch prompt, and the last usage
+record's input, cache creation, cache read and output tokens add up to the figure the harness reports when
+the agent finishes. When the dispatch prompt has a line `Stop line: <tokens>` (`90,000`, `90000` or `90k`)
+and that total is at or past it, the tool call is denied. The reason gives both figures and tells the agent
+to put its findings so far in its final reply, and to say what is left undone.
+
+- The line goes in the dispatch prompt itself. A stop line only in a brief file the prompt points to is not
+  read.
+- The check uses the last finished turn: the turn that crosses the line finishes, and the next tool call is
+  the first one denied.
+- A dispatch prompt with no `Stop line:` line, and the main session, are never stopped.
+- It fails open: an input or transcript it cannot read lets the call through.
+
 ### Why the confidence, and whether it is the proper fix
 
 A confidence alone does not say what the doubt is about. A score of 0.7 can mean doubt about the fix,
