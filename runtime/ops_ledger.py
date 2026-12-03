@@ -131,7 +131,8 @@ def anchor(path: Path, line: bytes | None, subject: str, trailer: str | None = "
     spend files). config: `git -c` arguments for the commit (commit_own's records_sync.LOCAL; a seal gives none).
     None when committed; else why not. git's index lock held by another git command is retried, then reported.
     A failed commit puts the file's index entry back as it was (none, HEAD's, a hand-staged change or a merge's
-    stages), so no commit of other files carries the line without its trailer."""
+    stages), so no commit of other files carries the line without its trailer. When putting the entry back fails
+    too (the index lock still held), the answer says the file may still be staged and how to unstage it."""
     top = _top(path)
     if top is None:
         return f"{path.parent} is not inside a git repository"
@@ -173,14 +174,19 @@ def anchor(path: Path, line: bytes | None, subject: str, trailer: str | None = "
         if "index.lock" not in why:
             break
         time.sleep(0.2 * 2**i)
-    if added:  # the line stays on disk; the index entry is put back; its own failure changes nothing
+    why = why or "git commit failed"
+    if added:  # the line stays on disk; the index entry is put back; its own failure is said (0.18.19)
         if saved:  # a mode-0 entry first removes the path's entry, so stages 1 to 3 can go back too
-            subprocess.run(["git", "-C", str(top), "update-index", "-z", "--index-info"],
-                           input=b"0 " + b"0" * len(saved.split(b" ")[1]) + f"\t{rel}\0".encode() + saved,
-                           capture_output=True, check=False)  # the zero id as long as the entry's (sha1 or sha256)
+            u = subprocess.run(["git", "-C", str(top), "update-index", "-z", "--index-info"],
+                               input=b"0 " + b"0" * len(saved.split(b" ")[1]) + f"\t{rel}\0".encode() + saved,
+                               capture_output=True, check=False)  # the zero id as long as the entry's (sha1 or sha256)
         else:
-            subprocess.run(["git", "-C", str(top), "rm", "--cached", "-q", "--", rel], capture_output=True, check=False)
-    return why or "git commit failed"
+            u = subprocess.run(["git", "-C", str(top), "rm", "--cached", "-q", "--", rel], capture_output=True,
+                               check=False)
+        if u.returncode:
+            why += (f"; {rel} may still be staged with the line (putting its index entry back failed too): "
+                    f"run `git -C {top} reset -q -- {rel}` before the next commit")
+    return why
 
 
 def committed(path: Path, commit: str = "HEAD") -> bytes | None:

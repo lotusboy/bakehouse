@@ -273,7 +273,9 @@ def drop(records, path: str, sha: str) -> None:
                   path))
         for args in steps:
             p = git(records, *args)
-            if p.returncode:
+            if p.returncode:  # put the path back as HEAD holds it, or the advised revert fails on the staged change
+                git(records, "reset", "-q", "--", path)
+                git(records, "checkout", "-q", "HEAD", "--", path)
                 raise Refused(f"stopped: could not take back the commit {sha[:12]} of {path} ({rs.detail(p.stderr)}). "
                               f"Take it back by hand before the next sync: `git -C {records} revert --no-edit {sha}`")
 
