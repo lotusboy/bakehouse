@@ -178,9 +178,11 @@ def proper_fix(text, strict=True):
     fail(f"--proper-fix {text!r}: give yes, or no: <the proper fix>", "decision:proper-fix")
 
 
-def read_events(project):
+def read_events(project, keep_undated=False):
     """Every event, from the ledger's files in read order (locator.ledger_files): the ledger itself, then in
-    records format 2 each writer's file."""
+    records format 2 each writer's file. An ask with no ts (only a hand edit makes one) is skipped with a note, so
+    it cannot stop a command after its row is written (0.18.20); keep_undated keeps it, for `bakehouse status`,
+    which names such a ledger as one it cannot read."""
     rows = []
     for p in project.read_files("decisions_ledger"):
         if not p.exists():
@@ -188,9 +190,15 @@ def read_events(project):
         for n, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
             if line.strip():
                 try:
-                    rows.append(json.loads(line))
+                    row = json.loads(line)
                 except json.JSONDecodeError:
                     print(f"decision: {p} line {n} is not JSON; skipped", file=sys.stderr)
+                    continue
+                if (not keep_undated and isinstance(row, dict) and row.get("kind") == "ask"
+                        and not isinstance(row.get("ts"), str)):
+                    print(f"decision: {p} line {n}: an ask with no ts; skipped", file=sys.stderr)
+                    continue
+                rows.append(row)
     return rows
 
 
@@ -270,8 +278,8 @@ def fold(events):
     for e in events:
         if e.get("kind") == "ask":
             out[e["id"]] = {"ask": e, "answers": [], "outcomes": []}
-    for e in events:
-        if e.get("kind") != "ask" and e.get("id") in out:
+    for e in events:  # only answers and outcomes join a decision; any other kind carrying its id is not one (0.18.20)
+        if e.get("kind") in ("answer", "outcome") and e.get("id") in out:
             out[e["id"]]["answers" if e["kind"] == "answer" else "outcomes"].append(e)
     return out
 

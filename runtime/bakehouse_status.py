@@ -153,7 +153,7 @@ def state(project, since) -> dict:
         raise Unreadable(culprit(files, ops_rows, lambda evs: ops_part(evs, since)), e) from e
     files = project.read_files("decisions_ledger")
     try:
-        waiting, away, assumed = decision_part(project, decision.read_events(project))
+        waiting, away, assumed = decision_part(project, decision.read_events(project, keep_undated=True))
     except decision.SettingsError:
         raise  # the project's settings, not the ledger: main names the file
     except Exception as e:  # noqa: BLE001

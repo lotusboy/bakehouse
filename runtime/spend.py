@@ -171,6 +171,9 @@ def segments(events):
     for e in events:
         if e["event"] != "agent":
             continue
+        if not isinstance(e.get("tokens"), int):  # a hand-edited row with no count adds nothing (0.18.20)
+            out.setdefault(e["agent"], [])
+            continue
         wave, tokens, segs = e.get("wave"), e["tokens"], out.setdefault(e["agent"], [])
         before = sum(n for _, n in segs)
         if segs and (wave == segs[-1][0] or tokens <= before):
