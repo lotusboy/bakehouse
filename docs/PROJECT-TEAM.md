@@ -1357,9 +1357,9 @@ false alarm, such as a web path `/home/index.html`.
 A relative path in a record does not say which root it is relative to: the project's repository and its
 records worktree both write `ops/a` for their own `ops/a`. No bakehouse tool reads such a path back. A
 path under neither a root nor a home folder (for example `/tmp/...` or `/srv/...`) is left as it is.
-A home path glued to an option is scrubbed too (`-I/Users/b/inc` becomes `-I~/inc`, and from 0.18.18
-`--flag-x/Users/b/a` becomes `--flag-x~/a`), and so is one with extra leading slashes (`//Users/b/a`
-becomes `~/a`, 0.18.18). A home-like path after a plain word (`a-b/Users/b/a`) is left alone: it may be a
+A home path glued to an option is scrubbed too (`-I/Users/Bob/inc` becomes `-I~/inc`, and from 0.18.18
+`--flag-x/Users/Bob/a` becomes `--flag-x~/a`), and so is one with extra leading slashes (`//Users/Bob/a`
+becomes `~/a`, 0.18.18). A home-like path after a plain word (`a-b/Users/Bob/a`) is left alone: it may be a
 relative path. A user name with a space still keeps the part after the space (below).
 Two forms read oddly but leak nothing: a root that ends a sentence becomes `.` before the full stop
 (`see ..`), and a user name holding a space keeps the part after the space (`~ last/a`).
