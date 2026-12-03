@@ -7,6 +7,7 @@ are exactly the ones the test writes.
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -291,10 +292,10 @@ class TestReview(Fixture):
     def test_p1_slow_resolver_times_out(self):
         # decided (review B2): a locator that does not answer refuses a role: dispatch, naming the locator;
         # it no longer skips the binding level and resolves past it
-        self.slow_git("sleep 7")
+        self.slow_git("exec sleep 60")  # 0.18.22: hung, as the locator's limit is now 10 s
         t0 = time.time()
         self.assertEqual(self.dispatch("role:code-review"), "DENY")
-        self.assertLess(time.time() - t0, 9)
+        self.assertLess(time.time() - t0, 13)
         self.assertIn("TimeoutExpired", self.log())
         self.assertIn("did not answer within", self.log())
 
@@ -1560,6 +1561,7 @@ class TestB2UnreadableInput(DecisionFixture):
             if f.is_file():
                 shutil.copy2(f, self.rt / f.name)
         self.hook = self.rt / "agent-roles.py"
+        self.widen(resolve=2, run=6)  # 0.18.22: the shipped limits are 10 s and 30 s; this class tests the cut-off
         self.events = Path(self.tmp.name) / "events.txt"
         self.writer()
         self.line = f"Record folder: {self.rf}/"
@@ -1663,14 +1665,13 @@ class TestB2UnreadableInput(DecisionFixture):
         self.assertIn(f"the binding {self.bpath} is a symlink to {self.bpath.parent / 'gone.json'}, which does not exist", why)
 
     def widen(self, resolve, run):
-        """This test's copy of the runtime with a longer locator limit and run deadline, so that a margin does not
+        """This test's copy of the runtime with its own locator limit and run deadline, so that a margin does not
         depend on how fast the machine runs one locator call."""
-        for name, old, new in (("team_roles.py", "RESOLVE_TIMEOUT = 2 ", f"RESOLVE_TIMEOUT = {resolve} "),
-                               ("agent-roles.py", "RUN_BUDGET_S = 6 ", f"RUN_BUDGET_S = {run} ")):
+        for name, key, value in (("team_roles.py", "RESOLVE_TIMEOUT", resolve), ("agent-roles.py", "RUN_BUDGET_S", run)):
             f = self.rt / name
-            text = f.read_text()
-            self.assertEqual(text.count(old), 1, f"{name}: {old!r}")
-            f.write_text(text.replace(old, new))
+            text, n = re.subn(rf"(?m)^{key} = [0-9.]+ ", f"{key} = {value} ", f.read_text())
+            self.assertEqual(n, 1, f"{name}: {key}")
+            f.write_text(text)
 
     def test_f5_a_deadline_used_up_by_earlier_calls_is_named(self):
         # 6 s of the run are usable (8, less the 2 kept for the event); 20 calls of at least 0.3 s use them up,
