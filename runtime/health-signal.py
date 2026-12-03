@@ -26,6 +26,14 @@ THE RULES come from the binding's `signal` object:
       "reviewFinding": "\\bP1\\b"                  optional: what marks a finding worth counting
     }
 
+A FIX is a commit whose subject matches `fix`, or a bakehouse fix round's commit: the work-order id, then
+"fix" with a number or "fix round" (`A12 fix1: ...`, `BD1: fix 2 - ...`, `A12 fix round 1: ...`). Every
+bakehouse subject starts with the id, so `fix` alone never sees a work order. An ID is found by the
+register's `settings.idPattern` when a person set one; otherwise by the binding's `tracker.id` form
+(`"tracker": {"id": "^A[0-9]+$"}`); otherwise by `\\b[A-Z]+-?\\d+\\b`. The two-digit pattern bakehouse wrote
+into every register before 0.18.21 counts as not set. Only a fix that changes a line under a code root
+counts, so a work order's record commits (its prediction, its baseline) are not fixes.
+
 THE THREE INPUTS
 
 1. Fix pressure (decides the state). A fix commit's changed code lines are shared out over the
@@ -59,15 +67,21 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import locator  # noqa: E402 - the plugin's own module, beside this file
+import importlib.util  # noqa: E402
+
+_records = importlib.util.spec_from_file_location("records_check", Path(__file__).with_name("records-check.py"))
+records_check = importlib.util.module_from_spec(_records)
+_records.loader.exec_module(records_check)
 
 DEFAULT_SETTINGS = {
     "windowDays": 30,
     "threshold": 8.0,
     "regrowth": 1.5,
     "passingShare": 0.1,
-    "idPattern": r"\b[A-Z]+-?\d{2,}\b",
     "top": 10,
 }
+OLD_ID_DEFAULT = r"\b[A-Z]+-?\d{2,}\b"  # stored in each register before 0.18.21; it missed an id like BD1
+DEFAULT_ID = r"\b[A-Z]+-?\d+\b"
 DECISIONS = ("restructure", "redesign", "accept")
 DEFAULT_FIX = r"(?i)^fix\b"
 DEFAULT_FINDING = r"\bP1\b"
@@ -123,7 +137,16 @@ def load_rules(binding_path, project=None):
         fail(str(e))
     if mode == "records":
         reviews = f"{rec / reviews}/"  # a full path: the review folders are read in the records worktree
+    tracker = binding.get("tracker")
+    form = tracker.get("id") if isinstance(tracker, dict) else None
+    id_form = None
+    if isinstance(form, str) and form:
+        try:
+            id_form = records_check.id_search(form)
+        except records_check.BadInput as e:
+            fail(str(e))
     return {
+        "idForm": id_form,
         "ref": sig.get("ref") or "HEAD",
         "fix": compile_re("signal.fix", sig.get("fix") or DEFAULT_FIX),
         "roots": tuple(r if r.endswith("/") else r + "/" for r in roots),
@@ -163,7 +186,20 @@ def tracked_files(repo, ref):
     return [p for p in git(repo, "-c", "core.quotepath=off", "ls-tree", "-r", "--name-only", ref).splitlines() if p]
 
 
-def fix_commits(repo, rules, since, until):
+def id_rule(rules, settings):
+    """The id search: a person's settings.idPattern, else the binding's tracker.id form, else DEFAULT_ID."""
+    own = settings.get("idPattern")
+    if own and own != OLD_ID_DEFAULT:
+        return compile_re("settings.idPattern", own)
+    return rules["idForm"] or re.compile(DEFAULT_ID)
+
+
+def fix_round(id_re):
+    """A bakehouse fix round's subject: the work-order id, then fix and a number, or fix round."""
+    return re.compile(rf"^(?:{id_re.pattern}):?\s+(?i:fix(?:\s?\d|\s+round\b))")
+
+
+def fix_commits(repo, rules, since, until, id_re):
     out = git(repo, "-c", "core.quotepath=off", "log", rules["ref"], "--no-merges", "--no-renames", "--numstat",
               f"--since={since.isoformat()}T00:00:00", f"--until={until.isoformat()}T23:59:59",
               "--pretty=format:@@%h\t%s")
@@ -177,11 +213,12 @@ def fix_commits(repo, rules, since, until):
             added, deleted, path = line.split("\t", 2)
             if added != "-":  # "-" marks a binary file: it has no lines
                 cur["files"][path] = int(added) + int(deleted)
-    return [c for c in commits if rules["fix"].search(c["subject"])]
+    rnd = fix_round(id_re)
+    return [c for c in commits if (rules["fix"].search(c["subject"]) or rnd.search(c["subject"]))
+            and any(p.startswith(rules["roots"]) for p in c["files"])]
 
 
-def measure(commits, parts, rules, settings, own_ids):
-    id_re = compile_re("settings.idPattern", settings["idPattern"])
+def measure(commits, parts, rules, settings, own_ids, id_re):
     stats = defaultdict(lambda: {"fixCommits": 0, "linesChanged": 0, "signal": 0.0, "inPassing": 0, "ids": Counter()})
     by_id = defaultdict(lambda: {"fixCommits": 0, "parts": Counter()})
     for c in commits:
@@ -337,11 +374,12 @@ def build(repo, rules, register_path, as_of, overrides):
         pid, kind = part_of(path, rules)
         if pid:
             parts.setdefault(pid, kind)
-    commits = fix_commits(repo, rules, since, as_of)
+    id_re = id_rule(rules, run)
+    commits = fix_commits(repo, rules, since, as_of, id_re)
     old_parts = old.get("parts") or {}
     own_ids = {pid: d["backlogId"] for pid, v in old_parts.items()
                if isinstance(v, dict) and isinstance(d := v.get("decision"), dict) and d.get("backlogId")}
-    stats, by_id = measure(commits, parts, rules, run, own_ids)
+    stats, by_id = measure(commits, parts, rules, run, own_ids, id_re)
     size = sizes(repo, rules, files)
     found, folders = review_findings(repo, rules, files, since, as_of)
 
