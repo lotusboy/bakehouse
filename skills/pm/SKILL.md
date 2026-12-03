@@ -345,8 +345,10 @@ them, and each tool's header comment is its full reference.
 - **Put the stop line in the dispatch prompt (0.18.16).** Write it as a line of its own in the Agent call's
   prompt, `Stop line: <tokens>`, as well as in the brief. bakehouse's stop-line hook reads the agent's
   real spend from its transcript, and from the stop line on it denies the agent's tool calls, except the
-  ones that send its report, and tells it to send its findings now. A stop line only in a brief file is not seen by the hook. The
-  output-file gauge above is for an agent dispatched without the line.
+  ones that send its report, and tells it to send its findings now. A stop line only in a brief file is not
+  seen by the hook. The output-file gauge above is for an agent dispatched without the line. An agent starts
+  at about 32,600 tokens (its instructions and tools, measured 2026-12-03), so a stop line below about
+  35,000 stops it at its second tool call.
 - **Turns are estimated, like tokens.** Before each dispatch, state the turns the brief needs against the
   agent type's cap (`maxTurns` in ${CLAUDE_PLUGIN_ROOT}/agents/<name>.md), and put that cap, not a larger number, in the
   brief. A brief that does not fit is split across agents or cut before it starts. An agent that stops at
