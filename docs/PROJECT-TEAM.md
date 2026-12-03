@@ -670,7 +670,7 @@ git commands at one ref and writes one file, a JSON register in the records fold
 | `codeRoots` | the folders whose lines count as code. A fix's lines in tests, docs or data are left out, so they do not hide where the code was fixed | yes |
 | `part` | one pattern; group 1 is the part id of a file | `part` or `parts` |
 | `parts` | a list of `{"kind", "match", "id"}`; the first `match` that fits a file decides. `id` is optional and builds the part id from the groups, for example `"config/{1}"` | `part` or `parts` |
-| `fix` | a commit whose subject matches is a fix. Default: starts with `fix` | no |
+| `fix` | a commit whose subject matches is a fix. Default: starts with `fix`. A bakehouse fix round's commit is a fix as well, whatever this says: the work-order id, then `fix` with a number or `fix round` (`A12 fix1: ...`, `BD1: fix 2 - ...`) | no |
 | `extensions` | only files ending in one of these belong to a part | no |
 | `reviewFinding` | what marks a review finding worth counting. Default: `\bP1\b` | no |
 
@@ -693,6 +693,12 @@ A part at or over the threshold with no decision is `ready`. A person writes a p
 (`ready-again`) only when its signal reaches `signalAtDecision` times `regrowth`. The window,
 threshold and regrowth live in the register's own `settings` block, which the script also never
 overwrites. Defaults: 30 days, 8.0, 1.5.
+
+A fix counts only when it changes a line under a code root, so a work order's record commits (its
+prediction, its baseline) are not fixes. The ids in a part's `topIds` and in the register's `ids` are
+found by the register's `settings.idPattern` when a person set one, otherwise by the binding's
+`tracker.id` form, otherwise by any capital letters and digits (`T7`, `PRJ-12`). The two-digit pattern
+every register was given before 0.18.21 counts as not set, so an id like `BD1` is found.
 
 Run it by hand to try rules before trusting them; `--no-write` prints the block and leaves the
 register as it is:
