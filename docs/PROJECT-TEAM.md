@@ -567,6 +567,12 @@ each path's binding is read once per run. hooks.json gives the hook 60 seconds, 
 Code would cancel it. On an idle machine a dispatch takes a fraction of a second; under heavy load it waits
 instead of being refused.
 
+A session keeps the hooks it started with: after `claude plugin update`, the old version's hooks run until the
+session restarts, stop line included. At an agent dispatch the hook compares its own version with the install for
+the project (`~/.claude/plugins/installed_plugins.json`: the local or project install for this folder, else the
+user one) and, when its own is older, tells the user once per session to restart. It never refuses or changes the
+dispatch for this, and says nothing when either version cannot be read.
+
 Outside a repository with a binding, the shipped table acts only on a `role:` dispatch. It does not
 change a dispatch made by plain agent name, and it never sends an agent back for a run record. The
 owner's own table in the machine folder is the owner's explicit choice and applies everywhere.
