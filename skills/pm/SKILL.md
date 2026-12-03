@@ -344,8 +344,8 @@ them, and each tool's header comment is its full reference.
   takes the harness's figure. This holds until the platform shows an agent its own spend.
 - **Put the stop line in the dispatch prompt (0.18.16).** Write it as a line of its own in the Agent call's
   prompt, `Stop line: <tokens>`, as well as in the brief. bakehouse's stop-line hook reads the agent's
-  real spend from its transcript, and from the stop line on it denies the agent's tool calls and tells it
-  to put its findings in its final reply. A stop line only in a brief file is not seen by the hook. The
+  real spend from its transcript, and from the stop line on it denies the agent's tool calls, except the
+  ones that send its report, and tells it to send its findings now. A stop line only in a brief file is not seen by the hook. The
   output-file gauge above is for an agent dispatched without the line.
 - **Turns are estimated, like tokens.** Before each dispatch, state the turns the brief needs against the
   agent type's cap (`maxTurns` in ${CLAUDE_PLUGIN_ROOT}/agents/<name>.md), and put that cap, not a larger number, in the

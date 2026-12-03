@@ -1381,7 +1381,10 @@ subagent, it reads the agent's transcript: the first record is the dispatch prom
 record's input, cache creation, cache read and output tokens add up to the figure the harness reports when
 the agent finishes. When the dispatch prompt has a line `Stop line: <tokens>` (`90,000`, `90000` or `90k`)
 and that total is at or past it, the tool call is denied. The reason gives both figures and tells the agent
-to put its findings so far in its final reply, and to say what is left undone.
+to send its findings so far, and to say what is left undone.
+
+- The tools that send a report, SubagentHandback and SendMessage, are let through past the stop line
+  (0.18.17). 0.18.16 denied them too, and a stopped background agent's report was lost.
 
 - The line goes in the dispatch prompt itself. A stop line only in a brief file the prompt points to is not
   read.

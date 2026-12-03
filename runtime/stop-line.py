@@ -14,7 +14,9 @@ What it does, for a tool call made inside a subagent (the input has agent_id):
      points to) for a line `Stop line: <tokens>` ("90,000", "90000", "90k"; a word after the number is
      allowed). A prompt with no such line is never stopped.
   3. Reads the total from the transcript's last usage record. At or past the stop line, the tool call is
-     denied, and the reason tells the agent to put its findings in its final reply.
+     denied, and the reason tells the agent to send its findings now. The tools that send a report
+     (SubagentHandback, SendMessage) are never denied: 0.18.16 denied them, and a stopped agent's report was
+     lost.
 
 The check uses the last finished turn, so the turn that crosses the line finishes; the next tool call is the
 first one denied. The main session (no agent_id) is never stopped. Fail-open: any error lets the call through.
@@ -27,6 +29,8 @@ from pathlib import Path
 
 STOP = re.compile(r"^\s*Stop line:\s*([0-9][0-9,_]*)\s*([kK])?\b", re.M)
 FIELDS = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens")
+# The tools a stopped agent sends its report with (0.18.17): never denied, or the report is lost.
+REPORT_TOOLS = ("SubagentHandback", "SendMessage")
 
 
 def transcript(d):
@@ -68,7 +72,7 @@ def spent(lines):
 def main():
     try:
         d = json.loads(sys.stdin.read())
-        if not d.get("agent_id"):
+        if not d.get("agent_id") or d.get("tool_name") in REPORT_TOOLS:
             return
         lines = transcript(d).read_bytes().splitlines()
         limit = stop_line(brief(lines))
@@ -80,8 +84,9 @@ def main():
     except Exception:  # fail open: a broken check never stops an agent
         return
     reason = (f"bakehouse stop-line: this agent has used {used:,} tokens, at or past the stop line of {limit:,} "
-              f"in its dispatch prompt. Make no more tool calls. Put your findings so far in your final reply now, "
-              f"and say that the work stopped at the stop line and what is left undone.")
+              f"in its dispatch prompt. Make no more tool calls except to send your report. Send your findings so far "
+              f"now, with SubagentHandback if you have it, else as your final reply, and say that the work stopped "
+              f"at the stop line and what is left undone.")
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                              "permissionDecisionReason": reason}}))
 
