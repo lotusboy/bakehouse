@@ -25,7 +25,7 @@ LOCATOR = HERE / "locator.py"
 BUILT_IN = {"general-purpose", "Explore", "Plan", "claude-code-guide", "statusline-setup", "claude", "fork"}
 REVIEW_ROLES = {"reviewer", "code-review"}
 REVIEW_FALLBACK = "general-purpose"
-RESOLVE_TIMEOUT = 2  # seconds; the hook's whole budget is 10
+RESOLVE_TIMEOUT = 10  # seconds for one locator call; a slow machine needs more than 2 (0.18.22)
 # R0.1 renamed two agents (agents/refactor-engineer.md is agents/engineer.md, refactor-reviewer.md is reviewer.md);
 # the roles they fill kept their names. An old name is refused with its new one (renamed_hint).
 RENAMED = {"refactor-engineer": "engineer", "refactor-reviewer": "reviewer"}

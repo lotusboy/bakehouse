@@ -87,7 +87,7 @@ lets the dispatch through unchanged: a crash anywhere in the hook. A stop always
 an unreadable binding there is read as none. A `Record folder:` line with any text after its path is
 refused at dispatch, showing the line, and reported at a stop, never read; a refused full path under a
 bound repo's run folders puts the dispatch in care. The whole run has one deadline, RUN_BUDGET_S, counted from hook
-start (STARTUP_S allowed for the interpreter), well below the harness's 10 s: the locator and git get what is
+start (STARTUP_S allowed for the interpreter), well below the 60 s hooks.json gives the hook: the locator and git get what is
 left of it less EVENT_S, the refusal event the rest less EXIT_S; each path's binding is read once per run. Every
 change it makes is logged to logs/agent-roles.log in the machine folder (locator.machine_dir()).
 """
@@ -131,7 +131,7 @@ RECORD_FOLDER = re.compile(r"^[ \t]*(?:[-*][ \t]+)?(\*\*|__)?Record folder(?:\1)
 # any line labelled as a record folder, in any form, so that no form is dropped at dispatch
 RECORD_LABEL = re.compile(r"^[ \t>]*(?:(?:[-*+]|\d+[.)])[ \t]+)?[*_`]*(?:your[ \t]+)?record[ \t]+folder[^\w\n]{0,4}:",
                           re.MULTILINE | re.IGNORECASE)
-RUN_BUDGET_S = 6  # the whole hook run; the harness kills a hook at 10 s
+RUN_BUDGET_S = 30  # the whole hook run; hooks.json gives the hook 60 s (Claude Code's own default is 600 s)
 EVENT_S = 2  # the end of the run kept for a refusal event
 EXIT_S = 0.25  # the last of it kept for the hook to answer and exit
 

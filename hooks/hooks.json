@@ -4,7 +4,7 @@
     "SessionStart": [
       {
         "hooks": [
-          { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/runtime/agent-roles.py\" --check-new" },
+          { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/runtime/agent-roles.py\" --check-new", "timeout": 60 },
           { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/runtime/session-start.py\"" }
         ]
       }
@@ -13,7 +13,7 @@
       {
         "matcher": "Agent",
         "hooks": [
-          { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/runtime/agent-roles.py\"" }
+          { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/runtime/agent-roles.py\"", "timeout": 60 }
         ]
       },
       {
@@ -26,7 +26,7 @@
     "SubagentStop": [
       {
         "hooks": [
-          { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/runtime/agent-roles.py\"" }
+          { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/runtime/agent-roles.py\"", "timeout": 60 }
         ]
       }
     ]
