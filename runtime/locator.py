@@ -552,14 +552,16 @@ def records_owner(folder, env=os.environ) -> Project | None:
 # A path starts at the start of the text or after a character that cannot be inside a path. A home path may also follow
 # file:// or a one-letter option glued to it (-I/Users/<name>/inc); a root path may not (it would read as -Iinc).
 _EDGE = r"(?P<pre>^|(?<=[^\w.~/-]))"
-_HOME_EDGE = r"(?P<pre>^|(?<=[^\w.~/-])|file://|(?<![\w-])-[A-Za-z])"
+# A home path's edge: the start, a non-path character, file://, or glued to a short or (0.18.18) long option.
+_HOME_EDGE = r"(?P<pre>^|(?<=[^\w.~/-])|file://|(?<![\w-])-[A-Za-z]|(?<![\w-])--[A-Za-z][\w-]*)"
 _STOP = r"(?=/|$|[^\w.-]|\.(?![\w-]))"  # a path's end: a slash, the end, a non-path character, or a closing full stop
-_HOMES = re.compile(_HOME_EDGE + r"/(?:Users|home)/[\w-]+(?:\.[\w-]+)*(?![\w-])(?!\.[\w-])")
+# "/+": extra leading slashes (//Users/b) are the same absolute path (0.18.18); they go with the home part.
+_HOMES = re.compile(_HOME_EDGE + r"/+(?:Users|home)/[\w-]+(?:\.[\w-]+)*(?![\w-])(?!\.[\w-])")
 # After a root's slashes, what ends the path (the root becomes "."): the end, a space, a slash, closing punctuation, or a
 # closing quote. Anything else (a name, a glob, a brace, $, an opening quote) continues it (the root and slashes go).
 _ENDS = r"""$|[\s/)\]},;:]|["'`](?:$|[\s)\]},;:])"""
 # the status count: scrub's edges, with a looser name, so it sees a home path scrub leaves; never a relative path
-_COUNTED = re.compile(_HOME_EDGE + r"/(?:Users|home)/[\w-]+")
+_COUNTED = re.compile(_HOME_EDGE + r"/+(?:Users|home)/[\w-]+")
 _URL_HOST = re.compile(r"[A-Za-z][\w+.-]*://[^/\s]+$")
 
 
