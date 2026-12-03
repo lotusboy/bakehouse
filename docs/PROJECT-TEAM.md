@@ -562,7 +562,10 @@ a JSON object, or its `roles` is not an object), a `role:` dispatch is refused, 
 the error (`dispatch:role-table`). Any other dispatch skips that table, keeps the shipped table's rules (its model,
 the prediction marker), and the user is told in a message that names the file. A shipped table that cannot be used
 is a bug in the plugin: every dispatch passes unchanged, and the user is told. A stop still fails open. The whole
-hook run has one deadline of 6 seconds, counted from hook start; each path's binding is read once per run.
+hook run has one deadline of 30 seconds, counted from hook start, and one locator call may take 10 seconds of it;
+each path's binding is read once per run. hooks.json gives the hook 60 seconds, so it always answers before Claude
+Code would cancel it. On an idle machine a dispatch takes a fraction of a second; under heavy load it waits
+instead of being refused.
 
 Outside a repository with a binding, the shipped table acts only on a `role:` dispatch. It does not
 change a dispatch made by plain agent name, and it never sends an agent back for a run record. The
@@ -1755,8 +1758,8 @@ refusals can be counted per tool and per check. The event is ops-event.sh's, wit
   `agent` is counted.
 - spend.sh reads `runtime/agent-roles.json` when it starts, so that file not parsing stops every
   spend.sh command, not only `record`.
-- The event write waits at most 3 seconds (`gate_event.WAIT_S`), below the 10 seconds a hook is given; in
-  the agent-roles hook, at most what is left of its 6-second run. A write cut there is lost, and the
+- The event write waits at most 3 seconds (`gate_event.WAIT_S`); in the agent-roles hook, at most what is
+  left of its 30-second run. A write cut there is lost, and the
   tool's exit and output are unchanged.
 - The runtime's guard test (test_gate_events.py, `refusal_forms`) sees a refusal only when it is spelt
   `sys.exit(...)`, `raise SystemExit`, a literal `return 1` or `return 2`, a hook block or deny, or a
