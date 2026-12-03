@@ -8,6 +8,7 @@ installs file cannot be read."""
 import json
 import subprocess
 import sys
+import time
 import unittest
 from pathlib import Path
 
@@ -72,6 +73,17 @@ class TestStaleHooks(Fixture):
             with self.subTest(name):
                 make()
                 self.assertNotIn("is installed for this project", json.dumps(self.run_hook(session=name)))
+
+    def test_the_check_runs_no_git_and_reads_the_cwd_without_a_project_dir(self):
+        # the suite's first run of 0.18.23 found the check asking git for the project's top folder: with a hung
+        # git, every dispatch waited for it, past the hook's run budget. It now reads $CLAUDE_PROJECT_DIR, else
+        # the cwd as given, and runs no git.
+        self.project_dir = None
+        self.slow_git("exec sleep 30")
+        t0 = time.monotonic()
+        out = self.run_hook(session="no-git")
+        self.assertLess(time.monotonic() - t0, 5)
+        self.assertIn("0.18.20 is installed for this project", out.get("systemMessage", ""))
 
 
 def load_tests(loader, tests, pattern):
