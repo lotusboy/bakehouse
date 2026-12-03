@@ -107,12 +107,7 @@ def installed_agents(cwd):
     except (OSError, ValueError, KeyError):
         installs = {}
     for key in enabled_plugins(cwd):
-        entries = installs.get(key, [])
-        # an install for this project (local scope, then project scope: each with the project's path, compared
-        # resolved) wins over the user-scope one
-        pick = next((e for s in ("local", "project") for e in entries if e.get("scope") == s
-                     and isinstance(e.get("projectPath"), str) and Path(e["projectPath"]).resolve() == top.resolve()), None)
-        pick = pick or next((e for e in entries if e.get("scope") == "user"), None)
+        pick = pick_install(installs.get(key, []), top)
         if not pick:
             continue
         plugin = key.split("@")[0]
@@ -121,6 +116,35 @@ def installed_agents(cwd):
             if n:
                 names.add(f"{plugin}:{n}")
     return names
+
+
+def pick_install(entries, top):
+    """The install that applies to the project at top: one for this project (local scope, then project scope: each
+    with the project's path, compared resolved) wins over the user-scope one; None when there is none."""
+    pick = next((e for s in ("local", "project") for e in entries if e.get("scope") == s
+                 and isinstance(e.get("projectPath"), str) and Path(e["projectPath"]).resolve() == top.resolve()), None)
+    return pick or next((e for e in entries if e.get("scope") == "user"), None)
+
+
+def stale_hooks(project, env=os.environ):
+    """(running version, installed version) when the plugin whose hook runs ($CLAUDE_PLUGIN_ROOT) is older than
+    the install that applies to project, else None. A session keeps the hooks it started with, so an install made
+    during it runs only after a restart (0.18.23). None whenever either version cannot be read: a plugin root
+    outside the plugin cache (`<marketplace>/<plugin>/<version>`), no installs file, or a version not in X.Y.Z form."""
+    root = env.get("CLAUDE_PLUGIN_ROOT")
+    if not root:
+        return None
+    try:
+        meta = json.load(open(Path(root, ".claude-plugin", "plugin.json")))
+        installs = json.load(open(Path.home() / ".claude" / "plugins" / "installed_plugins.json"))["plugins"]
+        key = f"{meta['name']}@{Path(root).resolve().parent.parent.name}"
+        pick = pick_install(installs.get(key, []), Path(project))
+        running, installed = meta["version"], (pick or {}).get("version")
+        if tuple(map(int, installed.split("."))) > tuple(map(int, running.split("."))):
+            return running, installed
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        pass
+    return None
 
 
 def table_roles(path):

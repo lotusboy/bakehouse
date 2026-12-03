@@ -89,7 +89,9 @@ refused at dispatch, showing the line, and reported at a stop, never read; a ref
 bound repo's run folders puts the dispatch in care. The whole run has one deadline, RUN_BUDGET_S, counted from hook
 start (STARTUP_S allowed for the interpreter), well below the 60 s hooks.json gives the hook: the locator and git get what is
 left of it less EVENT_S, the refusal event the rest less EXIT_S; each path's binding is read once per run. Every
-change it makes is logged to logs/agent-roles.log in the machine folder (locator.machine_dir()).
+change it makes is logged to logs/agent-roles.log in the machine folder (locator.machine_dir()). At an agent
+dispatch it also tells the user, once per session, when this session runs an older bakehouse than the one
+installed for the project (stale_note; 0.18.23): a session keeps the hooks it started with.
 """
 import time
 
@@ -1454,6 +1456,32 @@ def check_new(cwd):
     SEEN.write_text("\n".join(sorted(seen | have)) + "\n")
 
 
+def stale_note(d):
+    """One line telling the user to restart, the first time in a session that an agent dispatch runs this hook
+    while an older bakehouse runs than the one installed for the project (team_roles.stale_hooks); else None.
+    It never refuses or changes the dispatch."""
+    if d.get("hook_event_name") != "PreToolUse" or d.get("tool_name") != "Agent":
+        return None
+    project = os.environ.get("CLAUDE_PROJECT_DIR") or str(team_roles.project_top(d.get("cwd") or os.getcwd()))
+    got = team_roles.stale_hooks(project)
+    if not got:
+        return None
+    sid = d.get("session_id")
+    if isinstance(sid, str) and sid:
+        mark = locator.machine_dir() / "stale-hooks-told" / re.sub(r"[^\w.-]", "_", sid)
+        if mark.exists():
+            return None
+        try:
+            mark.parent.mkdir(parents=True, exist_ok=True)
+            mark.write_text(f"{got[0]} {got[1]}\n")
+        except OSError:
+            pass
+    log(f"STALE hooks {got[0]}, installed {got[1]}, for {project}")
+    return (f"bakehouse {got[0]} is running in this session; {got[1]} is installed for this project. A session "
+            f"keeps the hooks it started with, so {got[1]}'s hooks (stop line, roles, limits) do not run here until "
+            "you restart the session.")
+
+
 def main():
     if team_roles is None:
         return
@@ -1464,6 +1492,7 @@ def main():
         except Exception as e:  # never break session start
             log(f"ERROR check-new: {e!r}")
         return
+    d = {}
     try:
         d = json.load(sys.stdin)
         ev = d.get("hook_event_name")
@@ -1471,6 +1500,10 @@ def main():
     except Exception as e:  # fail open
         log(f"ERROR: {e!r}")
         out = None
+    try:
+        out = with_note(out, stale_note(d))
+    except Exception as e:  # the warning never breaks a dispatch
+        log(f"ERROR stale-hooks: {e!r}")
     if out:
         print(json.dumps(out))
 
