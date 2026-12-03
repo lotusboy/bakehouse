@@ -1462,7 +1462,8 @@ def stale_note(d):
     It never refuses or changes the dispatch."""
     if d.get("hook_event_name") != "PreToolUse" or d.get("tool_name") != "Agent":
         return None
-    project = os.environ.get("CLAUDE_PROJECT_DIR") or str(team_roles.project_top(d.get("cwd") or os.getcwd()))
+    # no git here: a slow or hung git would hold every dispatch past the run's budget
+    project = os.environ.get("CLAUDE_PROJECT_DIR") or d.get("cwd") or os.getcwd()
     got = team_roles.stale_hooks(project)
     if not got:
         return None
