@@ -385,13 +385,17 @@ def cmd_record(a):
         if earlier and len(re.findall(r"[^\W\d_]{2,}", a.stepped_back or "")) < 3:
             fail(f"a second architect run for {a.task} ({len(earlier)} before): give --stepped-back, the"
                  " step-back done before dispatching it (owner, 2026-10-15)", "spend:stepped-back")
+    no_kind = a.kind is None and not a.correct and not os.environ.get("SPEND_TS")
     if not a.correct and not os.environ.get("SPEND_TS"):
         missing = [f for f in ("why", "predicted", "predicted_tokens", "result", "outcome")
                    if not str(getattr(a, f) if getattr(a, f) is not None else "").strip()]
-        if missing:
+        if missing:  # with --kind too when it is missing, so one error names every flag (0.18.30)
             fail("a first record states the tool's result, not only its cost: give "
-                 + ", ".join("--" + m.replace("_", "-") for m in missing), "spend:first-record")
-    if a.kind is None and not a.correct and not os.environ.get("SPEND_TS"):
+                 + ", ".join("--" + m.replace("_", "-") for m in missing)
+                 + ("; and it names the role the agent ran as: give --kind, one of "
+                    + ", ".join(k for k in KINDS if k not in OLD_ROWS_ONLY) if no_kind else ""),
+                 "spend:first-record")
+    if no_kind:
         fail("a first record names the role the agent ran as: give --kind, one of "
              + ", ".join(k for k in KINDS if k not in OLD_ROWS_ONLY)
              + " (runtime/agent-roles.json: its roles and spend_kinds)", "spend:kind-required")
