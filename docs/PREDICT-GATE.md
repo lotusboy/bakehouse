@@ -21,6 +21,9 @@ predicted move did not happen:
 | `moves.measured.json` | measured after the change | flat `{key: value}` |
 | `moves.missed.json` | after the measurement, when a predicted move did not happen | `{key: one-line reason}` |
 
+A number in a baseline or measured file is finite: NaN, Infinity, or an integer too large for a float, is
+bad input (exit 2), naming the key (0.18.36). Write such a value as a string.
+
 The prediction file is JSON. A `.yaml` file works too, when PyYAML is installed. Example:
 
 ```json
@@ -678,8 +681,9 @@ then refuses, naming each:
    rule 5b judges the new seal, not the retired one.
 6. **The code at `HEAD` is the code the latest measured seal read**, compared by code-root tree. A head
    on `HEAD`'s own first-parent line is compared with `HEAD`. A head a merge brought in is compared with
-   that merge's lane parent; and a code commit on `HEAD`'s own line after that merge whose subject's first
-   tracker id is this work order refuses, because nothing measured it. A head `HEAD` cannot
+   that merge's lane parent; and a code commit after that merge whose subject's first tracker id is this
+   work order refuses, because nothing measured it, whether it came on `HEAD`'s own line or by a later merge,
+   such as a second merge of the same lane (0.18.36). A head `HEAD` cannot
    reach (not merged, or amended away) is compared with
    `HEAD` and every merged lane parent, using the seal's `headTrees` when the commit itself is gone. A
    head this repository does not hold, with no trees, refuses and names the fetch
@@ -783,7 +787,7 @@ launcher in the machine folder.
    prediction beside it names it as its `baseline`. A measurement with no baseline is refused. A
    measurement that is not part of the record goes in `history/`.
 4. The owner's exception: `PREDICT_GATE_OVERRIDE="<reason>" PREDICT_GATE_TASK=<id> git commit ...`.
-   The override is recorded as above. In records mode `bakehouse record commit` runs this check, and its
+   The override is recorded as above. A value of only spaces is no override (0.18.36). In records mode `bakehouse record commit` runs this check, and its
    refusal names that command: `PREDICT_GATE_OVERRIDE="<reason>" [PREDICT_GATE_TASK=<id>] bakehouse record
    commit <record folder> -m ...`.
 5. The installer leaves a pre-commit hook it did not write alone. It also skips a repository that

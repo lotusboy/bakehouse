@@ -151,6 +151,14 @@ def flat(data, path: Path) -> dict:
     for k, v in data.items():
         if isinstance(v, (dict, list)):
             raise BadInput(f"{path}: key {k!r} holds a {type(v).__name__}; values must be flat")
+        if _num(v):  # 0.18.36: NaN and Infinity never equal themselves, and a huge integer cannot meet a float
+            try:
+                finite = math.isfinite(float(v))
+            except OverflowError:
+                finite = False
+            if not finite:
+                raise BadInput(f"{path}: key {k!r} holds {v if isinstance(v, float) else 'an integer too large'}"
+                               "; a measured value is a finite number, or write it as a string")
     return data
 
 
@@ -536,7 +544,7 @@ def run_hook(repo=None, env=None, paths=(), team=None) -> int:
             stray.append(f)  # close checks history/ only directly inside a record folder
     if not rounds and not stray:
         return 0
-    override = os.environ.get("PREDICT_GATE_OVERRIDE", "")
+    override = os.environ.get("PREDICT_GATE_OVERRIDE", "").strip()  # only spaces is no override (0.18.36)
     task = os.environ.get("PREDICT_GATE_TASK", "-")
     worst = 0
     refused = []  # what stopped the commit; an override that could not be recorded is not counted here
@@ -1337,9 +1345,16 @@ def head_refusal(repo: Path, ref: str, head: str, sealed_trees: dict | None, roo
                 after = git(repo, "log", "--first-parent", "--no-merges", "--format=%H%x09%s", f"{m}..{ref}",
                             "--", *roots).stdout.splitlines()
                 late = [h for h, s in (x.split("\t", 1) for x in after) if wo and names_wo(s, wo, form)]
+                if late:
+                    return (f"code commit {late[-1][:8]} names {wo}, touches the code roots and came on {ref}'s own "
+                            f"line after the merge {m[:8]} of its measured lane: measure it in a new round")
+                # the same work order's code a later merge brought in (0.18.36): a second merge of the same lane
+                later = git(repo, "log", "--no-merges", "--format=%H%x09%s", f"{m}..{ref}", "--",
+                            *roots).stdout.splitlines()
+                late = [h for h, s in (x.split("\t", 1) for x in later) if wo and names_wo(s, wo, form)]
                 return None if not late else (
-                    f"code commit {late[-1][:8]} names {wo}, touches the code roots and came on {ref}'s own line "
-                    f"after the merge {m[:8]} of its measured lane: measure it in a new round")
+                    f"code commit {late[-1][:8]} names {wo}, touches the code roots and came into {ref} by a later "
+                    f"merge, after the merge {m[:8]} of its measured lane: measure it in a new round")
     if any(code_trees(repo, c, roots) == want for c in [ref] + [f"{m}^2" for m in merges[:100]]):
         return None
     return (f"the sealed head {head[:8]} is not merged into {ref}, or was amended: no code at {ref} or at a merged "
