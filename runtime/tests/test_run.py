@@ -35,8 +35,10 @@ class Run(unittest.TestCase):
         shutil.rmtree(self.tmp)
 
     def git(self, *args):
-        subprocess.run(["git", "-C", str(self.repo), *args], capture_output=True, text=True, env=self.env,
-                       check=True)
+        p = subprocess.run(["git", "-C", str(self.repo), *args], capture_output=True, text=True, env=self.env,
+                           check=False)
+        if p.returncode != 0:  # git's own words, not only its exit status (0.18.26: a CI setUp failure hid them)
+            raise AssertionError(f"git {' '.join(args)} exited {p.returncode}: {p.stderr.strip() or p.stdout.strip()}")
 
     def run_(self, *args, cwd=None):
         p = subprocess.run([str(BAKEHOUSE), "run", *args], cwd=cwd or self.repo, capture_output=True, text=True,
