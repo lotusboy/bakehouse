@@ -1246,18 +1246,11 @@ class Sealed(unittest.TestCase):
                 self.r("moves.baseline.json"): BASE_M,
             },
         )
-        b = self.head()
         self.git("checkout", "-q", "-b", "lane")
-        self.assertEqual(self.code("W-1: the change", {"src/app.py": "v = 2\n"}), 0)
-        self.git("checkout", "-q", self.default)
-        self.seal("first", "moves.prediction.json")
-        self.seal("first", "moves.baseline.json")
-        self.git("checkout", "-q", "lane")
-        self.measure("first", PASS_M, b, self.head())
-        self.commit("W-1: measurement")
-        self.git("checkout", "-q", self.default)
-        self.git("merge", "-q", "--no-ff", "lane", "-m", "Merge lane")
-        self.assertRefuses("its prediction was sealed after its first code commit")
+        # 0.18.25: seal-code refuses a round with no sealed prediction, before it commits, so the lane's code
+        # cannot be sealed ahead of its prediction; close's own check stays for ledgers written before 0.18.25
+        self.assertEqual(self.code("W-1: the change", {"src/app.py": "v = 2\n"}), 2)
+        self.assertEqual(self.git("diff", "--cached", "--name-only"), "src/app.py")
 
     def test_h2_code_committed_outside_the_tool_refuses(self):
         self.commit(

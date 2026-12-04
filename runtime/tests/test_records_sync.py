@@ -257,6 +257,7 @@ class SealCode(Base):
 
     def test_seal_code_syncs_after_its_anchor(self):
         self.origin_setup()
+        self.sealp(self.repo, "W-1", 1)  # 0.18.25: seal-code needs the round's sealed prediction
         (self.repo / "src").mkdir(exist_ok=True)
         (self.repo / "src" / "x.py").write_text("x = 1\n")
         self.git("add", "-A")

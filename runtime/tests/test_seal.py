@@ -1227,6 +1227,7 @@ class SealTest(unittest.TestCase):
 
     def test_seal_code_commits_the_staged_code_and_seals_that_commit(self):
         self.code_roots()
+        self.assertEqual(self.seal("first", "moves.prediction.json").returncode, 0)  # 0.18.25: the round's prediction
         self.write({"src/a.py": "a = 1\n"})
         self.git("add", "src/a.py")
         before = self.git("rev-parse", "HEAD")
