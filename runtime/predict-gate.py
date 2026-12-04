@@ -2266,7 +2266,11 @@ def run_seal(cmd: str, wo: str, rnd: str, file: str, repo_arg: str | None, repor
         if frnd != rnd:
             raise BadInput(f"{path.name} is a round {frnd!r} file, not round {rnd!r}")
         if cmd == "revise" and fkind != "prediction":
-            raise BadInput(f"{rel} is a {fkind} file: revise follows a prediction changed after its first seal")
+            hist = (Path(rel).parent / HISTORY / path.name).as_posix()  # the route that replaces it (0.18.28)
+            raise BadInput(f"{rel} is a {fkind} file: revise follows a prediction changed after its first seal. "
+                           f"To replace a sealed {fkind} file: move it to {hist}, retire it there "
+                           f"(predict-gate.sh retire {wo} {rnd} {hist} --decision <id>), then write the new "
+                           f"{path.name}, commit it, and seal it (predict-gate.sh seal {wo} {rnd} {rel})")
         if fkind == "prediction":
             # the field check `check` runs, so a prediction `check` would refuse is refused before any code is
             # written, not after its measurement
