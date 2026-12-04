@@ -1533,8 +1533,9 @@ def main():
         out = with_note(out, stale_note(d))
     except Exception as e:  # the warning never breaks a dispatch
         log(f"ERROR stale-hooks: {e!r}")
-    try:
-        out = with_note(out, stop_room_note(d))
+    try:  # a denied dispatch does not go ahead, so it gets no note saying it does (0.18.35)
+        if ((out or {}).get("hookSpecificOutput") or {}).get("permissionDecision") != "deny":
+            out = with_note(out, stop_room_note(d))
     except Exception as e:  # nor does this note
         log(f"ERROR stop-room: {e!r}")
     if out:

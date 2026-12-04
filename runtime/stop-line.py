@@ -17,7 +17,9 @@ What it does, for a tool call made inside a subagent (the input has agent_id):
      denied, and the reason tells the agent to send its findings now. The tools that send a report
      (SubagentHandback, SendMessage) are never denied: 0.18.16 denied them, and a stopped agent's report was
      lost. One closing commit of work already staged is let through, once per agent (0.18.33): a plain
-     `git [-C <dir>] commit -m ...`, or `predict-gate.sh seal-code ... -- -m ...`, with no shell operator.
+     `git [-C <dir>] commit -m ...`, or bakehouse's own `predict-gate.sh seal-code ... -- -m ...`, judged as
+     the shell will run it (0.18.35): no shell operator, and nothing the shell expands, outside quotes. The
+     once is spent when the commit moves HEAD: a commit that failed leaves it for the retry.
 
 The check uses the last finished turn, so the turn that crosses the line finishes; the next tool call is the
 first one denied. The main session (no agent_id) is never stopped. Fail-open: any error lets the call through.
@@ -27,6 +29,7 @@ import json
 import os
 import re
 import shlex
+import subprocess
 import sys
 from pathlib import Path
 
@@ -38,63 +41,145 @@ REPORT_TOOLS = ("SubagentHandback", "SendMessage")
 
 # 0.18.33: past the line, one closing commit of work already staged is let through, once per agent, so an agent
 # stopped between staging and committing leaves no work half-done (the first project, 3 Dec note 4)
-OPERATORS = re.compile(r"[;&|`$()<>\n]")
+# 0.18.35 (review of v0.18.34): the command is judged as the shell will run it. shlex expands nothing, so a brace,
+# glob, tilde or backslash outside quotes passed the check and the shell then made other words of it.
+OUTSIDE_QUOTES = set(";&|`$()<>\n{}*?[]~\\#")  # operators, and what the shell expands, outside quotes
+IN_DOUBLE_QUOTES = set("$`\\")  # what double quotes still expand
 GIT_COMMIT_VALUE = ("-m", "--message", "--trailer")  # options of git commit that take a value
 GIT_COMMIT_FLAGS = ("-q", "--quiet", "-s", "--signoff")
+PREDICT_GATE = Path(__file__).resolve().parent / "predict-gate.sh"
+SHAPE = ("A closing commit is one command with nothing before git or predict-gate.sh, and a message (-m): no shell "
+         "operator and no { } * ? [ ] ~ \\ # outside quotes, and no $ ` \\ inside double quotes; the message in "
+         "quotes may hold any other text.")
+
+
+def plain_words(cmd):
+    """The command's words when the shell runs them as written (one command, nothing expanded), else None."""
+    quote = None
+    for c in cmd:
+        if quote == "'":
+            quote = None if c == "'" else quote
+        elif quote == '"':
+            if c in IN_DOUBLE_QUOTES:
+                return None
+            quote = None if c == '"' else quote
+        elif c in "'\"":
+            quote = c
+        elif c in OUTSIDE_QUOTES:
+            return None
+    if quote:
+        return None
+    try:
+        return shlex.split(cmd)
+    except ValueError:
+        return None
 
 
 def commit_args_ok(args):
-    """args after `commit`: only a message, trailers and quiet or signoff; no -a, --all, pathspec, --amend, -F."""
-    i = 0
+    """args after `commit`: a message, and only trailers and quiet or signoff besides; no -a, --all, pathspec,
+    --amend, -F."""
+    i, message = 0, False
     while i < len(args):
         x = args[i]
         if x in GIT_COMMIT_VALUE and i + 1 < len(args):
+            message = message or x != "--trailer"
             i += 2
-        elif x.startswith(("--message=", "--trailer=")) or (x.startswith("-m") and len(x) > 2) or x in GIT_COMMIT_FLAGS:
+        elif x.startswith("--message=") or (x.startswith("-m") and len(x) > 2):
+            message = True
+            i += 1
+        elif x.startswith("--trailer=") or x in GIT_COMMIT_FLAGS:
             i += 1
         else:
             return False
-    return True
+    return message
+
+
+def seal_code_repo(head):
+    """seal-code's words before `--`: two positionals and --repo where argparse takes it. ("", repo or None), or
+    None when they are anything else."""
+    pos, repo, i = [], None, 0
+    while i < len(head):
+        x = head[i]
+        if x == "--repo" and i + 1 < len(head):
+            repo, i = head[i + 1], i + 2
+        elif x.startswith("--repo=") and len(x) > 7:
+            repo, i = x[7:], i + 1
+        elif x.startswith("-"):
+            return None
+        else:
+            pos.append(x)
+            i += 1
+    return ("", repo) if len(pos) == 2 else None
 
 
 def closing_commit(d):
-    """True when the tool call only commits work already staged: `git [-C <dir>] commit <message args>`, or
-    `<...>/predict-gate.sh seal-code <work order> <round> [--repo <dir>] -- <message args>`, with no shell operator."""
+    """The repository the call commits in (a Path, or None when it cannot be told) when the tool call only commits
+    work already staged: `git [-C <dir>] commit <message args>`, or bakehouse's own
+    `predict-gate.sh seal-code <work order> <round> [--repo <dir>] -- <message args>`; False otherwise."""
     if d.get("tool_name") != "Bash":
         return False
     cmd = (d.get("tool_input") or {}).get("command")
     if not isinstance(cmd, str):
         return False
-    cmd = cmd.replace("${CLAUDE_PLUGIN_ROOT}", "PLUGIN_ROOT")
-    if OPERATORS.search(cmd):
+    t = plain_words(cmd.replace("${CLAUDE_PLUGIN_ROOT}", "PLUGIN_ROOT"))
+    if not t:
         return False
-    try:
-        t = shlex.split(cmd)
-    except ValueError:
-        return False
-    if t[:1] == ["git"]:
-        t = t[1:]
+    cwd = Path(d["cwd"]) if d.get("cwd") else None
+    if t[0] == "git":
+        t, where = t[1:], cwd
         while t[:1] == ["-C"] and len(t) > 1:
+            where = Path(t[1]) if os.path.isabs(t[1]) else (where / t[1] if where else None)
             t = t[2:]
-        return t[:1] == ["commit"] and commit_args_ok(t[1:])
-    if t and t[0].endswith("/predict-gate.sh") and t[1:2] == ["seal-code"] and "--" in t:
-        head, tail = t[2:t.index("--")], t[t.index("--") + 1:]
-        if len(head) == 4 and head[2] == "--repo":
-            head = head[:2]
-        return len(head) == 2 and commit_args_ok(tail)
+        return where if t[:1] == ["commit"] and commit_args_ok(t[1:]) else False
+    ours = t[0] == "PLUGIN_ROOT/runtime/predict-gate.sh" or (os.path.isabs(t[0]) and
+                                                             Path(t[0]).resolve() == PREDICT_GATE)
+    if ours and t[1:2] == ["seal-code"] and "--" in t:
+        head = seal_code_repo(t[2:t.index("--")])
+        if head is None or not commit_args_ok(t[t.index("--") + 1:]):
+            return False
+        repo = head[1]
+        if repo is None:
+            return cwd
+        return Path(repo) if os.path.isabs(repo) else (cwd / repo if cwd else None)
     return False
 
 
-def spend_closing_commit(d):
-    """Mark this agent's one closing commit as used; False when it was used already or cannot be marked."""
+def head_of(repo):
+    """The repository's HEAD commit, or None when it cannot be read."""
+    if repo is None:
+        return None
+    try:
+        p = subprocess.run(["git", "-C", str(repo), "rev-parse", "-q", "--verify", "HEAD"], capture_output=True,
+                           text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return p.stdout.strip() if p.returncode == 0 and p.stdout.strip() else None
+
+
+def spend_closing_commit(d, repo):
+    """Mark this agent's one closing commit as used; False when it was used already or cannot be marked. A mark
+    whose repository's HEAD has not moved since is a commit that failed: the retry is let through (0.18.35)."""
     try:
         sys.path.insert(0, str(Path(__file__).resolve().parent))
         import locator
         mark = locator.machine_dir(os.environ) / "stop-line-commit" / re.sub(r"[^\w.-]", "_", str(d["agent_id"]))
         mark.parent.mkdir(parents=True, exist_ok=True)
-        with open(mark, "x", encoding="utf-8") as f:  # "x": a second call finds it and is denied
-            f.write(str((d.get("tool_input") or {}).get("command")) + "\n")
-        return True
+        head = head_of(repo)
+        row = json.dumps({"command": (d.get("tool_input") or {}).get("command"), "repo": str(repo) if repo else None,
+                          "head": head}) + "\n"
+        try:
+            with open(mark, "x", encoding="utf-8") as f:  # "x": a second call finds it
+                f.write(row)
+            return True
+        except FileExistsError:
+            try:
+                old = json.loads(mark.read_text(encoding="utf-8"))
+            except ValueError:
+                return False  # a 0.18.33 mark, or a damaged one: the once was used
+            if old.get("head") and old.get("repo") and old["head"] == head_of(Path(old["repo"])):
+                mark.write_text(row, encoding="utf-8")
+                return True
+            return False
     except (OSError, KeyError, ImportError):
         return False
 
@@ -147,7 +232,8 @@ def main():
         used = spent(lines[1:])
         if used is None or used < limit:
             return
-        if closing_commit(d) and spend_closing_commit(d):
+        repo = closing_commit(d)
+        if repo is not False and spend_closing_commit(d, repo):
             return
     except Exception:  # fail open: a broken check never stops an agent
         return
@@ -156,7 +242,8 @@ def main():
               f"already staged (a plain git commit -m, or predict-gate.sh seal-code), once. Send your findings so far "
               f"now, with SubagentHandback if you have it, else as your final reply, and say that the work stopped "
               f"at the stop line and what is left undone. If a job you started is still running (a measurement, a mutant "
-              f"batch), list each one in the report: its pid or output file, and the commands to run when it ends.")
+              f"batch), list each one in the report: its pid or output file, and the commands to run when it ends. "
+              f"{SHAPE}")
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                              "permissionDecisionReason": reason}}))
 

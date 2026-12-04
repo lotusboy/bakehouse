@@ -70,13 +70,20 @@ def role(env):
 
 
 def main_follows_notice(project):
-    """The line saying the main clone's mainFollows branch has N > 0 engine commits this checkout's HEAD lacks, or
-    None (the switch off, none missing, or anything git or the binding cannot answer)."""
+    """The line saying the main clone's mainFollows branch has N > 0 engine commits this checkout's HEAD lacks, a
+    line saying the binding's code roots stop the count, or None (the switch off, none missing, or anything git
+    cannot answer)."""
     try:
         binding = json.loads(project.binding.read_text())
         branch = locator.main_follows(binding)
         tip = locator.main_tip(project, branch) if branch else None
-        n = locator.missing_engine_commits(project, tip, "HEAD", locator.code_roots(binding)) if tip else None
+        if not tip:
+            return None
+        try:
+            roots = locator.code_roots(binding)
+        except locator.BadCodeRoots as e:  # 0.18.35: say why, never drop the notice with no word
+            return f"bakehouse: cannot count {branch}'s engine commits this branch lacks: {e}"
+        n = locator.missing_engine_commits(project, tip, "HEAD", roots)
     except Exception:  # noqa: BLE001 - a notice never stops a session
         return None
     if not n:
