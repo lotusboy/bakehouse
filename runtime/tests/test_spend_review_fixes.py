@@ -3,7 +3,8 @@ D1: a decision asked with no --approves approved a raise (and, since 0.18.40, an
 answer, so agreeing to "keep" approved a raise. Now the ask must name the approving option (--approves); a plain
 ask approves neither, whatever its answer.
 D2: a lower --correct with no --wave moved the agent's whole spend into the open wave. Now a correction to a total
-at or under the agent's recorded total, with no --wave, keeps the wave of the row it corrects. A higher total (a
+under the agent's recorded total, with no --wave, keeps the wave of the row it corrects (the same total still moves:
+a wrong wave put right). A higher total (a
 continued agent) still puts what it added in the open wave.
 Uses test_spend_and_save_report's fixture; only the tests defined here run from this file.
 """

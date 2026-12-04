@@ -1551,9 +1551,10 @@ added while in it, worked out from each agent's rows in ledger order:
 - A row in the same wave as the agent's last one corrects what it added there.
 - A row in another wave with more tokens adds the difference to that wave.
 - A row in another wave with the same tokens or fewer corrects the last wave: what was added there moves.
-- A `--correct` with the same tokens or fewer and no `--wave` goes in the wave of the row it corrects, not the
-  open wave (0.18.42; before, it moved the agent's whole spend into the open wave). A higher total with no
-  `--wave` is a continued agent: what it added goes in the open wave.
+- A `--correct` with fewer tokens and no `--wave` goes in the wave of the row it corrects, not the open wave
+  (0.18.42; before, it moved the agent's whole spend into the open wave). The same total with no `--wave` still
+  moves to the open wave (a wrong wave put right). A higher total with no `--wave` is a continued agent: what it
+  added goes in the open wave.
 - A wave's amount is never below zero: what is missing is taken from the agent's wave before.
 
 The waves, and no wave, always sum to the agents' totals. Only what the agent added last can be corrected, and

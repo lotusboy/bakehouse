@@ -396,8 +396,9 @@ def cmd_record(a):
             fail(f"no wave {a.wave} in {label}; open it first: spend.sh wave open {a.wave} --ceiling <n>",
                  "spend:wave-unknown")
     elif a.correct and (mine := [r for r in agents(ev) if r["agent"] == a.agent]) \
-            and isinstance(mine[-1].get("tokens"), int) and a.tokens <= mine[-1]["tokens"]:
-        a.wave = mine[-1].get("wave")  # 0.18.42: a lower figure corrects the row in its own wave, not the open one
+            and isinstance(mine[-1].get("tokens"), int) and a.tokens < mine[-1]["tokens"]:
+        a.wave = mine[-1].get("wave")  # 0.18.42: a lower figure corrects the row in its own wave, not the open one (the same figure with no
+        # --wave still moves to the open wave: a wrong wave put right)
     else:
         live = open_waves(ev)
         if len(live) > 1:
