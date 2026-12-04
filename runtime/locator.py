@@ -432,6 +432,11 @@ class BadCodeRoots(ValueError):
     and the fix."""
 
 
+class CodeRootsDisagree(BadCodeRoots):
+    """The binding names signal.codeRoots and records.codeRoots, and they are different folders; the message names
+    both and the fix."""
+
+
 OUTSIDE_RECORDS = "(outside the records worktree)"
 
 
@@ -460,7 +465,8 @@ def code_roots(binding: dict):
     """The folders whose commits are code: the binding's signal.codeRoots when `signal` is an object that names
     them, else its records.codeRoots, else None. The one answer for close, seal, seal-code, records-check and
     preflight. BadCodeRoots: the field used is not a list of folder names (preflight check 2 and records-check
-    name the full rule for records.codeRoots, check 4 for signal.codeRoots)."""
+    name the full rule for records.codeRoots, check 4 for signal.codeRoots). CodeRootsDisagree: both fields are
+    lists of folders and name different ones (compared as sets of paths, so `src` is `src/` and `./src/`)."""
     sig = binding.get("signal")
     if isinstance(sig, dict) and sig.get("codeRoots"):
         field, roots = "signal.codeRoots", sig["codeRoots"]
@@ -473,6 +479,14 @@ def code_roots(binding: dict):
         raise BadCodeRoots(f"the binding's {field} = {json.dumps(roots)} is not a list of repository folders, "
                            'each written from the repository\'s top, with no leading / and no .. that leaves it, '
                            'for example ["src/"]')
+    rec = binding.get("records")
+    other = rec.get("codeRoots") if field == "signal.codeRoots" and isinstance(rec, dict) else None
+    if other and isinstance(other, list) and all(is_code_root(r) for r in other):
+        if {os.path.normpath(r) for r in roots} != {os.path.normpath(r) for r in other}:
+            raise CodeRootsDisagree(
+                f"the binding's signal.codeRoots = {json.dumps(roots)} and records.codeRoots = {json.dumps(other)} "
+                "name different folders, and every tool would use signal.codeRoots alone: list the same folders in "
+                "both, or remove records.codeRoots")
     return roots
 
 

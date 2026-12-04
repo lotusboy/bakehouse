@@ -142,9 +142,12 @@ def check_fields(b, job):
         fails.append(f"check 2: field 'signal' = {json.dumps(b['signal'])} is not a command, a pointer or rules "
                      "for the shipped script (an object)")
     try:
-        if job in ("change", "refactor") and locator.code_roots(b) is None:  # their code commits are told apart by them
+        roots = locator.code_roots(b)
+        if job in ("change", "refactor") and roots is None:  # their code commits are told apart by them
             fails.append("check 2: the binding names no code roots: name the code folders in records.codeRoots "
                          "(or signal.codeRoots)")
+    except locator.CodeRootsDisagree as e:  # every job: every tool that reads the roots refuses this binding
+        fails.append(f"check 2: {e}")
     except locator.BadCodeRoots:
         pass  # records_check.binding_errors, below, names the form
     pred = get(b, ("gates", "predictedMoves", "prediction"))
