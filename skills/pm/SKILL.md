@@ -348,7 +348,8 @@ them, and each tool's header comment is its full reference.
   ones that send its report, and tells it to send its findings now. A stop line only in a brief file is not
   seen by the hook. The output-file gauge above is for an agent dispatched without the line. An agent starts
   at about 32,600 tokens (its instructions and tools, measured 2026-12-03), so a stop line below about
-  35,000 stops it at its second tool call.
+  35,000 stops it at its second tool call. Since 0.18.27 the agent-roles hook notes, at dispatch, a stop line
+  under 62,600: less than 30,000 tokens of the agent's own work.
 - **Turns are estimated, like tokens.** Before each dispatch, state the turns the brief needs against the
   agent type's cap (`maxTurns` in ${CLAUDE_PLUGIN_ROOT}/agents/<name>.md), and put that cap, not a larger number, in the
   brief. A brief that does not fit is split across agents or cut before it starts. An agent that stops at

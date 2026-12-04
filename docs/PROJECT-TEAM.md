@@ -1413,6 +1413,9 @@ to send its findings so far, and to say what is left undone.
   the first one denied.
 - A dispatch prompt with no `Stop line:` line, and the main session, are never stopped.
 - It fails open: an input or transcript it cannot read lets the call through.
+- The total includes the agent's start load, about 32,600 tokens (its instructions and tools, measured
+  2026-12-03). At the dispatch, the agent-roles hook notes a stop line that leaves less than 30,000 tokens
+  above it, a line under 62,600, and lets the dispatch go ahead (0.18.27).
 
 ### Why the confidence, and whether it is the proper fix
 
