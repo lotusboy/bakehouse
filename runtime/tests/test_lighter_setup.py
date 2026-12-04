@@ -31,7 +31,7 @@ LIGHT = {"owned": True, "reviewName": "{date}-{id}-step{n}-review",
 
 class CodeRoots(unittest.TestCase):
     def test_signal_code_roots_win(self):
-        b = {"signal": {"codeRoots": ["src/"]}, "records": {"codeRoots": ["lib/"]}}
+        b = {"signal": {"codeRoots": ["src/"]}, "records": {"codeRoots": ["src"]}}
         self.assertEqual(locator.code_roots(b), ["src/"])
 
     def test_records_code_roots_when_the_signal_names_none(self):
@@ -340,8 +340,9 @@ class NoCodeRoots(folders.Project):
 
 
 class BothRoots(folders.Project):
-    """signal.codeRoots and a different records.codeRoots: signal.codeRoots wins, as it does today."""
-    binding = dict(folders.BINDING, records={"codeRoots": ["lib/"]})
+    """signal.codeRoots and a records.codeRoots naming the same folder written differently: signal.codeRoots's list
+    is used (0.18.24: two fields naming different folders are refused, test_code_roots_agree.py)."""
+    binding = dict(folders.BINDING, records={"codeRoots": ["./src"]})
 
     def test_signal_code_roots_win_in_close_seal_and_records_check(self):
         self.sealed_flow()

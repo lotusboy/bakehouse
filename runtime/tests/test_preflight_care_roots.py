@@ -42,7 +42,7 @@ class CareLimitsUnderCodeRoots(tp.Fixture):
         self.assertEqual(len(self.notes(["./ci/x"])), 1)
 
     def test_signal_code_roots_count_when_they_are_the_roots(self):
-        self.owned(signal={"codeRoots": ["src/"]}, records={"codeRoots": ["docs/"]},
+        self.owned(signal={"codeRoots": ["src/"]}, records={"codeRoots": ["src"]},
                    careLimits={"paths": ["docs/a.md"]})
         code, out = self.pre("health")
         self.assertIn("careLimits.paths 'docs/a.md' is under no code root (src/)", out)
