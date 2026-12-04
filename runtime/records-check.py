@@ -922,12 +922,15 @@ def history(repo, ref, binding: dict, base: str, code=None):
                                              else d.decode("utf-8", "replace")))
         return at_commit[commit]
 
+    # --follow: a file renamed with `git mv` (as the rounds flag advises) keeps the commit that first added it
+    # (0.18.39: the rename was read as its add)
     def added(path):
-        return git(repo, "log", "-1", "--diff-filter=A", "--format=%cs", ref, "--", path).strip()
+        return git(repo, "log", "-1", "--follow", "--diff-filter=A", "--format=%cs", ref, "--", path).strip()
 
     def changed_at(w):
         def at(m, n):
-            first = git(repo, "log", "-1", "--diff-filter=A", "--format=%H", ref, "--", f"{base}/{w}/{m}").strip()
+            first = git(repo, "log", "-1", "--follow", "--diff-filter=A", "--format=%H", ref, "--",
+                        f"{base}/{w}/{m}").strip()
             if not first:
                 return None
             own = record_at(f"{base}/{w}/{n}")[0].ref
