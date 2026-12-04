@@ -295,25 +295,48 @@ def cmd_ask(a):
         fail("--question is empty", "decision:question")
     if a.blind and a.autonomous:
         fail("a decision is either asked blind or decided autonomously, not both", "decision:blind-autonomous")
-    if len(a.option) < 2 and not loose:
-        fail("give at least two --option values (yes/no counts as two)", "decision:options")
-    if not a.recommendation and not loose:
-        fail("--recommendation is required", "decision:recommendation")
     conf = a.confidence
+    kinds, given = " | ".join(EVIDENCE_KINDS), " | ".join(repr(o) for o in a.option or [])
+    # the flag checks below do not depend on each other, so the first refusal also names the rest (0.18.32): one
+    # error names every flag problem. Each keeps its own line and gate.
+    flags = [(gate, flag) for bad, gate, flag in (
+        (len(a.option) < 2 and not loose, "decision:options", "two or more --option values"),
+        (not a.recommendation and not loose, "decision:recommendation", "--recommendation"),
+        (conf is None and not loose, "decision:confidence", "--confidence (0-1)"),
+        (conf is not None and not 0 <= conf <= 1, "decision:confidence", "--confidence between 0 and 1"),
+        (a.evidence_kind is None and not loose, "decision:evidence-kind", f"--evidence-kind ({kinds})"),
+        (a.evidence_kind is not None and a.evidence_kind not in EVIDENCE_KINDS, "decision:evidence-kind",
+         f"--evidence-kind one of {kinds}"),
+        (not a.evidence and not loose, "decision:evidence", "--evidence"),
+        (a.recommendation and a.option and a.recommendation not in a.option and not loose,
+         "decision:recommendation", f"--recommendation one of {given}"),
+        (a.approves is not None and a.approves not in a.option, "decision:approves", f"--approves one of {given}"),
+    ) if bad]
+
+    def also(gate):
+        rest = [f for g, f in flags if g != gate]
+        return f"; also: {', '.join(rest)}" if rest else ""
+
+    if len(a.option) < 2 and not loose:
+        fail("give at least two --option values (yes/no counts as two)" + also("decision:options"),
+             "decision:options")
+    if not a.recommendation and not loose:
+        fail("--recommendation is required" + also("decision:recommendation"), "decision:recommendation")
     if conf is None and not loose:
-        fail("--confidence (0-1) is required", "decision:confidence")
+        fail("--confidence (0-1) is required" + also("decision:confidence"), "decision:confidence")
     if conf is not None and not 0 <= conf <= 1:
-        fail("--confidence must be between 0 and 1", "decision:confidence")
+        fail("--confidence must be between 0 and 1" + also("decision:confidence"), "decision:confidence")
     if a.evidence_kind is None and not loose:
-        fail(f"--evidence-kind is required: {' | '.join(EVIDENCE_KINDS)}", "decision:evidence-kind")
+        fail(f"--evidence-kind is required: {kinds}" + also("decision:evidence-kind"), "decision:evidence-kind")
     if a.evidence_kind is not None and a.evidence_kind not in EVIDENCE_KINDS:
-        fail(f"--evidence-kind must be one of {' | '.join(EVIDENCE_KINDS)}", "decision:evidence-kind")
+        fail(f"--evidence-kind must be one of {kinds}" + also("decision:evidence-kind"), "decision:evidence-kind")
     if not a.evidence and not loose:
-        fail("--evidence (a one-line pointer) is required", "decision:evidence")
+        fail("--evidence (a one-line pointer) is required" + also("decision:evidence"), "decision:evidence")
     if a.recommendation and a.option and a.recommendation not in a.option and not loose:
-        fail("--recommendation must be one of the --option values", "decision:recommendation")
+        fail(f"--recommendation must be one of the --option values: {given}" + also("decision:recommendation"),
+             "decision:recommendation")
     if a.approves is not None and a.approves not in a.option:
-        fail("--approves must be one of the --option values", "decision:approves")
+        fail(f"--approves must be one of the --option values: {given}", "decision:approves")
     fix = proper_fix(a.proper_fix, strict=not loose) if a.proper_fix is not None else None
     why = one_line(a.confidence_why) or None
     triggers = check_grounding(a, config(project)) if not loose else []
