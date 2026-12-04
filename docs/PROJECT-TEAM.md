@@ -1406,6 +1406,10 @@ to send its findings so far, and to say what is left undone.
 
 - The tools that send a report, SubagentHandback and SendMessage, are let through past the stop line
   (0.18.17). 0.18.16 denied them too, and a stopped background agent's report was lost.
+- One closing commit of work already staged is let through past the line, once per agent (0.18.33): a plain
+  `git [-C <dir>] commit` with only `-m`, `--trailer`, `-q` or `-s`, or `predict-gate.sh seal-code`. Anything
+  with `-a`, `--all`, a pathspec, `--amend`, `-F`, `--no-verify` or a shell operator is denied, as is a second
+  commit. The once is kept by a marker in the machine folder, under `stop-line-commit/<agent id>`.
 
 - The line goes in the dispatch prompt itself. A stop line only in a brief file the prompt points to is not
   read.
