@@ -1398,6 +1398,11 @@ its brief gave it and its agent type's `maxTurns` (`agents/<name>.md`). ops-even
 for more work than fits the agent type, so before each dispatch the PM states a turn estimate against
 the cap beside the token estimate, and splits or cuts a brief that does not fit.
 
+Agent types with no `maxTurns`: `absence-check`, `blast-radius`, `count-check`, `human-expert`.
+Bakehouse sets no turn cap for these checkers, so a turn-cap event, which needs `of cap <M>`, does not
+apply to them. The PM states their turn estimate with no cap beside it. If one of them stops before its
+answer, it is recorded as an `agent-run` with outcome `stopped`, and the note says why.
+
 ### Stop lines
 
 An agent cannot see its own token use, so a stop line written only in its brief is a guess on its side.

@@ -354,7 +354,9 @@ them, and each tool's header comment is its full reference.
   agent type's cap (`maxTurns` in ${CLAUDE_PLUGIN_ROOT}/agents/<name>.md), and put that cap, not a larger number, in the
   brief. A brief that does not fit is split across agents or cut before it starts. An agent that stops at
   its cap is recorded with `ops-event.sh agent-run ... <turns used> ... turn-cap "briefed <N> of cap <M>; ..."`
-  (docs/PROJECT-TEAM.md, "Turn caps"), then resumed or re-briefed.
+  (docs/PROJECT-TEAM.md, "Turn caps"), then resumed or re-briefed. The four checkers (absence-check,
+  blast-radius, count-check, human-expert) have no `maxTurns`: state their turn estimate with no cap, and
+  record an early stop as outcome `stopped`, not `turn-cap`.
 - **Reports are saved, never re-typed.** When an agent's report must live in a file, pipe its text
   exactly as returned into `${CLAUDE_PLUGIN_ROOT}/runtime/save-report.sh`. A re-typed report is a paraphrase.
 - **Each filled brief is saved before its dispatch.** Before each dispatch, the PM saves the filled brief,
