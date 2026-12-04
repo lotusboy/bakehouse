@@ -95,7 +95,7 @@ class ScrubFix1(unittest.TestCase):
         self.assertEqual(self.s("/srv/x/notes-app:/srv/x/notes-app/bin"), ".:bin")
 
     def test_f5_a_root_before_a_full_stop(self):
-        self.assertEqual(self.s("see /srv/x/notes-app."), "see ..")
+        self.assertEqual(self.s("see /srv/x/notes-app."), "see ./.")  # 0.18.38: ".." read as the parent folder
         self.assertEqual(self.s("/srv/x/notes-app.bak/a"), "/srv/x/notes-app.bak/a")
 
     def test_f2_the_status_count_sees_what_scrub_might_miss(self):
