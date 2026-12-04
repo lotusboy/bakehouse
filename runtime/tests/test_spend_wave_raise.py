@@ -12,6 +12,7 @@ import test_spend_and_save_report as sr
 OK_ID, NO_ID, ASSUMED_ID, PLAIN_ID, UNANSWERED_ID, PLAIN_NO_ID = (
     "d20261130-aaaaa1", "d20261130-aaaaa2", "d20261130-aaaaa3", "d20261130-aaaaa4", "d20261130-aaaaa5",
     "d20261130-aaaaa6")
+OK2_ID = "d20261130-aaaaa7"  # 0.18.42: a second approving decision (a plain ask approves no raise)
 
 
 class WaveRaise(sr.Spend):
@@ -26,7 +27,8 @@ class WaveRaise(sr.Spend):
                 (ASSUMED_ID, "raise", {"choice": "raise", "agreed": True, "assumed": True}),
                 (PLAIN_ID, None, {"choice": "yes", "agreed": True}),
                 (UNANSWERED_ID, "raise", None),
-                (PLAIN_NO_ID, None, {"choice": "no", "agreed": False})):
+                (PLAIN_NO_ID, None, {"choice": "no", "agreed": False}),
+                (OK2_ID, "raise", {"choice": "raise", "agreed": True})):
             rows.append({"kind": "ask", "id": did, "ts": "2026-11-30T10:00:00+00:00", "stream": "repo",
                          "category": "spend", "question": "raise the wave?", "options": ["raise", "keep"],
                          "recommendation": "raise", "confidence": 0.9, "blind": False, "autonomous": False,
@@ -57,8 +59,11 @@ class WaveRaise(sr.Spend):
         self.run_("headroom", "w1", "--est", "500")
         self.assertNotEqual(self.run_("headroom", "w1", "--est", "501", ok=False).returncode, 0)
 
-    def test_a_plain_ask_answered_agreed_approves(self):
-        self.raise_("w1", "--ceiling", "1001", "--decision", PLAIN_ID)
+    def test_a_plain_ask_answered_agreed_does_not_approve(self):
+        """0.18.42 (review of v0.18.34, D1): an ask with no --approves approves no raise, whatever its answer."""
+        p = self.raise_("w1", "--ceiling", "1001", "--decision", PLAIN_ID, ok=False)
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+        self.assertIn("asked with no approving option", p.stderr)
 
     def test_each_refusal_names_its_fix_and_writes_nothing(self):
         self.run_("wave", "open", "w2", "--ceiling", "500")
@@ -76,7 +81,7 @@ class WaveRaise(sr.Spend):
                 (("w1", "--ceiling", "2000", "--decision", UNANSWERED_ID), "has no answer yet"),
                 (("w1", "--ceiling", "2000", "--decision", NO_ID), "chose 'keep', not the approving option 'raise'"),
                 (("w1", "--ceiling", "2000", "--decision", ASSUMED_ID), "an assumed yes, not the owner's"),
-                (("w1", "--ceiling", "2000", "--decision", PLAIN_NO_ID), "its latest answer is not agreed true")):
+                (("w1", "--ceiling", "2000", "--decision", PLAIN_NO_ID), "asked with no approving option")):  # 0.18.42
             with self.subTest(args=args):
                 p = self.raise_(*args, ok=False)
                 self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
@@ -97,7 +102,7 @@ class WaveRaise(sr.Spend):
                 self.assertIn(f"decision {OK_ID} already approved a raise (wave w1 to 2000, ", p.stderr)
                 self.assertIn("each raise needs its own decision", p.stderr)
         self.assertEqual(len(self.rows()), before)
-        self.raise_("w1", "--ceiling", "3000", "--decision", PLAIN_ID)
+        self.raise_("w1", "--ceiling", "3000", "--decision", OK2_ID)  # 0.18.42: was PLAIN_ID
 
     def test_open_and_close_are_unchanged_by_a_raise(self):
         self.raise_("w1", "--ceiling", "3000", "--decision", OK_ID)
