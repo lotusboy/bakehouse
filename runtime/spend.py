@@ -258,10 +258,25 @@ def cmd_wave(a):
         fail(f"no wave {name} in {label}", "spend:wave-unknown")
     if known[name]["closed"]:
         fail(f"wave {name} was already closed at {known[name]['closed']}", "spend:wave-closed")
-    append(project, {"ts": stamp(), "event": "wave-close", "wave": name})
+    before = wave_summary(ev, name)
+    if before["spent"] > before["ceiling"]:  # 0.18.40: an overrun closes only on the owner's word, recorded
+        pct = f"{before['fraction'] * 100:.0f}%"
+        if not a.decision:
+            fail(f"wave {name} has spent {before['spent']:,} of its {before['ceiling']:,} ceiling ({pct}) with no "
+                 f"raise covering it: closing it over its ceiling needs the owner's decision accepting the overrun. "
+                 f"Ask the owner (decision.sh ask --approves <the option that accepts it>), record the answer, then "
+                 f"spend.sh wave close {name} --decision <id>", "spend:over-ceiling")
+        why = owner_decision_problem(project, a.decision, ev, "closing a wave over its ceiling")
+        if why:
+            fail(f"wave close {name}: {why}", "spend:over-ceiling")
+    row = {"ts": stamp(), "event": "wave-close", "wave": name}
+    if a.decision:
+        row["decision"] = a.decision
+    append(project, row)
     s = wave_summary(read_events(project), name)
     print(f"wave {name} closed in {label}: spent {s['spent']:,} of {s['ceiling']:,} "
-          f"({s['fraction'] * 100:.0f}%) across {len(s['agents'])} agents")
+          f"({s['fraction'] * 100:.0f}%) across {len(s['agents'])} agents"
+          + (f" (decision {a.decision})" if a.decision else ""))
     if not s["agents"]:  # closed before its records were saved (0.18.26): a later record still counts
         print(f"note: wave {name} has no spend records yet. If one of its agents is still running, or its record "
               f"is not saved, record it with --wave {name}: a record saved after the close still counts in this "
@@ -291,18 +306,30 @@ def raise_problem(project, known, a, events):
         return "give --decision <id>, the owner's decision that approves the new ceiling"
     if not DECISION_ID.fullmatch(a.decision):
         return f"--decision {a.decision} is not a decision id (d<yyyymmdd>-<6 hex>)"
-    used = next((e for e in events if e.get("event") == "wave-raise" and e.get("decision") == a.decision), None)
+    return owner_decision_problem(project, a.decision, events, "a raise")
+
+
+def owner_decision_problem(project, did, events, what):
+    """Why decision did cannot approve `what` (a raise, or closing a wave over its ceiling), or None: it must be
+    in the decision ledger, not autonomous, answered, not assumed, and approving; and it approves one raise or one
+    over-ceiling close (0.18.40: shared by both)."""
+    a = argparse.Namespace(decision=did)
+    used = next((e for e in events if e.get("event") in ("wave-raise", "wave-close") and e.get("decision") == did),
+                None)
     if used:
-        return (f"decision {a.decision} already approved a raise (wave {used.get('wave')} to {used.get('ceiling')}, "
-                f"{used.get('ts')}): each raise needs its own decision")
+        if used.get("event") == "wave-raise":
+            return (f"decision {did} already approved a raise (wave {used.get('wave')} to {used.get('ceiling')}, "
+                    f"{used.get('ts')}): each raise needs its own decision")
+        return (f"decision {did} already approved an over-ceiling close (wave {used.get('wave')}, {used.get('ts')}): "
+                "each needs its own decision")
     import decision
     d = decision.decisions(project)[0].get(a.decision)
     if not d:
         return f"decision {a.decision} is not in {name_of(project)}'s decision ledger"
     if d["ask"].get("autonomous"):  # the PM's own: it never takes an answer, so it cannot approve (0.18.31)
-        return (f"decision {a.decision} was decided autonomously, and a raise needs the owner's answer: ask the owner "
-                "with decision.sh ask --approves <the option that raises>, without --autonomous; record the "
-                "owner's answer (decision.sh answer); then raise with that decision")
+        return (f"decision {a.decision} was decided autonomously, and {what} needs the owner's answer: ask the owner "
+                "with decision.sh ask --approves <the option that approves it>, without --autonomous; record the "
+                "owner's answer (decision.sh answer); then give that decision")
     if not d["answers"]:
         return f"decision {a.decision} has no answer yet"
     last, ask = d["answers"][-1], d["ask"]

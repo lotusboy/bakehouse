@@ -1559,6 +1559,13 @@ wave (0.18.6). The wave must be open and the new ceiling above the old one. The 
 project's decision ledger: its latest answer is not an assumed one, and it chose the ask's approving option (an ask
 with no approving option: answered agreed true). A decision approves one raise: a decision an earlier raise
 names is refused. Each refusal is gate `spend:wave-raise` and writes nothing.
+
+**Closing a wave over its ceiling** (0.18.40). `spend.sh wave close <wave>` on a wave whose spend is over its
+ceiling, with no raise covering it, is refused unless `--decision <id>` names the owner's decision accepting the
+overrun, checked as a raise's is (answered by the owner, not assumed, not autonomous, approving). The decision is
+recorded on the wave-close event. A decision approves one raise or one over-ceiling close. Each refusal is gate
+`spend:over-ceiling` and writes nothing. A wave at or under its ceiling closes as before. Before 0.18.40 a wave
+closed at any spend and only printed the percent.
 Before 0.18.6 a raise was a new wave (close the wave, open one with the new ceiling); those waves stay as they are.
 
 ### Decision triggers
@@ -1755,6 +1762,7 @@ refusals can be counted per tool and per check. The event is ops-event.sh's, wit
 | `spend:wave-unknown` | spend.sh | the named wave does not exist |
 | `spend:wave-closed` | spend.sh | the wave is already closed (`wave close`, `headroom`) |
 | `spend:wave-raise` | spend.sh | `wave raise` with no open wave of that name, no `--ceiling` above the wave's, or no `--decision` the owner answered approving |
+| `spend:over-ceiling` | spend.sh | `wave close` on a wave over its ceiling with no `--decision`, or one that is not the owner's approving answer (0.18.40) |
 | `spend:backfill-note` | spend.sh | a backfilled row (SPEND_TS) with no `--note` |
 | `spend:already-recorded` | spend.sh | the agent already has a row and `--correct` is not given |
 | `spend:correct-no-row` | spend.sh | `--correct` for an agent with no row |
