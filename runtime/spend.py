@@ -262,6 +262,10 @@ def cmd_wave(a):
     s = wave_summary(read_events(project), name)
     print(f"wave {name} closed in {label}: spent {s['spent']:,} of {s['ceiling']:,} "
           f"({s['fraction'] * 100:.0f}%) across {len(s['agents'])} agents")
+    if not s["agents"]:  # closed before its records were saved (0.18.26): a later record still counts
+        print(f"note: wave {name} has no spend records yet. If one of its agents is still running, or its record "
+              f"is not saved, record it with --wave {name}: a record saved after the close still counts in this "
+              "wave's total")
 
 
 DECISION_ID = re.compile(r"d\d{8}-[0-9a-f]{6}")
@@ -418,6 +422,10 @@ def cmd_record(a):
           + (f", wave {a.wave}" if a.wave else ", no wave open"))
     if here != a.tokens:
         print(f"{a.agent}: {here:,} of its {a.tokens:,} tokens are in {'this' if a.wave else 'no'} wave")
+    if a.wave and known[a.wave]["closed"]:  # a late record (0.18.26): it counts in the closed wave's total
+        s = wave_summary(ev, a.wave)
+        print(f"note: wave {a.wave} closed at {known[a.wave]['closed']}; this row counts in its total, now "
+              f"{s['spent']:,} of {s['ceiling']:,}")
     for wave in dict.fromkeys(w for w, _ in was if w != a.wave):
         lost = share(was, wave) - share(segs, wave)
         if lost:
