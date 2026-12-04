@@ -175,7 +175,8 @@ The binding is the project's facts for the team. Write `.team/binding.json`:
 - `.team/gates.json#gates` is a pointer: the list under the key `gates` in that file.
 - `records.codeRoots` names the code folders. Close uses it to tell code commits apart. Preflight refuses a
   binding that names no code roots for `change` and for `refactor`. Write each root from the repository's top
-  (`src/`): a root with a leading `/`, or a `..` that leaves the repository, is refused.
+  (`src/`): a root with a leading `/`, or a `..` that leaves the repository, is refused. A binding with a
+  `signal` object that also names `codeRoots` must list the same folders there; two lists that differ are refused.
 - `/bakehouse:change` needs no `register` and no `signal`. `/bakehouse:health` and `/bakehouse:refactor`
   need both: add them before you run those jobs ([The signal](PROJECT-TEAM.md#the-signal)).
 - `prediction` is the file the predicted-moves gate reads, `moves.prediction.json`. Preflight refuses a

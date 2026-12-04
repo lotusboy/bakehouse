@@ -1003,7 +1003,8 @@ read that line:
 **The work orders.** A work order is a tracker id (the binding's `tracker.id`) with at least one code
 commit in the window. A commit belongs to the first tracker id in its subject. A code commit touches
 one of the binding's code roots: `signal.codeRoots` when `signal` names them, else `records.codeRoots`
-(`--code-roots` replaces either). The window runs from `records.since` to today; with no
+(`--code-roots` replaces either). A binding that names both must list the same folders in both (order, a
+trailing `/` and a leading `./` do not count); since 0.18.24, every tool refuses one whose two lists differ. The window runs from `records.since` to today; with no
 `records.since`, it is the last 30 days. A work order's record folders are the folders directly
 under `reviews` whose name holds its id as a whole token, case ignored. A **step folder** is one
 whose name matches the binding's `reviewName`, with `{n}` any step number. A work order is a
@@ -1317,7 +1318,8 @@ runs read-only git commands; it writes nothing. One line per failure; exit 1 on 
    and `signal`. `change` and `startup` do not; when the binding has them, checks 2 and 4 check them as
    for any job. `change` and `refactor` need code roots, as their code commits are told apart by them:
    `signal.codeRoots`, else `records.codeRoots`. With neither, preflight fails: "name the code folders in
-   records.codeRoots (or signal.codeRoots)". A field of the wrong type fails, for every job: a `register`
+   records.codeRoots (or signal.codeRoots)". A binding whose `signal.codeRoots` and `records.codeRoots`
+   name different folders fails, for every job, with one line naming both. A field of the wrong type fails, for every job: a `register`
    that is not a string, or a `signal` that is neither a string (a command or a pointer) nor an object
    (rules for the shipped script). An empty `register` or `signal` counts as missing. A `mainFollows`
    that is not an object with a non-empty string `branch` fails. A `careLimits.paths` glob that can match

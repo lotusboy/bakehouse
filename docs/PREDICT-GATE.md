@@ -269,7 +269,8 @@ When close refuses (exit 1). Each reason names the file:
    baseline, byte for byte, is exempt: it measured no other work order's code, even when its bytes are
    the last measurement of the work order merged before it, and its prediction says only that nothing
    moves, which two such work orders may say in the same bytes.
-10. The code-order rules, when the binding names code roots: `signal.codeRoots`, else `records.codeRoots`. A code
+10. The code-order rules, when the binding names code roots: `signal.codeRoots`, else `records.codeRoots` (two
+    lists naming different folders are refused as bad input, since 0.18.24). A code
     commit of the work order is a non-merge commit that touches a code root and whose subject's first
     tracker id is the work order. Close refuses one that comes after the latest top-level measured
     file's commit, and one that no round covers: a round covers a code commit that comes after its
