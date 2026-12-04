@@ -299,6 +299,10 @@ def raise_problem(project, known, a, events):
     d = decision.decisions(project)[0].get(a.decision)
     if not d:
         return f"decision {a.decision} is not in {name_of(project)}'s decision ledger"
+    if d["ask"].get("autonomous"):  # the PM's own: it never takes an answer, so it cannot approve (0.18.31)
+        return (f"decision {a.decision} was decided autonomously, and a raise needs the owner's answer: ask the owner "
+                "with decision.sh ask --approves <the option that raises>, without --autonomous; record the "
+                "owner's answer (decision.sh answer); then raise with that decision")
     if not d["answers"]:
         return f"decision {a.decision} has no answer yet"
     last, ask = d["answers"][-1], d["ask"]
