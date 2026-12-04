@@ -665,7 +665,10 @@ then refuses, naming each:
    the engineer commits the round's first code through `predict-gate.sh seal-code <work-order> <round>
    [--repo DIR] -- <git commit args>`, which runs `git commit` on the staged code (it does not read
    `-a`) and seals that commit as a `sealed` event with fileKind `code`, its parent and its code-root
-   trees, anchored like every seal; a second code seal of the round is refused. Close refuses when the
+   trees, anchored like every seal; a second code seal of the round is refused. Since 0.18.25, seal-code
+   refuses, before it commits, a round with no live sealed or revised prediction of that round, and names
+   the rounds that have one; the staged code stays staged. A prediction sealed in another clone counts once
+   this clone's records have synced. Close refuses when the
    round has no code seal, when the round's prediction seal comes after its code seal in the
    ledger's order, and when the sealed commit is not the round's first code change (the code just before
    it differs from the code base). A paired round with no code seal of its own is covered by the code
@@ -717,7 +720,8 @@ after the measurement refuses the close.)
   holding no seal; the line just before it is also covered, because the first seal's `prev` hashes it.
 - L4. The witness's own drift. The prediction seal is written by the PM, which is also an agent.
 - L6. Rule 5b compares the round's prediction seal with the seal of its first code commit, so a
-  prediction sealed after lane code that was committed through `seal-code` refuses. It does not see code
+  prediction sealed after lane code that was committed through `seal-code` refuses (since 0.18.25,
+  seal-code itself refuses such code at once; close's check covers ledgers written before it). It does not see code
   written before its commit: code written before the prediction seal and committed through `seal-code`
   after it passes (a form of L1). Rule 5's tree test still runs beside it; for code committed straight
   on the run branch it can also refuse an honest record when another work order changed one of the
