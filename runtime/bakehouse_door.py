@@ -600,3 +600,10 @@ def main(argv, root) -> int:
     if why:
         print(f"bakehouse door: {why}; open work orders are not known", file=sys.stderr)
     return 1 if why else 0
+
+
+if __name__ == "__main__":  # run directly, it printed nothing (0.18.30): name the command that runs it
+    import sys
+    print("bakehouse_door.py is the `bakehouse door` command: run it as bin/bakehouse door ... "
+          "(in the plugin, ${CLAUDE_PLUGIN_ROOT}/bin/bakehouse door)", file=sys.stderr)
+    sys.exit(2)

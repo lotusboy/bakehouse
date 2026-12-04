@@ -175,3 +175,10 @@ def main(argv, root) -> int:
     say(f"committed {rel} on the {locator.RECORDS_BRANCH} branch: "
         f"{git(rec, 'rev-parse', '--short', 'HEAD').stdout.strip()} in {rec}")
     return 0
+
+
+if __name__ == "__main__":  # run directly, it printed nothing (0.18.30): name the command that runs it
+    import sys
+    print("bakehouse_record.py is the `bakehouse record` command: run it as bin/bakehouse record ... "
+          "(in the plugin, ${CLAUDE_PLUGIN_ROOT}/bin/bakehouse record)", file=sys.stderr)
+    sys.exit(2)

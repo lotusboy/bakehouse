@@ -648,3 +648,10 @@ def main(argv, root) -> int:
     if argv:
         return setup_pointer(top, argv[1], root, env, pre_commit)
     return setup_main(top, root, env, pre_commit, remote_check, writer, token)
+
+
+if __name__ == "__main__":  # run directly, it printed nothing (0.18.30): name the command that runs it
+    import sys
+    print("bakehouse_setup.py is the `bakehouse setup` command: run it as bin/bakehouse setup ... "
+          "(in the plugin, ${CLAUDE_PLUGIN_ROOT}/bin/bakehouse setup)", file=sys.stderr)
+    sys.exit(2)

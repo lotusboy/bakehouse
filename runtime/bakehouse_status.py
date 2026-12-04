@@ -263,3 +263,10 @@ def main(argv, root) -> int:
     if old:
         print(old)
     return 0
+
+
+if __name__ == "__main__":  # run directly, it printed nothing (0.18.30): name the command that runs it
+    import sys
+    print("bakehouse_status.py is the `bakehouse status` command: run it as bin/bakehouse status ... "
+          "(in the plugin, ${CLAUDE_PLUGIN_ROOT}/bin/bakehouse status)", file=sys.stderr)
+    sys.exit(2)
