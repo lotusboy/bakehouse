@@ -457,7 +457,7 @@ def build(repo, rules, register_path, as_of):
     decided = {}
     for fid, v in old.items():
         d = v.get("decision") if isinstance(v, dict) else None
-        if d:
+        if d is not None:  # 0.18.37: an empty decision ({}) skipped the check and was written back as null
             check_decision(fid, d)
             decided[fid] = v
     stubs, prior = {}, defaultdict(list)

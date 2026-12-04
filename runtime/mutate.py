@@ -61,12 +61,13 @@ What it does, in order. Steps 1-4 refuse with nothing written (exit 2):
      copy is a `git archive` of the commit, with no .git and no uncommitted files, so a test that
      needs either (one that runs `git ls-files`, say) fails the control.
   4. Per mutated file, the probe always runs: the file is emptied in a copy, and the batch is
-     refused when the named tests still pass. When the block's `loads` glob matches the file, the
+     refused when the named tests still pass, or do not finish within the timeout (0.18.37). When the block's `loads` glob matches the file, the
      load check runs first as an extra check: `loads.command` + the file runs in an unmutated copy
      with the block's env, and the last line it prints must be that file in the copy. It shows where
      that command loads the file, not where the tests' own command does, so it never replaces the
      probe.
-  5. Each mutant: a fresh copy, the one replacement, the tests with the block's env and timeout,
+  5. Each mutant: a fresh copy at its own path (0.18.37: a bytecode cache keyed by path is never shared),
+     the one replacement, the tests with the block's env and timeout,
      then the copy is removed. verdict: killed when the command exits non-zero, else survived.
      The row {id, mutation, site, gate, verdict, disposition: null, batch} is first written to the
      batch log as one line {batch, commit, data, row}, fsynced, and its verdict printed; only then is
@@ -94,6 +95,7 @@ import argparse
 import fcntl
 import fnmatch
 import importlib.util
+import itertools
 import json
 import os
 import re
@@ -279,19 +281,31 @@ def expand(v: str, root: Path) -> str:
     return v.replace("{root}", str(root))
 
 
+def kill_group(p):
+    """Kill the tests' process group; a group already gone is no error (0.18.37)."""
+    try:
+        os.killpg(p.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+
+
+COPIES = itertools.count()
+
+
 def run(argv, cwd, env, timeout):
     """(exit code or None on a timeout, the last line of stdout, else of stderr)."""
     p = subprocess.Popen(
-        argv, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True
-    )
+        argv, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors="replace",
+        start_new_session=True,
+    )  # errors="replace": a test that prints bytes that are not UTF-8 is read, not a stop (0.18.37)
     try:
         out, err = p.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
-        os.killpg(p.pid, signal.SIGKILL)
+        kill_group(p)
         p.communicate()
         return None, f"timed out after {timeout} s"
     except BaseException:  # SIGTERM (raised as SystemExit) or ^C: the tests do not outlive the runner
-        os.killpg(p.pid, signal.SIGKILL)
+        kill_group(p)
         p.communicate()
         raise
     lines = [x for x in out.split("\n") if x.strip()] or [x for x in err.split("\n") if x.strip()]
@@ -544,10 +558,11 @@ def link_problem(d: Path, at: str):
 
 
 def copy(tar: Path, work: Path, name: str, snaps: dict) -> Path:
-    d = work / name
+    d = work / f"{name}-{next(COPIES)}"  # each copy its own path: a bytecode cache keyed by path is never shared (0.18.37)
     remove(d)
     d.mkdir()
-    subprocess.run(["tar", "-xf", str(tar), "-C", str(d)], check=True)
+    if subprocess.run(["tar", "-xf", str(tar), "-C", str(d)]).returncode:
+        raise Stopped(f"tar could not unpack the commit into {d}")  # 0.18.37: was a traceback
     for at in snaps:  # checked before anything in the copy is touched
         why = link_problem(d, at)
         if why:
@@ -596,14 +611,16 @@ def batch(a) -> int:
     work = Path(tempfile.mkdtemp(prefix="mutate-", dir=p["work"]))
     try:
         tar = work / "commit.tar"
-        subprocess.run(["git", "-C", str(p["repo"]), "archive", "-o", str(tar), p["sha"]], check=True)
+        if subprocess.run(["git", "-C", str(p["repo"]), "archive", "-o", str(tar), p["sha"]]).returncode:
+            raise Refused(f"git archive of {p['sha']} in {p['repo']} failed; nothing was written")  # 0.18.37
         snaps = {}
         for i, (at, (t, head)) in enumerate(p["data"].items()):
             snaps[at] = work / f"data-{i}"
             snaps[at].mkdir()
             dtar = work / f"data-{i}.tar"
-            subprocess.run(["git", "-C", str(t), "archive", "-o", str(dtar), head], check=True)
-            subprocess.run(["tar", "-xf", str(dtar), "-C", str(snaps[at])], check=True)
+            if (subprocess.run(["git", "-C", str(t), "archive", "-o", str(dtar), head]).returncode
+                    or subprocess.run(["tar", "-xf", str(dtar), "-C", str(snaps[at])]).returncode):
+                raise Refused(f"the snapshot of {at} ({t} at {head[:12]}) failed; nothing was written")  # 0.18.37
             dtar.unlink()
             read_only(snaps[at])
             print(f"mutate: {at} is a snapshot of its repository's HEAD {head[:12]}")
@@ -662,6 +679,11 @@ def batch(a) -> int:
             (d / f_).write_bytes(b"")
             code, tail = run(list(argv_), d, p["env"], p["timeout"])
             remove(d)
+            if code is None:  # 0.18.37: a timeout said "probe ok"
+                raise Refused(
+                    f"the probe of {f_} {tail}: the named tests did not finish with the file emptied, so the probe "
+                    f"proves nothing (raise the binding's mutation.timeout, or name faster tests): {' '.join(argv_)}"
+                )
             if code == 0:
                 raise Refused(
                     f"the named tests still pass with {f_} emptied: they do not read this copy of it "

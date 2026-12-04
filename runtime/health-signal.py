@@ -51,8 +51,9 @@ THE STATE. A part at or over the threshold with no decision is `ready`; under it
 decision (`restructure`, `redesign` or `accept`) is written by a person under the part's
 `decision` key and is NEVER overwritten: the script only fills `signalAtDecision` when it is
 missing. A decided part shows `reshaped` or `kept`, and is raised again (`ready-again`) only when
-its signal reaches `signalAtDecision` x `regrowth`. The window, threshold and regrowth live in the
-register's own `settings` block, which the script also never overwrites.
+its signal reaches `signalAtDecision` x `regrowth`; a part decided at 0 is raised again at the threshold
+(0.18.37). The window, threshold and regrowth live in the register's own `settings` block, which the script
+also never overwrites. An empty decision is refused.
 """
 
 import argparse
@@ -350,7 +351,8 @@ def read_register(path):
 
 def state_of(signal, decision, settings):
     if decision:
-        if signal >= decision["signalAtDecision"] * settings["regrowth"]:
+        at = decision["signalAtDecision"]  # decided at 0: 0 x regrowth is 0, so the threshold raises it (0.18.37)
+        if signal >= (at * settings["regrowth"] if at > 0 else settings["threshold"]):
             return "ready-again"
         return "kept" if decision["decision"] == "accept" else "reshaped"
     return "ready" if signal >= settings["threshold"] else "settled"
@@ -384,12 +386,12 @@ def build(repo, rules, register_path, as_of, overrides):
     found, folders = review_findings(repo, rules, files, since, as_of)
 
     out_parts = {}
-    decided = {p for p, v in old_parts.items() if isinstance(v, dict) and v.get("decision")}
+    decided = {p for p, v in old_parts.items() if isinstance(v, dict) and v.get("decision") is not None}
     for pid in sorted(set(parts) | decided):
         s = stats.get(pid)
         signal = round(s["signal"], 1) if s else 0.0
         decision = (old_parts.get(pid) or {}).get("decision")
-        if decision:
+        if decision is not None:  # 0.18.37: an empty decision ({}) skipped the check and was dropped
             check_decision(pid, decision)
             decision.setdefault("signalAtDecision", signal)
         entry = {"kind": parts.get(pid, (old_parts.get(pid) or {}).get("kind"))}

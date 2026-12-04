@@ -699,8 +699,9 @@ The script measures three things per part:
 
 A part at or over the threshold with no decision is `ready`. A person writes a part's `decision`
 (`restructure`, `redesign` or `accept`); the script never overwrites it, and raises the part again
-(`ready-again`) only when its signal reaches `signalAtDecision` times `regrowth`. The window,
-threshold and regrowth live in the register's own `settings` block, which the script also never
+(`ready-again`) only when its signal reaches `signalAtDecision` times `regrowth`; a part decided at
+signal 0 is raised again when it reaches the threshold (0.18.37). An empty decision (`{}`) is refused. The
+window, threshold and regrowth live in the register's own `settings` block, which the script also never
 overwrites. Defaults: 30 days, 8.0, 1.5.
 
 A fix counts only when it changes a line under a code root, so a work order's record commits (its
