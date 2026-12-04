@@ -187,7 +187,7 @@
    "id": "pm-20",
    "file": "skills/pm/SKILL.md",
    "sentences": [
-    "`spend.sh record` refuses a first record without `--kind` (a role from `${CLAUDE_PLUGIN_ROOT}/runtime/agent-roles.json`: one of its `roles`, or a `spend_kinds` entry open to new records), `--why`, `--predicted`, `--predicted-tokens`, `--result` and `--outcome`; a run that went worse or failed, or whose tokens are off by more than half, gets a lesson stub in `TOOLS.md`."
+    "`spend.sh record` refuses a first record without `--kind` (a role from `${CLAUDE_PLUGIN_ROOT}/runtime/agent-roles.json`: one of its `roles`, or a `spend_kinds` entry open to new records), `--why`, `--predicted`, `--predicted-tokens`, `--result` and `--outcome`; a run that went worse, failed or stopped, or whose tokens are off by more than half, gets a lesson stub in `TOOLS.md`."
    ],
    "enforcer": "code",
    "proof": "test_spend_and_save_report.Spend.test_a_first_record_states_the_tools_result_not_only_its_cost",

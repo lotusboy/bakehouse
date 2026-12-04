@@ -323,7 +323,7 @@ them, and each tool's header comment is its full reference.
   tool was used well or badly, and which tool the work showed we need. `spend.sh record` refuses a first
   record without `--kind` (a role from `${CLAUDE_PLUGIN_ROOT}/runtime/agent-roles.json`: one of its `roles`, or a `spend_kinds` entry
   open to new records), `--why`, `--predicted`, `--predicted-tokens`, `--result` and `--outcome`; a run that went
-  worse or failed, or whose tokens are off by more than half, gets a lesson stub in `TOOLS.md`. Write the
+  worse, failed or stopped, or whose tokens are off by more than half, gets a lesson stub in `TOOLS.md`. Write the
   lesson before the next dispatch. A lesson that says a tool keeps failing the same way is a signal to
   build or adopt a different tool — bring it to the owner.
 - **Spend is measured, not estimated.** When an agent finishes, record the token count the harness
