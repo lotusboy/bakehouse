@@ -103,9 +103,11 @@ class Chained(Base):
         self.assertCloses()
 
     def test_2_a_chained_round_whose_prediction_is_sealed_after_its_own_code_is_still_refused(self):
-        wo = self.flow()
-        self.fix1_chained(wo, seal_first=False)
-        self.assertRefuses(LATE, "a prediction is sealed before its code")
+        # 0.18.25: seal-code refuses the round's code before its prediction is sealed, so the refusal comes at
+        # seal-code, before close; close's own check stays for ledgers written before 0.18.25
+        self.flow()
+        self.commit("W-1: fix1 prediction", {self.r("moves.prediction.fix1.json"): chained("moves.measured.json", 2, 3)})
+        self.assertEqual(self.code("W-1: fix1 change", {"src/app.py": "v = 3\n"}, "fix1"), 2)
 
     def test_3_a_chained_round_whose_code_seal_is_not_its_first_code_change_is_still_refused(self):
         wo = self.flow()

@@ -72,6 +72,9 @@ class ToolsAccept(folders.Project):
     binding = dict(folders.BINDING, records={"codeRoots": ["./src"]})
 
     def test_seal_code_runs_when_the_two_fields_agree(self):
+        self.write(self.rec(), {"moves.prediction.json": folders.GOOD_P})  # 0.18.25: the round's prediction first
+        self.commit_named("W-1: prediction", ("moves.prediction.json",))
+        self.assertEqual(self.seal("first", "moves.prediction.json")[0], 0)
         rc, out = self.seal_code("W-1: the change", {"src/app.py": "v = 2\n"})
         self.assertEqual(rc, 0, out)
 
