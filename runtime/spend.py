@@ -51,7 +51,7 @@ def kinds():
 
 KINDS, OLD_ROWS_ONLY = kinds()
 SOURCES = ("harness", "self-reported", "estimate")
-OUTCOMES = ("as-predicted", "better", "worse", "failed")
+OUTCOMES = ("as-predicted", "better", "worse", "failed", "stopped")  # stopped: at its stop line, part done (0.18.29)
 WARN, STOP = 0.8, 1.0
 
 
@@ -445,7 +445,7 @@ def needs_lesson(a, here):
     if a.outcome is None:
         return False
     off = a.predicted_tokens and abs(here - a.predicted_tokens) > a.predicted_tokens / 2
-    return a.outcome in ("worse", "failed") or bool(off)
+    return a.outcome in ("worse", "failed", "stopped") or bool(off)
 
 
 def stub_lesson(project, a, here):
