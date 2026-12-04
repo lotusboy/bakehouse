@@ -1483,6 +1483,34 @@ def stale_note(d):
             "you restart the session.")
 
 
+START_LOAD = 32_600  # an agent's tokens before its first turn: its instructions and tools (measured 2026-12-03)
+STOP_ROOM = 30_000  # the room above the start load below which a dispatch's stop line is noted (owner, 2026-12-04)
+
+
+def stop_room_note(d):
+    """One line telling the user that an agent dispatch's stop line leaves less than STOP_ROOM tokens above an
+    agent's start load (0.18.27), read as the stop-line hook reads it (runtime/stop-line.py); else None. It never
+    refuses or changes the dispatch."""
+    if d.get("hook_event_name") != "PreToolUse" or d.get("tool_name") != "Agent":
+        return None
+    prompt = (d.get("tool_input") or {}).get("prompt")
+    if not isinstance(prompt, str):
+        return None
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("stop_line", Path(__file__).resolve().parent / "stop-line.py")
+    sl = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(sl)
+    line = sl.stop_line(prompt)
+    if line is None or line - START_LOAD >= STOP_ROOM:
+        return None
+    room = line - START_LOAD
+    left = f"leaves about {room:,} tokens" if room > 0 else "leaves no tokens"
+    return (f"bakehouse: the dispatch prompt's stop line, {line:,}, {left} above an agent's start load (about "
+            f"{START_LOAD:,}: its instructions and tools). A line under {START_LOAD + STOP_ROOM:,} leaves less than "
+            f"{STOP_ROOM:,} for the agent's own work, so it may stop before it writes its records. The dispatch "
+            "goes ahead.")
+
+
 def main():
     if team_roles is None:
         return
@@ -1505,6 +1533,10 @@ def main():
         out = with_note(out, stale_note(d))
     except Exception as e:  # the warning never breaks a dispatch
         log(f"ERROR stale-hooks: {e!r}")
+    try:
+        out = with_note(out, stop_room_note(d))
+    except Exception as e:  # nor does this note
+        log(f"ERROR stop-room: {e!r}")
     if out:
         print(json.dumps(out))
 
