@@ -155,7 +155,8 @@ def main():
               f"in its dispatch prompt. Make no more tool calls except to send your report, and one closing commit of work "
               f"already staged (a plain git commit -m, or predict-gate.sh seal-code), once. Send your findings so far "
               f"now, with SubagentHandback if you have it, else as your final reply, and say that the work stopped "
-              f"at the stop line and what is left undone.")
+              f"at the stop line and what is left undone. If a job you started is still running (a measurement, a mutant "
+              f"batch), list each one in the report: its pid or output file, and the commands to run when it ends.")
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                              "permissionDecisionReason": reason}}))
 

@@ -112,7 +112,9 @@ your findings file has no paired mutations file in this format:
   A survivor with no disposition is flagged. A survivor that needs a test is also a finding; its
   disposition as a finding stays with whoever commissioned the review. Then report: the verdict line,
 counts by severity, each ANDON/P0/P1 in two or three lines with file:line, the mutations you
-performed and their results, what you verified and what you did not. Every finding in `findings.md`,
+performed and their results, what you verified and what you did not. If a job you started (a mutant batch,
+a measurement) is still running when you stop, the report lists each one: its pid or output file, and the
+commands to run when it ends, so the PM can finish the step. Every finding in `findings.md`,
 and each one you list in the report, ends with one more sentence headed "If not fixed:" that says
 what happens if the owner leaves it — who or what is affected, and when, not the severity again. If
 you cannot say what happens, say that, and re-check the finding before you report it. The sentence

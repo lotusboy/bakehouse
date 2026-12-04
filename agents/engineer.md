@@ -84,3 +84,5 @@ Pyramid, short: the result line; what moved where with line counts; the constrai
 the three that matter most; the gate result per output; tests; commits; a Verified / Unknown ledger;
 a pre-mortem for the next step if one follows ("this fails because…", each with the test that would
 catch it). Do not push and do not open a pull request. Do not commit files you were told to leave.
+If a job you started (a measurement, a mutant batch) is still running when you stop, the report lists each
+one: its pid or output file, and the commands to run when it ends, so the PM can finish the step.
