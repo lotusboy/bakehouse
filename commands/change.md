@@ -511,7 +511,8 @@ After the pull request that carries the job's branch **has merged**:
 - **Another party's repo**: write the merged pull request's link into the approval's `consumed`
   field in `approvals.json`, and commit that one file by its path. A consumed approval never starts
   a job again.
-- **The owner's repo**: the engineer's result entry marks the item done. Check that it is there on
+- **The owner's repo**: the order is step 9's `close <id>`, then, after the merge, `close <id> --merged`.
+  The engineer's result entry marks the item done. Check that it is there on
   `origin/<default>`. Run `git fetch`, then `predict-gate.sh close <id> --merged` on the merged
   default branch. It checks that the record's files at `HEAD` (in records mode, the records
   worktree's `HEAD`) hash to the sha256 values in step 9's `work-order-closed` line (after an
