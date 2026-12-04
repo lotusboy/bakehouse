@@ -1536,6 +1536,7 @@ SITE_GATES = [
     ),
     ("spend.py", "cmd_status", "no wave {} in {}", "spend:wave-unknown"),
     ("spend.py", "cmd_wave", "no wave {} in {}", "spend:wave-unknown"),
+    ("spend.py", "cmd_wave", "wave close {}: {}", "spend:over-ceiling"),  # 0.18.40 (owner's yes 4 Dec 20:11)
     ("spend.py", "cmd_wave", "wave open needs --ceiling <tokens>", "spend:wave-args"),
     ("spend.py", "cmd_wave", "wave open needs a name", "spend:wave-args"),
     ("spend.py", "cmd_wave", "wave raise {}: {}", "spend:wave-raise"),  # 0.18.6 (owner's yes 14:42)
@@ -1545,6 +1546,7 @@ SITE_GATES = [
         "wave {} already exists in {} (opened {})",
         "spend:wave-exists",
     ),
+    ("spend.py", "cmd_wave", "wave {} has spent {} of its {} ceiling (", "spend:over-ceiling"),  # 0.18.40
     ("spend.py", "cmd_wave", "wave {} was already closed at {}", "spend:wave-closed"),
     (
         "spend.py",
@@ -1632,7 +1634,8 @@ class TestGateIds(unittest.TestCase):
         # 0.18.7: was 80, now 81 with decision:not-an-option (owner's yes 1 Dec 09:22)
         # 0.18.8: was 81, now 82 with dispatch:findings-name (owner's yes 1 Dec 12:06)
         # 0.18.11: was 82, now 83 with dispatch:record-name (owner's yes 1 Dec 17:25)
-        self.assertEqual(len(code), 83)  # 0.17.0: was 75, now 76 with dispatch:door (owner's yes 13:42). 51, plus V12b's new id, V12c's predict-gate:anchor and stop:seal, less decision:questions-ref (R0), plus dispatch:role-table (R0.1 S6), plus R1's 12 (unattended mode, assumed answers, spend:headroom), plus R1 fix1's 4 (unattended-on, unattended-config, assumed-agreed, assumed-blind), plus 0.7.2's assumed-category and categories-config
+        # 0.18.40: was 83, now 84 with spend:over-ceiling (owner's yes 4 Dec 20:11)
+        self.assertEqual(len(code), 84)  # 0.17.0: was 75, now 76 with dispatch:door (owner's yes 13:42). 51, plus V12b's new id, V12c's predict-gate:anchor and stop:seal, less decision:questions-ref (R0), plus dispatch:role-table (R0.1 S6), plus R1's 12 (unattended mode, assumed answers, spend:headroom), plus R1 fix1's 4 (unattended-on, unattended-config, assumed-agreed, assumed-blind), plus 0.7.2's assumed-category and categories-config
 
     def test_no_refusal_in_decision_or_spend_is_without_a_gate(self):
         """Every fail() outside resolve_project passes a gate id, so a refusal added without one fails here."""
@@ -1659,7 +1662,7 @@ class TestGateIds(unittest.TestCase):
                 # 0.17.2: was decision.py 60, now 58 (the two "fix round" text refusals are gone)
                 # 0.18.0: was decision.py 58, now 62 (the two required arguments, --proper-fix's form, whyBelow)
                 # 0.18.6: was spend.py 20, now 21 (wave raise; owner's yes 14:42)
-                self.assertEqual(found, {"decision.py": 63, "spend.py": 21}[name])  # 0.18.7: decision.py was 62 (owner's yes 1 Dec 09:22)
+                self.assertEqual(found, {"decision.py": 63, "spend.py": 23}[name])  # 0.18.40: spend.py was 21 (owner's yes 4 Dec 20:11)  # 0.18.7: decision.py was 62 (owner's yes 1 Dec 09:22)
 
     def test_each_refusal_site_carries_its_own_gate_id(self):
         """Each site, found by its function and message, names the gate it is documented with. A site that

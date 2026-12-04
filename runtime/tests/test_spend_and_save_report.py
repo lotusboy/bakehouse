@@ -219,9 +219,10 @@ class Spend(Scratch):
         self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
         self.assertIn("spend: wave w1: 1,200 spent + 1 estimated is over the ceiling of 1,000 by 201; 0 left",
                       p.stderr)
-        self.run_("wave", "close", "w1")
+        # 0.18.40 (owner's yes 4 Dec 20:11): w1, over its ceiling, is no longer closed here; closing it would need
+        # the owner's decision, and this test's check is the closed wave w2 below, so a2 names its wave
         self.run_("wave", "open", "w2", "--ceiling", "1000")
-        self.rec("a2", 600)
+        self.rec("a2", 600, "--wave", "w2")
         self.run_("wave", "close", "w2")
         p = self.run_("headroom", "w2", "--est", "100", ok=False)
         self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
