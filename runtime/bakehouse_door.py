@@ -39,7 +39,8 @@ fast when none of those holds and all of these do:
                   folder). A failed fast-limit names the path and the glob. A hard limit is never fast.
   fast-binding    the binding here has main's careLimits (printed only when it fails; see "The binding compared
                   with main's" below). Different hard limits, or careLimits on one side only, are never fast.
-An architect look resets the area's count. A look is an architect run in the spend ledger, recorded in the window,
+An architect look resets the area's count. A look is an architect run in the spend ledger (its own row, not a
+--correct row), recorded in the window,
 by a work order here or the one at the door; T is the latest. With a look, trouble counts only from T, for the look
 rules and the fast rules alike: asks recorded at or after T (fix rounds, the altitude rule), run folders dated on or
 after T's day (fix rounds from findings-fixN.md, troubled work orders, finders). The work orders here, the files, the
@@ -199,7 +200,8 @@ def looks(project, candidates, start, until) -> dict:
     seen = {}
     for r in spend.read_events(project):
         w = want.get(str(r.get("task") or "").lower())
-        t = decision.when(r.get("ts")) if r.get("kind") == "architect" and w else None
+        # a correction row (record --correct) fixes a run's figure; the look is the run's own row (0.18.42)
+        t = decision.when(r.get("ts")) if r.get("kind") == "architect" and w and not r.get("corrects") else None
         if t is not None and start <= t.timestamp() <= (until if until is not None else float("inf")):
             seen[w] = max(t.timestamp(), seen.get(w, 0))
     return {w: seen[w] for w in sorted(seen, key=seen.get, reverse=True)}

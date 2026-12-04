@@ -330,7 +330,7 @@ them, and each tool's header comment is its full reference.
   reported with `${CLAUDE_PLUGIN_ROOT}/runtime/spend.sh record` — the harness's figure, never the agent's own estimate. Open a
   wave with its ceiling before a batch starts (`spend.sh wave open`). At 80% of the ceiling, say so in the
   next update. At 100%, dispatch nothing more in that wave until the owner raises the ceiling or the wave
-  closes. A raise keeps the wave: `spend.sh wave raise <wave> --ceiling <tokens> --decision <the owner's decision id>`. `--tokens` is that agent's total so far: when an agent is continued, record its new total with
+  closes. A raise keeps the wave: `spend.sh wave raise <wave> --ceiling <tokens> --decision <the owner's decision id>`; ask that decision with `--approves <the option that raises it>`, since a plain ask approves no raise (0.18.42). `--tokens` is that agent's total so far: when an agent is continued, record its new total with
   `spend.sh record --correct`; its wave gets only what it added. A ceiling, an estimate and a
   `--predicted-tokens` are always for this wave alone, never a running total, also when shown to the owner.
 - **Watch a running agent's spend by its output file's size (a stopgap, 0.18.13).** An agent cannot see its

@@ -1551,6 +1551,9 @@ added while in it, worked out from each agent's rows in ledger order:
 - A row in the same wave as the agent's last one corrects what it added there.
 - A row in another wave with more tokens adds the difference to that wave.
 - A row in another wave with the same tokens or fewer corrects the last wave: what was added there moves.
+- A `--correct` with the same tokens or fewer and no `--wave` goes in the wave of the row it corrects, not the
+  open wave (0.18.42; before, it moved the agent's whole spend into the open wave). A higher total with no
+  `--wave` is a continued agent: what it added goes in the open wave.
 - A wave's amount is never below zero: what is missing is taken from the agent's wave before.
 
 The waves, and no wave, always sum to the agents' totals. Only what the agent added last can be corrected, and
@@ -1561,8 +1564,9 @@ the owner.
 A ceiling raise the owner approves keeps the wave: `spend.sh wave raise <wave> --ceiling <tokens> --decision <id>`
 writes one `wave-raise` line (the new ceiling, the one it replaces, the decision), so one chain's spend stays in one
 wave (0.18.6). The wave must be open and the new ceiling above the old one. The decision is the owner's, in this
-project's decision ledger: its latest answer is not an assumed one, and it chose the ask's approving option (an ask
-with no approving option: answered agreed true). A decision approves one raise: a decision an earlier raise
+project's decision ledger: its latest answer is not an assumed one, and it chose the ask's approving option. An ask
+with no approving option (no `--approves`) approves no raise, whatever its answer (0.18.42; before, an agreed
+answer approved one, so agreeing to "keep" raised the wave). A decision approves one raise: a decision an earlier raise
 names is refused. Each refusal is gate `spend:wave-raise` and writes nothing.
 
 **Closing a wave over its ceiling** (0.18.40). `spend.sh wave close <wave>` on a wave whose spend is over its
@@ -1886,7 +1890,8 @@ Only troubled work orders count.
 - **normal**: everything else.
 
 **An architect look resets the count.** An architect look is an architect run in the spend ledger
-(`spend.sh record --kind architect --task <id>`), recorded in the window, by a work order here or by the
+(`spend.sh record --kind architect --task <id>`), recorded in the window (its own row; a `--correct` row
+fixes its figure and is not a new look, 0.18.42), by a work order here or by the
 one at the door. When there is one, the door counts trouble only from the latest look, at time T. Asks
 count when they were recorded at or after T: fix rounds and the altitude rule read them. Run folders count
 when they are dated on or after T's day: fix rounds from `findings-fixN.md`, troubled work orders and the

@@ -289,7 +289,7 @@ DECISION_ID = re.compile(r"d\d{8}-[0-9a-f]{6}")
 def raise_problem(project, known, a, events):
     """Why `wave raise` is refused, or None. It needs an open wave by name, a --ceiling above the wave's ceiling, and
     --decision naming an owner's decision in this project's decision ledger whose latest answer is the owner's
-    (not assumed) and approves: its approving option when the ask names one, else agreed true. A decision approves
+    (not assumed) and chose the ask's approving option; an ask with no --approves approves nothing (0.18.42). A decision approves
     one raise: one an earlier wave-raise line names is refused."""
     if not a.name:
         return "name the wave to raise"
@@ -311,7 +311,8 @@ def raise_problem(project, known, a, events):
 
 def owner_decision_problem(project, did, events, what):
     """Why decision did cannot approve `what` (a raise, or closing a wave over its ceiling), or None: it must be
-    in the decision ledger, not autonomous, answered, not assumed, and approving; and it approves one raise or one
+    in the decision ledger, not autonomous, answered, not assumed, and its ask's approving option chosen (an ask with
+    no --approves approves nothing, 0.18.42); and it approves one raise or one
     over-ceiling close (0.18.40: shared by both)."""
     a = argparse.Namespace(decision=did)
     used = next((e for e in events if e.get("event") in ("wave-raise", "wave-close") and e.get("decision") == did),
@@ -335,12 +336,13 @@ def owner_decision_problem(project, did, events, what):
     last, ask = d["answers"][-1], d["ask"]
     if last.get("assumed"):
         return f"decision {a.decision}: its latest answer is an assumed yes, not the owner's"
-    if ask.get("approves") is not None:
-        if decision.norm(last.get("choice")) != decision.norm(ask["approves"]):
-            return (f"decision {a.decision}: its latest answer chose {last.get('choice')!r}, not the approving option "
-                    f"{ask['approves']!r}")
-    elif last.get("agreed") is not True:
-        return f"decision {a.decision}: its latest answer is not agreed true"
+    if ask.get("approves") is None:  # 0.18.42: an agreed "keep" approved a raise; the ask names what approves
+        return (f"decision {a.decision} was asked with no approving option, so no answer to it approves {what}: ask "
+                "the owner with decision.sh ask --approves <the option that approves it>, record the answer, then "
+                "give that decision")
+    if decision.norm(last.get("choice")) != decision.norm(ask["approves"]):
+        return (f"decision {a.decision}: its latest answer chose {last.get('choice')!r}, not the approving option "
+                f"{ask['approves']!r}")
     return None
 
 
@@ -393,6 +395,9 @@ def cmd_record(a):
         if a.wave not in known:
             fail(f"no wave {a.wave} in {label}; open it first: spend.sh wave open {a.wave} --ceiling <n>",
                  "spend:wave-unknown")
+    elif a.correct and (mine := [r for r in agents(ev) if r["agent"] == a.agent]) \
+            and isinstance(mine[-1].get("tokens"), int) and a.tokens <= mine[-1]["tokens"]:
+        a.wave = mine[-1].get("wave")  # 0.18.42: a lower figure corrects the row in its own wave, not the open one
     else:
         live = open_waves(ev)
         if len(live) > 1:
