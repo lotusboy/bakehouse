@@ -2357,6 +2357,23 @@ def run_seal(cmd: str, wo: str, rnd: str, file: str, repo_arg: str | None, repor
     return rc
 
 
+def no_prediction_refusal(project, wo: str, rnd: str) -> str | None:
+    """Why seal-code refuses round rnd of wo before it commits: no live (not retired) sealed or revised prediction
+    of that round in the ops ledger. The line names the rounds that have one. None when the round has one."""
+    ol = ledger_module()
+    evs = [e for f in read_ledger(project) for x in ol.lines_of(f.read_bytes() if f.is_file() else b"")
+           if isinstance(e := ol.parse(x), dict)]
+    rounds = sorted({str(e.get("round")) for e in evs
+                     if e.get("kind") in ("sealed", "revised") and e.get("fileKind") == "prediction"
+                     and e.get("task") == wo and not retire_of(e, evs)})
+    if rnd in rounds:
+        return None
+    have = f"rounds with one: {', '.join(rounds)}" if rounds else f"no round of {wo} has a sealed prediction yet"
+    return (f"no sealed prediction of {wo} round {rnd} ({have}): seal the round's prediction first, or name the "
+            "round it was sealed as; nothing is committed. A prediction sealed in another clone counts here once "
+            "this clone's records have synced")
+
+
 def run_seal_code(wo: str, rnd: str, repo_arg: str | None, commit_args: list) -> int:
     """Commit the round's first code and seal that commit: `git commit <commit_args>` in
     the working folder's repository, then one sealed event, fileKind code, with the commit, its parent and
@@ -2378,6 +2395,8 @@ def run_seal_code(wo: str, rnd: str, repo_arg: str | None, commit_args: list) ->
         raise BadInput(f"nothing under the code roots ({', '.join(roots)}) is staged: seal-code commits the round's "
                        "first code. A commit that changes nothing under them (tests only) needs no seal: make it a "
                        "plain git commit, before or after the round's sealed code commit")
+    if why := no_prediction_refusal(project, wo, rnd):
+        raise BadInput(why)
     p = subprocess.run(["git", "-C", str(repo), "commit", *commit_args], check=False)
     if p.returncode != 0:
         raise BadInput(f"git commit exited {p.returncode}: nothing is sealed")
