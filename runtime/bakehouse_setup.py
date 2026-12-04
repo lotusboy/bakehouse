@@ -100,7 +100,9 @@ def say(text):
 
 
 def git(where, *args):
-    return subprocess.run(["git", "-C", str(where), *args], capture_output=True, text=True, check=False)
+    """git in the repository where names, never the one a hook's GIT_DIR or GIT_INDEX_FILE points at (0.18.38)."""
+    return subprocess.run(["git", "-C", str(where), *args], capture_output=True, text=True, check=False,
+                          env=locator.git_env())
 
 
 def launcher_path(env=os.environ) -> Path:

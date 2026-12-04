@@ -77,9 +77,22 @@ def machine_dir(env=os.environ) -> Path:
     return Path(state) / "bakehouse"
 
 
+# git's repository variables, which git exports to a hook for the repository the hook runs in. Passed on to
+# `git -C <another repository>` they win over -C, so a linked worktree's hook read the lane's branch as the records
+# worktree's (0.18.38). Every git call here names its repository with -C, so it drops them.
+GIT_REPO_VARS = ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_PREFIX",
+                 "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES")
+
+
+def git_env(env=None) -> dict:
+    """env (default the process's) without git's repository variables."""
+    return {k: v for k, v in (os.environ if env is None else env).items() if k not in GIT_REPO_VARS}
+
+
 def _git(where: Path, *args: str) -> str | None:
     try:
-        p = subprocess.run(["git", "-C", str(where), *args], capture_output=True, text=True, check=False)
+        p = subprocess.run(["git", "-C", str(where), *args], capture_output=True, text=True, check=False,
+                           env=git_env())
     except OSError:
         return None
     return p.stdout.strip() if p.returncode == 0 else None
@@ -570,12 +583,12 @@ _EDGE = r"(?P<pre>^|(?<=[^\w.~/-]))"
 _HOME_EDGE = r"(?P<pre>^|(?<=[^\w.~/-])|file://|(?<![\w-])-[A-Za-z]|(?<![\w-])--[A-Za-z][\w-]*)"
 _STOP = r"(?=/|$|[^\w.-]|\.(?![\w-]))"  # a path's end: a slash, the end, a non-path character, or a closing full stop
 # "/+": extra leading slashes (//Users/b) are the same absolute path (0.18.18); they go with the home part.
-_HOMES = re.compile(_HOME_EDGE + r"/+(?:Users|home)/[\w-]+(?:\.[\w-]+)*(?![\w-])(?!\.[\w-])")
+_HOMES = re.compile(_HOME_EDGE + r"/+(?i:users|home)/[\w-]+(?:\.[\w-]+)*(?![\w-])(?!\.[\w-])")  # any case (0.18.38)
 # After a root's slashes, what ends the path (the root becomes "."): the end, a space, a slash, closing punctuation, or a
 # closing quote. Anything else (a name, a glob, a brace, $, an opening quote) continues it (the root and slashes go).
 _ENDS = r"""$|[\s/)\]},;:]|["'`](?:$|[\s)\]},;:])"""
 # the status count: scrub's edges, with a looser name, so it sees a home path scrub leaves; never a relative path
-_COUNTED = re.compile(_HOME_EDGE + r"/+(?:Users|home)/[\w-]+")
+_COUNTED = re.compile(_HOME_EDGE + r"/+(?i:users|home)/[\w-]+")
 _URL_HOST = re.compile(r"[A-Za-z][\w+.-]*://[^/\s]+$")
 
 
@@ -596,7 +609,9 @@ def scrub(value, roots=()):
     forms |= {f[len("/private"):] for f in forms if f.startswith("/private/")}
     for r in sorted((f for f in forms if f and f != "/"), key=len, reverse=True):
         value = re.sub(_EDGE + re.escape(r) + r"(?:(?P<sl>/+)(?!" + _ENDS + r")|/*(?=$|[^\w.~/-]|\.(?![\w-])))",
-                       lambda m: m.group("pre") + ("" if m.group("sl") else "."), value)
+                       lambda m: m.group("pre") + ("" if m.group("sl") else
+                                                   "./" if m.string[m.end():m.end() + 1] == "." else "."), value)
+    # a root then a closing full stop is "./." (0.18.38: ".." read as the parent folder)
     home = os.environ.get("HOME", "").rstrip("/")
     for h in sorted({home, os.path.realpath(home)} if home and home != "/" else set(), key=len, reverse=True):
         value = re.sub(_HOME_EDGE + re.escape(h) + _STOP, lambda m: m.group("pre") + "~", value)

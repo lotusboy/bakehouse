@@ -1370,7 +1370,10 @@ under a home folder (`/Users/<name>/`, `/home/<name>/` or `$HOME`) becomes `~/..
 status` prints one line counting the record lines that still hold an absolute home path, in each of the
 five ledgers' files, with the first line's number, and refuses nothing. The count looks wider than the
 rewrite does (any `/Users/<name>` or `/home/<name>` not on a URL's host), so a line it names may be a
-false alarm, such as a web path `/home/index.html`.
+false alarm, such as a web path `/home/index.html`. Both match the folder name in any case (`/users/bob/`,
+the same folder on macOS, 0.18.38). Known limits: a web path such as `/home/index.html` is rewritten too
+(`~`), since leaving a home path is the worse error; and a user name with a space (`/Users/john doe/`) keeps
+its second word.
 
 A relative path in a record does not say which root it is relative to: the project's repository and its
 records worktree both write `ops/a` for their own `ops/a`. No bakehouse tool reads such a path back. A
