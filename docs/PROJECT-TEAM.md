@@ -1400,8 +1400,10 @@ An agent cannot see its own token use, so a stop line written only in its brief 
 `runtime/stop-line.py` (0.18.16), a PreToolUse hook on every tool, holds it. For a tool call made inside a
 subagent, it reads the agent's transcript: the first record is the dispatch prompt, and the last usage
 record's input, cache creation, cache read and output tokens add up to the figure the harness reports when
-the agent finishes. When the dispatch prompt has a line `Stop line: <tokens>` (`90,000`, `90000` or `90k`)
-and that total is at or past it, the tool call is denied. The reason gives both figures and tells the agent
+the agent finishes. When the dispatch prompt has a line `Stop line: <tokens>` (`90,000`, `90000` or `90k`,
+then a space or the line's end) and that total is at or past it, the tool call is denied. Other forms
+(`1.5k`, `120.000`, `90 000`, `**Stop line:** 90,000`) are not read as a number, and the agent-roles hook
+says so at the dispatch (0.18.36). The reason gives both figures and tells the agent
 to send its findings so far, and to say what is left undone.
 
 - The tools that send a report, SubagentHandback and SendMessage, are let through past the stop line
@@ -1413,9 +1415,15 @@ to send its findings so far, and to say what is left undone.
 - The command is judged as the shell will run it (0.18.35): a shell operator, or `{ } * ? [ ] ~ \ #`, outside
   quotes is denied, and so is `$`, a backquote or `\` inside double quotes. A message in quotes may hold any
   other text: brackets, `&`, `<`, `>` and more lines. The deny reason names this shape.
+  `${CLAUDE_PLUGIN_ROOT}` counts as bakehouse's folder only where the shell expands it, outside single quotes.
 - The once is kept by a marker in the machine folder, under `stop-line-commit/<agent id>`, with the
-  repository's HEAD at the time. A commit that failed leaves HEAD where it was, so its retry is let through;
-  once HEAD has moved, the once is used.
+  repository's HEAD at the time: `git -C <dir>`'s, else the working folder's. seal-code commits in the
+  working folder's repository whatever `--repo` names (`--repo` picks the project), so its once watches that
+  one (0.18.36). A commit that failed leaves HEAD where it was, also in a repository with no commit yet, so
+  its retry is let through; once HEAD has moved, the once is used.
+- At SubagentStop, an agent at or past its stop line is let stop, not sent back to write its records or its
+  prediction, because the stop-line hook would deny that work; the user is told what it left undone
+  (0.18.36).
 
 - The line goes in the dispatch prompt itself. A stop line only in a brief file the prompt points to is not
   read.

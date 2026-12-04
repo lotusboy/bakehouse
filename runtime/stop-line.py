@@ -33,7 +33,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-STOP = re.compile(r"^\s*Stop line:\s*([0-9][0-9,_]*)\s*([kK])?\b", re.M)
+# only a clean number: "90,000", "90000", "90k", then a space or the line's end (0.18.36: "1.5k" read as 1)
+STOP = re.compile(r"^\s*Stop line:\s*([0-9][0-9,_]*)(?:\s*([kK]))?(?=\s*(?:$|[^\s0-9.,_]))", re.M)
+STOP_LABEL = re.compile(r"^\W*Stop line\W*:", re.M)  # a line that means to be one, read or not
 FIELDS = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens")
 # The tools a stopped agent sends its report with (0.18.17): never denied, or the report is lost.
 REPORT_TOOLS = ("SubagentHandback", "SendMessage")
@@ -48,9 +50,29 @@ IN_DOUBLE_QUOTES = set("$`\\")  # what double quotes still expand
 GIT_COMMIT_VALUE = ("-m", "--message", "--trailer")  # options of git commit that take a value
 GIT_COMMIT_FLAGS = ("-q", "--quiet", "-s", "--signoff")
 PREDICT_GATE = Path(__file__).resolve().parent / "predict-gate.sh"
+PLUGIN_ROOT_VAR = "${CLAUDE_PLUGIN_ROOT}"
 SHAPE = ("A closing commit is one command with nothing before git or predict-gate.sh, and a message (-m): no shell "
          "operator and no { } * ? [ ] ~ \\ # outside quotes, and no $ ` \\ inside double quotes; the message in "
          "quotes may hold any other text.")
+
+
+def expand_plugin_root(cmd):
+    """cmd with ${CLAUDE_PLUGIN_ROOT} replaced by this plugin's folder where the shell expands it: outside single
+    quotes (0.18.36: a single-quoted one is literal text, and so is the bare word PLUGIN_ROOT)."""
+    root, out, quote, i = str(Path(__file__).resolve().parent.parent), [], None, 0
+    while i < len(cmd):
+        if quote != "'" and cmd.startswith(PLUGIN_ROOT_VAR, i):
+            out.append(root)
+            i += len(PLUGIN_ROOT_VAR)
+            continue
+        c = cmd[i]
+        if quote:
+            quote = None if c == quote else quote
+        elif c in "'\"":
+            quote = c
+        out.append(c)
+        i += 1
+    return "".join(out)
 
 
 def plain_words(cmd):
@@ -121,7 +143,7 @@ def closing_commit(d):
     cmd = (d.get("tool_input") or {}).get("command")
     if not isinstance(cmd, str):
         return False
-    t = plain_words(cmd.replace("${CLAUDE_PLUGIN_ROOT}", "PLUGIN_ROOT"))
+    t = plain_words(expand_plugin_root(cmd))
     if not t:
         return False
     cwd = Path(d["cwd"]) if d.get("cwd") else None
@@ -131,16 +153,11 @@ def closing_commit(d):
             where = Path(t[1]) if os.path.isabs(t[1]) else (where / t[1] if where else None)
             t = t[2:]
         return where if t[:1] == ["commit"] and commit_args_ok(t[1:]) else False
-    ours = t[0] == "PLUGIN_ROOT/runtime/predict-gate.sh" or (os.path.isabs(t[0]) and
-                                                             Path(t[0]).resolve() == PREDICT_GATE)
+    ours = os.path.isabs(t[0]) and Path(t[0]).resolve() == PREDICT_GATE
     if ours and t[1:2] == ["seal-code"] and "--" in t:
-        head = seal_code_repo(t[2:t.index("--")])
-        if head is None or not commit_args_ok(t[t.index("--") + 1:]):
+        if seal_code_repo(t[2:t.index("--")]) is None or not commit_args_ok(t[t.index("--") + 1:]):
             return False
-        repo = head[1]
-        if repo is None:
-            return cwd
-        return Path(repo) if os.path.isabs(repo) else (cwd / repo if cwd else None)
+        return cwd  # seal-code commits in the working folder's repository; --repo picks the project (0.18.36)
     return False
 
 
@@ -176,7 +193,7 @@ def spend_closing_commit(d, repo):
                 old = json.loads(mark.read_text(encoding="utf-8"))
             except ValueError:
                 return False  # a 0.18.33 mark, or a damaged one: the once was used
-            if old.get("head") and old.get("repo") and old["head"] == head_of(Path(old["repo"])):
+            if old.get("repo") and old.get("head") == head_of(Path(old["repo"])):  # no commit yet counts (0.18.36)
                 mark.write_text(row, encoding="utf-8")
                 return True
             return False

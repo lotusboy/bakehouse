@@ -1487,6 +1487,39 @@ START_LOAD = 32_600  # an agent's tokens before its first turn: its instructions
 STOP_ROOM = 30_000  # the room above the start load below which a dispatch's stop line is noted (owner, 2026-12-04)
 
 
+def stop_line_module():
+    """runtime/stop-line.py as a module: the one reading of a stop line and an agent's spend."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("stop_line", Path(__file__).resolve().parent / "stop-line.py")
+    sl = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(sl)
+    return sl
+
+
+def past_stop_line(d) -> bool:
+    """True when the stopping agent's transcript shows it at or past the stop line in its dispatch prompt, read as
+    the stop-line hook reads it; False when it is not, or that cannot be read."""
+    try:
+        sl = stop_line_module()
+        lines = sl.transcript(d).read_bytes().splitlines()
+        limit = sl.stop_line(sl.brief(lines))
+        used = sl.spent(lines[1:])
+        return limit is not None and used is not None and used >= limit
+    except Exception:  # noqa: BLE001 - unreadable: the stop checks run as before
+        return False
+
+
+def let_stop_past_the_line(out, d):
+    """A send-back to an agent at or past its stop line becomes a note to the user (0.18.36): the stop-line hook
+    would deny the work the send-back asks for."""
+    if not (isinstance(out, dict) and out.get("decision") == "block" and past_stop_line(d)):
+        return out
+    told = f"{out['systemMessage']} " if out.get("systemMessage") else ""
+    return {"systemMessage": f"{told}bakehouse agent-roles: {d.get('agent_type') or 'the agent'} stopped at or past "
+                             f"its stop line, so it is let stop, not sent back. What it left undone: "
+                             f"{out.get('reason', '')}"}
+
+
 def stop_room_note(d):
     """One line telling the user that an agent dispatch's stop line leaves less than STOP_ROOM tokens above an
     agent's start load (0.18.27), read as the stop-line hook reads it (runtime/stop-line.py); else None. It never
@@ -1496,11 +1529,12 @@ def stop_room_note(d):
     prompt = (d.get("tool_input") or {}).get("prompt")
     if not isinstance(prompt, str):
         return None
-    import importlib.util
-    spec = importlib.util.spec_from_file_location("stop_line", Path(__file__).resolve().parent / "stop-line.py")
-    sl = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(sl)
+    sl = stop_line_module()
     line = sl.stop_line(prompt)
+    if line is None and sl.STOP_LABEL.search(prompt):  # 0.18.36: "1.5k" or "**Stop line:**" was read wrong, silently
+        return ("bakehouse: the dispatch prompt has a Stop line the stop-line hook cannot read as tokens, so this "
+                "agent is not stopped at a line: write it on a line of its own as `Stop line: 90,000` or "
+                "`Stop line: 90k`. The dispatch goes ahead.")
     if line is None or line - START_LOAD >= STOP_ROOM:
         return None
     room = line - START_LOAD
@@ -1526,6 +1560,8 @@ def main():
         d = json.load(sys.stdin)
         ev = d.get("hook_event_name")
         out = on_pre_tool_use(d) if ev == "PreToolUse" else subagent_stop(d) if ev == "SubagentStop" else None
+        if ev == "SubagentStop":
+            out = let_stop_past_the_line(out, d)
     except Exception as e:  # fail open
         log(f"ERROR: {e!r}")
         out = None
