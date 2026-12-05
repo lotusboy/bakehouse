@@ -2146,10 +2146,10 @@
    "id": "bakehouse-change-86",
    "file": "commands/change.md",
    "sentences": [
-    "A backfilled answer never counts as recorded before the commit."
+    "The latest answer before the commit decides, and a backfilled answer never approves."
    ],
    "enforcer": "code",
-   "proof": "test_trailer_cutoff.TrailerCutoff.test_an_ask_with_approves_whose_only_approving_answer_is_backfilled_refuses"
+   "proof": "test_trailer_cutoff.TrailerCutoff.test_a_later_backfilled_no_stops_an_earlier_yes"
   }
  ],
  "notRules": [

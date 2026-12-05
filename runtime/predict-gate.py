@@ -50,8 +50,8 @@ after that commit and absent at HEAD; a named baseline not committed before its 
 decision asked with an approving option (decision.sh ask --approves) approves only when its answer
 chose that option and its task is this work order; one asked without it keeps the older rule, an
 answer agreed true, only when the ask is stamped before APPROVES_FROM and is not backfilled; one asked
-without it on or after APPROVES_FROM, backfilled, or with no ts that reads as a time refuses. A backfilled
-answer never counts as recorded before the commit. With the binding's code roots (signal.codeRoots, else records.codeRoots), the code-order rules:
+without it on or after APPROVES_FROM, backfilled, or with no ts that reads as a time refuses. The latest
+answer before the commit decides, and a backfilled one never approves. With the binding's code roots (signal.codeRoots, else records.codeRoots), the code-order rules:
 each code commit of the work order (the first tracker id in its subject) comes after its round's
 prediction commit and no later than that round's measurement, and none comes after the latest
 measured file's commit. Ordered by commit time; judged only for work orders with a round whose
@@ -810,20 +810,23 @@ def decision_refusal(decided: dict, i: str, wo: str, at, before: str = "the comm
     """Why decision i does not approve an exception for work order wo at time at; None when it does
     (D1: answered before at, with its approving option and asked for wo; an ask with no approving option, asked
     before APPROVES_FROM: answered agreed true, and asked on or after it, backfilled, or with no readable ts: refused;
-    never an assumed answer, which is the PM's, not the owner's; a backfilled answer never counts). Shared by close's
-    trailers and by revise and retire. "Before" includes the same instant: every stamp is whole seconds, so an
+    never an assumed answer, which is the PM's, not the owner's; the latest answer decides, and a backfilled one
+    never approves). Shared by close's trailers and by revise and retire. "Before" includes the same instant: every stamp is whole seconds, so an
     answer written just before the revise (or the commit) can carry its stamp."""
     d = decided.get(i)
     if not d:
         return f"decision {i} is not in the decision ledger"
-    # a backfilled answer's stamp was set by hand, so it cannot prove the answer came before at (B1 fix1)
-    prior = sorted(((t, a) for a in d["answers"]
-                    if not a.get("backfilled") and (t := when(a.get("ts"))) and t <= at), key=lambda p: p[0])
+    prior = sorted(((t, a) for a in d["answers"] if (t := when(a.get("ts"))) and t <= at), key=lambda p: p[0])
     if not prior:
         return f"decision {i} has no answer recorded before {before}"
     ask, last = d["ask"], prior[-1][1]
     if last.get("assumed"):
         return f"decision {i}: an assumed yes, not the owner's"
+    # a backfilled answer's stamp was set by hand, so it cannot show it came before at: the latest answer still
+    # decides (a later backfilled "no" stops an earlier "yes"), and a backfilled one never approves (B1 fix3)
+    if last.get("backfilled"):
+        return (f"decision {i}: its latest answer before {before} is backfilled, so it cannot show it came before "
+                f"{before}: record the owner's answer again")
     if ask.get("approves") is None:
         if (asked := when(ask.get("ts"))) and asked >= datetime.datetime.fromisoformat(APPROVES_FROM):
             return (f"decision {i} was asked without --approves on or after {APPROVES_FROM}, so it cannot "
