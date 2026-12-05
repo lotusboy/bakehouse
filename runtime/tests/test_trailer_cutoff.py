@@ -1,7 +1,8 @@
 """Tests for work order B1: a Prediction-approved trailer whose decision was asked without --approves refuses when
 the ask's own ts is on or after predict-gate.py's APPROVES_FROM; an ask before it keeps the agreed-true rule (owner
 D1). An ask that is backfilled, or whose ts is missing or does not read as a time, counts as on or after it, and a
-backfilled answer never counts as before the commit (fix1). Standard library only; test_predict_gate's scratch repo.
+backfilled answer never approves, though the latest answer still decides (fix1, fix3). Standard library only;
+test_predict_gate's scratch repo.
 python3 -m unittest runtime/tests/test_trailer_cutoff.py
 """
 
@@ -122,17 +123,53 @@ class TrailerCutoff(tpg.RepoFixture):
         self.assertIn("--task T7 --approves <option>", p.stdout)
 
     def test_a_plain_ask_whose_only_agreed_answer_is_backfilled_refuses(self):
-        # a backfilled answer does not count as recorded before the commit, so no answer is left
+        # a backfilled answer's stamp was set by hand, so it never approves (fix3: the message names it)
         self.ask("d20261206-b1b1c3", "2026-12-06T23:59:59+00:00", answer_backfilled=True)
         p = self.approve("d20261206-b1b1c3")
         self.assertEqual(p.returncode, 1, p.stdout)
-        self.assertIn("decision d20261206-b1b1c3 has no answer recorded before the commit", p.stdout)
+        self.assertIn("decision d20261206-b1b1c3: its latest answer before the commit is backfilled", p.stdout)
 
     def test_an_ask_with_approves_whose_only_approving_answer_is_backfilled_refuses(self):
         self.ask("d20261208-b1b1c4", AFTER, choice="yes", approves="yes", answer_backfilled=True)
         p = self.approve("d20261208-b1b1c4")
         self.assertEqual(p.returncode, 1, p.stdout)
-        self.assertIn("decision d20261208-b1b1c4 has no answer recorded before the commit", p.stdout)
+        self.assertIn("decision d20261208-b1b1c4: its latest answer before the commit is backfilled", p.stdout)
+
+    def add_answer(self, did, ts, choice, agreed=True, backfilled=False):
+        """One more answer to did, stamped ts; backfilled marks it as DECISION_BACKFILL=1 does."""
+        row = {"kind": "answer", "id": did, "ts": ts, "choice": choice, "agreed": agreed}
+        if backfilled:
+            row["backfilled"] = True
+        with (self.records / "decisions/ledger.jsonl").open("a") as f:
+            f.write(json.dumps(row) + "\n")
+
+    def test_a_later_backfilled_no_stops_an_earlier_yes(self):
+        # fix3 (re-check F7): the owner's later "no", recorded with backfill, still decides; fix1 skipped it, so the
+        # earlier "yes" approved
+        self.ask("d20261208-b1b1d1", AFTER, choice="yes", approves="yes")
+        self.add_answer("d20261208-b1b1d1", "2026-12-02T00:00:00+00:00", "no", agreed=False, backfilled=True)
+        p = self.approve("d20261208-b1b1d1")
+        self.assertEqual(p.returncode, 1, p.stdout)
+        self.assertIn("decision d20261208-b1b1d1: its latest answer before the commit is backfilled", p.stdout)
+
+    def test_a_backfilled_latest_answer_refuses_at_revise_and_at_the_seal_re_judge(self):
+        # fix3 (re-check F8): revise and retire call decision_refusal with before="now", the seal re-judge with
+        # before="the seal"; a backfilled answer never approves there either
+        ask = {"kind": "ask", "id": "d20261208-b1b1d2", "ts": AFTER, "task": "T7", "approves": "yes"}
+        answer = {"kind": "answer", "id": "d20261208-b1b1d2", "ts": ANSWERED, "choice": "yes", "agreed": True,
+                  "backfilled": True}
+        decided = {"d20261208-b1b1d2": {"ask": ask, "answers": [answer], "outcomes": []}}
+        at = datetime.datetime.fromisoformat("2026-12-09T00:00:00+00:00")
+        for before in ("now", "the seal"):
+            why = predict_gate.decision_refusal(decided, "d20261208-b1b1d2", "T7", at, before=before)
+            self.assertIn(f"its latest answer before {before} is backfilled", why or "", before)
+
+    def test_an_earlier_backfilled_answer_does_not_stop_a_later_real_yes(self):
+        # the latest answer decides: a real "yes" after a backfilled "no" approves
+        self.ask("d20261208-b1b1d3", AFTER, choice="no", agreed=False, approves="yes", answer_backfilled=True)
+        self.add_answer("d20261208-b1b1d3", "2026-12-02T00:00:00+00:00", "yes")
+        p = self.approve("d20261208-b1b1d3")
+        self.assertEqual(p.returncode, 0, p.stdout)
 
     def test_the_cutoff_reads_the_asks_ts_not_the_answers(self):
         # answered before the cutoff, asked after it: the ask's stamp decides. (An answer must come before the
