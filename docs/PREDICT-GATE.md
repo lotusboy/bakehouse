@@ -461,8 +461,16 @@ stream's decision ledger, and cited on the commit that made the exception:
    compares a choice: case and spacing aside), and the ask's `task` must be the work order being
    closed. An id that is not in the ledger, another choice, another work order's decision, or an
    answer recorded after the commit refuses. Named limit: a decision asked without
-   `--approves` (every one asked before it existed) keeps the older rule: its latest answer says
-   `agreed: true`, and its task is not checked. An assumed answer (unattended mode,
+   `--approves` before `APPROVES_FROM` (2026-12-07T00:00:00+00:00, a constant in
+   `runtime/predict-gate.py`, compared with the ask's own `ts`) keeps the older rule: its latest answer
+   says `agreed: true`, and its task is not checked. A decision asked without `--approves` on or after
+   `APPROVES_FROM` refuses, and the refusal names `--approves` and the cutoff. So does one whose ask is
+   backfilled (`"backfilled": true`, written by `DECISION_BACKFILL=1`) or has no `ts` that reads as a
+   time: its stamp cannot show it came before the cutoff. The latest answer before the commit (or the seal, or the
+   revise) decides, and a backfilled answer never approves: its stamp was set by hand. A later
+   backfilled "no" still stops an earlier "yes". The ledger writer
+   marks a row backfilled only under `DECISION_BACKFILL=1`; a stamp set by `DECISION_TS` or
+   `DECISION_NOW` without it is not marked, and this gate cannot tell it from the clock (work order BK8). An assumed answer (unattended mode,
    [PROJECT-TEAM.md](./PROJECT-TEAM.md), "Unattended mode") is the PM's, not the owner's: a latest
    answer that is assumed refuses, with the reason "an assumed yes, not the owner's". Git dates are
    written by the committer: the time order catches a decision cited before it was answered, not a

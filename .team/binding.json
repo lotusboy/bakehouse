@@ -10,7 +10,7 @@
   "branches": {"refactor": "refactor/{id}-step{n}-{name}", "change": "fix/{id}-{name}"},
   "records": {"codeRoots": ["runtime/", "bin/", "hooks/"]},
   "mutation": {"command": ["bash", "tools/run-tests.sh"], "timeout": 900,
-               "tests": [{"files": "runtime/predict-gate.py", "tests": ["runtime/tests/test_predict_gate.py"]},
+               "tests": [{"files": "runtime/predict-gate.py", "tests": ["runtime/tests/test_predict_gate.py", "runtime/tests/test_trailer_cutoff.py"]},
                          {"files": "runtime/spend.py", "tests": ["runtime/tests/test_spend_and_save_report.py"]},
                          {"files": "runtime/agent-roles.py", "tests": ["runtime/tests/test_team_roles.py"]}]}
 }
