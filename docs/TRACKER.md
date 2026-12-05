@@ -62,7 +62,7 @@ ground: "runtime/team-preflight.py" "runtime/bakehouse_setup.py" "runtime/tests/
 
 id: BK4
 need: the stop-line hook takes a `Stop line: <tokens>` sent to a running or resumed agent in a later message from its parent (SendMessage), so the PM can raise or lower a line without starting a new agent; text the agent itself brings into its transcript (a tool result, a file it reads) never sets the line.
-evidence: runtime/stop-line.py:220-224 `brief()` reads the line only from the transcript's first message, the dispatch prompt. 2026-12-04, the first project's field note: a raise sent by SendMessage did not reach the hook. 2026-12-05, bakehouse's own trial: work order B1's engineer was at 99,104 of its 120,000 line while waiting on its own suite and mutant jobs; the owner said to raise it, and no route existed but a fresh agent.
+evidence: runtime/stop-line.py:220-224 `brief()` reads the line only from the transcript's first message, the dispatch prompt. 2026-12-04, the first project's field note: a raise sent by SendMessage did not reach the hook. 2026-12-05, bakehouse's own trial: work order B1's engineer was at 99,104 of its 120,000 line while waiting on its own suite and mutant jobs; the owner said to raise it, and no route existed but a fresh agent. 2026-12-05, the first project's updated note: the owner approved a raise for a running engineer, the PM resumed it with a higher `Stop line:` in its message, and the hook refused the first tool call on the dispatch line; the resume cost 3,683 tokens and the work needed a fresh agent (about 50,000 to start up).
 layer: runtime/stop-line.py, `brief()` and the line it returns; the PM skill's "Put the stop line in the dispatch prompt" paragraph for the words.
 gates: unit, test-moves, suite, home-scan
 expected: new tests, each a new key -> pass: a later parent message with a Stop line replaces the dispatch line, raised or lowered; the latest such message wins; a Stop line inside a tool result or other agent-side content is ignored; an agent with no line anywhere is not held, as today.
@@ -122,3 +122,29 @@ mustNotMove: test_decision_ledger.*, test_decision_hand_made_rows.*, test_regres
 decided: owner, 2026-12-05 (decision d20261205-4ac00e: the writer half of the fix for B1's review finding F1, released together with B1)
 serves: only an owner's answer recorded at the real time can approve an exception, in the 2 projects that use bakehouse; 2 of 2 unmarked ways to set a decision's stamp by hand.
 ground: "runtime/decision.py" "runtime/decision.sh" "runtime/tests/" "docs/"
+
+## BK9: one owner decision closes every over-ceiling wave its question names
+
+id: BK9
+need: an owner's decision whose ask names several waves approves an over-ceiling close of each of those waves, once each; a decision used for a wave its ask did not name is still refused.
+evidence: 2026-12-05, the first project's updated note: the owner answered one question that named 4 finished waves and asked to close all 4 over their ceilings ("accept"); `spend.sh wave close <wave> --decision <id>` closed the first and refused the other 3 with "each needs its own decision" (runtime/spend.py:323-325, `owner_decision_problem`: a decision already used by any wave-raise or wave-close event is refused). The owner would have to answer the same question 3 more times, or 3 finished waves stay open.
+layer: runtime/spend.py `owner_decision_problem`, the one-use rule for an over-ceiling close; runtime/decision.py `ask` for the field that names the waves.
+gates: unit, test-moves, suite, home-scan
+expected: new tests, each a new key -> pass: an ask that names waves a, b and c (for example `--waves a,b,c`) with an approving answer closes a, b and c over their ceilings; a fourth wave it did not name is refused; a second close of the same wave is refused; a raise still needs its own decision.
+mustNotMove: test_spend_close_over_ceiling.*, test_spend_wave_raise.*, test_spend_waves.*, test_decision_ledger.*
+decided: owner, 2026-12-05 (decision d20261205-3e000e)
+serves: an owner closing finished work answers once per question, not once per wave, in the 2 projects that use bakehouse; 3 of the 4 waves in the reported case.
+ground: "runtime/spend.py" "runtime/decision.py" "runtime/tests/" "docs/"
+
+## BK10: a tool run under a Python older than 3.10 stops with one plain line
+
+id: BK10
+need: a bakehouse tool started under a Python older than 3.10 stops at once with one line that names the Python it found and the version it needs, instead of a TypeError partway in; the hooks keep loading under Python 3.9 as today.
+evidence: 2026-12-05, the first project's updated note: an engineer ran `mutate.sh --help` from the 0.18.40 runtime and it stopped with a TypeError at runtime/mutate.py:229 (`def next_round(record) -> str | None`, evaluated at import on Python 3.9). The same runtime's mutate.sh ran a full batch for a reviewer the same day, so the failure depends on which python3 the call finds. README.md:115 says the tools need Python 3.10 or later. runtime/mutate.sh:14 runs `exec python3`, the first on PATH; 13 runtime/*.sh wrappers call python3; on the PM's machine /usr/bin/python3 is 3.9.6 and /opt/homebrew/bin/python3 is newer. 10 runtime/*.py files use `X | None` annotations with no `from __future__ import annotations`.
+layer: the runtime/*.sh wrappers, where the interpreter is chosen; not each .py file.
+gates: unit, test-moves, suite, home-scan
+expected: new tests, each a new key -> pass: a wrapper run with a python3 older than 3.10 first on PATH exits non-zero with one line naming the version found and 3.10; the same wrapper with a 3.10 or later python3 runs as today.
+mustNotMove: test_mutate.*, test_no_home_paths.*
+decided: owner, 2026-12-05 (decision d20261205-3e000e)
+serves: every agent and PM in the 2 projects and in bakehouse gets a plain stop instead of a crash when its PATH finds an old Python; 13 of 13 wrappers.
+ground: "runtime/" "README.md"
