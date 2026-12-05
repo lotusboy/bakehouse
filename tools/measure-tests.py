@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """The measure step for bakehouse's own work orders: each test's result, as one flat JSON file.
 Usage: tools/measure-tests.py <out.json> runtime/tests/test_x.py ...
-Each key is "<module>.<Class>.<test>"; each value is "pass", "fail", "error" or "skip". A file that does not load
-gives one key, "<module>.load", with the value "error". Writes the file and prints the counts."""
+Each key is "<module>.<Class>.<test>"; each value is "pass", "fail", "error" or "skip". A file that is missing or
+fails to import gives one key, "loader._FailedTest.<module>", with the value "error" (unittest reports the failed
+import as a test); a run that reports no test line at all gives "<module>.load", "error". Writes the file and prints the counts."""
 import json
 import re
 import subprocess
