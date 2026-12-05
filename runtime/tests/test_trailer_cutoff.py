@@ -1,6 +1,7 @@
 """Tests for work order B1: a Prediction-approved trailer whose decision was asked without --approves refuses when
 the ask's own ts is on or after predict-gate.py's APPROVES_FROM; an ask before it keeps the agreed-true rule (owner
-D1), and so does an ask whose ts does not read as a time. Standard library only; test_predict_gate's scratch repo.
+D1). An ask that is backfilled, or whose ts is missing or does not read as a time, counts as on or after it, and a
+backfilled answer never counts as before the commit (fix1). Standard library only; test_predict_gate's scratch repo.
 python3 -m unittest runtime/tests/test_trailer_cutoff.py
 """
 
@@ -74,10 +75,13 @@ class TrailerCutoff(tpg.RepoFixture):
         p = self.approve("d20261206-b1b1b4")
         self.assertEqual(p.returncode, 0, p.stdout)
 
-    def test_a_plain_ask_with_an_unreadable_ts_counts_as_before_the_cutoff(self):
+    def test_a_plain_ask_with_an_unreadable_ts_counts_as_on_or_after_the_cutoff(self):
+        # fix1 (F2): a stamp that does not read as a time cannot show the ask came before the cutoff
         self.ask("d20261208-b1b1b5", "not a date")
         p = self.approve("d20261208-b1b1b5")
-        self.assertEqual(p.returncode, 0, p.stdout)
+        self.assertEqual(p.returncode, 1, p.stdout)
+        self.assertIn("was asked without --approves and its ask has no ts that reads as a time", p.stdout)
+        self.assertIn("--task T7 --approves <option>", p.stdout)
 
     def test_the_cutoff_reads_the_asks_ts_not_the_answers(self):
         # answered before the cutoff, asked after it: the ask's stamp decides. (An answer must come before the
