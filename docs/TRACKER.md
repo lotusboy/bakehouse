@@ -57,3 +57,16 @@ mustNotMove: test_team_preflight.*, test_setup.*, test_lighter_setup.*, test_pre
 decided: owner, 2026-12-05
 serves: every project that uses bakehouse (the 2 projects and bakehouse itself) is stopped before a work order adopts commits that are not its own; 3 of 3 installs that run change.
 ground: "runtime/team-preflight.py" "runtime/bakehouse_setup.py" "runtime/tests/" "docs/PROJECT-TEAM.md"
+
+## BK4: a stop line raised by message reaches the stop-line hook
+
+id: BK4
+need: the stop-line hook takes a `Stop line: <tokens>` sent to a running or resumed agent in a later message from its parent (SendMessage), so the PM can raise or lower a line without starting a new agent; text the agent itself brings into its transcript (a tool result, a file it reads) never sets the line.
+evidence: runtime/stop-line.py:220-224 `brief()` reads the line only from the transcript's first message, the dispatch prompt. 2026-12-04, the first project's field note: a raise sent by SendMessage did not reach the hook. 2026-12-05, bakehouse's own trial: work order B1's engineer was at 99,104 of its 120,000 line while waiting on its own suite and mutant jobs; the owner said to raise it, and no route existed but a fresh agent.
+layer: runtime/stop-line.py, `brief()` and the line it returns; the PM skill's "Put the stop line in the dispatch prompt" paragraph for the words.
+gates: unit, test-moves, suite, home-scan
+expected: new tests, each a new key -> pass: a later parent message with a Stop line replaces the dispatch line, raised or lowered; the latest such message wins; a Stop line inside a tool result or other agent-side content is ignored; an agent with no line anywhere is not held, as today.
+mustNotMove: test_stop_line_hook.*, test_stop_line_room.*, test_stop_line_closing_commit.*, test_stop_line_handover.*, test_stop_line_report_tools.*
+decided: owner, 2026-12-05
+serves: every PM in the 2 projects and in bakehouse can change a running agent's stop line on the owner's word instead of stopping it and starting another; 1 of 1 hook that holds the line.
+ground: "runtime/stop-line.py" "runtime/tests/" "skills/pm/SKILL.md" "runtime/rules.json"
