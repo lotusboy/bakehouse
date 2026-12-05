@@ -70,3 +70,42 @@ mustNotMove: test_stop_line_hook.*, test_stop_line_room.*, test_stop_line_closin
 decided: owner, 2026-12-05
 serves: every PM in the 2 projects and in bakehouse can change a running agent's stop line on the owner's word instead of stopping it and starting another; 1 of 1 hook that holds the line.
 ground: "runtime/stop-line.py" "runtime/tests/" "skills/pm/SKILL.md" "runtime/rules.json"
+
+## BK5: a dispatch's stop line is checked against the role's measured start-up
+
+id: BK5
+need: bakehouse measures each agent's start-up (its tokens at its first usage record) and keeps it with the agent's spend row; the role hook compares a dispatch's `Stop line:` with that role's median start-up plus the brief's predicted tokens and warns when the line is below it; `spend.sh` reports each role's median start-up.
+evidence: 2026-12-05, the first project's note (design inbox): 5 engineers in 2 days stopped at their line before finishing (123,728 against 120k; 125,853 against 120k after about one-third of the work; 171,714 against 170k; 204,796 after one raise); a role:engineer spends 45k to 64k before any work. The same day, bakehouse's own work order B1: its engineer was at 72,679 at the prediction stop and 99,104 while waiting on its jobs, against 120,000. runtime/agent-roles.py:1486 holds one fixed START_LOAD, 32,600, measured on 2026-12-03, for every role; spend rows hold an agent's total only, not its start-up (runtime/spend.py:446-453).
+layer: runtime/agent-roles.py, the stop-line note at dispatch (START_LOAD, STOP_ROOM); runtime/spend.py for the start-up field and its report; the start-up read from the agent's transcript as runtime/stop-line.py reads usage.
+gates: unit, test-moves, suite, home-scan
+expected: new tests, each a new key -> pass: a spend record keeps the agent's measured start-up; spend.sh reports each role's median start-up from its rows; a dispatch whose stop line is under that role's median start-up plus its predicted tokens gets a note naming both figures; a role with no measured start-up falls back to the fixed START_LOAD, as today.
+mustNotMove: test_stop_line_room.*, test_stop_line_hook.*, test_spend_and_save_report.*, test_team_roles.*
+decided: owner, 2026-12-05
+serves: every PM in the 2 projects and in bakehouse sizes a stop line from its own measured start-up instead of by hand; 5 of 5 engineers stopped early in the first project's note, plus B1's.
+ground: "runtime/agent-roles.py" "runtime/spend.py" "runtime/stop-line.py" "runtime/tests/" "docs/PROJECT-TEAM.md"
+
+## BK6: an agent's candidate files live in its record folder, never in a scratch folder
+
+id: BK6
+need: the change and refactor brief templates send an engineer's candidate code and scripts to the record folder's drivers/, and name the scratch folder for throwaway output only; the stop-line hand-back lists any file the agent wrote outside the repository and its record folder.
+evidence: 2026-12-05, the first project's note: a stopped engineer left its tested change in $TMPDIR, the PM session's scratch folder, which a reboot clears; its PM found it in the hand-back and copied it into the record folder by hand. commands/change.md:692 and commands/refactor.md:439 give the engineer a "Scratch dir" and say nothing about where candidate code goes; the PM skill (section 2) says "keep no unmerged work only in the session's scratch folder", for the PM, not for the agent.
+layer: commands/change.md and commands/refactor.md, the engineer brief templates; runtime/stop-line.py, the hand-back reason text.
+gates: unit, test-moves, suite, home-scan
+expected: new tests, each a new key -> pass: both brief templates say candidate code goes in the record folder's drivers/ and the scratch folder holds throwaway output only; the stop-line hand-back text asks the agent to list files it left outside the repository and its record folder.
+mustNotMove: test_stop_line_handover.*, test_stop_line_hook.*, test_rules_register.*
+decided: owner, 2026-12-05
+serves: a stopped agent's work survives a reboot in every project that uses bakehouse; 1 of 1 lost-candidate case reported, found by hand.
+ground: "commands/change.md" "commands/refactor.md" "runtime/stop-line.py" "runtime/rules.json" "runtime/tests/"
+
+## BK7: briefs and drivers name plugin scripts through `bakehouse run`, never a versioned path
+
+id: BK7
+need: the brief templates and the PM skill name plugin scripts as `bakehouse run <script>` (and `bakehouse` itself), not as a path into one version's plugin folder, and `bakehouse record commit` notes a committed driver that names a versioned plugin path.
+evidence: 2026-12-05, the first project's note: lane 3's committed drivers/measure.sh calls .../bakehouse/0.18.37/runtime/heavy-run.sh; after the upgrade to 0.18.40 it still runs the old copy, and it breaks once that cache folder goes. The same day, bakehouse's own B1 brief names 0.18.42 paths for predict-gate.sh, mutate.sh, shadow-predict.sh and bin/bakehouse, because the templates and the PM skill expand ${CLAUDE_PLUGIN_ROOT} into a versioned path. `bakehouse run <script>` already exists for this (bin/bakehouse, "the stable way to name a plugin script, since the plugin folder changes on every update"); the templates do not use it.
+layer: commands/change.md, commands/refactor.md and skills/pm/SKILL.md, where they name plugin scripts; runtime/bakehouse_record.py for the note at record commit.
+gates: unit, test-moves, suite, home-scan
+expected: new tests, each a new key -> pass: no brief template line names a script by a ${CLAUDE_PLUGIN_ROOT} path where `bakehouse run` serves; `bakehouse record commit` notes a driver that names a versioned plugin folder, with the file and the line, and commits it; a driver that uses `bakehouse run` gets no note.
+mustNotMove: test_rules_register.*, test_team_roles.*
+decided: owner, 2026-12-05
+serves: committed drivers keep working across upgrades in every project that uses bakehouse; 1 of 1 pinned driver reported, and every brief bakehouse writes today.
+ground: "commands/change.md" "commands/refactor.md" "skills/pm/SKILL.md" "runtime/bakehouse_record.py" "runtime/tests/"
