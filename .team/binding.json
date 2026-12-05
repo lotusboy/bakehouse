@@ -1,0 +1,16 @@
+{
+  "_about": "Repository facts for bakehouse's own work (dogfood trial, 2026-12). Records mode: run folders live in the records worktree, never in this repo.",
+  "owned": true,
+  "tracker": {"file": "docs/TRACKER.md", "id": "^B[0-9]+$"},
+  "measure": {"commands": ["git log --no-merges --numstat -- runtime/{part}"]},
+  "gates": {
+    "byteIdentical": ".team/gates.json#gates",
+    "predictedMoves": {"gates": ".team/gates.json#gates", "prediction": "moves.prediction.json"}
+  },
+  "branches": {"refactor": "refactor/{id}-step{n}-{name}", "change": "fix/{id}-{name}"},
+  "records": {"codeRoots": ["runtime/", "bin/", "hooks/"]},
+  "mutation": {"command": ["bash", "tools/run-tests.sh"], "timeout": 900,
+               "tests": [{"files": "runtime/predict-gate.py", "tests": ["runtime/tests/test_predict_gate.py"]},
+                         {"files": "runtime/spend.py", "tests": ["runtime/tests/test_spend_and_save_report.py"]},
+                         {"files": "runtime/agent-roles.py", "tests": ["runtime/tests/test_team_roles.py"]}]}
+}

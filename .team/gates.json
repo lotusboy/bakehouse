@@ -1,0 +1,14 @@
+{
+  "_about": "bakehouse's own gate list (dogfood trial, 2026-12). Tests run as CI runs them: tools/run-tests.sh.",
+  "gates": [
+    {"id": "unit", "command": "bash tools/run-tests.sh <the work order's test files>", "pass": "exit 0",
+     "when": "after every commit"},
+    {"id": "test-moves", "command": "python3 tools/measure-tests.py <record folder>/moves.measured.json <the work order's test files>",
+     "pass": "predict-gate.sh check --measured <record folder>/moves.measured.json exits 0",
+     "when": "on BASE into moves.baseline.json first; then after the change"},
+    {"id": "suite", "command": "bash tools/run-tests.sh runtime/tests/test_*.py", "pass": "exit 0",
+     "when": "before close, and with HOME and TMPDIR set to a new empty folder"},
+    {"id": "home-scan", "command": "bash -c \"git ls-files -z | xargs -0 grep -nIE '/Users/[a-z][a-z0-9._-]*/|/home/[a-z][a-z0-9._-]*/' | grep -vE '/home/runner/'\"",
+     "pass": "prints nothing", "when": "before close (CI's redaction scan)"}
+  ]
+}
