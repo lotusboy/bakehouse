@@ -31,3 +31,16 @@ moved to BK8: the writer half of F1 (DECISION_TS or DECISION_NOW without the fla
 disposition: disposition.md in the record folder.
 pull request: https://github.com/lotusboy/bakehouse/pull/1
 done: B1 done, 2026-12-05, awaiting close.
+
+## B2: the PM turns a repeated or slipped routine into code that stops on failure
+
+id: B2
+need: the PM skill gives the PM a habit: a routine done by hand twice, or a step that slipped once, becomes a script or hook that runs it and stops on failure, proposed to the owner with its cost and why it is safe; the same for routing events (who is told, and when).
+evidence: 2026-12-05, the owner's own release routine: a history scan printed a hit and did not stop the push that followed, and a commit without its attribution line was caught only by hand before a push; both were steps retyped from the PM's memory. Turned into one script the same day, which refused all 4 planted faults. skills/pm/SKILL.md section 4 has "When findings repeat, build one mechanism" for review findings, and nothing for the PM's own routines.
+layer: skills/pm/SKILL.md, section 4 ("During a session"), and its entry in runtime/rules.json.
+gates: unit, test-moves, suite, home-scan
+expected: new tests, each a new key -> pass: the PM skill states the habit (a routine done twice or a step that slipped once becomes code that stops on failure, proposed with its cost and safety reason, events included); the rules register holds its sentence.
+mustNotMove: test_rules_register.*, test_team_roles.*
+decided: owner, 2026-12-05
+serves: every PM session in the 2 projects that use bakehouse, and in bakehouse itself, carries the habit, so a routine stops living in one session's memory; 1 of 1 PM skill.
+ground: "skills/pm/SKILL.md" "runtime/rules.json" "runtime/tests/"
