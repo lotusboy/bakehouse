@@ -29,4 +29,5 @@ found-not-fixed: the binding's mutation block names only test_predict_gate.py fo
 result fix rounds: fix1 (gate half of F1, F2, F3, F5): 2a505fb code (seal-code), ebbd36b tests, d9f3432 docs; 6 of 6 moves. fix2 (2 runtime/rules.json entries for fix1's change.md sentences): d67548d; no moves. fix3 (the latest answer decides; a backfilled latest answer never approves; F7, F8): c73059a code, 539de45 docs, 019b747 tests; 3 of 3 moves. Each: check PASS, 0 unpredicted, 0 must-not-move moved. Suite at 019b747: 110 files, 2,006 tests, 0 failed (HOME and TMPDIR a new empty folder); home-scan pass. Mutation: engineer 4 of 4 (fix1), 4 of 4 (fix3) killed.
 moved to BK8: the writer half of F1 (DECISION_TS or DECISION_NOW without the flag), F10 (a backfilled answer with an unreadable stamp is dropped; present before B1), F11, F13, F14 (owner's decision d20261205-fd6aa3). Release waits for BK8.
 disposition: disposition.md in the record folder.
+pull request: https://github.com/lotusboy/bakehouse/pull/1
 done: B1 done, 2026-12-05, awaiting close.
