@@ -14,3 +14,6 @@ mustNotMove: test_predict_gate.*, test_predict_gate_review_fixes.*, test_regress
 decided: owner, 2026-12-05
 serves: an exception to a sealed prediction is approved only by an answer that chose what approves it, for every new question, in the 2 projects that use bakehouse; 1 of 1 remaining place where a plain ask approves.
 ground: "runtime/predict-gate.py" "runtime/tests/" "docs/PREDICT-GATE.md"
+branch: fix/B1-trailer-cutoff
+BASE: 53863b1
+record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-05-B1-step1-review
