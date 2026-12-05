@@ -30,7 +30,7 @@ result fix rounds: fix1 (gate half of F1, F2, F3, F5): 2a505fb code (seal-code),
 moved to BK8: the writer half of F1 (DECISION_TS or DECISION_NOW without the flag), F10 (a backfilled answer with an unreadable stamp is dropped; present before B1), F11, F13, F14 (owner's decision d20261205-fd6aa3). Release waits for BK8.
 disposition: disposition.md in the record folder.
 pull request: https://github.com/lotusboy/bakehouse/pull/1
-done: B1 done, 2026-12-05, awaiting close.
+done: B1 done, 2026-12-05; closed, merged by pull request #1 (5af7a4f), close --merged passed 2026-12-05. Release waits for BK8.
 
 ## BK2: the PM turns a repeated or slipped routine into code that stops on failure
 
