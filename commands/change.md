@@ -388,7 +388,7 @@ branch), `BASE` and the record folder. Commit by path, with the trailer. Fill th
    this work order. A decision asked without `--approves` approves (answered `agreed: true`) only when
    it was asked before 2026-12-07 (`APPROVES_FROM` in `runtime/predict-gate.py`) and is not backfilled;
    one asked on or after that day, backfilled, or with no readable `ts` refuses: ask with `--approves`.
-   A backfilled answer never counts as recorded before the commit.
+   The latest answer before the commit decides, and a backfilled answer never approves.
    An assumed yes, recorded by the PM while the owner is away, never approves: close refuses a decision
    whose latest answer is one. Without it, close refuses. The same trailer approves a commit into `history/` after the first
    measurement, a top-level prediction or measured file removed after it, and a named baseline

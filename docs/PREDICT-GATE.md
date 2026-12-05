@@ -466,8 +466,9 @@ stream's decision ledger, and cited on the commit that made the exception:
    says `agreed: true`, and its task is not checked. A decision asked without `--approves` on or after
    `APPROVES_FROM` refuses, and the refusal names `--approves` and the cutoff. So does one whose ask is
    backfilled (`"backfilled": true`, written by `DECISION_BACKFILL=1`) or has no `ts` that reads as a
-   time: its stamp cannot show it came before the cutoff. A backfilled answer never counts as recorded
-   before the commit (nor before a seal or a revise): its stamp was set by hand. The ledger writer
+   time: its stamp cannot show it came before the cutoff. The latest answer before the commit (or the seal, or the
+   revise) decides, and a backfilled answer never approves: its stamp was set by hand. A later
+   backfilled "no" still stops an earlier "yes". The ledger writer
    marks a row backfilled only under `DECISION_BACKFILL=1`; a stamp set by `DECISION_TS` or
    `DECISION_NOW` without it is not marked, and this gate cannot tell it from the clock (work order BK8). An assumed answer (unattended mode,
    [PROJECT-TEAM.md](./PROJECT-TEAM.md), "Unattended mode") is the PM's, not the owner's: a latest
