@@ -2132,6 +2132,24 @@
    "enforcer": "prompt",
    "proof": "prompt only: no tool, hook or review brief checks it",
    "note": "0.18.13, the spend gauge (a stopgap until the platform shows an agent its own spend)"
+  },
+  {
+   "id": "bakehouse-change-85",
+   "file": "commands/change.md",
+   "sentences": [
+    "A decision asked without `--approves` approves (answered `agreed: true`) only when it was asked before 2026-12-07 (`APPROVES_FROM` in `runtime/predict-gate.py`) and is not backfilled; one asked on or after that day, backfilled, or with no readable `ts` refuses: ask with `--approves`."
+   ],
+   "enforcer": "code",
+   "proof": "test_trailer_cutoff.TrailerCutoff.test_a_backfilled_plain_ask_dated_before_the_cutoff_refuses"
+  },
+  {
+   "id": "bakehouse-change-86",
+   "file": "commands/change.md",
+   "sentences": [
+    "A backfilled answer never counts as recorded before the commit."
+   ],
+   "enforcer": "code",
+   "proof": "test_trailer_cutoff.TrailerCutoff.test_an_ask_with_approves_whose_only_approving_answer_is_backfilled_refuses"
   }
  ],
  "notRules": [
