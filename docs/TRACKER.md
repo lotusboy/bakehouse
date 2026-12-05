@@ -109,3 +109,16 @@ mustNotMove: test_rules_register.*, test_team_roles.*
 decided: owner, 2026-12-05
 serves: committed drivers keep working across upgrades in every project that uses bakehouse; 1 of 1 pinned driver reported, and every brief bakehouse writes today.
 ground: "commands/change.md" "commands/refactor.md" "skills/pm/SKILL.md" "runtime/bakehouse_record.py" "runtime/tests/"
+
+## BK8: a decision's hand-set time stamp marks its row as backfilled
+
+id: BK8
+need: decision.py marks every ask, answer and outcome row whose stamp was set by hand (DECISION_TS or DECISION_NOW) as backfilled, as spend.py already does for SPEND_TS; it refuses a DECISION_TS that does not read as a time; and an answer whose ask has an unreadable stamp no longer makes `decision.sh answer` exit 1 after writing its row.
+evidence: 2026-12-05, B1's review and its altitude check (record folder runs/2026-12-05-B1-step1-review, architect.md): `stamp()` returns DECISION_TS whenever it is set, with or without DECISION_BACKFILL=1 (runtime/decision.py:91-92), and `now()` returns DECISION_NOW (:85-88), which no doc names; neither marks the row. A new plain ask stamped `DECISION_TS=2026-12-04T09:00:00+00:00` passes B1's cutoff. `DECISION_TS=2026-12-08T25:00:00+00:00` is written with a valid id. decision.sh:28 says DECISION_TS is for backfill only; nothing enforces it. spend.py:452 marks a hand-set SPEND_TS as backfilled. `age_days` (decision.py:871) raises on an unreadable ask stamp.
+layer: runtime/decision.py `stamp()` and `now()`, the one writer of decision stamps (the altitude check found no other); decision.sh's header for the documented contract.
+gates: unit, test-moves, suite, home-scan
+expected: new tests, each a new key -> pass: an ask, an answer and an outcome written with DECISION_TS are marked backfilled; the same with DECISION_NOW; a DECISION_TS that does not read as a time is refused, with a new gate id (approved in decision d20261205-4ac00e) and its gate-table row; an answer to an ask with an unreadable stamp exits 0. The altitude check measured 0 failures in 239 existing tests with the mark (its variant C).
+mustNotMove: test_decision_ledger.*, test_decision_hand_made_rows.*, test_regression_decisions.*, test_altitude_triggers.*, test_answer_options.*, test_confidence_why.*, test_outcome_prompt.*, test_status.*
+decided: owner, 2026-12-05 (decision d20261205-4ac00e: the writer half of the fix for B1's review finding F1, released together with B1)
+serves: only an owner's answer recorded at the real time can approve an exception, in the 2 projects that use bakehouse; 2 of 2 unmarked ways to set a decision's stamp by hand.
+ground: "runtime/decision.py" "runtime/decision.sh" "runtime/tests/" "docs/"
