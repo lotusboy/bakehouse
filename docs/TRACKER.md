@@ -44,3 +44,16 @@ mustNotMove: test_rules_register.*, test_team_roles.*
 decided: owner, 2026-12-05
 serves: every PM session in the 2 projects that use bakehouse, and in bakehouse itself, carries the habit, so a routine stops living in one session's memory; 1 of 1 PM skill.
 ground: "skills/pm/SKILL.md" "runtime/rules.json" "runtime/tests/"
+
+## BK3: a work-order id that older commits already name is refused
+
+id: BK3
+need: preflight for `change <id>` refuses a work-order id that commit subjects named before the id's tracker item first appeared, naming those commits; `bakehouse setup` notes a tracker id form that already matches commit subjects, so a project picks a clean prefix before its first work order.
+evidence: 2026-12-05, bakehouse's own trial: the id form ^B[0-9]+$ matched old commit subjects that name B2 (6aad80d, a test class) and B3 (85d9765, a review finding); `bakehouse ground --not B1 runtime/tests/` counted "work orders B2, B3" that never existed, and a work order B2 would have adopted 6aad80d as its own. Found by hand; nothing in preflight or setup checks it. Today `team-preflight.py change` checks the id's form (check 2) and its reservation (check 7), not its history.
+layer: runtime/team-preflight.py, the `change` checks (beside check 7, `reserve.preflight`); runtime/bakehouse_setup.py for the setup note.
+gates: unit, test-moves, suite, home-scan
+expected: new tests, each a new key -> pass: an id named by a commit subject older than its tracker item fails preflight and names the commit; an id named only by commits after its item passes; an id no commit names passes; setup notes an id form that matches commit subjects, with a count, and says nothing when none match.
+mustNotMove: test_team_preflight.*, test_setup.*, test_lighter_setup.*, test_preflight_care_roots.*
+decided: owner, 2026-12-05
+serves: every project that uses bakehouse (the 2 projects and bakehouse itself) is stopped before a work order adopts commits that are not its own; 3 of 3 installs that run change.
+ground: "runtime/team-preflight.py" "runtime/bakehouse_setup.py" "runtime/tests/" "docs/PROJECT-TEAM.md"
