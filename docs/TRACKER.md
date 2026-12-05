@@ -17,3 +17,4 @@ ground: "runtime/predict-gate.py" "runtime/tests/" "docs/PREDICT-GATE.md"
 branch: fix/B1-trailer-cutoff
 BASE: 53863b1
 record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-05-B1-step1-review
+prediction: moves.prediction.json in the record folder, approved by the owner, 2026-12-05 (decision d20261205-b72f4a)
