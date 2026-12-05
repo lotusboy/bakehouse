@@ -49,7 +49,8 @@ folder's whole history); a top-level prediction or measured file removed (delete
 after that commit and absent at HEAD; a named baseline not committed before its prediction. A
 decision asked with an approving option (decision.sh ask --approves) approves only when its answer
 chose that option and its task is this work order; one asked without it keeps the older rule, an
-answer agreed true. With the binding's code roots (signal.codeRoots, else records.codeRoots), the code-order rules:
+answer agreed true, only when the ask is stamped before APPROVES_FROM (or its ts does not read as a time); one
+asked without it on or after APPROVES_FROM refuses. With the binding's code roots (signal.codeRoots, else records.codeRoots), the code-order rules:
 each code commit of the work order (the first tracker id in its subject) comes after its round's
 prediction commit and no later than that round's measurement, and none comes after the latest
 measured file's commit. Ordered by commit time; judged only for work orders with a round whose
@@ -114,6 +115,10 @@ DECISION_ID = re.compile(r"d\d{8}-[0-9a-f]{6}")
 # records made before /bakehouse:change said to commit the prediction first
 # keep their result. Move it to the day the install takes this change if that is later.
 ORDER_FROM = "2026-11-04"
+# A Prediction-approved trailer's decision asked without --approves keeps the older rule (an answer agreed true,
+# owner D1) only when the ask's own ts is before this instant; an ask on or after it refuses (work order B1). An
+# ask whose ts does not read as a time counts as before it. The owner may move it before release.
+APPROVES_FROM = "2026-12-07T00:00:00+00:00"
 ABSENT = object()
 
 
@@ -801,8 +806,8 @@ def approval(repo: Path, commit: str, decided: dict, wo: str) -> tuple[list, str
 
 def decision_refusal(decided: dict, i: str, wo: str, at, before: str = "the commit") -> str | None:
     """Why decision i does not approve an exception for work order wo at time at; None when it does
-    (D1: answered before at, with its approving option and asked for wo; an ask with no approving option:
-    answered agreed true; never an assumed answer, which is the PM's, not the owner's). Shared by close's
+    (D1: answered before at, with its approving option and asked for wo; an ask with no approving option, asked
+    before APPROVES_FROM: answered agreed true, and asked on or after it: refused; never an assumed answer, which is the PM's, not the owner's). Shared by close's
     trailers and by revise and retire. "Before" includes the same instant: every stamp is whole seconds, so an
     answer written just before the revise (or the commit) can carry its stamp."""
     d = decided.get(i)
@@ -815,6 +820,9 @@ def decision_refusal(decided: dict, i: str, wo: str, at, before: str = "the comm
     if last.get("assumed"):
         return f"decision {i}: an assumed yes, not the owner's"
     if ask.get("approves") is None:
+        if (asked := when(ask.get("ts"))) and asked >= datetime.datetime.fromisoformat(APPROVES_FROM):
+            return (f"decision {i} was asked without --approves on or after {APPROVES_FROM}, so it cannot "
+                    f"approve: ask one with --task {wo} --approves <option>")
         if last.get("agreed") is not True:
             return f"decision {i}: the latest answer before {before} is not agreed true"
         return None
