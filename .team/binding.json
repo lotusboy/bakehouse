@@ -1,7 +1,7 @@
 {
   "_about": "Repository facts for bakehouse's own work (dogfood trial, 2026-12). Records mode: run folders live in the records worktree, never in this repo.",
   "owned": true,
-  "tracker": {"file": "docs/TRACKER.md", "id": "^B[0-9]+$"},
+  "tracker": {"file": "docs/TRACKER.md", "id": "^(B1|BK[0-9]+)$"},
   "measure": {"commands": ["git log --no-merges --numstat -- runtime/{part}"]},
   "gates": {
     "byteIdentical": ".team/gates.json#gates",

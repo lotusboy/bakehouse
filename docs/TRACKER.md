@@ -1,6 +1,6 @@
 # Tracker
 
-bakehouse's own work orders (dogfood trial, 2026-12). Each item has the fields commands/change.md names.
+bakehouse's own work orders (dogfood trial, 2026-12). Ids are BK<n>; B1 is the only B id: old commit subjects already name B2 and B3. Each item has the fields commands/change.md names.
 
 ## B1: a Prediction-approved trailer needs a decision asked with --approves, from a cutoff date
 
@@ -32,9 +32,9 @@ disposition: disposition.md in the record folder.
 pull request: https://github.com/lotusboy/bakehouse/pull/1
 done: B1 done, 2026-12-05, awaiting close.
 
-## B2: the PM turns a repeated or slipped routine into code that stops on failure
+## BK2: the PM turns a repeated or slipped routine into code that stops on failure
 
-id: B2
+id: BK2
 need: the PM skill gives the PM a habit: a routine done by hand twice, or a step that slipped once, becomes a script or hook that runs it and stops on failure, proposed to the owner with its cost and why it is safe; the same for routing events (who is told, and when).
 evidence: 2026-12-05, the owner's own release routine: a history scan printed a hit and did not stop the push that followed, and a commit without its attribution line was caught only by hand before a push; both were steps retyped from the PM's memory. Turned into one script the same day, which refused all 4 planted faults. skills/pm/SKILL.md section 4 has "When findings repeat, build one mechanism" for review findings, and nothing for the PM's own routines.
 layer: skills/pm/SKILL.md, section 4 ("During a session"), and its entry in runtime/rules.json.
