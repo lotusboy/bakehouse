@@ -246,11 +246,11 @@ ground: "runtime/spend.py" "runtime/decision.py" "runtime/tests/"
 ## BK17: an unreadable DECISION_NOW stops with one line, not a traceback
 
 id: BK17
-need: decision.py's now() refuses a DECISION_NOW that does not read as a time with one plain line and a gate id, as stamp() refuses an unreadable DECISION_TS since BK8, instead of a Python traceback.
-evidence: 2026-12-06, BK8's first review, finding F3 (found by BK8's engineer and left out of BK8): runtime/decision.py:87, `DECISION_NOW=not-a-time decision.sh ask ...` ends in a ValueError traceback with no gate id; no row is written. DECISION_NOW is the test clock and no doc names it.
+need: decision.py's now() refuses a DECISION_NOW that does not read as a time with one plain line and a gate id, as stamp() refuses an unreadable DECISION_TS since BK8, instead of a Python traceback; and it holds DECISION_NOW to the same full form with a numeric zone as DECISION_TS, so a zone-less test clock is refused, not written.
+evidence: 2026-12-06, BK8's first review, finding F3 (found by BK8's engineer and left out of BK8): runtime/decision.py:87, `DECISION_NOW=not-a-time decision.sh ask ...` ends in a ValueError traceback with no gate id; no row is written. DECISION_NOW is the test clock and no doc names it. Also 2026-12-06, the owner's blind review of BK8's pull request #2, finding F2: DECISION_NOW=2026-12-04T09:00:00 (no zone) is taken by now() unchecked; the row is marked backfilled, so it never approves, but the ledger gets a stamp with no zone, which DECISION_TS refuses.
 layer: runtime/decision.py now().
 gates: unit, test-moves, suite, home-scan
-expected: new tests, each a new key -> pass: an unreadable DECISION_NOW is refused with its gate id and no traceback; a readable one works as today.
+expected: new tests, each a new key -> pass: an unreadable DECISION_NOW is refused with its gate id and no traceback; a DECISION_NOW with no zone, or ending in Z, is refused the same way; a full-form one works as today.
 mustNotMove: test_decision_ledger.*, test_gate_events.* (except its census, with the owner's yes for the new gate id)
 decided: PM, 2026-12-06, logged from BK8's review (finding F3, code BK8 did not change); a new gate id needs the owner's yes.
 serves: a mistyped test clock gives one plain line in every project's tests; 1 of 1 stamp variable that still tracebacks.
