@@ -229,3 +229,29 @@ mustNotMove: the BK12 and BK13 test keys.
 decided: owner, 2026-12-06; second delivery, after BK12 to BK14.
 serves: a community's fix for a tool gap reaches every other community through a release, and nobody waits for bakehouse to start; 3 local tools on trial in the first community today.
 ground: "runtime/" "docs/EXCHANGE.md" "docs/TOOLS.md"
+
+## BK16: a spend approval reads the latest answer the same way the gate does
+
+id: BK16
+need: spend.py's owner_decision_problem (the approval of a ceiling raise and of an over-ceiling close) refuses a decision whose latest answer is backfilled, and picks the latest answer by the same rule as predict-gate's decision_refusal (real answers by stamp; a hand-set answer by its place in its own writer's file), instead of the last answer in file read order.
+evidence: 2026-12-06, BK8's first review, finding F6: runtime/spend.py:336 takes `d["answers"][-1]`, the last answer in read order (the ledger, then each writer's file), and has no backfilled check; so a backfilled answer that chose the approving option approves a raise or an over-ceiling close, and in records format 2 an earlier real answer read last can beat a later one. predict-gate refuses both since BK8.
+layer: runtime/spend.py owner_decision_problem; the shared rule may belong in one place (decision.py) that both readers call: the change decides which, as the least change.
+gates: unit, test-moves, suite, home-scan
+expected: new tests, each a new key -> pass: a raise whose latest answer is backfilled is refused; an over-ceiling close the same; two real answers in two writers' files are ordered by stamp; a real approving answer written after a backfilled one in the same writer's file approves.
+mustNotMove: test_spend_and_save_report.*, test_spend_wave_raise.*, test_spend_close_over_ceiling.*, test_spend_review_fixes.*, test_spend_raise_autonomous.*
+decided: PM, 2026-12-06, logged from BK8's review (finding F6, out of BK8's layer); the owner ranks it.
+serves: only an owner's answer recorded at the real time can approve spending past a ceiling, in the 2 projects that use bakehouse; 1 of 2 approval readers left on the old rule after BK8.
+ground: "runtime/spend.py" "runtime/decision.py" "runtime/tests/"
+
+## BK17: an unreadable DECISION_NOW stops with one line, not a traceback
+
+id: BK17
+need: decision.py's now() refuses a DECISION_NOW that does not read as a time with one plain line and a gate id, as stamp() refuses an unreadable DECISION_TS since BK8, instead of a Python traceback.
+evidence: 2026-12-06, BK8's first review, finding F3 (found by BK8's engineer and left out of BK8): runtime/decision.py:87, `DECISION_NOW=not-a-time decision.sh ask ...` ends in a ValueError traceback with no gate id; no row is written. DECISION_NOW is the test clock and no doc names it.
+layer: runtime/decision.py now().
+gates: unit, test-moves, suite, home-scan
+expected: new tests, each a new key -> pass: an unreadable DECISION_NOW is refused with its gate id and no traceback; a readable one works as today.
+mustNotMove: test_decision_ledger.*, test_gate_events.* (except its census, with the owner's yes for the new gate id)
+decided: PM, 2026-12-06, logged from BK8's review (finding F3, code BK8 did not change); a new gate id needs the owner's yes.
+serves: a mistyped test clock gives one plain line in every project's tests; 1 of 1 stamp variable that still tracebacks.
+ground: "runtime/decision.py" "runtime/tests/"
