@@ -25,11 +25,11 @@
 #   decision.sh review [--repo R] [--since DATE] [--md]
 #   decision.sh render [--repo R]                    # regenerate DECISIONS.md
 #
-# BACKFILL ONLY: DECISION_BACKFILL=1 DECISION_TS=<iso> marks the line backfilled and relaxes the
+# BACKFILL ONLY: DECISION_BACKFILL=1 DECISION_TS=2026-12-04T09:00:00+00:00 marks the line backfilled and relaxes the
 # required fields (confidence, evidence, options) that cannot be recovered after the fact.
 # A stamp set by hand (DECISION_TS or DECISION_NOW) marks every ask, answer and outcome backfilled,
-# with or without DECISION_BACKFILL; a DECISION_TS that does not read as a time is refused, and no row
-# is written (gate decision:stamp-not-a-time, BK8).
+# with or without DECISION_BACKFILL. A DECISION_TS that is not a full date and time with a zone, in that
+# form, is refused and no row is written (gate decision:stamp-not-a-time, BK8); `unattended stop` is always taken.
 # Defaults: runtime/decision-config.json; per project: .team/decision-config.json.
 set -euo pipefail
 command -v python3 >/dev/null 2>&1 || { echo "$(basename "$0"): python3 not found on PATH — this tool needs it (standard library only)." >&2; exit 127; }

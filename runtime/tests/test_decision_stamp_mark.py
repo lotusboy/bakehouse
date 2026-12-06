@@ -83,6 +83,28 @@ class StampMark(tdl.Ledger):
                          "--evidence-kind", "measured", "--evidence", "WIP.md", *self.grounded)
         self.assertFalse(self.decisions.exists() and self.decisions.read_text().strip(), "no row is written")
 
+    def refused_forms(self, *forms):
+        for form in forms:
+            self.env["DECISION_TS"] = form
+            self.refused("decision:stamp-not-a-time", "ask", "--category", "spend", "--question", "Run it?",
+                         "--option", "yes", "--option", "no", "--recommendation", "yes", "--confidence", "0.9",
+                         "--evidence-kind", "measured", "--evidence", "WIP.md", *self.grounded)
+        self.assertFalse(self.decisions.exists() and self.decisions.read_text().strip(), "no row is written")
+
+    def test_r1_a_decision_ts_with_no_zone_is_refused(self):
+        # the owner's decision d20261206-88d56a: the full form with a zone; with none, each reader's zone moves it
+        self.refused_forms("2026-12-04T09:00:00")
+
+    def test_r5_a_date_only_a_space_or_no_seconds_decision_ts_is_refused(self):
+        self.refused_forms("2026-12-04", "2026-12-04 09:00:00+00:00", "2026-12-04T09:00+00:00")
+
+    def test_r6_unattended_start_refuses_an_unreadable_decision_ts(self):
+        # only stop is taken unchecked (F4); start's row gives unattended()'s "since", so it must read as a time
+        self.settings(enabled=True)
+        self.env["DECISION_TS"] = "not-a-time"
+        self.refused("decision:stamp-not-a-time", "unattended", "start", "--why", "owner said unattended")
+        self.assertFalse(self.decisions.exists() and self.decisions.read_text().strip(), "no row is written")
+
 
 def load_tests(loader, tests, pattern):
     """Only this file's own tests: the fixture's module holds the other decision tests."""

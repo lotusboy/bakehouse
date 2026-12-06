@@ -41,15 +41,17 @@ def refusal(*answers, at=AT, before="the commit"):
                                          at, before=before)
 
 
-def through_decisions(alpha, beta):
+def through_decisions(alpha, beta, legacy=None):
     """F1 (BK8's review): judge through decision.decisions() over a records-format-2 ledger, the legacy ledger and
-    two writers' files, so each answer's file is the reader's own, not built by hand."""
+    two writers' files, so each answer's file is the reader's own, not built by hand. With legacy, the ask and those
+    answers go in the legacy ledger file instead of alpha's (R4)."""
     import decision
     with tempfile.TemporaryDirectory() as d:
         files = [Path(d) / "ledger.jsonl", Path(d) / "alpha.jsonl", Path(d) / "beta.jsonl"]
         ask = {"kind": "ask", "id": DID, "ts": ASKED, "task": "T7", "options": ["yes", "no"],
                "recommendation": "yes", "approves": "yes", "blind": False, "autonomous": False}
-        for f, rows in zip(files, ([], [ask, *alpha], beta)):
+        first = ([ask, *legacy], alpha, beta) if legacy is not None else ([], [ask, *alpha], beta)
+        for f, rows in zip(files, first):
             f.write_text("".join(json.dumps(r) + "\n" for r in rows))
 
         class Project:
@@ -135,6 +137,17 @@ class LedgerOrder(unittest.TestCase):
 
     def test_f2_a_backfilled_latest_answer_names_a_new_decision_or_the_same_writer(self):
         why = refusal(answer("2026-12-08T10:00:00+00:00", "no", backfilled=True)) or ""
+        self.assertIn("ask a new decision, or record the owner's answer again from the same writer", why)
+
+    def test_r4_through_decisions_a_backfilled_no_in_the_legacy_file_is_not_overridden_by_a_real_yes_in_the_first_writers_file(self):
+        # the legacy ledger file is a file of its own: a later real yes in the first writer's file does not decide
+        why = through_decisions([answer("2026-12-08T12:00:00+00:00", "yes")], [],
+                                legacy=[answer("2026-12-08T10:00:00+00:00", "no", backfilled=True)])
+        self.assertIn(BACKFILLED, why or "")
+
+    def test_r7_an_unreadable_latest_answer_names_a_new_decision_or_the_same_writer(self):
+        why = refusal(answer("2026-12-08T25:00:00+00:00", "no")) or ""
+        self.assertIn("has no ts that reads as a time", why)
         self.assertIn("ask a new decision, or record the owner's answer again from the same writer", why)
 
 if __name__ == "__main__":

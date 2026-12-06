@@ -88,14 +88,14 @@ def now():
     return datetime.datetime.now().astimezone()
 
 
-STAMP_FORM = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})?")
+STAMP_FORM = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})")
 
 
 def stamp(check=True):
-    """The row's ts: DECISION_TS when it is set, else now(). A DECISION_TS that is not a calendar date and time in
-    the form 2026-12-04T09:00:00+00:00 is refused before any row is written (BK8): a compact or week form reads as
-    a time but gives a decision id no trailer can cite. check=False only for `unattended stop`, which is always
-    taken."""
+    """The row's ts: DECISION_TS when it is set, else now(). A DECISION_TS that is not a calendar date and time with
+    a zone, in the form 2026-12-04T09:00:00+00:00, is refused before any row is written (BK8): a compact or week
+    form reads as a time but gives a decision id no trailer can cite, and a stamp with no zone is a different instant
+    on each reader's machine. check=False only for `unattended stop`, which is always taken."""
     ts = os.environ.get("DECISION_TS")
     if ts:
         if check:
