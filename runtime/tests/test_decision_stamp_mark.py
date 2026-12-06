@@ -98,6 +98,17 @@ class StampMark(tdl.Ledger):
     def test_r5_a_date_only_a_space_or_no_seconds_decision_ts_is_refused(self):
         self.refused_forms("2026-12-04", "2026-12-04 09:00:00+00:00", "2026-12-04T09:00+00:00")
 
+    def test_blind_f1_decision_backfill_alone_marks_the_ask_the_answer_and_the_outcome(self):
+        # the flag marks a row on its own: here no stamp is set by hand, so only DECISION_BACKFILL can mark it
+        rows = self.three_rows({"DECISION_BACKFILL": "1"})
+        self.assertEqual([(r["kind"], r.get("backfilled")) for r in rows],
+                         [("ask", True), ("answer", True), ("outcome", True)])
+        self.assertTrue(all(r["ts"] != OLD for r in rows), "the real clock, not a hand-set stamp")
+
+    def test_blind_f3_a_decision_ts_with_a_z_zone_is_refused(self):
+        # Python 3.10 cannot read Z and 3.11+ can: refused everywhere, so the answer does not depend on the machine
+        self.refused_forms("2026-12-04T09:00:00Z")
+
     def test_r6_unattended_start_refuses_an_unreadable_decision_ts(self):
         # only stop is taken unchecked (F4); start's row gives unattended()'s "since", so it must read as a time
         self.settings(enabled=True)
