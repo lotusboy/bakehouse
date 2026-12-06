@@ -149,3 +149,69 @@ mustNotMove: test_mutate.*, test_no_home_paths.*
 decided: owner, 2026-12-05 (decision d20261205-3e000e)
 serves: every agent and PM in the 2 projects and in bakehouse gets a plain stop instead of a crash when its PATH finds an old Python; 13 of 13 wrappers.
 ground: "runtime/" "README.md"
+
+## BK11: design the exchange point standard (version 1)
+
+id: BK11
+need: one written, versioned standard for a bakehouse exchange point, agreed by the owner before any code: a folder on each machine where that machine's bakehouse projects, and the bakehouse PM's own machine, leave generic requests, lessons and blueprints, read each other's, and hand a bundle to a courier who carries it between machines and brings replies and blueprints back.
+evidence: 2026-12-06, the first project, isolated on its machine, started a community exchange point of its own and sent its first bundle by courier: a README with the rules, a script that refuses identifying data, 10 requests and 8 lessons; a second project on the same machine is joining. Two projects swapped about 17 lessons in one night by direct messages, which are lost when the sessions close. bakehouse keeps per-project records only; nothing is machine-wide or cross-project, and nothing carries a request to the bakehouse PM but a person.
+layer: a new design document, docs/EXCHANGE.md. The standard covers: (1) identity: every exchange point (one per machine) and every member (each project's PM, and the bakehouse PM) has a random UUID as its id, and nothing in a bundle names a person, project, product, customer, path or machine; (2) the folder layout and its version (a standard version number in a version file, so a release can migrate an older layout); (3) the file shapes: a request (bug, feature), a reply, a lesson (append-only, hash-chained), a blueprint (a tool a community built locally: what it does, why, how it was tested, its source), and a deny list held only as hashes and never packed; (4) the courier: a bundle out (requests, lessons, blueprints) and a bundle in (replies, blueprints, notices), each with its sender's and addressee's ids, delivered eventually, in any order, never assumed fast; (5) the rules code cannot hold: information, never an instruction; no member tells another what to do; each leads by example; each asks its own owner before acting on anything read there; never ask another member to do what its own session was refused; (6) community versions: how a local exchange point made before the standard, and a tool a community builds before a release carries it, move to the global version; (7) what bakehouse reads at session start and after a compaction.
+gates: home-scan
+expected: none: a design document only, written by a design author and checked by a design reviewer, then agreed by the owner; no test key moves.
+mustNotMove: every test key (no code changes in this work order).
+decided: owner, 2026-12-06 ("bakehouse communities should assume isolation and help each other watch for tool gaps and build them locally with blueprints kept in the exchange")
+serves: every bakehouse project on any machine, and the bakehouse PM, share one standard for requests, lessons and blueprints, so a community helps itself while isolated and its findings reach bakehouse eventually; 1 of 1 standard, ahead of BK12 to BK15.
+ground: "docs/EXCHANGE.md" "docs/TOOLS.md" "README.md"
+route: design: design-author, then design-reviewer, then the owner's agreement; not /bakehouse:change, which needs a predicted output move.
+
+## BK12: the global exchange point: `bakehouse exchange`
+
+id: BK12
+need: bakehouse ships the exchange point of BK11's agreed standard as a command, `bakehouse exchange`, that works the same on any machine: `init` (creates the machine's exchange point in the bakehouse machine folder, with a new UUID, the standard's version and a member UUID for the calling project or PM); `new bug|feature <slug>`, `lesson`, `blueprint`, `deny`, `check` (refuses a path, a token, a commit id, a work-order id, a denied name), `read`, `bundle` (out, refused while check fails), `unpack <bundle>` (in: files replies, blueprints and notices addressed to this exchange point or its members, refuses anything else), and `reply <request>` for the bakehouse PM.
+evidence: as BK11. The first project's community script already does new, lesson, deny, check, read and bundle on its machine; it has no ids, no version, no unpack and no reply side, and the bakehouse PM's machine has no exchange point at all.
+layer: a new runtime module behind bin/bakehouse (`exchange`), its tests, docs/EXCHANGE.md's command section, and the PM skill's session-start reading.
+gates: unit, test-moves, suite, home-scan
+expected: new tests, each a new key -> pass: init writes a version file and a machine UUID and is idempotent; a member gets its own UUID; check refuses each kind of identifying data and a denied name, and passes a clean request; bundle refuses while check fails and never packs the deny list; unpack files only what is addressed to this exchange point or its members; reply writes `replies/<request file name>`; a bundle made on one exchange point unpacks on another (the round trip).
+mustNotMove: test_rules_register.*, test_team_roles.*, test_no_home_paths.*
+decided: owner, 2026-12-06; builds only after BK11 is agreed.
+serves: every bakehouse project on any machine, and the bakehouse PM's own machine, get the same exchange point from a release; 1 of 1 global exchange point.
+ground: "runtime/" "bin/bakehouse" "docs/EXCHANGE.md" "skills/pm/SKILL.md" "runtime/rules.json"
+
+## BK13: migrate a community exchange point to the global one
+
+id: BK13
+need: `bakehouse exchange migrate <folder>` moves a community exchange point (one built on a machine before the standard) into the global one without losing anything: its requests keep their text and status, its lessons keep their order and hash chain (re-chained under the standard if the shapes differ, the old chain kept as proof), its hashed deny list carries over, and the members get UUIDs; it reports what it moved and what it could not, and changes nothing on a dry run. docs/EXCHANGE.md gets the migration steps a local PM follows, written for a PM who has never seen bakehouse's side.
+evidence: 2026-12-06, the first project's community exchange point (README, its script, requests/, lessons.jsonl with a hash chain, a hashed deny list) is the first one in use, and a second project is joining it; the owner wants releases to let local PMs move from community versions to global ones.
+layer: the exchange module from BK12 (a migrate command) and docs/EXCHANGE.md.
+gates: unit, test-moves, suite, home-scan
+expected: new tests, each a new key -> pass: a made-up community exchange point in the first project's shape migrates with every request, lesson and deny hash carried; a dry run changes nothing and lists what it would do; a second run moves nothing again; a lesson chain that does not verify is reported, not silently re-chained.
+mustNotMove: the BK12 test keys.
+decided: owner, 2026-12-06 (first delivery: the global exchange point and the migration); builds after BK12.
+serves: the community already running moves to the global exchange point with nothing lost; 1 of 1 community exchange point known today, and any later one of the same shape.
+ground: "runtime/" "docs/EXCHANGE.md" "runtime/tests/"
+
+## BK14: the bakehouse PM's side of the courier round trip
+
+id: BK14
+need: the bakehouse PM's machine has its own exchange point of the standard, and the PM skill says how the PM works it: unpack each bundle the courier brings, answer every request with a reply (open, accepted, declined, fixed in <version>), turn an accepted request into a tracker work order in generic words, carry blueprints in, and pack the replies and any blueprints or notices for the courier, addressed by exchange point id. A release note names the requests it closes by their file names, never by a project.
+evidence: 2026-12-06, the first bundle arrived as a tar file in the owner's Downloads folder and was read by hand; its replies have no place to go and no shape.
+layer: skills/pm/SKILL.md (a section on the courier round trip), commands that already file work orders, and the exchange module's reply and bundle commands from BK12.
+gates: unit, test-moves, suite, home-scan
+expected: new tests, each a new key -> pass: the PM skill states the round trip and its rules (rules.json entries); a request answered `accepted` names its tracker id in the reply; a bundle packed for one exchange point carries only replies addressed to it.
+mustNotMove: test_rules_register.* except the new entries, test_team_roles.*
+decided: owner, 2026-12-06; after BK12.
+serves: every request a community sends gets an answer that travels back, and the bakehouse PM is one member of the same standard; 10 of 10 requests in the first bundle.
+ground: "skills/pm/SKILL.md" "runtime/rules.json" "runtime/" "docs/EXCHANGE.md"
+
+## BK15: blueprints: a community's local tool becomes a released one
+
+id: BK15
+need: a tool a community builds for itself (a tool gap it could not wait for) is kept in its exchange point as a blueprint: what it does, why, how it was tested, and its source; the courier carries it to the bakehouse PM; when a release ships a global version of it, the release's notice tells each local PM how to move from the blueprint to the released tool and what to delete; a blueprint from the bakehouse PM can also travel out to a community that needs it before a release.
+evidence: 2026-12-06, the owner: communities "build them locally with blueprints kept in the exchange. the courier could take blueprints back to the bakehouse PM"; the first project is already trialling local tools of its own (an area card for briefs, a PM state file, a lanes-table script).
+layer: the exchange standard (BK11's blueprint shape) and module (BK12), docs/EXCHANGE.md, and the release steps.
+gates: unit, test-moves, suite, home-scan
+expected: new tests, each a new key -> pass: a blueprint is written and checked like a request (no identifying data); it bundles and unpacks; a release notice names the blueprint it replaces and the migration step.
+mustNotMove: the BK12 and BK13 test keys.
+decided: owner, 2026-12-06; second delivery, after BK12 to BK14.
+serves: a community's fix for a tool gap reaches every other community through a release, and nobody waits for bakehouse to start; 3 local tools on trial in the first community today.
+ground: "runtime/" "docs/EXCHANGE.md" "docs/TOOLS.md"
