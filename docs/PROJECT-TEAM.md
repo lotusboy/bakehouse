@@ -1726,6 +1726,7 @@ refusals can be counted per tool and per check. The event is ops-event.sh's, wit
 | `decision:evidence-kind` | decision.sh | `--evidence-kind` missing or unknown |
 | `decision:evidence` | decision.sh | `--evidence` missing |
 | `decision:id-exists` | decision.sh | the id is already in the ledger |
+| `decision:stamp-not-a-time` | decision.sh | `DECISION_TS` does not read as a time |
 | `decision:read-required` | decision.sh | no `--read` for a category that needs one |
 | `decision:read-file` | decision.sh | a `--read` path is not a file |
 | `decision:read-report` | decision.sh | a `--read` file is an agent's record, not the source |

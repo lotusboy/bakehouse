@@ -27,6 +27,9 @@
 #
 # BACKFILL ONLY: DECISION_BACKFILL=1 DECISION_TS=<iso> marks the line backfilled and relaxes the
 # required fields (confidence, evidence, options) that cannot be recovered after the fact.
+# A stamp set by hand (DECISION_TS or DECISION_NOW) marks every ask, answer and outcome backfilled,
+# with or without DECISION_BACKFILL; a DECISION_TS that does not read as a time is refused, and no row
+# is written (gate decision:stamp-not-a-time, BK8).
 # Defaults: runtime/decision-config.json; per project: .team/decision-config.json.
 set -euo pipefail
 command -v python3 >/dev/null 2>&1 || { echo "$(basename "$0"): python3 not found on PATH — this tool needs it (standard library only)." >&2; exit 127; }

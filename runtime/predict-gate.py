@@ -51,7 +51,8 @@ decision asked with an approving option (decision.sh ask --approves) approves on
 chose that option and its task is this work order; one asked without it keeps the older rule, an
 answer agreed true, only when the ask is stamped before APPROVES_FROM and is not backfilled; one asked
 without it on or after APPROVES_FROM, backfilled, or with no ts that reads as a time refuses. The latest
-answer before the commit decides, and a backfilled one never approves. With the binding's code roots (signal.codeRoots, else records.codeRoots), the code-order rules:
+answer before the commit decides, and a backfilled one never approves; a backfilled answer, or one with no ts
+that reads as a time, is the latest unless a real answer comes after it in its own ledger file (BK8). With the binding's code roots (signal.codeRoots, else records.codeRoots), the code-order rules:
 each code commit of the work order (the first tracker id in its subject) comes after its round's
 prediction commit and no later than that round's measurement, and none comes after the latest
 measured file's commit. Ordered by commit time; judged only for work orders with a round whose
@@ -811,15 +812,24 @@ def decision_refusal(decided: dict, i: str, wo: str, at, before: str = "the comm
     (D1: answered before at, with its approving option and asked for wo; an ask with no approving option, asked
     before APPROVES_FROM: answered agreed true, and asked on or after it, backfilled, or with no readable ts: refused;
     never an assumed answer, which is the PM's, not the owner's; the latest answer decides, and a backfilled one
-    never approves). Shared by close's trailers and by revise and retire. "Before" includes the same instant: every stamp is whole seconds, so an
+    never approves; which answer is the latest: the owner's rule d20261206-b1cfb4, below). Shared by close's trailers and by revise and retire. "Before" includes the same instant: every stamp is whole seconds, so an
     answer written just before the revise (or the commit) can carry its stamp."""
     d = decided.get(i)
     if not d:
         return f"decision {i} is not in the decision ledger"
-    prior = sorted(((t, a) for a in d["answers"] if (t := when(a.get("ts"))) and t <= at), key=lambda p: p[0])
+    # the latest answer (the owner's rule, d20261206-b1cfb4; B1's F10, F11, F13): real answers keep their stamp order
+    # (ties in ledger order) and count when stamped before at. A hand-set answer (backfilled, or with no ts that reads
+    # as a time) counts whatever its stamp says, and only a counted real answer written after it in the same ledger
+    # file decides over it; otherwise it is the latest. decision.decisions gives each answer its file ("_file", in
+    # memory only); a row without one is in the one file.
+    ans = d["answers"]
+    hand = [n for n, a in enumerate(ans) if a.get("backfilled") or not when(a.get("ts"))]
+    real = [n for n, a in enumerate(ans) if n not in hand and when(a["ts"]) <= at]
+    left = [n for n in hand if not any(m > n and ans[m].get("_file", 0) == ans[n].get("_file", 0) for m in real)]
+    prior = [ans[n] for n in left] or [ans[n] for n in sorted(real, key=lambda n: when(ans[n]["ts"]))]
     if not prior:
         return f"decision {i} has no answer recorded before {before}"
-    ask, last = d["ask"], prior[-1][1]
+    ask, last = d["ask"], prior[-1]
     if last.get("assumed"):
         return f"decision {i}: an assumed yes, not the owner's"
     # a backfilled answer's stamp was set by hand, so it cannot show it came before at: the latest answer still
@@ -827,6 +837,9 @@ def decision_refusal(decided: dict, i: str, wo: str, at, before: str = "the comm
     if last.get("backfilled"):
         return (f"decision {i}: its latest answer before {before} is backfilled, so it cannot show it came before "
                 f"{before}: record the owner's answer again")
+    if not when(last.get("ts")):
+        return (f"decision {i}: its latest answer before {before} has no ts that reads as a time, so it cannot show "
+                f"it came before {before}: record the owner's answer again")
     if ask.get("approves") is None:
         if (asked := when(ask.get("ts"))) and asked >= datetime.datetime.fromisoformat(APPROVES_FROM):
             return (f"decision {i} was asked without --approves on or after {APPROVES_FROM}, so it cannot "

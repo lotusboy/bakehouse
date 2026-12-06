@@ -1,0 +1,81 @@
+"""Work order BK8, the writer half: a decision row whose stamp was set by hand is marked backfilled. DECISION_TS and
+DECISION_NOW each set a row's stamp by hand, so an ask, an answer (an assumed one too) and an outcome written with
+either carry "backfilled": true, as spend.py marks a row whose SPEND_TS is set. A DECISION_TS that does not read as
+a time is refused before any row is written (gate decision:stamp-not-a-time). An answer to an ask whose stamp does
+not read as a time (a row written before this check, or by hand) exits 0 after writing its row.
+Uses test_decision_ledger's fixture; only the tests defined here run from this file.
+"""
+import json
+import unittest
+
+import test_decision_ledger as tdl
+
+OLD = "2026-12-04T09:00:00+00:00"
+BAD = "2026-12-08T25:00:00+00:00"
+
+
+class StampMark(tdl.Ledger):
+    def setUp(self):
+        super().setUp()
+        self.env.pop("DECISION_NOW", None)  # the fixture's clock is itself a hand-set stamp; each test sets its own
+
+    def three_rows(self, env):
+        """An ask, an answer and an outcome, each written with env; their rows."""
+        args = ["ask", "--category", "spend", "--question", "Run it?", "--option", "yes", "--option", "no",
+                "--recommendation", "yes", "--confidence", "0.9", "--evidence-kind", "measured", "--evidence",
+                "WIP.md", *self.grounded]
+        did = self.run_(*args, env=env).stdout.strip()
+        self.run_("answer", did, "--choice", "yes", env=env)
+        self.run_("outcome", did, "--verdict", "held", "--by", "the run", env=env)
+        return self.rows()
+
+    def test_an_ask_an_answer_and_an_outcome_written_with_decision_ts_are_marked_backfilled(self):
+        rows = self.three_rows({"DECISION_TS": OLD})
+        self.assertEqual([(r["kind"], r["ts"], r.get("backfilled")) for r in rows],
+                         [("ask", OLD, True), ("answer", OLD, True), ("outcome", OLD, True)])
+
+    def test_an_ask_an_answer_and_an_outcome_written_with_decision_now_are_marked_backfilled(self):
+        rows = self.three_rows({"DECISION_NOW": OLD})
+        self.assertEqual([(r["kind"], r["ts"], r.get("backfilled")) for r in rows],
+                         [("ask", OLD, True), ("answer", OLD, True), ("outcome", OLD, True)])
+
+    def test_rows_written_at_the_real_clock_are_not_marked(self):
+        rows = self.three_rows({})
+        self.assertEqual([r.get("backfilled") for r in rows], [None, None, None])
+
+    def test_an_assumed_answer_written_with_a_hand_set_stamp_is_marked_backfilled(self):
+        did = self.ask()
+        self.settings(enabled=True)
+        self.run_("unattended", "start", "--why", "owner said unattended")
+        self.run_("answer", did, "--assumed", "--est-tokens", "0", env={"DECISION_NOW": OLD})
+        last = self.rows()[-1]
+        self.assertEqual((last["kind"], last.get("assumed"), last.get("backfilled")), ("answer", True, True))
+
+    def test_a_decision_ts_that_does_not_read_as_a_time_is_refused_with_its_gate_id(self):
+        self.env["DECISION_TS"] = BAD
+        p = self.refused("decision:stamp-not-a-time", "ask", "--category", "spend", "--question", "Run it?",
+                         "--option", "yes", "--option", "no", "--recommendation", "yes", "--confidence", "0.9",
+                         "--evidence-kind", "measured", "--evidence", "WIP.md", *self.grounded)
+        self.assertIn(f"DECISION_TS {BAD} does not read as a time", p.stderr)
+        self.assertFalse(self.decisions.exists() and self.decisions.read_text().strip(), "no row is written")
+
+    def test_an_answer_to_an_ask_with_an_unreadable_stamp_exits_0(self):
+        self.decisions.parent.mkdir(parents=True, exist_ok=True)
+        did = "d20261208-bbbbb5"
+        with self.decisions.open("a") as f:  # the row decision.sh wrote for DECISION_TS=BAD before BK8
+            f.write(json.dumps({"kind": "ask", "id": did, "ts": BAD, "category": "spend", "question": "Run it?",
+                                "options": ["yes", "no"], "recommendation": "yes", "confidence": 0.9,
+                                "blind": False, "autonomous": False}) + "\n")
+        p = self.run_("answer", did, "--choice", "yes", ok=False)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(self.rows()[-1]["kind"], "answer")
+
+
+def load_tests(loader, tests, pattern):
+    """Only this file's own tests: the fixture's module holds the other decision tests."""
+    names = [n for n in StampMark.__dict__ if n.startswith("test_")]
+    return unittest.TestSuite(StampMark(n) for n in sorted(names))
+
+
+if __name__ == "__main__":
+    unittest.main()

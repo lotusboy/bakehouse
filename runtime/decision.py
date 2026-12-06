@@ -89,7 +89,23 @@ def now():
 
 
 def stamp():
-    return os.environ.get("DECISION_TS") or now().isoformat(timespec="seconds")
+    """The row's ts: DECISION_TS when it is set, else now(). A DECISION_TS that does not read as a time is refused
+    before any row is written (BK8)."""
+    ts = os.environ.get("DECISION_TS")
+    if ts:
+        try:
+            datetime.datetime.fromisoformat(ts)
+        except ValueError:
+            fail(f"DECISION_TS {ts} does not read as a time: give it as 2026-12-04T09:00:00+00:00",
+                 "decision:stamp-not-a-time")
+        return ts
+    return now().isoformat(timespec="seconds")
+
+
+def hand_set():
+    """The stamp was set by hand (DECISION_TS or DECISION_NOW), so the row is marked backfilled, as spend.py marks
+    a row whose SPEND_TS is set (BK8)."""
+    return bool(os.environ.get("DECISION_TS") or os.environ.get("DECISION_NOW"))
 
 
 def backfill():
@@ -121,8 +137,10 @@ def name_of(project):
 
 
 def decisions(project):
-    """(decision id -> {ask, answers, outcomes}, the ledger file) for the project; read by predict-gate."""
-    return fold(read_events(project)), project.decisions_ledger
+    """(decision id -> {ask, answers, outcomes}, the ledger file) for the project; read by predict-gate. Each answer
+    carries "_file", its file's place in read order (0 the ledger, then each writer's file), for predict-gate's
+    latest-answer rule (BK8, d20261206-b1cfb4): in memory only; nothing writes these rows back."""
+    return fold(read_events(project, files=True)), project.decisions_ledger
 
 
 def merge(base, over):
@@ -178,13 +196,14 @@ def proper_fix(text, strict=True):
     fail(f"--proper-fix {text!r}: give yes, or no: <the proper fix>", "decision:proper-fix")
 
 
-def read_events(project, keep_undated=False):
+def read_events(project, keep_undated=False, files=False):
     """Every event, from the ledger's files in read order (locator.ledger_files): the ledger itself, then in
     records format 2 each writer's file. An ask with no ts (only a hand edit makes one) is skipped with a note, so
     it cannot stop a command after its row is written (0.18.20); keep_undated keeps it, for `bakehouse status`,
-    which names such a ledger as one it cannot read."""
+    which names such a ledger as one it cannot read. files: each answer carries "_file", its file's place in read
+    order (decisions(), for predict-gate only)."""
     rows = []
-    for p in project.read_files("decisions_ledger"):
+    for k, p in enumerate(project.read_files("decisions_ledger")):
         if not p.exists():
             continue
         for n, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
@@ -198,6 +217,8 @@ def read_events(project, keep_undated=False):
                         and not isinstance(row.get("ts"), str)):
                     print(f"decision: {p} line {n}: an ask with no ts; skipped", file=sys.stderr)
                     continue
+                if files and isinstance(row, dict) and row.get("kind") == "answer":
+                    row["_file"] = k
                 rows.append(row)
     return rows
 
@@ -376,7 +397,7 @@ def cmd_ask(a):
         ev["confidenceWhy"] = why
     if fix:
         ev["properFix"] = fix
-    if loose:
+    if loose or hand_set():
         ev["backfilled"] = True
     append(project, ev)
     outcome_line(a, earlier)
@@ -723,7 +744,7 @@ def cmd_answer(a):
              "decision:agreed")
     ev = {"kind": "answer", "id": a.id, "ts": stamp(), "choice": a.choice, "agreed": agreed,
           "notes": a.notes or None}
-    if backfill():
+    if backfill() or hand_set():
         ev["backfilled"] = True
     append(project, ev)
 
@@ -833,8 +854,11 @@ def answer_assumed(project, a, d):
     if not conf > band["above"]:
         fail(f"confidence {conf} is not above {band['above']} for a step of up to {band['maxTokens']:,} tokens:"
              " dig further, or park it for the owner", "decision:assumed-confidence")
-    append(project, {"kind": "answer", "id": a.id, "ts": stamp(), "choice": rec, "agreed": True,
-                     "notes": a.notes or None, "assumed": True, "estTokens": a.est_tokens})
+    ev = {"kind": "answer", "id": a.id, "ts": stamp(), "choice": rec, "agreed": True,
+          "notes": a.notes or None, "assumed": True, "estTokens": a.est_tokens}
+    if hand_set():
+        ev["backfilled"] = True
+    append(project, ev)
 
 
 def cmd_outcome(a):
@@ -845,7 +869,7 @@ def cmd_outcome(a):
         fail("--by (what showed it) is empty", "decision:by")
     ev = {"kind": "outcome", "id": a.id, "ts": stamp(), "verdict": a.verdict, "by": a.by,
           "pointer": a.pointer or None}
-    if backfill():
+    if backfill() or hand_set():
         ev["backfilled"] = True
     append(project, ev)
 
@@ -868,7 +892,12 @@ def effective(d):
 
 
 def age_days(ts, at):
-    t = datetime.datetime.fromisoformat(ts)
+    try:
+        t = datetime.datetime.fromisoformat(ts)
+    except (TypeError, ValueError):
+        # shortcut: an ask whose stamp does not read as a time (written before BK8, or by hand) weighs as asked
+        # now, so `answer` exits 0 after its row; upgrade when such asks are counted in the stats, not just survived
+        return 0.0
     if t.tzinfo is None:
         t = t.astimezone()
     return max(0.0, (at - t).total_seconds() / 86400)
