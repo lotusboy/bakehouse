@@ -116,6 +116,7 @@ id: BK8
 branch: fix/BK8-stamp-mark
 BASE: 591d6f9
 record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-06-BK8-step1-review
+prediction: moves.prediction.json (first round, 18 moves), approved by the owner, 2026-12-06 (decision d20261206-a524a8)
 need: decision.py marks every ask, answer and outcome row whose stamp was set by hand (DECISION_TS or DECISION_NOW) as backfilled, as spend.py already does for SPEND_TS; it refuses a DECISION_TS that does not read as a time; and an answer whose ask has an unreadable stamp no longer makes `decision.sh answer` exit 1 after writing its row.
 evidence: 2026-12-05, B1's review and its altitude check (record folder runs/2026-12-05-B1-step1-review, architect.md): `stamp()` returns DECISION_TS whenever it is set, with or without DECISION_BACKFILL=1 (runtime/decision.py:91-92), and `now()` returns DECISION_NOW (:85-88), which no doc names; neither marks the row. A new plain ask stamped `DECISION_TS=2026-12-04T09:00:00+00:00` passes B1's cutoff. `DECISION_TS=2026-12-08T25:00:00+00:00` is written with a valid id. decision.sh:28 says DECISION_TS is for backfill only; nothing enforces it. spend.py:452 marks a hand-set SPEND_TS as backfilled. `age_days` (decision.py:871) raises on an unreadable ask stamp.
 layer: runtime/decision.py `stamp()` and `now()`, the one writer of decision stamps (the altitude check found no other); decision.sh's header for the documented contract.
