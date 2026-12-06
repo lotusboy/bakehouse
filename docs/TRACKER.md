@@ -137,6 +137,8 @@ result commits: ee4fcc4 (code, docs and tests, seal-code), 31e5508 (fix1, seal-c
 result fix rounds: fix1 by the PM (F1, F2, F4 to F9 of the first review): 5 of 5 moves. fix2 by the PM (R1 to R7 of the re-check; the owner chose no reviewer, d20261206-effbe2): 5 of 5 moves, its evidence the mutant re-run. fix3 by the PM (the owner's blind review of pull request #2: F1 a test for DECISION_BACKFILL alone, F3 Z refused, F4 doc): 2 of 2 moves. Each: check PASS, 0 unpredicted, 0 must-not-move moved.
 found-not-fixed: F3 (an unreadable DECISION_NOW ends in a traceback) and the blind review's F2 (DECISION_NOW with no zone) are work order BK17; spend.py's reader of the latest answer, with no backfilled check, is work order BK16; the stop hook's gate-path check reads the main checkout, not the reviewed commit (the re-check's note), to be logged as its own work order.
 disposition: disposition.md in the record folder.
+pull request: https://github.com/lotusboy/bakehouse/pull/2
+done: BK8 done, 2026-12-06; closed, merged by pull request #2 (ed6d0b9), close --merged passed 2026-12-06 (with the owner's exception for one seal commit, decision d20261206-a9ef26). Release 0.18.43 (B1 and BK8) waits for the owner's yes.
 
 ## BK9: one owner decision closes every over-ceiling wave its question names
 
