@@ -70,6 +70,19 @@ class StampMark(tdl.Ledger):
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertEqual(self.rows()[-1]["kind"], "answer")
 
+    def test_f4_unattended_stop_is_taken_with_an_unreadable_decision_ts(self):
+        p = self.run_("unattended", "stop", env={"DECISION_TS": "not-a-time"}, ok=False)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual((self.rows()[-1]["kind"], self.rows()[-1]["action"]), ("unattended", "stop"))
+
+    def test_f5_a_compact_or_week_form_decision_ts_is_refused(self):
+        for form in ("20261204T090000Z", "2026-W49-5T09:00"):
+            self.env["DECISION_TS"] = form
+            self.refused("decision:stamp-not-a-time", "ask", "--category", "spend", "--question", "Run it?",
+                         "--option", "yes", "--option", "no", "--recommendation", "yes", "--confidence", "0.9",
+                         "--evidence-kind", "measured", "--evidence", "WIP.md", *self.grounded)
+        self.assertFalse(self.decisions.exists() and self.decisions.read_text().strip(), "no row is written")
+
 
 def load_tests(loader, tests, pattern):
     """Only this file's own tests: the fixture's module holds the other decision tests."""

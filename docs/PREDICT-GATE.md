@@ -473,9 +473,12 @@ stream's decision ledger, and cited on the commit that made the exception:
    stamp says, and only a real answer written after it in the same ledger file (in records format 2, the same
    writer's file) decides over it; otherwise it is the latest and refuses. So a later backfilled "no" still
    stops an earlier "yes", whatever its hand-set stamp says, and two answers in the same second keep their
-   ledger order. The ledger writer marks every row whose stamp is set by hand backfilled: under
-   `DECISION_BACKFILL=1`, `DECISION_TS` or `DECISION_NOW`; and it refuses a `DECISION_TS` that does not read
-   as a time (work order BK8). An assumed answer (unattended mode,
+   ledger order. The ledger writer marks every ask, answer and outcome row whose stamp is set by hand
+   backfilled: under `DECISION_BACKFILL=1`, `DECISION_TS` or `DECISION_NOW` (the unattended switch row is not
+   a decision row and is not marked); and it refuses a `DECISION_TS` that is not a date and time in the form
+   `2026-12-04T09:00:00+00:00`, except for `unattended stop`, which is always taken (work order BK8). The
+   refusal for a backfilled latest answer names its ways out: a new decision, or the owner's answer recorded
+   again from the same writer. An assumed answer (unattended mode,
    [PROJECT-TEAM.md](./PROJECT-TEAM.md), "Unattended mode") is the PM's, not the owner's: a latest
    answer that is assumed refuses, with the reason "an assumed yes, not the owner's". Git dates are
    written by the committer: the time order catches a decision cited before it was answered, not a

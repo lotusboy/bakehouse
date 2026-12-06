@@ -88,16 +88,25 @@ def now():
     return datetime.datetime.now().astimezone()
 
 
-def stamp():
-    """The row's ts: DECISION_TS when it is set, else now(). A DECISION_TS that does not read as a time is refused
-    before any row is written (BK8)."""
+STAMP_FORM = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})?")
+
+
+def stamp(check=True):
+    """The row's ts: DECISION_TS when it is set, else now(). A DECISION_TS that is not a calendar date and time in
+    the form 2026-12-04T09:00:00+00:00 is refused before any row is written (BK8): a compact or week form reads as
+    a time but gives a decision id no trailer can cite. check=False only for `unattended stop`, which is always
+    taken."""
     ts = os.environ.get("DECISION_TS")
     if ts:
-        try:
-            datetime.datetime.fromisoformat(ts)
-        except ValueError:
-            fail(f"DECISION_TS {ts} does not read as a time: give it as 2026-12-04T09:00:00+00:00",
-                 "decision:stamp-not-a-time")
+        if check:
+            try:
+                datetime.datetime.fromisoformat(ts)
+                ok = bool(STAMP_FORM.fullmatch(ts))
+            except ValueError:
+                ok = False
+            if not ok:
+                fail(f"DECISION_TS {ts} does not read as a time: give it as 2026-12-04T09:00:00+00:00",
+                     "decision:stamp-not-a-time")
         return ts
     return now().isoformat(timespec="seconds")
 
@@ -137,9 +146,10 @@ def name_of(project):
 
 
 def decisions(project):
-    """(decision id -> {ask, answers, outcomes}, the ledger file) for the project; read by predict-gate. Each answer
-    carries "_file", its file's place in read order (0 the ledger, then each writer's file), for predict-gate's
-    latest-answer rule (BK8, d20261206-b1cfb4): in memory only; nothing writes these rows back."""
+    """(decision id -> {ask, answers, outcomes}, the ledger file) for the project; read by predict-gate and by
+    spend.py's approval check. Each answer carries "_file", its file's place in read order (0 the ledger, then each
+    writer's file), for predict-gate's latest-answer rule (BK8, d20261206-b1cfb4); spend.py does not read it. In
+    memory only; nothing writes these rows back."""
     return fold(read_events(project, files=True)), project.decisions_ledger
 
 
@@ -201,7 +211,7 @@ def read_events(project, keep_undated=False, files=False):
     records format 2 each writer's file. An ask with no ts (only a hand edit makes one) is skipped with a note, so
     it cannot stop a command after its row is written (0.18.20); keep_undated keeps it, for `bakehouse status`,
     which names such a ledger as one it cannot read. files: each answer carries "_file", its file's place in read
-    order (decisions(), for predict-gate only)."""
+    order (decisions(), for predict-gate's latest-answer rule)."""
     rows = []
     for k, p in enumerate(project.read_files("decisions_ledger")):
         if not p.exists():
@@ -789,7 +799,7 @@ def cmd_unattended(a):
     """Start is refused unless the project turns the mode on, and while it is on. Stop is always taken: it is
     the safe direction."""
     project = resolve_project(a.repo, write=True)
-    ev = {"kind": "unattended", "action": a.action, "ts": stamp(), "stream": name_of(project)}
+    ev = {"kind": "unattended", "action": a.action, "ts": stamp(check=a.action != "stop"), "stream": name_of(project)}
     if a.action == "start":
         if unattended_settings(project).get("enabled") is not True:
             fail('unattended mode is off for this project; the project turns it on with "unattended": {"enabled": true}'

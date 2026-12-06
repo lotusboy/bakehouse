@@ -10,7 +10,9 @@ python3 -m unittest runtime/tests/test_decision_refusal_order.py
 """
 import datetime
 import importlib.util
+import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -37,6 +39,26 @@ def refusal(*answers, at=AT, before="the commit"):
            "approves": "yes", "blind": False, "autonomous": False}
     return predict_gate.decision_refusal({DID: {"ask": ask, "answers": list(answers), "outcomes": []}}, DID, "T7",
                                          at, before=before)
+
+
+def through_decisions(alpha, beta):
+    """F1 (BK8's review): judge through decision.decisions() over a records-format-2 ledger, the legacy ledger and
+    two writers' files, so each answer's file is the reader's own, not built by hand."""
+    import decision
+    with tempfile.TemporaryDirectory() as d:
+        files = [Path(d) / "ledger.jsonl", Path(d) / "alpha.jsonl", Path(d) / "beta.jsonl"]
+        ask = {"kind": "ask", "id": DID, "ts": ASKED, "task": "T7", "options": ["yes", "no"],
+               "recommendation": "yes", "approves": "yes", "blind": False, "autonomous": False}
+        for f, rows in zip(files, ([], [ask, *alpha], beta)):
+            f.write_text("".join(json.dumps(r) + "\n" for r in rows))
+
+        class Project:
+            decisions_ledger = files[0]
+
+            def read_files(self, key):
+                return files
+
+        return predict_gate.decision_refusal(decision.decisions(Project())[0], DID, "T7", AT)
 
 
 BACKFILLED = f"decision {DID}: its latest answer before the commit is backfilled"
@@ -101,6 +123,19 @@ class LedgerOrder(unittest.TestCase):
         why = refusal(answer("2026-12-08T10:00:00+00:00", "yes", backfilled=True, assumed=True, estTokens=0))
         self.assertEqual(why, f"decision {DID}: an assumed yes, not the owner's")
 
+
+    def test_f1_through_decisions_a_later_real_yes_in_another_writers_file_does_not_override_a_backfilled_no(self):
+        why = through_decisions([answer("2026-12-08T10:00:00+00:00", "no", backfilled=True)],
+                                [answer("2026-12-08T12:00:00+00:00", "yes")])
+        self.assertIn(BACKFILLED, why or "")
+
+    def test_f1_through_decisions_a_later_real_yes_in_the_same_writers_file_overrides_a_backfilled_no(self):
+        self.assertIsNone(through_decisions([answer("2026-12-08T10:00:00+00:00", "no", backfilled=True),
+                                             answer("2026-12-08T12:00:00+00:00", "yes")], []))
+
+    def test_f2_a_backfilled_latest_answer_names_a_new_decision_or_the_same_writer(self):
+        why = refusal(answer("2026-12-08T10:00:00+00:00", "no", backfilled=True)) or ""
+        self.assertIn("ask a new decision, or record the owner's answer again from the same writer", why)
 
 if __name__ == "__main__":
     unittest.main()

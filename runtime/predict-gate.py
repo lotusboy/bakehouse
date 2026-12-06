@@ -836,10 +836,12 @@ def decision_refusal(decided: dict, i: str, wo: str, at, before: str = "the comm
     # decides (a later backfilled "no" stops an earlier "yes"), and a backfilled one never approves (B1 fix3)
     if last.get("backfilled"):
         return (f"decision {i}: its latest answer before {before} is backfilled, so it cannot show it came before "
-                f"{before}: record the owner's answer again")
+                f"{before}: ask a new decision, or record the owner's answer again from the same writer (an answer "
+                f"in another writer's ledger file does not decide over it)")
     if not when(last.get("ts")):
         return (f"decision {i}: its latest answer before {before} has no ts that reads as a time, so it cannot show "
-                f"it came before {before}: record the owner's answer again")
+                f"it came before {before}: ask a new decision, or record the owner's answer again from the same "
+                f"writer (an answer in another writer's ledger file does not decide over it)")
     if ask.get("approves") is None:
         if (asked := when(ask.get("ts"))) and asked >= datetime.datetime.fromisoformat(APPROVES_FROM):
             return (f"decision {i} was asked without --approves on or after {APPROVES_FROM}, so it cannot "
