@@ -297,3 +297,29 @@ mustNotMove: test_records_check.*, test_run_folders.*
 decided: PM, 2026-12-06, logged from BK8's re-check review (the reviewer's note, not a BK8 finding).
 serves: reviewers and PMs on an unmerged work order are not sent after a false flag, in the 2 projects that use bakehouse; 1 of 1 gate-path checks that read the main checkout.
 ground: "runtime/records-check.py" "hooks/" "runtime/tests/"
+
+## BK20: the measure step keeps each failing test's text
+
+id: BK20
+need: tools/measure-tests.py keeps, beside each key whose value is "fail" or "error", the test's own failure text (unittest's traceback, trimmed), in a file next to the measured file, so an unpredicted move can be judged from the record instead of by re-running.
+evidence: 2026-12-07, BK16's first measurement: test_decision_ledger.Ledger.test_r1_fix1_a_start_is_refused_while_the_mode_is_on went pass -> error; tools/measure-tests.py keeps only the word "error" (its LINE pattern reads unittest's verbose lines; the traceback in stderr is dropped), so the cause could not be shown; the test passed alone 3 of 3 and in its file 2 of 2, and the owner decided to measure again (decision d20261207-5e3c18).
+layer: tools/measure-tests.py.
+gates: unit, test-moves, suite, home-scan
+expected: new tests, each a new key -> pass: a measured run with a failing test writes its failure text beside the measured file; a run with no failure writes none; the measured file itself is unchanged in form.
+mustNotMove: test_predict_gate.*, test_measure_tests.* (if present)
+decided: PM, 2026-12-07, logged from BK16's refused check.
+serves: every unpredicted move in a bakehouse work order can be judged from its record; 1 of 1 measure steps that drop the failure text.
+ground: "tools/measure-tests.py" "runtime/tests/"
+
+## BK21: test_decision_ledger's unattended start test errors now and then
+
+id: BK21
+need: test_decision_ledger.Ledger.test_r1_fix1_a_start_is_refused_while_the_mode_is_on passes on every run, or the cause of its rare error is found and fixed where it lies (the test, its fixture, or decision.py's unattended mode).
+evidence: 2026-12-07, BK16's first measurement at 6468a7c: the test gave "error" once; at the same commit it passed alone 3 of 3, in its file 2 of 2, and in the second measurement. The path it runs (decision.sh unattended start, start again, stop, start) does not reach BK16's change. The error text was not kept (BK20).
+layer: runtime/tests/test_decision_ledger.py and its fixture (test_gate_events.Scratch), until the error text says otherwise.
+gates: unit, test-moves, suite, home-scan
+expected: none until the cause is known: first a run that keeps the error text (BK20, or the test run in a loop with its stderr kept), then a work order amendment with the moves.
+mustNotMove: test_decision_ledger.* (every other test)
+decided: PM, 2026-12-07, logged from BK16's refused check.
+serves: a bakehouse work order's measurement is not stopped by a test that errors off its path; 1 of 1 known intermittent tests.
+ground: "runtime/tests/test_decision_ledger.py" "runtime/tests/test_gate_events.py" "runtime/decision.py"
