@@ -333,11 +333,15 @@ def owner_decision_problem(project, did, events, what):
                 "owner's answer (decision.sh answer); then give that decision")
     if not d["answers"]:
         return f"decision {a.decision} has no answer yet"
-    # the latest answer by the owner's rule, as predict-gate reads it (BK16): every real answer counts here
-    last, ask = decision.latest_answer(d["answers"]), d["ask"]
+    # the latest answer by the owner's rule, as predict-gate reads it (BK16): a real answer counts when stamped at or
+    # before the time this raise or close is stamped (spend's own clock), as the gate counts one stamped before the
+    # commit (review F3)
+    last, ask = decision.latest_answer(d["answers"], decision.stamp_time(stamp())), d["ask"]
+    if last is None:
+        return f"decision {a.decision} has no answer stamped now or before (an answer stamped later does not count)"
     if last.get("assumed"):
         return f"decision {a.decision}: its latest answer is an assumed yes, not the owner's"
-    if last.get("backfilled") or not decision.when(last.get("ts")):
+    if last.get("backfilled") or not decision.stamp_time(last.get("ts")):
         return (f"decision {a.decision}: its latest answer was set by hand (backfilled, or its ts does not read as a "
                 f"time), so it cannot approve {what}: ask a new decision with --approves, or record the owner's "
                 "answer again from the same writer (an answer in another writer's ledger file does not decide over "

@@ -691,6 +691,12 @@ def when(ts):
     return t if t.tzinfo else t.astimezone()
 
 
+def stamp_time(ts):
+    """A row's ts as a time, or None when it is not a string that reads as one: a ts is written as text, so an
+    integer such as 20261207 is not read as a date (BK16 review F1, as predict-gate's own reader did)."""
+    return when(ts) if isinstance(ts, str) else None
+
+
 def latest_answer(answers, at=None):
     """A decision's latest answer by the owner's rule (d20261206-b1cfb4; BK8, BK16), or None when none counts.
     Real answers keep their stamp order (ties in ledger order) and count when stamped at or before at (every real
@@ -698,11 +704,11 @@ def latest_answer(answers, at=None):
     stamp says, and only a counted real answer written after it in the same ledger file decides over it; otherwise
     it is the latest. Each answer's file is "_file", as decisions() gives it (none: the one file). Read by
     predict-gate's decision_refusal and spend.py's owner_decision_problem."""
-    hand = [n for n, a in enumerate(answers) if a.get("backfilled") or not when(a.get("ts"))]
-    real = [n for n, a in enumerate(answers) if n not in hand and (at is None or when(a["ts"]) <= at)]
+    hand = [n for n, a in enumerate(answers) if a.get("backfilled") or not stamp_time(a.get("ts"))]
+    real = [n for n, a in enumerate(answers) if n not in hand and (at is None or stamp_time(a["ts"]) <= at)]
     left = [n for n in hand if not any(m > n and answers[m].get("_file", 0) == answers[n].get("_file", 0)
                                        for m in real)]
-    prior = [answers[n] for n in left] or [answers[n] for n in sorted(real, key=lambda n: when(answers[n]["ts"]))]
+    prior = [answers[n] for n in left] or [answers[n] for n in sorted(real, key=lambda n: stamp_time(answers[n]["ts"]))]
     return prior[-1] if prior else None
 
 
