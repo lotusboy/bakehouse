@@ -271,3 +271,29 @@ mustNotMove: test_decision_ledger.*, test_gate_events.* (except its census, with
 decided: PM, 2026-12-06, logged from BK8's review (finding F3, code BK8 did not change); a new gate id needs the owner's yes.
 serves: a mistyped test clock gives one plain line in every project's tests; 1 of 1 stamp variable that still tracebacks.
 ground: "runtime/decision.py" "runtime/tests/"
+
+## BK18: a seal refuses a repository whose head is not on the work order's branch
+
+id: BK18
+need: `predict-gate.sh seal` (and `seal-code`) refuses when the head it would record is not on the work order's branch (the item's `branch:` line), with one plain line that names the head found and the branch expected, instead of recording a commit that close later reads as wrong.
+evidence: 2026-12-06, BK8 fix round 2: the PM ran `predict-gate.sh seal BK8 fix2 <prediction>` from the main checkout without --repo; runtime/predict-gate.py run_seal (:2385, `git rev-parse --short HEAD` in the folder it runs in) recorded 646081f, main's head, not the branch head 31e5508. `close BK8` then refused R-a35d32 ("its first seal was made at 646081f, which already holds code this round measured"), though the prediction was sealed 29 minutes before the code. Closing needed an owner-approved exception (decision d20261206-a9ef26). The measured seal of the same round recorded 646081f too.
+layer: runtime/predict-gate.py run_seal and run_seal_code, where the recorded commit is chosen.
+gates: unit, test-moves, suite, home-scan
+expected: new tests, each a new key -> pass: a seal run where HEAD is not on the work order's branch is refused with its gate id and writes no event; a seal run on the branch works as today; a work order with no branch: line keeps today's behaviour.
+mustNotMove: test_predict_gate.*, test_trailer_cutoff.*, test_gate_events.* (except its census, with the owner's yes for a new gate id)
+decided: PM, 2026-12-06, logged from BK8's close (a PM slip the tool let through); a new gate id needs the owner's yes.
+serves: a seal records the commit its round really started from, in the 2 projects that use bakehouse; 1 of 1 seal paths that take the current folder's head unchecked.
+ground: "runtime/predict-gate.py" "runtime/tests/" "docs/PREDICT-GATE.md"
+
+## BK19: the record checks resolve a gate path at the reviewed commit, not the main checkout
+
+id: BK19
+need: the checks that judge a mutation record's gate paths (records-check, as the stop hook runs it) resolve each path at the commit under review, so a test file that exists on an unmerged work order's branch is not flagged as "not a path in the repository".
+evidence: 2026-12-06, BK8's re-check reviewer (findings-fix1.md, "Note on the stop hook's gate-path check"): the stop hook said the gate paths in mutations.json and mutations-fix1.json were "not a path in the repository" (runtime/records-check.py:457). It checked the main checkout, where BK8's two new test files did not exist until the merge; both exist at 31e5508, and mutate.sh wrote those gate lists itself. On its second run the hook ran from the stream folder and could not read .team/gates.json there.
+layer: runtime/records-check.py, the gate-path check and the folder it resolves paths in; the stop hook's choice of folder.
+gates: unit, test-moves, suite, home-scan
+expected: new tests, each a new key -> pass: a mutation record whose gate names a test file present only on the work order's branch is not flagged while the branch is unmerged; a path present nowhere is still flagged.
+mustNotMove: test_records_check.*, test_run_folders.*
+decided: PM, 2026-12-06, logged from BK8's re-check review (the reviewer's note, not a BK8 finding).
+serves: reviewers and PMs on an unmerged work order are not sent after a false flag, in the 2 projects that use bakehouse; 1 of 1 gate-path checks that read the main checkout.
+ground: "runtime/records-check.py" "hooks/" "runtime/tests/"
