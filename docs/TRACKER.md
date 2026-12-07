@@ -248,6 +248,15 @@ decided: PM, 2026-12-06, logged from BK8's review (finding F6, out of BK8's laye
 serves: only an owner's answer recorded at the real time can approve spending past a ceiling, in the 2 projects that use bakehouse; 1 of 2 approval readers left on the old rule after BK8.
 ground: "runtime/spend.py" "runtime/decision.py" "runtime/predict-gate.py" "runtime/tests/" ".team/binding.json"
 ground note: "runtime/predict-gate.py" and ".team/binding.json" added with the owner's go, decision d20261207-4650db (one shared latest-answer function in decision.py, called by predict-gate and spend.py; the mutation map names the new tests)
+prediction: moves.prediction.json (first round, 7 moves, by the PM), the owner's decision d20261207-32d35d
+prediction fix1: moves.prediction.fix1.json (4 moves, by the PM, from a measured scratch draft), the owner's decision d20261207-fc4d75
+result: decision.py gains latest_answer (the owner's rule d20261206-b1cfb4, moved unchanged out of predict-gate's decision_refusal) and stamp_time (a ts that is not a string reads as no time); predict-gate calls latest_answer with the commit's time; spend.py's owner_decision_problem calls it with the time spend stamps the raise or close, and refuses a latest answer that is assumed or set by hand, or a decision with no answer stamped by then. Judged on 275 test keys over 11 files: 11 moved as predicted (7 first round, 4 fix1), 0 unpredicted, 0 must-not-move moved (the gate's 3 test files included). Live outputs moved: nothing (bakehouse's decision ledger: 0 backfilled answers, every ts a string in the past).
+result files: moves.prediction.json, moves.prediction.fix1.json, moves.baseline.json, moves.measured.json, moves.measured.fix1.json (each sealed with its measure report), history/moves.measured.refused-1.json, findings.md, mutations.json, engineer-mutations-fix1.json, disposition.md, drivers/ in the record folder.
+result gates: unit pass (11 files); test-moves pass each round (the first after a second measurement, decision d20261207-5e3c18); suite pass at 6b4d694 (113 files, 2044 tests, 0 failed, plain and with HOME and TMPDIR a new empty folder); home-scan pass. Mutation: reviewer 11 (9 killed; M7, M7-gate test-added in fix1), the PM's fix1 re-run 4 of 4 killed.
+result commits: 6468a7c (code, docs, binding and tests, seal-code), 6b4d694 (fix1, seal-code), this tracker commit.
+result fix rounds: fix1 by the PM (review F1, F2, F3, F5): 4 of 4 moves, check PASS, 0 unpredicted, 0 must-not-move moved.
+found-not-fixed: review F4 (render raises on an integer ts) and decision.when's other callers are work order BK22; the intermittent test_decision_ledger error is BK21; the measure step's missing failure text is BK20.
+disposition: disposition.md in the record folder.
 
 ## BK17: an unreadable DECISION_NOW stops with one line, not a traceback
 
