@@ -691,6 +691,21 @@ def when(ts):
     return t if t.tzinfo else t.astimezone()
 
 
+def latest_answer(answers, at=None):
+    """A decision's latest answer by the owner's rule (d20261206-b1cfb4; BK8, BK16), or None when none counts.
+    Real answers keep their stamp order (ties in ledger order) and count when stamped at or before at (every real
+    answer when at is None). A hand-set answer (backfilled, or with no ts that reads as a time) counts whatever its
+    stamp says, and only a counted real answer written after it in the same ledger file decides over it; otherwise
+    it is the latest. Each answer's file is "_file", as decisions() gives it (none: the one file). Read by
+    predict-gate's decision_refusal and spend.py's owner_decision_problem."""
+    hand = [n for n, a in enumerate(answers) if a.get("backfilled") or not when(a.get("ts"))]
+    real = [n for n, a in enumerate(answers) if n not in hand and (at is None or when(a["ts"]) <= at)]
+    left = [n for n in hand if not any(m > n and answers[m].get("_file", 0) == answers[n].get("_file", 0)
+                                       for m in real)]
+    prior = [answers[n] for n in left] or [answers[n] for n in sorted(real, key=lambda n: when(answers[n]["ts"]))]
+    return prior[-1] if prior else None
+
+
 def architect_run(task, events):
     """(when the work order opened, an architect run recorded for it since). The work order opened at its first
     sealed event in the ops ledger (every writer's file); the run is the spend ledger's (spend.sh record --kind

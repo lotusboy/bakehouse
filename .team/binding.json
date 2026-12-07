@@ -11,7 +11,7 @@
   "records": {"codeRoots": ["runtime/", "bin/", "hooks/"]},
   "mutation": {"command": ["bash", "tools/run-tests.sh"], "timeout": 900,
                "tests": [{"files": "runtime/predict-gate.py", "tests": ["runtime/tests/test_predict_gate.py", "runtime/tests/test_trailer_cutoff.py", "runtime/tests/test_decision_refusal_order.py"]},
-                         {"files": "runtime/decision.py", "tests": ["runtime/tests/test_decision_stamp_mark.py", "runtime/tests/test_decision_refusal_order.py", "runtime/tests/test_decision_ledger.py"]},
-                         {"files": "runtime/spend.py", "tests": ["runtime/tests/test_spend_and_save_report.py"]},
+                         {"files": "runtime/decision.py", "tests": ["runtime/tests/test_decision_stamp_mark.py", "runtime/tests/test_decision_refusal_order.py", "runtime/tests/test_decision_ledger.py", "runtime/tests/test_spend_latest_answer.py"]},
+                         {"files": "runtime/spend.py", "tests": ["runtime/tests/test_spend_and_save_report.py", "runtime/tests/test_spend_latest_answer.py", "runtime/tests/test_spend_wave_raise.py", "runtime/tests/test_spend_close_over_ceiling.py"]},
                          {"files": "runtime/agent-roles.py", "tests": ["runtime/tests/test_team_roles.py"]}]}
 }

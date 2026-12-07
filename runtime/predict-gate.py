@@ -817,19 +817,14 @@ def decision_refusal(decided: dict, i: str, wo: str, at, before: str = "the comm
     d = decided.get(i)
     if not d:
         return f"decision {i} is not in the decision ledger"
-    # the latest answer (the owner's rule, d20261206-b1cfb4; B1's F10, F11, F13): real answers keep their stamp order
-    # (ties in ledger order) and count when stamped before at. A hand-set answer (backfilled, or with no ts that reads
-    # as a time) counts whatever its stamp says, and only a counted real answer written after it in the same ledger
-    # file decides over it; otherwise it is the latest. decision.decisions gives each answer its file ("_file", in
-    # memory only); a row without one is in the one file.
-    ans = d["answers"]
-    hand = [n for n, a in enumerate(ans) if a.get("backfilled") or not when(a.get("ts"))]
-    real = [n for n, a in enumerate(ans) if n not in hand and when(a["ts"]) <= at]
-    left = [n for n in hand if not any(m > n and ans[m].get("_file", 0) == ans[n].get("_file", 0) for m in real)]
-    prior = [ans[n] for n in left] or [ans[n] for n in sorted(real, key=lambda n: when(ans[n]["ts"]))]
-    if not prior:
+    # the latest answer (the owner's rule, d20261206-b1cfb4; B1's F10, F11, F13): decision.latest_answer, shared
+    # with spend.py's approvals (BK16)
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import decision
+    last = decision.latest_answer(d["answers"], at)
+    if last is None:
         return f"decision {i} has no answer recorded before {before}"
-    ask, last = d["ask"], prior[-1]
+    ask = d["ask"]
     if last.get("assumed"):
         return f"decision {i}: an assumed yes, not the owner's"
     # a backfilled answer's stamp was set by hand, so it cannot show it came before at: the latest answer still

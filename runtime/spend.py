@@ -311,9 +311,9 @@ def raise_problem(project, known, a, events):
 
 def owner_decision_problem(project, did, events, what):
     """Why decision did cannot approve `what` (a raise, or closing a wave over its ceiling), or None: it must be
-    in the decision ledger, not autonomous, answered, not assumed, and its ask's approving option chosen (an ask with
-    no --approves approves nothing, 0.18.42); and it approves one raise or one
-    over-ceiling close (0.18.40: shared by both)."""
+    in the decision ledger, not autonomous, answered, its latest answer (decision.latest_answer, as predict-gate
+    reads it, BK16) neither assumed nor set by hand, and its ask's approving option chosen (an ask with no --approves
+    approves nothing, 0.18.42); and it approves one raise or one over-ceiling close (0.18.40: shared by both)."""
     a = argparse.Namespace(decision=did)
     used = next((e for e in events if e.get("event") in ("wave-raise", "wave-close") and e.get("decision") == did),
                 None)
@@ -333,9 +333,15 @@ def owner_decision_problem(project, did, events, what):
                 "owner's answer (decision.sh answer); then give that decision")
     if not d["answers"]:
         return f"decision {a.decision} has no answer yet"
-    last, ask = d["answers"][-1], d["ask"]
+    # the latest answer by the owner's rule, as predict-gate reads it (BK16): every real answer counts here
+    last, ask = decision.latest_answer(d["answers"]), d["ask"]
     if last.get("assumed"):
         return f"decision {a.decision}: its latest answer is an assumed yes, not the owner's"
+    if last.get("backfilled") or not decision.when(last.get("ts")):
+        return (f"decision {a.decision}: its latest answer was set by hand (backfilled, or its ts does not read as a "
+                f"time), so it cannot approve {what}: ask a new decision with --approves, or record the owner's "
+                "answer again from the same writer (an answer in another writer's ledger file does not decide over "
+                "it)")
     if ask.get("approves") is None:  # 0.18.42: an agreed "keep" approved a raise; the ask names what approves
         return (f"decision {a.decision} was asked with no approving option, so no answer to it approves {what}: ask "
                 "the owner with decision.sh ask --approves <the option that approves it>, record the answer, then "

@@ -1565,7 +1565,10 @@ the owner.
 A ceiling raise the owner approves keeps the wave: `spend.sh wave raise <wave> --ceiling <tokens> --decision <id>`
 writes one `wave-raise` line (the new ceiling, the one it replaces, the decision), so one chain's spend stays in one
 wave (0.18.6). The wave must be open and the new ceiling above the old one. The decision is the owner's, in this
-project's decision ledger: its latest answer is not an assumed one, and it chose the ask's approving option. An ask
+project's decision ledger: its latest answer is not an assumed one and was not set by hand, and it chose the ask's
+approving option. Which answer is the latest follows the same rule as `predict-gate.sh` (`decision.latest_answer`,
+[PREDICT-GATE.md](./PREDICT-GATE.md)): real answers in stamp order; a backfilled answer, or one whose `ts` does not
+read as a time, is overridden only by a real answer written after it in the same writer's ledger file (BK16). An ask
 with no approving option (no `--approves`) approves no raise, whatever its answer (0.18.42; before, an agreed
 answer approved one, so agreeing to "keep" raised the wave). A decision approves one raise: a decision an earlier raise
 names is refused. Each refusal is gate `spend:wave-raise` and writes nothing.
