@@ -235,15 +235,19 @@ ground: "runtime/" "docs/EXCHANGE.md" "docs/TOOLS.md"
 ## BK16: a spend approval reads the latest answer the same way the gate does
 
 id: BK16
+branch: fix/BK16-latest-answer
+BASE: 51e52ef
+record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-07-BK16-step1-review
 need: spend.py's owner_decision_problem (the approval of a ceiling raise and of an over-ceiling close) refuses a decision whose latest answer is backfilled, and picks the latest answer by the same rule as predict-gate's decision_refusal (real answers by stamp; a hand-set answer by its place in its own writer's file), instead of the last answer in file read order.
 evidence: 2026-12-06, BK8's first review, finding F6: runtime/spend.py:336 takes `d["answers"][-1]`, the last answer in read order (the ledger, then each writer's file), and has no backfilled check; so a backfilled answer that chose the approving option approves a raise or an over-ceiling close, and in records format 2 an earlier real answer read last can beat a later one. predict-gate refuses both since BK8.
 layer: runtime/spend.py owner_decision_problem; the shared rule may belong in one place (decision.py) that both readers call: the change decides which, as the least change.
 gates: unit, test-moves, suite, home-scan
 expected: new tests, each a new key -> pass: a raise whose latest answer is backfilled is refused; an over-ceiling close the same; two real answers in two writers' files are ordered by stamp; a real approving answer written after a backfilled one in the same writer's file approves.
-mustNotMove: test_spend_and_save_report.*, test_spend_wave_raise.*, test_spend_close_over_ceiling.*, test_spend_review_fixes.*, test_spend_raise_autonomous.*
+mustNotMove: test_spend_and_save_report.*, test_spend_wave_raise.*, test_spend_close_over_ceiling.*, test_spend_review_fixes.*, test_spend_raise_autonomous.*, test_decision_refusal_order.*, test_trailer_cutoff.*, test_predict_gate.* (the last 3 added with the owner's go, decision d20261207-4650db: the rule moves out of predict-gate, whose behaviour must not change)
 decided: PM, 2026-12-06, logged from BK8's review (finding F6, out of BK8's layer); the owner ranks it.
 serves: only an owner's answer recorded at the real time can approve spending past a ceiling, in the 2 projects that use bakehouse; 1 of 2 approval readers left on the old rule after BK8.
-ground: "runtime/spend.py" "runtime/decision.py" "runtime/tests/"
+ground: "runtime/spend.py" "runtime/decision.py" "runtime/predict-gate.py" "runtime/tests/" ".team/binding.json"
+ground note: "runtime/predict-gate.py" and ".team/binding.json" added with the owner's go, decision d20261207-4650db (one shared latest-answer function in decision.py, called by predict-gate and spend.py; the mutation map names the new tests)
 
 ## BK17: an unreadable DECISION_NOW stops with one line, not a traceback
 
