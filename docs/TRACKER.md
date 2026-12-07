@@ -323,3 +323,16 @@ mustNotMove: test_decision_ledger.* (every other test)
 decided: PM, 2026-12-07, logged from BK16's refused check.
 serves: a bakehouse work order's measurement is not stopped by a test that errors off its path; 1 of 1 known intermittent tests.
 ground: "runtime/tests/test_decision_ledger.py" "runtime/tests/test_gate_events.py" "runtime/decision.py"
+
+## BK22: a decision row whose ts is not a string does not break decision.sh
+
+id: BK22
+need: decision.py's readers treat a row's ts that is not a string (for example the integer 20261207, from a hand edit) as no time, everywhere: render and review no longer raise on it, so later decision.sh writes keep working; decision.when no longer reads str(ts), so an 8-digit integer is not taken as a date by the door and the altitude rules.
+evidence: 2026-12-07, BK16's first review (records runs/2026-12-07-BK16-step1-review, findings.md F4): one answer row with an integer ts makes decision.sh's render raise a TypeError at runtime/decision.py:1104, so every later decision.sh write fails; and F1: decision.when (decision.py:686) calls fromisoformat(str(ts)), which reads 20261207 as 2026-12-07. BK16 fixes this for the latest-answer rule only (decision.stamp_time); the door (bakehouse_door.py :167, :204, :447, :556-561) and the altitude rules (decision.py :616-732) still call decision.when.
+layer: runtime/decision.py when() and render; its callers in runtime/bakehouse_door.py read through it.
+gates: unit, test-moves, suite, home-scan
+expected: new tests, each a new key -> pass: render with an integer-ts answer row exits 0; decision.when(20261207) is None; a door count with an integer-ts row leaves that row out.
+mustNotMove: test_decision_ledger.*, test_door*.*, test_altitude_triggers.*
+decided: PM, 2026-12-07, logged from BK16's review (F4, code BK16 did not change).
+serves: a hand-edited row cannot stop decision.sh or be read as a date, in the 2 projects that use bakehouse; 1 of 1 time reader that coerces a non-string.
+ground: "runtime/decision.py" "runtime/bakehouse_door.py" "runtime/tests/"
