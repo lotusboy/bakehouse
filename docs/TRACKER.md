@@ -256,6 +256,8 @@ result files: moves.prediction.json, moves.prediction.fix1.json, moves.baseline.
 result gates: unit pass (11 files); test-moves pass each round (the first and fix2 each after a second measurement, decisions d20261207-5e3c18 and d20261208-992c97: an off-path key missed); suite pass at 1b1ddf9 (113 files, 2045 tests, 0 failed with HOME and TMPDIR a new empty folder; plain 0 failed on its second run, its first had 2 off-path files fail that pass alone 3 of 3); home-scan pass. Mutation: reviewer 11 (9 killed; M7, M7-gate test-added in fix1), the PM's fix1 re-run 4 of 4 killed, fix2 1 of 1 killed.
 result commits: 6468a7c (code, docs, binding and tests, seal-code), 6b4d694 (fix1, seal-code), 2fb3909 (tracker), 1b1ddf9 (fix2, seal-code), this tracker commit.
 result fix rounds: fix1 by the PM (review F1, F2, F3, F5): 4 of 4 moves, check PASS, 0 unpredicted, 0 must-not-move moved. fix2 by the PM (the owner's blind review F1, F2; decision d20261208-9f25d2): 1 of 1 moves, check PASS, 0 unpredicted, 0 must-not-move moved.
+pull request: https://github.com/lotusboy/bakehouse/pull/3
+done: BK16 done, 2026-12-08; closed, merged by pull request #3 (d7bec45), close --merged passed 2026-12-08, no exception. Release 0.18.44 (BK16) waits for the owner's yes.
 found-not-fixed: review F4 (render raises on an integer ts) and decision.when's other callers are work order BK22; the intermittent test_decision_ledger error is BK21; the measure step's missing failure text is BK20.
 disposition: disposition.md in the record folder.
 
