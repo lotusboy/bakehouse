@@ -410,6 +410,13 @@ format 2. Without either, nothing changes.
      two machines.
    - Preflight reads the records branch as this machine has it. A reservation made on another machine
      is seen after the next sync (session start runs one).
+   - Check 8 (BK3), with or without reservations: an id that is the first tracker id of a commit subject
+     older than its tracker item fails, naming those commits. It is the rule close gives a commit to a work order
+     by (locator.py `names_wo`), so a subject that names the id only after another id (`B1: what moved to BK8`)
+     is not counted. The item's first commit is the oldest commit of the
+     tracker file whose copy holds the item's `id:` line; commits from it on are the work order's own.
+     `bakehouse setup` notes a tracker id form that already matches commit subjects, with the count, so a
+     project can pick a clean prefix before its first work order.
 6. **The order on a project already in format 2.** Migrate first. Then add `tracker.reserve` to the
    binding: `--start` reads the prefix from it. Then run `bakehouse reserve --start`. Between the last
    two, `/bakehouse:change` fails preflight check 7 ("no floor"). From then on, the PM runs `bakehouse
@@ -1111,7 +1118,10 @@ has no disposition`), and for **an open survivor** (`<id> survived and is open (
 the round that settles it rewrites that row's disposition to `test-added` or `accepted:`; a clean
 close does not supersede it, whatever folder it sits in. A record's
 gate paths, `test-added` paths and gate ids are checked at the commit that last changed that file,
-so a test deleted later does not reopen a closed record. The next step is to write the file from the
+so a test deleted later does not reopen a closed record. The stop hook checks a records-mode record before it
+is committed, in the code checkout on disk; when that checkout is not on the work order's branch (the item's
+`branch:` line), it reads the record's code paths at that branch's tip through git, so a test file present only
+on an unmerged work order's branch is not "not a path in the repository" (BK19). The next step is to write the file from the
 review's own mutation table.
 
 **Kill rate per gate.** Every row read in the window is counted per gate (killed, survived, the
@@ -1578,7 +1588,9 @@ names is refused. Each refusal is gate `spend:wave-raise` and writes nothing.
 **Closing a wave over its ceiling** (0.18.40). `spend.sh wave close <wave>` on a wave whose spend is over its
 ceiling, with no raise covering it, is refused unless `--decision <id>` names the owner's decision accepting the
 overrun, checked as a raise's is (answered by the owner, not assumed, not set by hand, not autonomous, approving). The decision is
-recorded on the wave-close event. A decision approves one raise or one over-ceiling close. Each refusal is gate
+recorded on the wave-close event. A decision approves one raise or one over-ceiling close; one whose ask names
+waves (`decision.sh ask --waves a,b,c`, BK9) approves one over-ceiling close of each named wave and of no other wave,
+and a raise still needs its own decision. Each refusal is gate
 `spend:over-ceiling` and writes nothing. A wave at or under its ceiling closes as before. Before 0.18.40 a wave
 closed at any spend and only printed the percent.
 Before 0.18.6 a raise was a new wave (close the wave, open one with the new ceiling); those waves stay as they are.
@@ -1731,7 +1743,7 @@ refusals can be counted per tool and per check. The event is ops-event.sh's, wit
 | `decision:evidence-kind` | decision.sh | `--evidence-kind` missing or unknown |
 | `decision:evidence` | decision.sh | `--evidence` missing |
 | `decision:id-exists` | decision.sh | the id is already in the ledger |
-| `decision:stamp-not-a-time` | decision.sh | `DECISION_TS` is not a full date and time with a zone (`2026-12-04T09:00:00+00:00`); `unattended stop` is always taken |
+| `decision:stamp-not-a-time` | decision.sh | `DECISION_TS` is not a full date and time with a zone (`2026-12-04T09:00:00+00:00`); `unattended stop` is taken whatever `DECISION_TS` holds. `DECISION_NOW`, the test clock, is held to the same form under the same gate, for every command that reads the time, `unattended stop` included (BK17) |
 | `decision:read-required` | decision.sh | no `--read` for a category that needs one |
 | `decision:read-file` | decision.sh | a `--read` path is not a file |
 | `decision:read-report` | decision.sh | a `--read` file is an agent's record, not the source |
@@ -1780,6 +1792,7 @@ refusals can be counted per tool and per check. The event is ops-event.sh's, wit
 | `spend:wave-raise` | spend.sh | `wave raise` with no open wave of that name, no `--ceiling` above the wave's, or no `--decision` the owner answered approving |
 | `spend:over-ceiling` | spend.sh | `wave close` on a wave over its ceiling with no `--decision`, or one that is not the owner's approving answer (0.18.40) |
 | `spend:backfill-note` | spend.sh | a backfilled row (SPEND_TS) with no `--note` |
+| `spend:stamp-not-a-time` | spend.sh | `SPEND_TS` is not a full date and time with a zone (`2026-12-04T09:00:00+00:00`), in a command that writes a row (`record`, `wave open`, `raise`, `close`); no row is written (BK23). The same check as decision.sh's (decision.py `stamp_ok`) |
 | `spend:already-recorded` | spend.sh | the agent already has a row and `--correct` is not given |
 | `spend:correct-no-row` | spend.sh | `--correct` for an agent with no row |
 | `spend:architect-task` | spend.sh | an architect run with no `--task` |
@@ -1792,6 +1805,7 @@ refusals can be counted per tool and per check. The event is ops-event.sh's, wit
 | `predict-gate:hook` | predict-gate.sh hook (pre-commit) | a staged measurement the gate refuses: one event per stopped commit (an override writes its own, per folder) |
 | `predict-gate:close` | predict-gate.sh close | the work order does not close (also the owner's override, purpose "work order close overridden") |
 | `predict-gate:input` | predict-gate.sh check, close | bad input, exit 2: a prediction that does not parse, a missing file, a work order id of the wrong form |
+| `predict-gate:seal-off-branch` | predict-gate.sh seal, seal-code | the work order's tracker item names a branch (`branch:`) and the code checkout is not on it (seal also takes a checkout at its tip; seal-code does not, as `git commit` moves the branch checked out); exit 1, nothing is sealed, and seal-code runs no `git commit` (BK18). An item with no `branch:` line is sealed as before |
 | `predict-gate:anchor` | predict-gate.sh seal, revise, retire | the line is written to the ledger, and its commit (the anchor) failed: git's index lock still held after 5 tries, or no git repository. Exit 1; close refuses the work order until a new seal anchors: seal again once the cause is gone. The ledger file's index entry is put back as it was before the anchor (unstaged, or a merge's or a hand-staged entry), so no commit of other files carries the line; the next anchor of that file does |
 | `records-check:binding-records` | records-check.py | the binding's `records` object removes or replaces a contract artefact |
 | `records-check:input` | records-check.py | any other bad input, exit 2 |

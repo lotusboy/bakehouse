@@ -535,6 +535,82 @@ def main_tip(project: Project, branch: str) -> str | None:
     return _git(main, "rev-parse", "-q", "--verify", f"refs/heads/{branch}^{{commit}}") if main else None
 
 
+ITEM_ID = re.compile(r"^[\s>*\-]*id:\s*`?([^\s`]+)`?\s*$", re.I)  # an item's `id:` line, as bakehouse_door reads it
+ITEM_BRANCH = re.compile(r"^[\s>*\-]*branch:\s*`?([^\s`]+)`?\s*$", re.I)
+
+
+def item_branch(text: str, wo: str) -> str | None:
+    """The branch the `branch:` line of the item whose `id:` field is wo names, or None. The only reader of that line
+    (BK23, the architect's option B): the item runs from its `id:` line to the next `id:` line, as
+    bakehouse_door.item_ground reads an item; its first `branch:` line counts."""
+    mine = False
+    for line in text.splitlines():
+        m = ITEM_ID.match(line)
+        if m:
+            mine = m.group(1).lower() == wo.lower()
+            continue
+        b = ITEM_BRANCH.match(line) if mine else None
+        if b:
+            return b.group(1)
+    return None
+
+
+def work_order_branch(code, binding: dict, wo: str) -> str | None:
+    """wo's branch (item_branch) in the binding's tracker file of the checkout code: its working tree first, else the
+    newest local branch tip (committer date) whose copy names one, as bakehouse_door.ground_line reads an item's
+    ground: line. None when the binding names no tracker file or no copy names a branch for wo."""
+    tracker = binding.get("tracker", {}).get("file") if isinstance(binding.get("tracker"), dict) else None
+    if not isinstance(tracker, str) or not tracker:
+        return None
+    try:
+        found = item_branch((Path(code) / tracker).read_text(encoding="utf-8", errors="replace"), wo)
+    except OSError:
+        found = None
+    for ref in [] if found else (_git(Path(code), "for-each-ref", "--sort=-committerdate", "--format=%(refname)",
+                                      "refs/heads") or "").split():
+        text = _git(Path(code), "show", f"{ref}:{tracker}")
+        found = item_branch(text, wo) if text else None
+        if found:
+            break
+    return found
+
+
+def branch_tip(code, branch: str) -> str | None:
+    """The commit the local branch names in the checkout code's repository, or None."""
+    return _git(Path(code), "rev-parse", "-q", "--verify", f"refs/heads/{branch}^{{commit}}")
+
+
+def off_branch(code, branch: str, tip: bool = True) -> str | None:
+    """None when the checkout code is on branch, or (tip) its HEAD is that branch's tip (BK18's settled wording);
+    else the head found, as "<its branch, or a detached HEAD> at <commit>", for a refusal line. The rule for seal and
+    seal-code (BK18) and the stop hook's gate-path reader (BK19). seal-code passes tip=False: `git commit` moves the
+    branch checked out, so at the tip on another branch or a detached HEAD it would commit off the work order's
+    branch (the owner's blind review F2)."""
+    on = _git(Path(code), "symbolic-ref", "-q", "--short", "HEAD")
+    head = _git(Path(code), "rev-parse", "HEAD")
+    if on == branch or (tip and head and head == branch_tip(code, branch)):
+        return None
+    return f"{on or 'a detached HEAD'} at {(head or 'no commit')[:8]}"
+
+
+def commits_naming(code, token: "re.Pattern", *rev: str) -> list:
+    """[(commit, subject)] of the commits rev reaches (default HEAD), newest first, whose subject holds token (a
+    whole-token search, records-check.id_search). [] when git cannot read them. BK3: preflight's check of a work
+    order id's history and setup's note on the tracker id form read commit subjects only through this."""
+    out = _git(Path(code), "log", "--format=%h%x09%s", *(rev or ("HEAD",)))
+    pairs = [line.split("\t", 1) for line in (out or "").splitlines() if "\t" in line]
+    return [(h, subject) for h, subject in pairs if token.search(subject)]
+
+
+def names_wo(subject: str, wo: str, form) -> bool:
+    """The subject's first tracker id is the work order, by the binding's id form: the one rule that gives a commit
+    to a work order, for close's code order (predict-gate) and preflight's check 8 (BK3; the owner's blind review
+    F1: a subject that names the id only after another id is that other id's)."""
+    body = re.sub(r"(\$|\\Z)$", "", re.sub(r"^(\^|\\A)", "", form)) if isinstance(form, str) else re.escape(wo)
+    m = re.compile(rf"(?<![A-Za-z0-9])(?:{body})(?![A-Za-z0-9])").search(subject)
+    return bool(m) and m.group() == wo
+
+
 def missing_engine_commits(project: Project, tip: str, since: str, roots) -> int | None:
     """How many commits reachable from tip (a main clone commit) and not from since (a commit of the project's
     checkout) touch the code roots (any commit when roots is None); None when git cannot count them. Counted in the

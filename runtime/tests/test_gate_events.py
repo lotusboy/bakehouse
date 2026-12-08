@@ -1437,6 +1437,7 @@ SITE_GATES = [
     ('decision.py', 'cmd_unattended', 'unattended mode is already on, since {} ', 'decision:unattended-on'),
     ('decision.py', 'cmd_unattended', 'unattended mode is off for this project;', 'decision:unattended-disabled'),
     ('decision.py', 'main', '', 'decision:unattended-config'),
+    ('decision.py', 'now', 'DECISION_NOW {} does not read as a time:', 'decision:stamp-not-a-time'),  # BK23 (BK17): new site, existing id (owner's yes 8 Dec, d20261208-b6443a)
     ("decision.py", "proper_fix", "--proper-fix {}: give yes, or no: <the p", "decision:proper-fix"),  # 0.18.0: was absent, now listed (the two arguments below the line)
     ('decision.py', 'stamp', 'DECISION_TS {} does not read as a time: ', 'decision:stamp-not-a-time'),  # BK8: new (owner's yes 6 Dec, d20261206-963ddc)
     ("decision.py", "why_below", '"whyBelow" in {} is not a number from 0 ', "decision:why-below-config"),  # 0.18.0: was absent, now listed (the two arguments below the line)
@@ -1464,7 +1465,9 @@ SITE_GATES = [
     ),
     ("predict-gate.py", "run_hook", "run_check", "predict-gate:hook"),
     ("predict-gate.py", "run_seal", "predict-gate {}: line not anchored", "predict-gate:anchor"),
+    ("predict-gate.py", "run_seal", "predict-gate {}: off the work order's br", "predict-gate:seal-off-branch"),  # BK23 (BK18): new (owner's yes 8 Dec, d20261208-9536b9)
     ("predict-gate.py", "run_seal_code", "predict-gate seal-code: line not anchore", "predict-gate:anchor"),
+    ("predict-gate.py", "run_seal_code", "predict-gate seal-code: off the work ord", "predict-gate:seal-off-branch"),  # BK23 (BK18): new (owner's yes 8 Dec, d20261208-9536b9)
     ("records-check.py", "__init__", "default", "records-check:input"),
     (
         "records-check.py",
@@ -1555,6 +1558,7 @@ SITE_GATES = [
         "{} waves are open in {}; name the one to",
         "spend:wave-ambiguous",
     ),
+    ("spend.py", "stamp", "SPEND_TS {} does not read as a time: giv", "spend:stamp-not-a-time"),  # BK23: new (owner's yes 8 Dec, d20261208-9536b9)
 ]
 
 
@@ -1637,7 +1641,8 @@ class TestGateIds(unittest.TestCase):
         # 0.18.11: was 82, now 83 with dispatch:record-name (owner's yes 1 Dec 17:25)
         # 0.18.40: was 83, now 84 with spend:over-ceiling (owner's yes 4 Dec 20:11)
         # BK8: was 84, now 85 with decision:stamp-not-a-time (owner's yes 6 Dec, d20261206-963ddc)
-        self.assertEqual(len(code), 85)  # 0.17.0: was 75, now 76 with dispatch:door (owner's yes 13:42). 51, plus V12b's new id, V12c's predict-gate:anchor and stop:seal, less decision:questions-ref (R0), plus dispatch:role-table (R0.1 S6), plus R1's 12 (unattended mode, assumed answers, spend:headroom), plus R1 fix1's 4 (unattended-on, unattended-config, assumed-agreed, assumed-blind), plus 0.7.2's assumed-category and categories-config
+        # BK23: was 85, now 87 with spend:stamp-not-a-time and predict-gate:seal-off-branch (owner's yes 8 Dec, d20261208-9536b9)
+        self.assertEqual(len(code), 87)  # 0.17.0: was 75, now 76 with dispatch:door (owner's yes 13:42). 51, plus V12b's new id, V12c's predict-gate:anchor and stop:seal, less decision:questions-ref (R0), plus dispatch:role-table (R0.1 S6), plus R1's 12 (unattended mode, assumed answers, spend:headroom), plus R1 fix1's 4 (unattended-on, unattended-config, assumed-agreed, assumed-blind), plus 0.7.2's assumed-category and categories-config
 
     def test_no_refusal_in_decision_or_spend_is_without_a_gate(self):
         """Every fail() outside resolve_project passes a gate id, so a refusal added without one fails here."""
@@ -1665,7 +1670,8 @@ class TestGateIds(unittest.TestCase):
                 # 0.18.0: was decision.py 58, now 62 (the two required arguments, --proper-fix's form, whyBelow)
                 # 0.18.6: was spend.py 20, now 21 (wave raise; owner's yes 14:42)
                 # BK8: was decision.py 63, now 64 (DECISION_TS refused; owner's yes 6 Dec, d20261206-963ddc)
-                self.assertEqual(found, {"decision.py": 64, "spend.py": 23}[name])  # 0.18.40: spend.py was 21 (owner's yes 4 Dec 20:11)  # 0.18.7: decision.py was 62 (owner's yes 1 Dec 09:22)
+                # BK23: was decision.py 64, now 65 (DECISION_NOW refused, BK17) (owner's yes 8 Dec, d20261208-b6443a); spend.py 23, now 24 (SPEND_TS refused) (owner's yes 8 Dec, d20261208-9536b9)
+                self.assertEqual(found, {"decision.py": 65, "spend.py": 24}[name])  # 0.18.40: spend.py was 21 (owner's yes 4 Dec 20:11)  # 0.18.7: decision.py was 62 (owner's yes 1 Dec 09:22)
 
     def test_each_refusal_site_carries_its_own_gate_id(self):
         """Each site, found by its function and message, names the gate it is documented with. A site that

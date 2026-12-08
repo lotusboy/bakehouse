@@ -33,7 +33,8 @@ missing script is a note, except for `refactor`, which runs the signal); 5 every
 role the job dispatches resolves; 6 for a job when owned is false, an unconsumed approval of this
 exact scope exists; 7 for `change` when reservations are on (`tracker.reserve`, records format 2; runtime/reserve.py),
 the work order has a reservation on the records branch or is at or under the floor, a reservation by another writer
-being a note (check 2 checks `tracker.reserve`'s shape for every job). `startup` runs checks 1-4 and exits 0 when
+being a note (check 2 checks `tracker.reserve`'s shape for every job); 8 for `change`, no commit subject older than
+the work order's tracker item names its id (BK3). `startup` runs checks 1-4 and exits 0 when
 the repository has no binding.
 
 Prints one line per failure. Exits 1 on any failure, 0 otherwise.
@@ -420,6 +421,35 @@ def check_main_follows(b, repo):
     return []
 
 
+def check_id_history(b, repo, wo):
+    """Check 8, for `change` (BK3): no commit older than the work order's tracker item has its id as the subject's
+    first tracker id (locator.names_wo, the rule close gives a commit to a work order by), so a work order never
+    adopts commits that are not its own; a subject that names it only after another id is not counted. The item's first commit is the oldest commit of the tracker
+    file whose copy holds the item's `id:` line; with no such commit (the item is not committed yet), every commit
+    on HEAD is older. Commits from the item's first one on are the work order's own."""
+    tracker = get(b, ("tracker", "file"))
+    if not wo or not isinstance(tracker, str) or not tracker:
+        return []
+    first = None
+    for c in git(repo, "log", "--reverse", "--format=%H", "-S", wo, "--", tracker).stdout.split():
+        copy = git(repo, "show", f"{c}:{tracker}")
+        if copy.returncode == 0 and any(m.group(1).lower() == wo.lower() for m in
+                                        map(locator.ITEM_ID.match, copy.stdout.splitlines()) if m):
+            first = c
+            break
+    if first is not None and git(repo, "rev-parse", "-q", "--verify", f"{first}^").returncode != 0:
+        return []  # the item came with the first commit: nothing is older
+    form = get(b, ("tracker", "id"))
+    older = [(h, s) for h, s in locator.commits_naming(repo, records_check.id_search(re.escape(wo)),
+                                                         *([f"{first}^"] if first else []))
+             if locator.names_wo(s, wo, form)]
+    if not older:
+        return []
+    named = "; ".join(f"{h} {subject}" for h, subject in older[:5]) + ("; ..." if len(older) > 5 else "")
+    return [f"check 8: {len(older)} commit subject(s) older than {wo}'s tracker item name {wo}: {named}. A work order "
+            f"{wo} would count them as its own: pick an id no older commit names"]
+
+
 def check_roles(b, job, repo, bpath):
     """(fails, notes): resolve each role the job dispatches by §5.1 (team_roles.resolve). A role table that
     cannot be used fails, named; it is never read as one that names no role (S2 fix 2, as the hook's B-N2). So
@@ -522,6 +552,7 @@ def main(argv):
         f7, n7 = reserve.preflight(repo, b, arg)
         fails += f7
         notes += n7
+        fails += check_id_history(b, repo, arg)
 
     for n in notes:
         print(f"note {n}")
