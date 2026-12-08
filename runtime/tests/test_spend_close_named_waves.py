@@ -78,6 +78,22 @@ class NamedWaves(Spend):
         self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
         self.assertIn(f"decision {did} already approved an over-ceiling close (wave a,", p.stderr)
 
+    def test_a_decision_naming_waves_approves_no_raise_of_a_wave_it_does_not_name(self):
+        did = self.decided("--waves", "a,b")
+        self.run_("wave", "open", "c", "--ceiling", "1000")
+        p = self.run_("wave", "raise", "c", "--ceiling", "9000", "--decision", did, ok=False)
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+        self.assertIn(f"decision {did} names the waves a, b: it approves closing them over their ceilings, not a raise",
+                      p.stderr)
+        self.assertEqual(self.refusals()[-1]["gate"], "spend:wave-raise")
+
+    def test_a_refused_raise_of_a_named_wave_leaves_its_closes_approved(self):
+        did = self.decided("--waves", "a,b")
+        self.over("a", "b")
+        p = self.run_("wave", "raise", "a", "--ceiling", "9000", "--decision", did, ok=False)
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+        self.assertEqual([self.close(w, did).returncode for w in ("a", "b")], [0, 0])
+
     def test_an_ask_naming_no_waves_approves_one_close_as_today(self):
         did = self.decided()
         self.over("a", "b")

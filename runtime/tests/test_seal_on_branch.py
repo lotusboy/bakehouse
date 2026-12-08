@@ -110,6 +110,12 @@ class SealOnBranch(unittest.TestCase):
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         self.sealed_at(self.main)
 
+    def test_a_branch_line_only_on_the_branch_is_found_from_the_main_checkout(self):
+        # review F3: main's copy of the tracker names no branch, so the reader falls back to the branch tips
+        (self.main / "T.md").write_text("id: W-1\nneed: a fix\n")
+        self.git(self.main, "commit", "-qam", "main's copy names no branch")
+        self.assert_refused(self.gate(self.main, "seal", "W-1", "first", str(self.pred)))
+
     def test_a_seal_at_the_branch_tip_from_a_detached_checkout_works(self):
         self.git(self.wt, "checkout", "-q", "--detach")
         p = self.gate(self.wt, "seal", "W-1", "first", str(self.pred))

@@ -113,7 +113,10 @@ def stamp(check=True):
     a numeric zone, in the form 2026-12-04T09:00:00+00:00, is refused before any row is written (BK8): a compact or
     week form reads as a time but gives a decision id no trailer can cite, a stamp with no zone is a different
     instant on each reader's machine, and Z is refused too, as Python 3.10 cannot read it. check=False only for
-    `unattended stop`, which is always taken."""
+    `unattended stop`, which is always taken unless the test clock DECISION_NOW does not read as a time. A
+    DECISION_NOW is checked here, before any row is written, whether DECISION_TS is set or not (BK23 review F2)."""
+    if os.environ.get("DECISION_NOW"):
+        now()
     ts = os.environ.get("DECISION_TS")
     if ts:
         if check and not stamp_ok(ts):
@@ -836,7 +839,8 @@ def unattended(project, events=None):
 
 def cmd_unattended(a):
     """Start is refused unless the project turns the mode on, and while it is on. Stop is always taken: it is
-    the safe direction."""
+    the safe direction; only a test clock (DECISION_NOW) that does not read as a time refuses it, before anything is
+    written (BK23)."""
     project = resolve_project(a.repo, write=True)
     ev = {"kind": "unattended", "action": a.action, "ts": stamp(check=a.action != "stop"), "stream": name_of(project)}
     if a.action == "start":

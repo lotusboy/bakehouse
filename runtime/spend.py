@@ -325,22 +325,25 @@ def owner_decision_problem(project, did, events, what, wave=None):
     reads it, BK16) neither assumed nor set by hand, and its ask's approving option chosen (an ask with no --approves
     approves nothing, 0.18.42); and it approves one raise or one over-ceiling close (0.18.40: shared by both).
     wave: the wave a close names (None for a raise). An ask that names waves (decision.sh ask --waves a,b,c) approves
-    one over-ceiling close of each of them and of no other wave (BK9); a raise still needs its own decision."""
+    one over-ceiling close of each of them and of no other wave, and no raise (BK9; review F1); a raise needs its own
+    decision."""
     a = argparse.Namespace(decision=did)
     import decision
-    named = None
-    if wave is not None:
-        d = decision.decisions(project)[0].get(did)
-        named = d["ask"].get("waves") if d else None
+    d = decision.decisions(project)[0].get(did)
+    named = d["ask"].get("waves") if d else None
     # with named waves, an earlier close of another named wave does not use the decision up
     used = next((e for e in events if e.get("event") in ("wave-raise", "wave-close") and e.get("decision") == did
-                 and not (named and e.get("event") == "wave-close" and e.get("wave") != wave)), None)
+                 and not (named and wave is not None and e.get("event") == "wave-close" and e.get("wave") != wave)),
+                None)
     if used:
         if used.get("event") == "wave-raise":
             return (f"decision {did} already approved a raise (wave {used.get('wave')} to {used.get('ceiling')}, "
                     f"{used.get('ts')}): each raise needs its own decision")
         return (f"decision {did} already approved an over-ceiling close (wave {used.get('wave')}, {used.get('ts')}): "
                 "each needs its own decision")
+    if named and wave is None:  # review F1: a decision that names waves approves their closes, never a raise
+        return (f"decision {did} names the waves {', '.join(named)}: it approves closing them over their ceilings, not "
+                "a raise: ask the owner a decision for the raise")
     if named and wave not in named:
         return (f"decision {did} names the waves {', '.join(named)}, not wave {wave}: ask the owner a decision that "
                 "names it (decision.sh ask --waves)")

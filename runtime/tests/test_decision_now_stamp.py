@@ -53,6 +53,22 @@ class DecisionNow(Scratch):
         row = json.loads(self.decisions.read_text().splitlines()[-1])
         self.assertEqual((row["kind"], row["ts"], row.get("backfilled")), ("ask", "2026-12-04T09:00:00+00:00", True))
 
+    def run_with_ts(self, *args):
+        return subprocess.run([str(self.rt / "decision.sh"), *args], cwd=self.work, capture_output=True, text=True,
+                              env=dict(self.env, DECISION_NOW="not-a-time", DECISION_TS="2026-12-04T09:00:00+00:00"))
+
+    def test_a_bad_decision_now_with_decision_ts_set_writes_no_row(self):
+        p = self.run_with_ts(*self.args)
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+        self.assertNotIn("Traceback", p.stderr)
+        self.assertFalse(self.decisions.exists() and self.decisions.read_text().strip(), "no row is written")
+
+    def test_unattended_stop_with_a_bad_decision_now_writes_no_row(self):
+        p = self.run_with_ts("unattended", "stop")
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+        self.assertNotIn("Traceback", p.stderr)
+        self.assertFalse(self.decisions.exists() and self.decisions.read_text().strip(), "no row is written")
+
 
 if __name__ == "__main__":
     unittest.main()
