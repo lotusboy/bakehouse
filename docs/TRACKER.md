@@ -57,6 +57,7 @@ mustNotMove: test_team_preflight.*, test_setup.*, test_lighter_setup.*, test_pre
 decided: owner, 2026-12-05
 serves: every project that uses bakehouse (the 2 projects and bakehouse itself) is stopped before a work order adopts commits that are not its own; 3 of 3 installs that run change.
 ground: "runtime/team-preflight.py" "runtime/bakehouse_setup.py" "runtime/tests/" "docs/PROJECT-TEAM.md"
+batch: built in BK23 (batch A of the backlog, the owner's decision d20261208-e5b068); this item's fields stand as written, and BK23's done line closes it
 
 ## BK4: a stop line raised by message reaches the stop-line hook
 
@@ -152,6 +153,7 @@ mustNotMove: test_spend_close_over_ceiling.*, test_spend_wave_raise.*, test_spen
 decided: owner, 2026-12-05 (decision d20261205-3e000e)
 serves: an owner closing finished work answers once per question, not once per wave, in the 2 projects that use bakehouse; 3 of the 4 waves in the reported case.
 ground: "runtime/spend.py" "runtime/decision.py" "runtime/tests/" "docs/"
+batch: built in BK23 (batch A of the backlog, the owner's decision d20261208-e5b068); this item's fields stand as written, and BK23's done line closes it
 
 ## BK10: a tool run under a Python older than 3.10 stops with one plain line
 
@@ -273,6 +275,7 @@ mustNotMove: test_decision_ledger.*, test_gate_events.* (except its census, with
 decided: PM, 2026-12-06, logged from BK8's review (finding F3, code BK8 did not change); a new gate id needs the owner's yes.
 serves: a mistyped test clock gives one plain line in every project's tests; 1 of 1 stamp variable that still tracebacks.
 ground: "runtime/decision.py" "runtime/tests/"
+batch: built in BK23 (batch A of the backlog, the owner's decision d20261208-e5b068); this item's fields stand as written, and BK23's done line closes it
 
 ## BK18: a seal refuses a repository whose head is not on the work order's branch
 
@@ -286,6 +289,7 @@ mustNotMove: test_predict_gate.*, test_trailer_cutoff.*, test_gate_events.* (exc
 decided: PM, 2026-12-06, logged from BK8's close (a PM slip the tool let through); a new gate id needs the owner's yes.
 serves: a seal records the commit its round really started from, in the 2 projects that use bakehouse; 1 of 1 seal paths that take the current folder's head unchecked.
 ground: "runtime/predict-gate.py" "runtime/tests/" "docs/PREDICT-GATE.md"
+batch: built in BK23 (batch A of the backlog, the owner's decision d20261208-e5b068); this item's fields stand as written, and BK23's done line closes it
 
 ## BK19: the record checks resolve a gate path at the reviewed commit, not the main checkout
 
@@ -299,6 +303,7 @@ mustNotMove: test_records_check.*, test_run_folders.*
 decided: PM, 2026-12-06, logged from BK8's re-check review (the reviewer's note, not a BK8 finding).
 serves: reviewers and PMs on an unmerged work order are not sent after a false flag, in the 2 projects that use bakehouse; 1 of 1 gate-path checks that read the main checkout.
 ground: "runtime/records-check.py" "hooks/" "runtime/tests/"
+batch: built in BK23 (batch A of the backlog, the owner's decision d20261208-e5b068); this item's fields stand as written, and BK23's done line closes it
 
 ## BK20: the measure step keeps each failing test's text
 
@@ -338,3 +343,18 @@ mustNotMove: test_decision_ledger.*, test_door*.*, test_altitude_triggers.*
 decided: PM, 2026-12-07, logged from BK16's review (F4, code BK16 did not change).
 serves: a hand-edited row cannot stop decision.sh or be read as a date, in the 2 projects that use bakehouse; 1 of 1 time reader that coerces a non-string.
 ground: "runtime/decision.py" "runtime/bakehouse_door.py" "runtime/tests/"
+batch: built in BK23 (batch A of the backlog, the owner's decision d20261208-e5b068); this item's fields stand as written, and BK23's done line closes it
+
+## BK23: batch A of the backlog: decisions, spend and seals
+
+id: BK23
+need: carry out work orders BK3, BK9, BK17, BK18, BK19 and BK22 as each is written in this tracker, in one change; and spend.py's stamp() refuses a SPEND_TS that is set and is not a full date and time with a numeric zone (2026-12-04T09:00:00+00:00), before any row is written, as decision.py refuses DECISION_TS since BK8.
+evidence: each folded item's own evidence line (BK3, BK9, BK17, BK18, BK19, BK22). SPEND_TS: the owner's blind review of pull request #3, finding F1 (2026-12-08), and the owner's decision d20261208-9f25d2: runtime/spend.py stamp() (:74-75) returns SPEND_TS unchecked, so `spend.sh record` writes whatever it holds as the row's ts; BK16 fix2 refuses it only at a raise or an over-ceiling close.
+layer: each folded item's own layer line; SPEND_TS: runtime/spend.py stamp() and the commands that write a row through it.
+gates: unit, test-moves, suite, home-scan
+expected: the union of the folded items' expected lines, each a new key -> pass; and for SPEND_TS: `spend.sh record` with SPEND_TS "yesterday", or with no zone, is refused with one line and its gate id and writes no row; a full-form SPEND_TS writes as today. Gate ids: an unreadable DECISION_NOW reuses decision:stamp-not-a-time; SPEND_TS and the off-branch seal (BK18) each need a new gate id, and test_gate_events' census gains them, with the owner's yes.
+mustNotMove: test_team_preflight.*, test_setup.*, test_lighter_setup.*, test_preflight_care_roots.*, test_spend_close_over_ceiling.*, test_spend_wave_raise.*, test_spend_waves.*, test_spend_and_save_report.*, test_spend_latest_answer.*, test_decision_ledger.*, test_predict_gate.*, test_trailer_cutoff.*, test_records_check.*, test_run_folders.*, test_door*.*, test_altitude_triggers.*, test_gate_events.* (except its census, with the owner's yes for the new gate ids)
+decided: owner, 2026-12-08 (decision d20261208-e5b068: clear the backlog in 3 batches, each one pull request and one release); the folded items' own decided lines stand.
+serves: in the 2 projects that use bakehouse and in bakehouse itself, decisions, spend and seals stop on bad input with one plain line, a seal records the commit its round really started from, a reused id is caught before it adopts old commits, and one answer closes every wave its question names; 7 of 7 open items in batch A.
+ground: "runtime/team-preflight.py" "runtime/bakehouse_setup.py" "runtime/spend.py" "runtime/decision.py" "runtime/predict-gate.py" "runtime/records-check.py" "runtime/bakehouse_door.py" "hooks/" "runtime/tests/" "docs/"
+branch: fix/BK23-batch-a
