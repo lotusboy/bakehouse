@@ -395,3 +395,6 @@ decided: owner, 2026-12-08 (decision d20261208-e5b068: clear the backlog in 3 ba
 serves: in the 2 projects that use bakehouse and in bakehouse itself, a refusal's record and a test's result are not lost when the machine is busy, a mutation run of a whole-suite route finishes, CI runs once per commit, a running agent's stop line can be changed and is sized from measured start-up, an agent's candidate work survives a reboot, and committed drivers survive upgrades; 9 of 9 open items in batch B.
 ground: "runtime/gate_event.py" "runtime/decision.py" "runtime/spend.py" "runtime/predict-gate.py" "runtime/records-check.py" "runtime/agent-roles.py" "runtime/stop-line.py" "runtime/mutate.py" "runtime/bakehouse_record.py" "runtime/rules.json" "tools/measure-tests.py" "commands/change.md" "commands/refactor.md" "skills/pm/SKILL.md" "docs/" ".github/workflows/ci.yml" "runtime/tests/" ".team/binding.json"
 branch: fix/BK24-batch-b
+BASE: 8455333
+record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-08-BK24-step1-review
+route: look-around (bakehouse door --task BK24, 2026-12-08); BK23's architect report (runs/2026-12-08-BK23-step1-review/architect.md) covers none of batch B's areas; a new architect check covers the load losses, the backlog-8 tests and BK21, the mutation timeout, and BK4 and BK5's place
