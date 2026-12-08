@@ -87,7 +87,7 @@ class SealOnBranch(unittest.TestCase):
         self.git(self.main, "add", "src/z")
         p = self.gate(self.main, "seal-code", "W-1", "first", "--", "-qm", "W-1: code")
         self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
-        self.assertIn("not on W-1's branch fix/W-1-x or at its tip", p.stderr)
+        self.assertIn("not on W-1's branch fix/W-1-x", p.stderr)
         self.assertEqual(self.head(self.main), before, "nothing is committed")
         self.assertEqual(self.events("sealed"), sealed, "no code seal")
         self.assertEqual([e["gate"] for e in self.events("gate-refused")], ["predict-gate:seal-off-branch"])
@@ -121,6 +121,27 @@ class SealOnBranch(unittest.TestCase):
         p = self.gate(self.wt, "seal", "W-1", "first", str(self.pred))
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         self.sealed_at(self.wt)
+
+    def seal_code_refused_at_the_tip(self, found):
+        # the owner's blind review F2: at the branch tip but not on the branch, git commit would move another branch
+        self.assertEqual(self.gate(self.wt, "seal", "W-1", "first", str(self.pred)).returncode, 0)
+        tip = self.git(self.wt, "rev-parse", "fix/W-1-x")
+        (self.wt / "src" / "z").write_text("z\n")
+        self.git(self.wt, "add", "src/z")
+        p = self.gate(self.wt, "seal-code", "W-1", "first", "--", "-qm", "W-1: code")
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+        self.assertIn(f"is on {found} at {tip[:8]}, not on W-1's branch fix/W-1-x: seal-code commits onto the branch "
+                      "checked out", p.stderr)
+        self.assertEqual((self.head(self.wt), self.git(self.wt, "rev-parse", "fix/W-1-x")), (tip, tip))
+        self.assertEqual([e["gate"] for e in self.events("gate-refused")], ["predict-gate:seal-off-branch"])
+
+    def test_seal_code_on_another_branch_at_the_tip_is_refused(self):
+        self.git(self.wt, "checkout", "-q", "-b", "other")
+        self.seal_code_refused_at_the_tip("other")
+
+    def test_seal_code_from_a_detached_checkout_at_the_tip_is_refused(self):
+        self.git(self.wt, "checkout", "-q", "--detach")
+        self.seal_code_refused_at_the_tip("a detached HEAD")
 
 
 if __name__ == "__main__":

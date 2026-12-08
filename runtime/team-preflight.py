@@ -422,8 +422,9 @@ def check_main_follows(b, repo):
 
 
 def check_id_history(b, repo, wo):
-    """Check 8, for `change` (BK3): no commit subject older than the work order's tracker item names its id, so a
-    work order never adopts commits that are not its own. The item's first commit is the oldest commit of the tracker
+    """Check 8, for `change` (BK3): no commit older than the work order's tracker item has its id as the subject's
+    first tracker id (locator.names_wo, the rule close gives a commit to a work order by), so a work order never
+    adopts commits that are not its own; a subject that names it only after another id is not counted. The item's first commit is the oldest commit of the tracker
     file whose copy holds the item's `id:` line; with no such commit (the item is not committed yet), every commit
     on HEAD is older. Commits from the item's first one on are the work order's own."""
     tracker = get(b, ("tracker", "file"))
@@ -438,7 +439,10 @@ def check_id_history(b, repo, wo):
             break
     if first is not None and git(repo, "rev-parse", "-q", "--verify", f"{first}^").returncode != 0:
         return []  # the item came with the first commit: nothing is older
-    older = locator.commits_naming(repo, records_check.id_search(re.escape(wo)), *([f"{first}^"] if first else []))
+    form = get(b, ("tracker", "id"))
+    older = [(h, s) for h, s in locator.commits_naming(repo, records_check.id_search(re.escape(wo)),
+                                                         *([f"{first}^"] if first else []))
+             if locator.names_wo(s, wo, form)]
     if not older:
         return []
     named = "; ".join(f"{h} {subject}" for h, subject in older[:5]) + ("; ..." if len(older) > 5 else "")

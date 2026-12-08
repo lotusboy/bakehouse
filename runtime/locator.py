@@ -580,13 +580,15 @@ def branch_tip(code, branch: str) -> str | None:
     return _git(Path(code), "rev-parse", "-q", "--verify", f"refs/heads/{branch}^{{commit}}")
 
 
-def off_branch(code, branch: str) -> str | None:
-    """None when the checkout code is on branch, or its HEAD is that branch's tip (BK18's settled wording); else the
-    head found, as "<its branch, or a detached HEAD> at <commit>", for a refusal line. The rule for seal and seal-code
-    (BK18) and the stop hook's gate-path reader (BK19)."""
+def off_branch(code, branch: str, tip: bool = True) -> str | None:
+    """None when the checkout code is on branch, or (tip) its HEAD is that branch's tip (BK18's settled wording);
+    else the head found, as "<its branch, or a detached HEAD> at <commit>", for a refusal line. The rule for seal and
+    seal-code (BK18) and the stop hook's gate-path reader (BK19). seal-code passes tip=False: `git commit` moves the
+    branch checked out, so at the tip on another branch or a detached HEAD it would commit off the work order's
+    branch (the owner's blind review F2)."""
     on = _git(Path(code), "symbolic-ref", "-q", "--short", "HEAD")
     head = _git(Path(code), "rev-parse", "HEAD")
-    if on == branch or (head and head == branch_tip(code, branch)):
+    if on == branch or (tip and head and head == branch_tip(code, branch)):
         return None
     return f"{on or 'a detached HEAD'} at {(head or 'no commit')[:8]}"
 
@@ -598,6 +600,15 @@ def commits_naming(code, token: "re.Pattern", *rev: str) -> list:
     out = _git(Path(code), "log", "--format=%h%x09%s", *(rev or ("HEAD",)))
     pairs = [line.split("\t", 1) for line in (out or "").splitlines() if "\t" in line]
     return [(h, subject) for h, subject in pairs if token.search(subject)]
+
+
+def names_wo(subject: str, wo: str, form) -> bool:
+    """The subject's first tracker id is the work order, by the binding's id form: the one rule that gives a commit
+    to a work order, for close's code order (predict-gate) and preflight's check 8 (BK3; the owner's blind review
+    F1: a subject that names the id only after another id is that other id's)."""
+    body = re.sub(r"(\$|\\Z)$", "", re.sub(r"^(\^|\\A)", "", form)) if isinstance(form, str) else re.escape(wo)
+    m = re.compile(rf"(?<![A-Za-z0-9])(?:{body})(?![A-Za-z0-9])").search(subject)
+    return bool(m) and m.group() == wo
 
 
 def missing_engine_commits(project: Project, tip: str, since: str, roots) -> int | None:

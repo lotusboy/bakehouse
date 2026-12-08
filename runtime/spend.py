@@ -248,6 +248,7 @@ def cmd_wave(a):
         print(f"wave {a.name} open in {label}: ceiling {a.ceiling:,} tokens")
         return
     if a.action == "raise":
+        stamp()  # the clock first: a bad SPEND_TS is refused under its own gate (the owner's blind review F3)
         why = raise_problem(project, known, a, ev)
         if why:
             fail(f"wave raise {a.name or '(no name)'}: {why}", "spend:wave-raise")
@@ -258,6 +259,7 @@ def cmd_wave(a):
         print(f"wave {a.name} in {label}: ceiling raised from {was:,} to {a.ceiling:,} tokens (decision {a.decision});"
               f" spent {s['spent']:,}, {a.ceiling - s['spent']:,} left")
         return
+    stamp()  # close: the clock first, as at a raise (the owner's blind review F3)
     name = a.name
     if not name:
         live = open_waves(ev)

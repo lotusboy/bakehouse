@@ -690,7 +690,8 @@ then refuses, naming each:
    the rounds that have one; the staged code stays staged. A prediction sealed in another clone counts once
    this clone's records have synced. Since BK23 (BK18), seal and seal-code refuse a code checkout that is not
    on the work order's branch (its tracker item's `branch:` line, read by locator.py `item_branch`, the working
-   tree's tracker first, else the newest branch tip's) and whose HEAD is not that branch's tip, with one line
+   tree's tracker first, else the newest branch tip's) and, for seal, whose HEAD is not that branch's tip
+   (seal-code needs the checkout on the branch itself: `git commit` moves the branch checked out), with one line
    naming the head found and the branch, gate `predict-gate:seal-off-branch`; seal-code refuses before it runs
    `git commit`. An item with no `branch:` line is sealed as before. Close refuses when the
    round has no code seal, when the round's prediction seal comes after its code seal in the

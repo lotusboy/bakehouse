@@ -42,6 +42,22 @@ class SpendTs(Spend):
         p = self.run_("wave", "open", "w1", "--ceiling", "1000", env={"SPEND_TS": "yesterday"}, ok=False)
         self.assert_refused(p, "yesterday", [])
 
+    def test_a_wave_raise_with_a_bad_spend_ts_is_refused_under_its_own_gate(self):
+        # the owner's blind review F3: not under spend:wave-raise
+        self.run_("wave", "open", "w1", "--ceiling", "1000")
+        before = self.rows()
+        p = self.run_("wave", "raise", "w1", "--ceiling", "2000", "--decision", "d20261204-aaaaa1",
+                      env={"SPEND_TS": "yesterday"}, ok=False)
+        self.assert_refused(p, "yesterday", before)
+
+    def test_an_over_ceiling_close_with_a_bad_spend_ts_is_refused_under_its_own_gate(self):
+        # the owner's blind review F3: not under spend:over-ceiling
+        self.run_("wave", "open", "w1", "--ceiling", "1000")
+        self.rec("e1", 2190)
+        before = self.rows()
+        p = self.run_("wave", "close", "w1", "--decision", "d20261204-aaaaa1", env={"SPEND_TS": "yesterday"}, ok=False)
+        self.assert_refused(p, "yesterday", before)
+
     def test_decision_ts_decision_now_and_spend_ts_share_one_stamp_check(self):
         """Poka-yoke: each of the three reads its variable through decision.stamp_ok, and only stamp_ok uses the
         stamp form; a second copy of the rule fails here."""

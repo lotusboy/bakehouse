@@ -410,8 +410,10 @@ format 2. Without either, nothing changes.
      two machines.
    - Preflight reads the records branch as this machine has it. A reservation made on another machine
      is seen after the next sync (session start runs one).
-   - Check 8 (BK3), with or without reservations: an id that a commit subject older than its tracker item
-     names (a whole token) fails, naming those commits. The item's first commit is the oldest commit of the
+   - Check 8 (BK3), with or without reservations: an id that is the first tracker id of a commit subject
+     older than its tracker item fails, naming those commits. It is the rule close gives a commit to a work order
+     by (locator.py `names_wo`), so a subject that names the id only after another id (`B1: what moved to BK8`)
+     is not counted. The item's first commit is the oldest commit of the
      tracker file whose copy holds the item's `id:` line; commits from it on are the work order's own.
      `bakehouse setup` notes a tracker id form that already matches commit subjects, with the count, so a
      project can pick a clean prefix before its first work order.
@@ -1741,7 +1743,7 @@ refusals can be counted per tool and per check. The event is ops-event.sh's, wit
 | `decision:evidence-kind` | decision.sh | `--evidence-kind` missing or unknown |
 | `decision:evidence` | decision.sh | `--evidence` missing |
 | `decision:id-exists` | decision.sh | the id is already in the ledger |
-| `decision:stamp-not-a-time` | decision.sh | `DECISION_TS` is not a full date and time with a zone (`2026-12-04T09:00:00+00:00`); `unattended stop` is always taken. `DECISION_NOW`, the test clock, is held to the same form under the same gate, for every command that reads the time (BK17) |
+| `decision:stamp-not-a-time` | decision.sh | `DECISION_TS` is not a full date and time with a zone (`2026-12-04T09:00:00+00:00`); `unattended stop` is taken whatever `DECISION_TS` holds. `DECISION_NOW`, the test clock, is held to the same form under the same gate, for every command that reads the time, `unattended stop` included (BK17) |
 | `decision:read-required` | decision.sh | no `--read` for a category that needs one |
 | `decision:read-file` | decision.sh | a `--read` path is not a file |
 | `decision:read-report` | decision.sh | a `--read` file is an agent's record, not the source |
@@ -1803,7 +1805,7 @@ refusals can be counted per tool and per check. The event is ops-event.sh's, wit
 | `predict-gate:hook` | predict-gate.sh hook (pre-commit) | a staged measurement the gate refuses: one event per stopped commit (an override writes its own, per folder) |
 | `predict-gate:close` | predict-gate.sh close | the work order does not close (also the owner's override, purpose "work order close overridden") |
 | `predict-gate:input` | predict-gate.sh check, close | bad input, exit 2: a prediction that does not parse, a missing file, a work order id of the wrong form |
-| `predict-gate:seal-off-branch` | predict-gate.sh seal, seal-code | the work order's tracker item names a branch (`branch:`) and the code checkout is neither on it nor at its tip; exit 1, nothing is sealed, and seal-code runs no `git commit` (BK18). An item with no `branch:` line is sealed as before |
+| `predict-gate:seal-off-branch` | predict-gate.sh seal, seal-code | the work order's tracker item names a branch (`branch:`) and the code checkout is not on it (seal also takes a checkout at its tip; seal-code does not, as `git commit` moves the branch checked out); exit 1, nothing is sealed, and seal-code runs no `git commit` (BK18). An item with no `branch:` line is sealed as before |
 | `predict-gate:anchor` | predict-gate.sh seal, revise, retire | the line is written to the ledger, and its commit (the anchor) failed: git's index lock still held after 5 tries, or no git repository. Exit 1; close refuses the work order until a new seal anchors: seal again once the cause is gone. The ledger file's index entry is put back as it was before the anchor (unstaged, or a merge's or a hand-staged entry), so no commit of other files carries the line; the next anchor of that file does |
 | `records-check:binding-records` | records-check.py | the binding's `records` object removes or replaces a contract artefact |
 | `records-check:input` | records-check.py | any other bad input, exit 2 |

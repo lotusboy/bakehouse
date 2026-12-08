@@ -48,6 +48,14 @@ class IdHistory(tp.Fixture):
         self.assertEqual(rc, 0, out)
         self.assertNotIn("check 8", out)
 
+    def test_an_id_an_older_commit_names_only_after_another_id_passes(self):
+        # the owner's blind review F1: "B1: ... what moved to BK8" is B1's commit, not BK8's
+        self.commit("T1: what moved to T2")
+        self.commit("T2: work order", item="## T2: a real work order\n\nid: T2\n")
+        rc, out = self.pre("change", "T2")
+        self.assertEqual(rc, 0, out)
+        self.assertNotIn("check 8", out)
+
     def test_an_id_no_commit_names_passes(self):
         self.commit("a first change")
         self.commit("the tracker", item="## T3: a real work order\n\nid: T3\n")

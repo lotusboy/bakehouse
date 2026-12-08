@@ -1342,10 +1342,9 @@ def is_ancestor(repo: Path, a: str, b: str) -> bool:
 
 
 def names_wo(subject: str, wo: str, form) -> bool:
-    """The subject's first tracker id is the work order: code_order's tie, by the binding's id form."""
-    body = re.sub(r"(\$|\\Z)$", "", re.sub(r"^(\^|\\A)", "", form)) if isinstance(form, str) else re.escape(wo)
-    m = re.compile(rf"(?<![A-Za-z0-9])(?:{body})(?![A-Za-z0-9])").search(subject)
-    return bool(m) and m.group() == wo
+    """The subject's first tracker id is the work order: code_order's tie (locator.names_wo, the one rule)."""
+    import locator
+    return locator.names_wo(subject, wo, form)
 
 
 def head_refusal(repo: Path, ref: str, head: str, sealed_trees: dict | None, roots: list, wo: str | None = None,
@@ -2428,17 +2427,22 @@ def no_prediction_refusal(project, wo: str, rnd: str) -> str | None:
             "this clone's records have synced")
 
 
-def off_branch_refusal(binding: dict, code: Path, wo: str) -> str | None:
+def off_branch_refusal(binding: dict, code: Path, wo: str, commits: bool = False) -> str | None:
     """Why seal or seal-code refuses the code checkout (BK18), or None: the work order's item names a branch
     (locator.work_order_branch, its `branch:` line) and the checkout is neither on that branch nor at its tip
-    (locator.off_branch), so the HEAD it would record, or commit onto, is not the round's. An item with no `branch:`
-    line keeps the behaviour before BK18."""
+    (locator.off_branch), so the HEAD it would record, or commit onto, is not the round's. commits (seal-code): the
+    checkout must be on the branch itself, as `git commit` moves the branch checked out (the owner's blind review
+    F2). An item with no `branch:` line keeps the behaviour before BK18."""
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import locator
     branch = locator.work_order_branch(code, binding, wo)
-    found = locator.off_branch(code, branch) if branch else None
+    found = locator.off_branch(code, branch, tip=not commits) if branch else None
     if found is None:
         return None
+    if commits:
+        return (f"the code checkout {code} is on {found}, not on {wo}'s branch {branch}: seal-code commits onto the "
+                f"branch checked out. Run it from the checkout on {branch}, or pass --repo <that checkout>; nothing "
+                "is sealed or committed")
     return (f"the code checkout {code} is on {found}, not on {wo}'s branch {branch} or at its tip: a seal records "
             f"the HEAD the round started from. Run it from the checkout on {branch}, or pass --repo <that checkout>; "
             "nothing is sealed or committed")
@@ -2467,7 +2471,7 @@ def run_seal_code(wo: str, rnd: str, repo_arg: str | None, commit_args: list) ->
                        "plain git commit, before or after the round's sealed code commit")
     if why := no_prediction_refusal(project, wo, rnd):
         raise BadInput(why)
-    if why := off_branch_refusal(binding, repo, wo):  # before git commit: it would commit onto the wrong branch
+    if why := off_branch_refusal(binding, repo, wo, commits=True):  # before git commit: it would commit onto the wrong branch
         print(f"predict-gate: {why}", file=sys.stderr)
         refusal_event("predict-gate:seal-off-branch", "predict-gate seal-code: off the work order's branch", why, wo,
                       None, repo)
