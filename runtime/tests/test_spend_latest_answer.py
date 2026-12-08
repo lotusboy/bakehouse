@@ -6,10 +6,12 @@ them, in a records-format-2 ledger read through decision.decisions(); standard l
 python3 -m unittest runtime/tests/test_spend_latest_answer.py
 """
 import json
+import os
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 RUNTIME = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RUNTIME))
@@ -98,6 +100,15 @@ class ReviewFixes(unittest.TestCase):
     def test_f5_an_answer_stamped_in_the_same_second_as_at_counts(self):
         t = "2026-12-01T10:00:00+00:00"
         self.assertEqual(decision.latest_answer([answer(t, "raise")], decision.when(t))["choice"], "raise")
+
+
+class BlindReviewFixes(unittest.TestCase):
+    def test_b1_an_unreadable_spend_ts_is_refused_and_does_not_lift_the_cut_off(self):
+        # the owner's blind review F1: SPEND_TS "yesterday" read as no time, so a real "raise" stamped 2099 approved
+        with mock.patch.dict(os.environ, {"SPEND_TS": "yesterday"}):
+            why = problem([answer("2099-01-01T09:00:00+00:00", "raise")])
+        self.assertIn("spend's clock (SPEND_TS 'yesterday') does not read as a time", why or "")
+        self.assertIn(RAISE, why)
 
 
 if __name__ == "__main__":

@@ -289,7 +289,7 @@ DECISION_ID = re.compile(r"d\d{8}-[0-9a-f]{6}")
 def raise_problem(project, known, a, events):
     """Why `wave raise` is refused, or None. It needs an open wave by name, a --ceiling above the wave's ceiling, and
     --decision naming an owner's decision in this project's decision ledger whose latest answer is the owner's
-    (not assumed) and chose the ask's approving option; an ask with no --approves approves nothing (0.18.42). A decision approves
+    (not assumed, not set by hand) and chose the ask's approving option; an ask with no --approves approves nothing (0.18.42). A decision approves
     one raise: one an earlier wave-raise line names is refused."""
     if not a.name:
         return "name the wave to raise"
@@ -336,7 +336,11 @@ def owner_decision_problem(project, did, events, what):
     # the latest answer by the owner's rule, as predict-gate reads it (BK16): a real answer counts when stamped at or
     # before the time this raise or close is stamped (spend's own clock), as the gate counts one stamped before the
     # commit (review F3)
-    last, ask = decision.latest_answer(d["answers"], decision.stamp_time(stamp())), d["ask"]
+    at = decision.stamp_time(stamp())
+    if at is None:  # blind review F1: an unreadable clock would count every answer, one stamped later included
+        return (f"spend's clock (SPEND_TS {stamp()!r}) does not read as a time, so no answer can be counted by it, "
+                f"and it cannot approve {what}: give SPEND_TS as 2026-12-04T09:00:00+00:00, or unset it")
+    last, ask = decision.latest_answer(d["answers"], at), d["ask"]
     if last is None:
         return f"decision {a.decision} has no answer stamped now or before (an answer stamped later does not count)"
     if last.get("assumed"):

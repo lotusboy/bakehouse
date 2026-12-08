@@ -1568,14 +1568,16 @@ wave (0.18.6). The wave must be open and the new ceiling above the old one. The 
 project's decision ledger: its latest answer is not an assumed one and was not set by hand, and it chose the ask's
 approving option. Which answer is the latest follows the same rule as `predict-gate.sh` (`decision.latest_answer`,
 [PREDICT-GATE.md](./PREDICT-GATE.md)): real answers in stamp order; a backfilled answer, or one whose `ts` does not
-read as a time, is overridden only by a real answer written after it in the same writer's ledger file (BK16). An ask
+read as a time, is overridden only by a real answer written after it in the same writer's ledger file (BK16). Only an
+answer stamped at or before the time spend stamps the raise counts, and a `SPEND_TS` that does not read as a time
+is refused. An ask
 with no approving option (no `--approves`) approves no raise, whatever its answer (0.18.42; before, an agreed
 answer approved one, so agreeing to "keep" raised the wave). A decision approves one raise: a decision an earlier raise
 names is refused. Each refusal is gate `spend:wave-raise` and writes nothing.
 
 **Closing a wave over its ceiling** (0.18.40). `spend.sh wave close <wave>` on a wave whose spend is over its
 ceiling, with no raise covering it, is refused unless `--decision <id>` names the owner's decision accepting the
-overrun, checked as a raise's is (answered by the owner, not assumed, not autonomous, approving). The decision is
+overrun, checked as a raise's is (answered by the owner, not assumed, not set by hand, not autonomous, approving). The decision is
 recorded on the wave-close event. A decision approves one raise or one over-ceiling close. Each refusal is gate
 `spend:over-ceiling` and writes nothing. A wave at or under its ceiling closes as before. Before 0.18.40 a wave
 closed at any spend and only printed the percent.
