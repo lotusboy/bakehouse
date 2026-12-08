@@ -374,3 +374,4 @@ result fix rounds: fix1 by the PM (review F1, F2, F3; decision d20261208-c1356c)
 found-not-fixed: review note F4 (two "only one reader" tests may be narrower than their docstrings; mutants RV8, RV9 not run); the engineer's inference that run_seal's predict-gate:anchor event may never be written (not measured). Both go to batch C's triage.
 disposition: disposition.md in the record folder.
 pull request: https://github.com/lotusboy/bakehouse/pull/4
+done: BK23 done, 2026-12-08; closed, merged by pull request #4 (54a09b9), close --merged passed 2026-12-08, no exception. This closes the folded items BK3, BK9, BK17, BK18, BK19 and BK22 (each item's batch: line). Release 0.18.45 (batch A) waits for the owner's yes.
