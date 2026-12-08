@@ -209,9 +209,37 @@ def install_hooks(project, launcher: Path, pre_commit: bool) -> bool:
     return ok
 
 
+def id_form_note(project) -> str | None:
+    """BK3: a note when the binding's tracker id form already matches commit subjects (locator.commits_naming), with
+    the count, so a project picks a clean prefix before its first work order; None when none match or there is no
+    form to read."""
+    try:
+        form = json.loads(project.binding.read_text()).get("tracker", {}).get("id")
+    except (OSError, ValueError, AttributeError):
+        return None
+    if not isinstance(form, str) or not form:
+        return None
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("records_check", Path(__file__).resolve().with_name("records-check.py"))
+    rc = importlib.util.module_from_spec(spec)
+    try:
+        spec.loader.exec_module(rc)
+        hits = locator.commits_naming(project.root, rc.id_search(form))
+    except Exception:  # noqa: BLE001 - a note only: setup goes on without it
+        return None
+    if not hits:
+        return None
+    return (f"note: the tracker id form {form} already matches {len(hits)} commit subject(s) (the newest: "
+            f"{hits[0][0]} {hits[0][1]}). A work order whose id an older commit names is refused by preflight "
+            "(check 8): pick an id prefix no commit subject uses before the first work order")
+
+
 def finish(project, root, env, pre_commit) -> int:
     launcher = write_launcher(root, env)
     say(f"{launcher} written, target {root}")
+    note = id_form_note(project)
+    if note:
+        say(note)
     ok = install_hooks(project, launcher, pre_commit)
     return 0 if ok else 1
 

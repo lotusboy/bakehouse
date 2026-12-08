@@ -30,6 +30,9 @@
 # A stamp set by hand (DECISION_TS or DECISION_NOW) marks every ask, answer and outcome backfilled,
 # with or without DECISION_BACKFILL. A DECISION_TS that is not a full date and time with a zone, in that
 # form, is refused and no row is written (gate decision:stamp-not-a-time, BK8); `unattended stop` is always taken.
+# DECISION_NOW is the test clock: it is held to the same form and refused under the same gate (BK17), for every
+# command that reads the time, `unattended stop` included.
+#   decision.sh ask ... --approves accept --waves a,b,c   # an over-ceiling close question naming its waves (BK9)
 # Defaults: runtime/decision-config.json; per project: .team/decision-config.json.
 set -euo pipefail
 command -v python3 >/dev/null 2>&1 || { echo "$(basename "$0"): python3 not found on PATH — this tool needs it (standard library only)." >&2; exit 127; }

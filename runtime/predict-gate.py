@@ -2299,6 +2299,11 @@ def run_seal(cmd: str, wo: str, rnd: str, file: str, repo_arg: str | None, repor
     the ledger lock; the checks that read the ledger run under the lock too."""
     path = Path(file).absolute()
     repo, rel, project, binding, code = seal_target(path, repo_arg, wo)
+    if cmd == "seal" and (why := off_branch_refusal(binding, code, wo)):
+        print(f"predict-gate: {why}", file=sys.stderr)
+        refusal_event("predict-gate:seal-off-branch", f"predict-gate {cmd}: off the work order's branch", why, wo,
+                      None, code)
+        return 1
     ledger = write_ledger(project)
     data = path.read_bytes()
     digest = sha256(data)
@@ -2423,6 +2428,22 @@ def no_prediction_refusal(project, wo: str, rnd: str) -> str | None:
             "this clone's records have synced")
 
 
+def off_branch_refusal(binding: dict, code: Path, wo: str) -> str | None:
+    """Why seal or seal-code refuses the code checkout (BK18), or None: the work order's item names a branch
+    (locator.work_order_branch, its `branch:` line) and the checkout is neither on that branch nor at its tip
+    (locator.off_branch), so the HEAD it would record, or commit onto, is not the round's. An item with no `branch:`
+    line keeps the behaviour before BK18."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import locator
+    branch = locator.work_order_branch(code, binding, wo)
+    found = locator.off_branch(code, branch) if branch else None
+    if found is None:
+        return None
+    return (f"the code checkout {code} is on {found}, not on {wo}'s branch {branch} or at its tip: a seal records "
+            f"the HEAD the round started from. Run it from the checkout on {branch}, or pass --repo <that checkout>; "
+            "nothing is sealed or committed")
+
+
 def run_seal_code(wo: str, rnd: str, repo_arg: str | None, commit_args: list) -> int:
     """Commit the round's first code and seal that commit: `git commit <commit_args>` in
     the working folder's repository, then one sealed event, fileKind code, with the commit, its parent and
@@ -2446,6 +2467,11 @@ def run_seal_code(wo: str, rnd: str, repo_arg: str | None, commit_args: list) ->
                        "plain git commit, before or after the round's sealed code commit")
     if why := no_prediction_refusal(project, wo, rnd):
         raise BadInput(why)
+    if why := off_branch_refusal(binding, repo, wo):  # before git commit: it would commit onto the wrong branch
+        print(f"predict-gate: {why}", file=sys.stderr)
+        refusal_event("predict-gate:seal-off-branch", "predict-gate seal-code: off the work order's branch", why, wo,
+                      None, repo)
+        return 1
     p = subprocess.run(["git", "-C", str(repo), "commit", *commit_args], check=False)
     if p.returncode != 0:
         raise BadInput(f"git commit exited {p.returncode}: nothing is sealed")

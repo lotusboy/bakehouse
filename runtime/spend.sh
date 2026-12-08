@@ -28,7 +28,11 @@
 #
 # `record` run from inside an owned repo also writes that repo's ops ledger agent-run row (through
 # ops-event.sh), so one command records both. --no-ops skips it; --repo and --correct never write it.
-# BACKFILL ONLY: SPEND_TS=<iso> stamps the row with that time, marks it backfilled, and needs --note.
+# BACKFILL ONLY: SPEND_TS=2026-12-04T09:00:00+00:00 stamps the row with that time, marks it backfilled, and needs
+# --note. A SPEND_TS that is not a full date and time with a numeric zone, in that form, is refused and no row is
+# written (gate spend:stamp-not-a-time, BK23).
+# An over-ceiling close names an owner's decision; one whose ask names waves (decision.sh ask --waves a,b,c)
+# closes each of those waves once (BK9).
 set -euo pipefail
 command -v python3 >/dev/null 2>&1 || { echo "$(basename "$0"): python3 not found on PATH — this tool needs it (standard library only)." >&2; exit 127; }
 exec python3 "$(dirname "$0")/spend.py" "$@"

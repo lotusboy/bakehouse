@@ -71,8 +71,18 @@ def fail(msg, gate=None):
     sys.exit(f"spend: {msg}")
 
 
-def stamp():
-    return os.environ.get("SPEND_TS") or datetime.datetime.now().astimezone().isoformat(timespec="seconds")
+def stamp(check=True):
+    """The row's ts: SPEND_TS when it is set, else now. A SPEND_TS that fails decision.py's one stamp check
+    (decision.stamp_ok: a full date and time with a numeric zone, 2026-12-04T09:00:00+00:00) is refused before the
+    row is written (BK23), as decision.sh refuses DECISION_TS. check=False only for owner_decision_problem, which
+    reads the clock to judge an answer and says itself when it does not read as a time (BK16)."""
+    ts = os.environ.get("SPEND_TS")
+    if ts and check:
+        import decision
+        if not decision.stamp_ok(ts):
+            fail(f"SPEND_TS {ts} does not read as a time: give it as 2026-12-04T09:00:00+00:00",
+                 "spend:stamp-not-a-time")
+    return ts or datetime.datetime.now().astimezone().isoformat(timespec="seconds")
 
 
 def resolve_project(repo, write=False):
@@ -266,7 +276,7 @@ def cmd_wave(a):
                  f"raise covering it: closing it over its ceiling needs the owner's decision accepting the overrun. "
                  f"Ask the owner (decision.sh ask --approves <the option that accepts it>), record the answer, then "
                  f"spend.sh wave close {name} --decision <id>", "spend:over-ceiling")
-        why = owner_decision_problem(project, a.decision, ev, "closing a wave over its ceiling")
+        why = owner_decision_problem(project, a.decision, ev, "closing a wave over its ceiling", wave=name)
         if why:
             fail(f"wave close {name}: {why}", "spend:over-ceiling")
     row = {"ts": stamp(), "event": "wave-close", "wave": name}
@@ -309,21 +319,31 @@ def raise_problem(project, known, a, events):
     return owner_decision_problem(project, a.decision, events, "a raise")
 
 
-def owner_decision_problem(project, did, events, what):
+def owner_decision_problem(project, did, events, what, wave=None):
     """Why decision did cannot approve `what` (a raise, or closing a wave over its ceiling), or None: it must be
     in the decision ledger, not autonomous, answered, its latest answer (decision.latest_answer, as predict-gate
     reads it, BK16) neither assumed nor set by hand, and its ask's approving option chosen (an ask with no --approves
-    approves nothing, 0.18.42); and it approves one raise or one over-ceiling close (0.18.40: shared by both)."""
+    approves nothing, 0.18.42); and it approves one raise or one over-ceiling close (0.18.40: shared by both).
+    wave: the wave a close names (None for a raise). An ask that names waves (decision.sh ask --waves a,b,c) approves
+    one over-ceiling close of each of them and of no other wave (BK9); a raise still needs its own decision."""
     a = argparse.Namespace(decision=did)
-    used = next((e for e in events if e.get("event") in ("wave-raise", "wave-close") and e.get("decision") == did),
-                None)
+    import decision
+    named = None
+    if wave is not None:
+        d = decision.decisions(project)[0].get(did)
+        named = d["ask"].get("waves") if d else None
+    # with named waves, an earlier close of another named wave does not use the decision up
+    used = next((e for e in events if e.get("event") in ("wave-raise", "wave-close") and e.get("decision") == did
+                 and not (named and e.get("event") == "wave-close" and e.get("wave") != wave)), None)
     if used:
         if used.get("event") == "wave-raise":
             return (f"decision {did} already approved a raise (wave {used.get('wave')} to {used.get('ceiling')}, "
                     f"{used.get('ts')}): each raise needs its own decision")
         return (f"decision {did} already approved an over-ceiling close (wave {used.get('wave')}, {used.get('ts')}): "
                 "each needs its own decision")
-    import decision
+    if named and wave not in named:
+        return (f"decision {did} names the waves {', '.join(named)}, not wave {wave}: ask the owner a decision that "
+                "names it (decision.sh ask --waves)")
     d = decision.decisions(project)[0].get(a.decision)
     if not d:
         return f"decision {a.decision} is not in {name_of(project)}'s decision ledger"
@@ -336,9 +356,9 @@ def owner_decision_problem(project, did, events, what):
     # the latest answer by the owner's rule, as predict-gate reads it (BK16): a real answer counts when stamped at or
     # before the time this raise or close is stamped (spend's own clock), as the gate counts one stamped before the
     # commit (review F3)
-    at = decision.stamp_time(stamp())
+    at = decision.stamp_time(stamp(check=False))
     if at is None:  # blind review F1: an unreadable clock would count every answer, one stamped later included
-        return (f"spend's clock (SPEND_TS {stamp()!r}) does not read as a time, so no answer can be counted by it, "
+        return (f"spend's clock (SPEND_TS {stamp(check=False)!r}) does not read as a time, so no answer can be counted by it, "
                 f"and it cannot approve {what}: give SPEND_TS as 2026-12-04T09:00:00+00:00, or unset it")
     last, ask = decision.latest_answer(d["answers"], at), d["ask"]
     if last is None:

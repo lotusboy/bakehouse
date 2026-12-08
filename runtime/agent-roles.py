@@ -1244,6 +1244,32 @@ class DiskReader:
         return p.read_text(encoding="utf-8", errors="replace") if p.is_file() else None
 
 
+class BranchReader(DiskReader):
+    """BK19: a record folder's files on disk, and the code paths its rows name at a commit through git (records-check's
+    Reader): the tip of the work order's branch, when the code checkout is not on it."""
+
+    def __init__(self, root, tip, rc):
+        super().__init__(root)
+        self.at = rc.Reader(root, tip)
+
+    def exists(self, path):
+        return self.at.exists(path)
+
+    def file_text(self, path):
+        return self.at.file_text(path)
+
+
+def branch_reader(rc, binding, code, name):
+    """A BranchReader at the tip of the branch of the work order that `name`, a record folder's path in the records
+    worktree (runs/<run>/...), names (the binding's tracker id form; locator.work_order_branch), when the checkout code is not on it
+    (locator.off_branch); else None and the disk is read: a gate path present only on an unmerged work order's branch is not "not a path in the repository" (BK19)."""
+    form = binding.get("tracker", {}).get("id") if isinstance(binding.get("tracker"), dict) else None
+    m = rc.id_search(form).search(name) if isinstance(form, str) else None
+    branch = locator.work_order_branch(code, binding, m.group()) if m else None
+    tip = locator.branch_tip(code, branch) if branch and locator.off_branch(code, branch) else None
+    return BranchReader(code, tip, rc) if tip else None
+
+
 def record_problems(rname, root, folder, started, binding, code=None):
     """[what is wrong] in the record folders this run wrote, against the role's job contract; [] when
     the role is not a job in the record contracts. code: the checkout the record's code paths (tests, gate files)
@@ -1289,7 +1315,8 @@ def record_problems(rname, root, folder, started, binding, code=None):
         for f in sorted(made):
             files = {q.name: q for q in f.iterdir() if q.is_file()}
             # with a gate file unread, a row's gate may be in it: name the file (below), not the row
-            for _, _, what in rc.check_folder(files, job, read, gates, roots=roots, open_ok=True, also=also):
+            at = branch_reader(rc, binding, code, f.relative_to(root).as_posix()) if code != root else None  # BK19
+            for _, _, what in rc.check_folder(files, job, at or read, gates, roots=roots, open_ok=True, also=also):
                 if unread and NOT_A_GATE in what:
                     unchecked += 1
                 else:

@@ -83,12 +83,29 @@ def fail(msg, gate=None):
 
 
 def now():
-    if os.environ.get("DECISION_NOW"):
-        return datetime.datetime.fromisoformat(os.environ["DECISION_NOW"])
+    """The time now: DECISION_NOW (the test clock) when it is set, else the clock. A DECISION_NOW that is not in the
+    stamp form (stamp_ok) is refused with one line, not a traceback, and never written as a zone-less stamp (BK17)."""
+    t = os.environ.get("DECISION_NOW")
+    if t:
+        if not stamp_ok(t):
+            fail(f"DECISION_NOW {t} does not read as a time: give it as 2026-12-04T09:00:00+00:00",
+                 "decision:stamp-not-a-time")
+        return datetime.datetime.fromisoformat(t)
     return datetime.datetime.now().astimezone()
 
 
 STAMP_FORM = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?[+-]\d{2}:\d{2}")
+
+
+def stamp_ok(ts):
+    """The one stamp check (BK23): ts reads as a time and is a calendar date and time with a numeric zone, in the form
+    2026-12-04T09:00:00+00:00. Every stamp set by hand passes through it: DECISION_TS (stamp), DECISION_NOW (now) and
+    spend.py's SPEND_TS (spend.stamp), each refusing under its own gate."""
+    try:
+        datetime.datetime.fromisoformat(ts)
+    except (TypeError, ValueError):
+        return False
+    return bool(STAMP_FORM.fullmatch(ts))
 
 
 def stamp(check=True):
@@ -99,15 +116,9 @@ def stamp(check=True):
     `unattended stop`, which is always taken."""
     ts = os.environ.get("DECISION_TS")
     if ts:
-        if check:
-            try:
-                datetime.datetime.fromisoformat(ts)
-                ok = bool(STAMP_FORM.fullmatch(ts))
-            except ValueError:
-                ok = False
-            if not ok:
-                fail(f"DECISION_TS {ts} does not read as a time: give it as 2026-12-04T09:00:00+00:00",
-                     "decision:stamp-not-a-time")
+        if check and not stamp_ok(ts):
+            fail(f"DECISION_TS {ts} does not read as a time: give it as 2026-12-04T09:00:00+00:00",
+                 "decision:stamp-not-a-time")
         return ts
     return now().isoformat(timespec="seconds")
 
@@ -404,6 +415,8 @@ def cmd_ask(a):
           "area": a.area.strip() if a.area else None, "architectOption": a.architect_option, "triggers": triggers}
     if a.approves is not None:
         ev["approves"] = a.approves
+    if a.waves:  # BK9: an approving answer closes each named wave over its ceiling once (spend.sh wave close)
+        ev["waves"] = [w.strip() for w in a.waves.split(",") if w.strip()]
     if why:
         ev["confidenceWhy"] = why
     if fix:
@@ -684,8 +697,12 @@ def fires(e, kind):
 
 
 def when(ts):
+    """A row's ts as a time, or None. A ts that is not a string (an integer such as 20261207, from a hand edit) is no
+    time: it is never read through str() as a date (BK22)."""
+    if not isinstance(ts, str):
+        return None
     try:
-        t = datetime.datetime.fromisoformat(str(ts))
+        t = datetime.datetime.fromisoformat(ts)
     except ValueError:
         return None
     return t if t.tzinfo else t.astimezone()
@@ -1107,16 +1124,22 @@ def render(project):
         for an in d["answers"]:
             agreed = {True: "yes", False: "no", None: "not yet compared"}[an["agreed"]]
             who = "Assumed by the PM, to confirm" if an.get("assumed") else "Owner's choice"
-            out.append(f"- **{who} ({an['ts'][:16].replace('T', ' ')}):** {an['choice']}. "
+            out.append(f"- **{who} ({shown_ts(an.get('ts'), 16)}):** {an['choice']}. "
                        f"**Agreed with the recommendation:** {agreed}."
                        + (f" Notes: {an['notes']}" if an.get("notes") else ""))
         if not q["autonomous"] and not d["answers"]:
             out.append("- **Owner's choice:** no answer yet.")
         for o in d["outcomes"]:
-            out.append(f"- **Later ({o['ts'][:10]}):** {o['verdict']}, shown by {o['by']}"
+            out.append(f"- **Later ({shown_ts(o.get('ts'), 10)}):** {o['verdict']}, shown by {o['by']}"
                        + (f" ({o['pointer']})" if o.get("pointer") else "") + ".")
         out.append("")
     write_whole(project.decisions_view, locator.scrub("\n".join(out), roots(project)))  # clean even where older lines are not
+
+
+def shown_ts(ts, n):
+    """A row's ts for the readable view, its first n characters; a ts that is not a string shows as "no time" (BK22):
+    one hand-edited row never stops render, and so never stops a later write."""
+    return ts[:n].replace("T", " ") if isinstance(ts, str) else "no time"
 
 
 def cmd_render(a):
@@ -1194,6 +1217,8 @@ def main():
                    help="the rows, cells or lines you looked at in it; repeat, one per --read in order, or one for all")
     s.add_argument("--task", help="the work order id the question serves")
     s.add_argument("--approves", help="the option that approves a close exception (predict-gate.sh close); one of --option")
+    s.add_argument("--waves", help="the waves an over-ceiling close question names, comma-separated (a,b,c): an "
+                   "approving answer closes each of them once (spend.sh wave close <wave> --decision <id>)")
     s.add_argument("--fix-round", type=fix_round_number,
                    help="which fix round of --task this question opens: 1, or fix1 as its files are named")
     s.add_argument("--rechecked", help="for fix round 2+: what you re-checked at the source first")
