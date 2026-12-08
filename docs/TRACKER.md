@@ -358,3 +358,6 @@ decided: owner, 2026-12-08 (decision d20261208-e5b068: clear the backlog in 3 ba
 serves: in the 2 projects that use bakehouse and in bakehouse itself, decisions, spend and seals stop on bad input with one plain line, a seal records the commit its round really started from, a reused id is caught before it adopts old commits, and one answer closes every wave its question names; 7 of 7 open items in batch A.
 ground: "runtime/team-preflight.py" "runtime/bakehouse_setup.py" "runtime/spend.py" "runtime/decision.py" "runtime/predict-gate.py" "runtime/records-check.py" "runtime/bakehouse_door.py" "hooks/" "runtime/tests/" "docs/"
 branch: fix/BK23-batch-a
+BASE: 29df4c0
+record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-08-BK23-step1-review
+route: look-around (bakehouse door --task BK23, 2026-12-08); B1's architect report (runs/2026-12-05-B1-step1-review/architect.md) covers the stamp items; a new architect check covers BK18, BK19, BK3 and BK9
