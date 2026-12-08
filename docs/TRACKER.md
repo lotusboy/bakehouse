@@ -235,15 +235,29 @@ ground: "runtime/" "docs/EXCHANGE.md" "docs/TOOLS.md"
 ## BK16: a spend approval reads the latest answer the same way the gate does
 
 id: BK16
+branch: fix/BK16-latest-answer
+BASE: 51e52ef
+record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-07-BK16-step1-review
 need: spend.py's owner_decision_problem (the approval of a ceiling raise and of an over-ceiling close) refuses a decision whose latest answer is backfilled, and picks the latest answer by the same rule as predict-gate's decision_refusal (real answers by stamp; a hand-set answer by its place in its own writer's file), instead of the last answer in file read order.
 evidence: 2026-12-06, BK8's first review, finding F6: runtime/spend.py:336 takes `d["answers"][-1]`, the last answer in read order (the ledger, then each writer's file), and has no backfilled check; so a backfilled answer that chose the approving option approves a raise or an over-ceiling close, and in records format 2 an earlier real answer read last can beat a later one. predict-gate refuses both since BK8.
 layer: runtime/spend.py owner_decision_problem; the shared rule may belong in one place (decision.py) that both readers call: the change decides which, as the least change.
 gates: unit, test-moves, suite, home-scan
 expected: new tests, each a new key -> pass: a raise whose latest answer is backfilled is refused; an over-ceiling close the same; two real answers in two writers' files are ordered by stamp; a real approving answer written after a backfilled one in the same writer's file approves.
-mustNotMove: test_spend_and_save_report.*, test_spend_wave_raise.*, test_spend_close_over_ceiling.*, test_spend_review_fixes.*, test_spend_raise_autonomous.*
+mustNotMove: test_spend_and_save_report.*, test_spend_wave_raise.*, test_spend_close_over_ceiling.*, test_spend_review_fixes.*, test_spend_raise_autonomous.*, test_decision_refusal_order.*, test_trailer_cutoff.*, test_predict_gate.* (the last 3 added with the owner's go, decision d20261207-4650db: the rule moves out of predict-gate, whose behaviour must not change)
 decided: PM, 2026-12-06, logged from BK8's review (finding F6, out of BK8's layer); the owner ranks it.
 serves: only an owner's answer recorded at the real time can approve spending past a ceiling, in the 2 projects that use bakehouse; 1 of 2 approval readers left on the old rule after BK8.
-ground: "runtime/spend.py" "runtime/decision.py" "runtime/tests/"
+ground: "runtime/spend.py" "runtime/decision.py" "runtime/predict-gate.py" "runtime/tests/" ".team/binding.json"
+ground note: "runtime/predict-gate.py" and ".team/binding.json" added with the owner's go, decision d20261207-4650db (one shared latest-answer function in decision.py, called by predict-gate and spend.py; the mutation map names the new tests)
+prediction: moves.prediction.json (first round, 7 moves, by the PM), the owner's decision d20261207-32d35d
+prediction fix1: moves.prediction.fix1.json (4 moves, by the PM, from a measured scratch draft), the owner's decision d20261207-fc4d75
+prediction fix2: moves.prediction.fix2.json (1 move, by the PM, from a measured scratch draft), the owner's decision d20261208-3e986e
+result: decision.py gains latest_answer (the owner's rule d20261206-b1cfb4, moved unchanged out of predict-gate's decision_refusal) and stamp_time (a ts that is not a string reads as no time); predict-gate calls latest_answer with the commit's time; spend.py's owner_decision_problem calls it with the time spend stamps the raise or close, and refuses a latest answer that is assumed or set by hand, or a decision with no answer stamped by then, or a clock (SPEND_TS) that does not read as a time. Judged on 276 test keys over 11 files: 12 moved as predicted (7 first round, 4 fix1, 1 fix2), 0 unpredicted, 0 must-not-move moved (the gate's 3 test files included). Live outputs moved: nothing (bakehouse's decision ledger: 0 backfilled answers, every ts a string in the past).
+result files: moves.prediction.json, moves.prediction.fix1.json, moves.baseline.json, moves.measured.json, moves.prediction.fix2.json, moves.measured.fix1.json, moves.measured.fix2.json (each sealed with its measure report), history/moves.measured.refused-1.json, history/moves.measured.fix2.refused-1.json, findings.md, owner-blind-review.md, mutations.json, engineer-mutations-fix1.json, engineer-mutations-fix2.json, disposition.md, drivers/ in the record folder.
+result gates: unit pass (11 files); test-moves pass each round (the first and fix2 each after a second measurement, decisions d20261207-5e3c18 and d20261208-992c97: an off-path key missed); suite pass at 1b1ddf9 (113 files, 2045 tests, 0 failed with HOME and TMPDIR a new empty folder; plain 0 failed on its second run, its first had 2 off-path files fail that pass alone 3 of 3); home-scan pass. Mutation: reviewer 11 (9 killed; M7, M7-gate test-added in fix1), the PM's fix1 re-run 4 of 4 killed, fix2 1 of 1 killed.
+result commits: 6468a7c (code, docs, binding and tests, seal-code), 6b4d694 (fix1, seal-code), 2fb3909 (tracker), 1b1ddf9 (fix2, seal-code), this tracker commit.
+result fix rounds: fix1 by the PM (review F1, F2, F3, F5): 4 of 4 moves, check PASS, 0 unpredicted, 0 must-not-move moved. fix2 by the PM (the owner's blind review F1, F2; decision d20261208-9f25d2): 1 of 1 moves, check PASS, 0 unpredicted, 0 must-not-move moved.
+found-not-fixed: review F4 (render raises on an integer ts) and decision.when's other callers are work order BK22; the intermittent test_decision_ledger error is BK21; the measure step's missing failure text is BK20.
+disposition: disposition.md in the record folder.
 
 ## BK17: an unreadable DECISION_NOW stops with one line, not a traceback
 
