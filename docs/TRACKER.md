@@ -372,3 +372,4 @@ result commits: fc6c938 (code, docs, census and tests, seal-code), b33568c (grou
 result fix rounds: fix1 by the PM (review F1, F2, F3; decision d20261208-c1356c): 5 of 5 moves, check PASS, 0 unpredicted, 0 must-not-move moved.
 found-not-fixed: review note F4 (two "only one reader" tests may be narrower than their docstrings; mutants RV8, RV9 not run); the engineer's inference that run_seal's predict-gate:anchor event may never be written (not measured). Both go to batch C's triage.
 disposition: disposition.md in the record folder.
+pull request: https://github.com/lotusboy/bakehouse/pull/4
