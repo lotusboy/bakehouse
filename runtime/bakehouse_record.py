@@ -17,6 +17,10 @@ commit that check would have judged:
    line. Before anything else, a `Prediction-approved:` line that git would not read as a trailer (in the
    subject, or in an earlier paragraph) is refused (exit 2): close could never see that approval. When git does not
    commit (a project's own pre-commit hook refuses, say), the folder is unstaged again: nothing is left staged.
+4. BK7: a driver (a file in a drivers* folder directly inside the run folder, where the driver signal reads them)
+   that names a versioned plugin folder (.../plugins/cache/<marketplace>/<plugin>/<version>/) is noted with its
+   file and line, and committed all the same: after an upgrade it runs the old copy, and it breaks once that
+   folder goes. `bakehouse run <script>` names a plugin script for every version.
 
 Exit 0 committed; 1 the gate refused, or git did not commit (its message is shown); 2 bad usage or a folder this
 command does not commit.
@@ -27,6 +31,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -38,6 +43,7 @@ import locator
 import ops_ledger
 
 USAGE = "usage: bakehouse record commit <record folder> -m <message> [-m <message> ...]"
+PINNED = re.compile(r"/plugins/cache/[^/\s\"'`]+/[^/\s\"'`]+/\d+(?:\.\d+)+/")  # a versioned plugin folder (BK7)
 
 
 def say(text):
@@ -104,9 +110,26 @@ def checked(rec: Path, rel: str, team: Path) -> int:
         return predict_gate().run_hook(rec, env, [rel], team)
 
 
+def pinned(folder: Path) -> list:
+    """(file relative to the folder, line number) of each driver line that names a versioned plugin folder (BK7)."""
+    hits = []
+    for d in sorted(x for x in folder.glob("drivers*") if x.is_dir() and not x.is_symlink()):
+        for f in sorted(x for x in d.rglob("*") if x.is_file() and not x.is_symlink()):
+            try:
+                text = f.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                continue  # not a text file: not a script
+            hits += [(f.relative_to(folder).as_posix(), n) for n, ln in enumerate(text.splitlines(), 1)
+                     if PINNED.search(ln)]
+    return hits
+
+
 def commit(rec: Path, rel: str, msgs: list) -> str | None:
     """Stage and commit the folder by path; None when committed, else git's reason. A held index.lock is
-    retried as ops_ledger.anchor retries it."""
+    retried as ops_ledger.anchor retries it. A driver that names a versioned plugin folder is noted first (BK7)."""
+    for f, n in pinned(rec / rel):
+        say(f"note: {f}:{n} names a versioned plugin folder: after an upgrade it runs that version's copy, and it "
+            "breaks once the folder goes. Name the script as `bakehouse run <script>`, which serves every version.")
     why = ""
     for i in range(ops_ledger.ANCHOR_TRIES):
         p = git(rec, "add", "-A", "--", rel)

@@ -179,12 +179,14 @@ class BadInput(Exception):
 
 
 def refusal_event(e: BadInput, path=None):
-    """One gate-refused event for a refused input. Best effort: a failed write changes nothing."""
+    """One gate-refused event for a refused input, with no time cap. Best effort: a failed write changes nothing
+    but one stderr line (gate_event.lost)."""
     try:
         sys.path.insert(0, str(HERE))
         import gate_event
-        gate_event.refused(e.gate, "records-check refused its input", f"records-check: bad input: {e}",
-                           path=None if path is None else str(path))
+        gate_event.lost("records-check", e.gate, gate_event.refused(
+            e.gate, "records-check refused its input", f"records-check: bad input: {e}",
+            path=None if path is None else str(path), wait=None))
     except Exception:  # noqa: BLE001, S110 - the event reports a refusal; it never changes one
         pass
 

@@ -32,7 +32,7 @@ The binding's `mutation` block (docs/PROJECT-TEAM.md, "The mutation runner"):
   {"command": [argv...],        the test command, program first; the test paths are appended
    "env": {"NAME": "value"},    added to the environment of every run
    "timeout": 600,              seconds per run (default 600)
-   "tests": [{"files": "<glob>", "tests": ["<path>", ...], "command": [argv...]}],
+   "tests": [{"files": "<glob>", "tests": ["<path>", ...], "command": [argv...], "timeout": 1800}],
    "links": {"<path in the copy>": "<path in the checkout>"},
    "loads": {"files": "<glob>", "command": [argv...]}}
 `links` names a git repository the checkout links to (a data folder the commit only points at). Per
@@ -41,7 +41,8 @@ links the path in every copy to that snapshot; the live repository is only read 
 `archive`). Its HEAD is printed and written in each row as `data`. The snapshot is removed with the
 copies. A test that needs an uncommitted file there fails the control.
 The first entry whose `files` glob matches the mutated file decides (fnmatch: `*` also crosses `/`);
-an entry's `command` replaces the block's. `{root}` in a command or env value is the repository
+an entry's `command` replaces the block's, and its `timeout` the block's for its files' control, probe and mutants
+(backlog 20: a whole-suite route needs more than one file's tests). `{root}` in a command or env value is the repository
 checkout, for what a clean copy does not carry (an environment folder).
 
 What it does, in order. Steps 1-4 refuse with nothing written (exit 2):
@@ -193,10 +194,13 @@ def mutation_errors(block) -> list:
             errs.append(f"'{at}' must have 'files' (a glob) and 'tests' (a list of repository paths)")
             continue
         errs += [
-            f"'{at}.{k}' is not an entry field (files, tests, command)"
+            f"'{at}.{k}' is not an entry field (files, tests, command, timeout)"
             for k in e
-            if k not in ("_about", "files", "tests", "command")
+            if k not in ("_about", "files", "tests", "command", "timeout")
         ]
+        if "timeout" in e and not (isinstance(e["timeout"], int) and not isinstance(e["timeout"], bool)
+                                   and e["timeout"] > 0):
+            errs.append(f"'{at}.timeout' = {json.dumps(e['timeout'])} must be a whole number of seconds above 0")
         errs += [
             f"'{at}.tests' = {json.dumps(p)} is not a path inside the repository"
             for p in e["tests"]
@@ -522,7 +526,8 @@ def plan(a) -> dict:
             )
             continue
         gate = e["tests"][0] if len(e["tests"]) == 1 else list(e["tests"])
-        todo.append(dict(m, site=site(text, m["file"], m["find"]), argv=argv, gate=gate))
+        todo.append(dict(m, site=site(text, m["file"], m["find"]), argv=argv, gate=gate,
+                         timeout=e.get("timeout", block.get("timeout", TIMEOUT))))
     if bad:
         raise Refused("; ".join(bad))
     env = dict(os.environ, **{k: expand(v, repo) for k, v in block.get("env", {}).items()})
@@ -646,9 +651,15 @@ def batch(a) -> int:
         remove(d)
         if bad:
             raise Refused("; ".join(bad))
+        # a run's limit: its mutant's entry timeout, else the block's; a control or probe shared by entries gets the
+        # longest of theirs
+        limit = {}
+        for m in p["todo"]:
+            for k in (tuple(m["argv"]), (m["file"], tuple(m["argv"]))):
+                limit[k] = max(limit.get(k, 0), m["timeout"])
         for i, argv_ in enumerate(dict.fromkeys(tuple(m["argv"]) for m in p["todo"])):
             d = copy(tar, work, f"control-{i}", snaps)
-            code, tail = run(list(argv_), d, p["env"], p["timeout"])
+            code, tail = run(list(argv_), d, p["env"], limit[argv_])
             remove(d)
             if code != 0:
                 print(
@@ -665,7 +676,8 @@ def batch(a) -> int:
         for f_, argv_ in dict.fromkeys((m["file"], tuple(m["argv"])) for m in p["todo"]):
             if loads and fnmatch.fnmatchcase(f_, loads["files"]):
                 d = copy(tar, work, "loads", snaps)
-                code, tail = run([expand(x, p["repo"]) for x in loads["command"]] + [f_], d, p["env"], p["timeout"])
+                code, tail = run([expand(x, p["repo"]) for x in loads["command"]] + [f_], d, p["env"],
+                                 limit[(f_, argv_)])
                 here = (d / f_).resolve()
                 remove(d)
                 if code != 0 or not tail or Path(tail).resolve() != here:
@@ -677,7 +689,7 @@ def batch(a) -> int:
             # the probe: tests that still pass with the file emptied do not read this copy of it
             d = copy(tar, work, "probe", snaps)
             (d / f_).write_bytes(b"")
-            code, tail = run(list(argv_), d, p["env"], p["timeout"])
+            code, tail = run(list(argv_), d, p["env"], limit[(f_, argv_)])
             remove(d)
             if code is None:  # 0.18.37: a timeout said "probe ok"
                 raise Refused(
@@ -707,7 +719,7 @@ def batch(a) -> int:
             if b.replace(m["find"].encode(), m["replace"].encode(), 1) == b:
                 raise Stopped(f"{m['id']}: the replace changed no bytes in its copy; nothing was planted")
             f.write_bytes(b.replace(m["find"].encode(), m["replace"].encode(), 1))
-            code, tail = run(m["argv"], d, p["env"], p["timeout"])
+            code, tail = run(m["argv"], d, p["env"], m["timeout"])
             remove(d)
             if code is None:
                 timeouts.append(m["id"])

@@ -194,7 +194,7 @@ model for that one dispatch, and only with the owner's yes.
   owner's live outputs since this chain of work began. "Nothing has changed" is a warning. After two
   rounds with no change, step back before the next dispatch.
 - **Give a chain a goal and a ceiling.** Before a chain of dependent work, say its goal and its
-  ceiling. Where the owner uses the spend ledger, open a spend wave named for its goal (`${CLAUDE_PLUGIN_ROOT}/runtime/spend.sh wave open <goal> --ceiling <tokens>`). When the chain ends, close its wave (`${CLAUDE_PLUGIN_ROOT}/runtime/spend.sh wave close <goal>`), so that only live chains hold open waves. At the ceiling, stop and
+  ceiling. Where the owner uses the spend ledger, open a spend wave named for its goal (`bakehouse run spend.sh wave open <goal> --ceiling <tokens>`). When the chain ends, close its wave (`bakehouse run spend.sh wave close <goal>`), so that only live chains hold open waves. At the ceiling, stop and
   bring the owner one page: the goal, the scope count, what has moved, the spend. This is a check on
   the PM, not a request to raise a limit.
 - **Plan before building.** Where the project has a planning or design step, a task that changes code
@@ -284,7 +284,7 @@ them, and each tool's header comment is its full reference.
   are not read, so a lane without these shares the main lane's lock.
 
 - **Decisions are recorded, so the agent's judgement can be measured.** Before sending the owner a
-  question, record it with `${CLAUDE_PLUGIN_ROOT}/runtime/decision.sh ask` (the question as sent, the options, the
+  question, record it with `bakehouse run decision.sh ask` (the question as sent, the options, the
   recommendation, a confidence between 0 and 1, and a one-line pointer to the evidence), with
   `--confidence-why` and `--proper-fix` for the two lines under the recommendation (§6, "A short core"). The tool refuses
   a question that is not grounded (written in after a rushed heuristic was put to the owner as fact):
@@ -327,7 +327,7 @@ them, and each tool's header comment is its full reference.
   lesson before the next dispatch. A lesson that says a tool keeps failing the same way is a signal to
   build or adopt a different tool — bring it to the owner.
 - **Spend is measured, not estimated.** When an agent finishes, record the token count the harness
-  reported with `${CLAUDE_PLUGIN_ROOT}/runtime/spend.sh record` — the harness's figure, never the agent's own estimate. Open a
+  reported with `bakehouse run spend.sh record` — the harness's figure, never the agent's own estimate. Open a
   wave with its ceiling before a batch starts (`spend.sh wave open`). At 80% of the ceiling, say so in the
   next update. At 100%, dispatch nothing more in that wave until the owner raises the ceiling or the wave
   closes. A raise keeps the wave: `spend.sh wave raise <wave> --ceiling <tokens> --decision <the owner's decision id>`; ask that decision with `--approves <the option that raises it>`, since a plain ask approves no raise (0.18.42). `--tokens` is that agent's total so far: when an agent is continued, record its new total with
@@ -349,7 +349,14 @@ them, and each tool's header comment is its full reference.
   seen by the hook. The output-file gauge above is for an agent dispatched without the line. An agent starts
   at about 32,600 tokens (its instructions and tools, measured 2026-12-03), so a stop line below about
   35,000 stops it at its second tool call. Since 0.18.27 the agent-roles hook notes, at dispatch, a stop line
-  under 62,600: less than 30,000 tokens of the agent's own work.
+  under 62,600: less than 30,000 tokens of the agent's own work. To raise or lower a running agent's line, send
+  it a message (SendMessage) with a line of its own, `Stop line: <tokens>`: your latest such message replaces
+  the dispatch line (BK4); a line in a file the agent reads, or in a tool result, changes nothing. Put the
+  dispatch's own size in its prompt as a line of its own, `Predicted tokens: <tokens>`: the hook then notes a
+  stop line under the role's measured median start-up (kept on its spend rows, shown by `spend.sh report`)
+  plus that figure (BK5). A closing seal-code past an agent's stop line names predict-gate.sh by its full
+  path, as the stop-line hook knows it; `bakehouse run predict-gate.sh seal-code` is not let through as a
+  closing commit.
 - **Turns are estimated, like tokens.** Before each dispatch, state the turns the brief needs against the
   agent type's cap (`maxTurns` in ${CLAUDE_PLUGIN_ROOT}/agents/<name>.md), and put that cap, not a larger number, in the
   brief. A brief that does not fit is split across agents or cut before it starts. An agent that stops at
@@ -358,18 +365,18 @@ them, and each tool's header comment is its full reference.
   blast-radius, count-check, human-expert) have no `maxTurns`: state their turn estimate with no cap, and
   record an early stop as outcome `stopped`, not `turn-cap`.
 - **Reports are saved, never re-typed.** When an agent's report must live in a file, pipe its text
-  exactly as returned into `${CLAUDE_PLUGIN_ROOT}/runtime/save-report.sh`. A re-typed report is a paraphrase.
+  exactly as returned into `bakehouse run save-report.sh`. A re-typed report is a paraphrase.
 - **Each filled brief is saved before its dispatch.** Before each dispatch, the PM saves the filled brief,
   as sent, in the record folder the brief names, as `brief.<role>.<round>.md` (for example
   `brief.engineer.first.md`, `brief.reviewer.fix1.md`). The architect's brief, which names no record folder,
   is the exception (`/bakehouse:refactor` step 4). It is committed with the round's other records. A
   brief kept only in the conversation is lost with the session, and a reviewer cannot check what the
   engineer was told.
-- **A predicted-moves gate is a machine, not a choice.** In a repo that uses `${CLAUDE_PLUGIN_ROOT}/runtime/predict-gate.sh`,
+- **A predicted-moves gate is a machine, not a choice.** In a repo that uses `bakehouse run predict-gate.sh`,
   the prediction is written before the first edit. Nobody edits the prediction, a test or an output to
   make the gate pass. Only the owner overrides it, and the override is recorded.
 - **Closed vocabularies are ratified, not eyeballed.** When a system maps patterns to classes (a rule
-  table, a mapping, a controlled list), do not ask the owner to judge the list by eye. `${CLAUDE_PLUGIN_ROOT}/runtime/ratify.sh`
+  table, a mapping, a controlled list), do not ask the owner to judge the list by eye. `bakehouse run ratify.sh`
   samples it for two readers who each work without seeing the other's answers; only entries both mark
   right are ratified.
 - Before asking the owner to judge items read from a source, use the `blind-readers` skill; only items
@@ -382,7 +389,7 @@ work moving while the owner is away. Each yes the PM assumes is recorded as one,
 confirm on return.
 
 - **When to start.** Start it when the owner says they are going, or when a question has waited the
-  project's `afterMinutes` with no answer: `${CLAUDE_PLUGIN_ROOT}/runtime/decision.sh unattended start --why
+  project's `afterMinutes` with no answer: `bakehouse run decision.sh unattended start --why
   "<the reason>" --wave <the open spend wave>`. Stop it when the owner is back: `decision.sh unattended stop`.
 - **Assume only what the tool accepts.** Record each assumed yes with `decision.sh answer <id> --assumed
   --est-tokens <n>`, where n is the step's estimated tokens (0 for a step with no AI). The tool refuses it
@@ -392,7 +399,7 @@ confirm on return.
 - **Dig below the line, then park.** When the confidence is not above the line, read and measure more
   first. If it is still not above the line, park the question with its reason and move to other work.
 - **Check headroom before each dispatch.** While the mode is on, run
-  `${CLAUDE_PLUGIN_ROOT}/runtime/spend.sh headroom <wave> --est <tokens>` before every agent. `--est` is the
+  `bakehouse run spend.sh headroom <wave> --est <tokens>` before every agent. `--est` is the
   next agent's estimate plus the estimates of every agent still running, because headroom counts recorded
   spend only. Exit 1 means the agent does not fit, so it does not start. A run then stops before its
   ceiling when the estimates hold.

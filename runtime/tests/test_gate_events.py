@@ -740,17 +740,19 @@ class TestRefusalsWriteOneEvent(SpendScratch):
         )
 
     def test_a_slow_ledger_write_is_cut_at_three_seconds(self):
-        """A writer that hangs (with a child holding its pipes) is cut at gate_event.WAIT_S; the tool's
-        exit code and output do not change, and it finishes well inside a hook's 10 s (review F7)."""
+        """A writer that hangs (with a child holding its pipes) is cut at gate_event.WAIT_S on the hook's path,
+        the only capped caller since BK24 (a command waits for its write); the hook's exit code and output do not
+        change, and it finishes well inside its own 30 s run (review F7)."""
         import time
 
-        fast = self.decision("ask", "--category", " ")
+        d = self.pre("role:no-such-role", "p")
+        fast = self.hook(d)
         ops = self.rt / "ops-event.sh"
         ops.unlink()
         ops.write_text("#!/bin/sh\nsleep 30\n")
         ops.chmod(0o755)
         t0 = time.monotonic()
-        slow = self.decision("ask", "--category", " ")
+        slow = self.hook(d)
         took = time.monotonic() - t0
         self.assertEqual(
             (slow.returncode, slow.stdout, slow.stderr),

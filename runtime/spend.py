@@ -14,7 +14,9 @@ Event kinds:
   wave-close  wave
   wave-raise  wave, ceiling (the new one), from (the one it replaces), decision (the owner's decision id)
   agent       agent, label, tokens, wave, kind, source, task, model, note, corrects,
-              why, predicted, predictedTokens, result, outcome
+              why, predicted, predictedTokens, result, outcome; startUp when measured (BK5: the agent's tokens at
+              its first usage record, which the agent-roles hook keeps at SubagentStop in the machine folder's
+              start-up/<agent id>.json)
 Every first record of an agent states the role it ran as (`--kind`), why that tool was chosen, what was
 predicted (result and tokens), what happened and the outcome (owner, 2026-09-27 and 2026-10-14: track tool
 use in results, not only stats). A run that went worse or failed, or whose tokens are off the prediction
@@ -28,6 +30,7 @@ import datetime
 import json
 import os
 import re
+import statistics
 import subprocess
 import sys
 from collections import defaultdict
@@ -61,11 +64,14 @@ _TASK = None
 
 def fail(msg, gate=None):
     """Refuse: exit 1 with the message. A refusal with a gate id first writes one gate-refused event to
-    the project's ops ledger (docs/PROJECT-TEAM.md, "Gate refusals"); a failed write changes nothing."""
+    the project's ops ledger (docs/PROJECT-TEAM.md, "Gate refusals"), with no time cap; a failed write changes
+    nothing but one stderr line before the message (gate_event.lost)."""
     if gate and _PROJECT:
         try:
             import gate_event
-            gate_event.refused(gate, "spend.sh refused", f"spend: {msg}", task=_TASK, path=_PROJECT.root)
+            err = gate_event.refused(gate, "spend.sh refused", f"spend: {msg}", task=_TASK, path=_PROJECT.root,
+                                     wait=None)
+            gate_event.lost("spend", gate, err)
         except Exception:  # noqa: BLE001, S110 - the event reports a refusal; it never changes one
             pass
     sys.exit(f"spend: {msg}")
@@ -171,6 +177,32 @@ def agents(events):
         if e["event"] == "agent":
             latest[e["agent"]] = e
     return list(latest.values())
+
+
+def start_up_file(agent):
+    """The machine-folder file that holds one agent's measured start-up (BK5): written by the agent-roles hook at
+    SubagentStop, read by record."""
+    return locator.machine_dir(os.environ) / "start-up" / f"{re.sub(r'[^\w.-]', '_', str(agent))}.json"
+
+
+def start_up_of(agent):
+    """The agent's measured start-up, kept by the agent-roles hook at SubagentStop (BK5), or None."""
+    try:
+        n = json.loads(start_up_file(agent).read_text(encoding="utf-8")).get("startUp")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return n if isinstance(n, int) and not isinstance(n, bool) and n > 0 else None
+
+
+def start_up_medians(rows):
+    """{kind: (the median start-up of its rows that hold one, how many)}: the one median, read by spend.sh report
+    and by the agent-roles hook's stop-line note (BK5)."""
+    by = defaultdict(list)
+    for r in rows:
+        n = r.get("startUp")
+        if isinstance(n, int) and not isinstance(n, bool) and n > 0:
+            by[str(r.get("kind"))].append(n)
+    return {k: (round(statistics.median(v)), len(v)) for k, v in by.items()}
 
 
 def segments(events):
@@ -491,6 +523,9 @@ def cmd_record(a):
            "note": a.note, "corrects": bool(a.correct), "backfilled": bool(os.environ.get("SPEND_TS")),
            "why": a.why, "predicted": a.predicted, "predictedTokens": a.predicted_tokens,
            "result": a.result, "outcome": a.outcome, "steppedBack": getattr(a, "stepped_back", None)}
+    up = start_up_of(a.agent)
+    if up is not None:
+        row["startUp"] = up
     was = segments(ev).get(a.agent, [])
     append(project, row)
     ev = read_events(project)
@@ -589,15 +624,22 @@ def cmd_report(a):
         by["kind"][r["kind"]] += r["tokens"]
         by["source"][r["source"]] += r["tokens"]
     total = sum(r["tokens"] for r in rows)
+    ups = start_up_medians(rows)
     if a.json:
         print(json.dumps({"stream": label, "since": a.since, "agents": len(rows), "total": total,
-                          **{k: dict(sorted(v.items())) for k, v in by.items()}}, indent=2, ensure_ascii=False))
+                          **{k: dict(sorted(v.items())) for k, v in by.items()},
+                          **({"startUp": {k: {"median": m, "agents": n} for k, (m, n) in sorted(ups.items())}}
+                             if ups else {})}, indent=2, ensure_ascii=False))
         return
     print(f"{label}: {total:,} tokens across {len(rows)} agents" + (f" since {a.since}" if a.since else ""))
     for k in ("day", "wave", "kind", "source"):
         print(f"by {k}:")
         for name, n in sorted(by[k].items()):
             print(f"  {n:>12,}  {name}")
+    if ups:
+        print("median start-up by kind (BK5):")
+        for name, (m, n) in sorted(ups.items()):
+            print(f"  {m:>12,}  {name} ({n} agent{'s' if n != 1 else ''})")
 
 
 def main():
