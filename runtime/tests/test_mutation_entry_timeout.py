@@ -45,6 +45,12 @@ class EntryTimeout(tm.Fixture):
         self.assertEqual({t["id"]: t["timeout"] for t in p["todo"]}, {"M1": 1800, "M9": 600})
         self.assertEqual(p["timeout"], 600)
 
+    def test_a_shared_control_gets_the_longest_entry_timeout(self):
+        # review F12: two mutants share one control; the later one has the shorter timeout
+        todo = [{"argv": ["t"], "file": "a.py", "timeout": 900}, {"argv": ["t"], "file": "b.py", "timeout": 60}]
+        limit = mutate.run_limits(todo)
+        self.assertEqual((limit[("t",)], limit[("a.py", ("t",))], limit[("b.py", ("t",))]), (900, 900, 60))
+
     def test_a_whole_suite_route_finishes_under_its_entry_timeout(self):
         # a route that takes about 2 s: the block's 1 s alone times out its control
         self.write({"tests/test_slow.py": "import time\nimport unittest\n\nimport lib\n\n\n"

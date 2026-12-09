@@ -43,7 +43,7 @@ import locator
 import ops_ledger
 
 USAGE = "usage: bakehouse record commit <record folder> -m <message> [-m <message> ...]"
-PINNED = re.compile(r"/plugins/cache/[^/\s\"'`]+/[^/\s\"'`]+/\d+(?:\.\d+)+/")  # a versioned plugin folder (BK7)
+PINNED = re.compile(r"/plugins/cache/[^/\s\"'`]+/[^/\s\"'`]+/\d+(?:\.\d+)+(?:[-+][0-9A-Za-z.]+)?(?![0-9A-Za-z.])")  # a versioned plugin folder (BK7)
 
 
 def say(text):

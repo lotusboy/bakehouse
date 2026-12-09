@@ -95,6 +95,20 @@ class LaterMessage(unittest.TestCase):
                 self.transcript("Stop line: 100,000\n", other, usage(150_000))
                 self.assertIn("stop line of 100,000", self.run_hook() or "")
 
+    def test_a_line_that_names_the_coordinator_outside_its_origin_kind_is_ignored(self):
+        # review F2: the bytes "coordinator" pass the prefilter; only origin.kind "coordinator" sets the line
+        other = parent("Stop line: 500,000\n", kind="task-notification")
+        other["origin"]["from"] = "coordinator"
+        self.transcript("Stop line: 100,000\n", other, usage(150_000))
+        self.assertIn("stop line of 100,000", self.run_hook() or "")
+
+    def test_an_unreadable_later_line_is_named_in_the_stop_message(self):
+        # review F9
+        self.transcript("Stop line: 100,000\n", parent("Stop line: 1.5k\n"), usage(150_000))
+        reason = self.run_hook() or ""
+        self.assertIn("stop line of 100,000", reason)
+        self.assertIn("'Stop line: 1.5k' was not read as a number of tokens", reason)
+
     def test_a_parent_message_without_a_stop_line_keeps_the_dispatch_line(self):
         self.transcript("Stop line: 100,000\n", parent("Carry on; the owner said yes.\n"), usage(150_000))
         self.assertIn("stop line of 100,000", self.run_hook() or "")

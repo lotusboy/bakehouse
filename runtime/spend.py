@@ -64,7 +64,7 @@ _TASK = None
 
 def fail(msg, gate=None):
     """Refuse: exit 1 with the message. A refusal with a gate id first writes one gate-refused event to
-    the project's ops ledger (docs/PROJECT-TEAM.md, "Gate refusals"), with no time cap; a failed write changes
+    the project's ops ledger (docs/PROJECT-TEAM.md, "Gate refusals"), waiting up to gate_event.COMMAND_WAIT_S; a failed write changes
     nothing but one stderr line before the message (gate_event.lost)."""
     if gate and _PROJECT:
         try:

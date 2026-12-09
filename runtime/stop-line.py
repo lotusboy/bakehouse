@@ -38,6 +38,7 @@ import sys
 from pathlib import Path
 
 # only a clean number: "90,000", "90000", "90k", then a space or the line's end (0.18.36: "1.5k" read as 1)
+LOOSE = re.compile(r"^\s*Stop line:.*$", re.M)  # any line that names a stop line, read or not
 STOP = re.compile(r"^\s*Stop line:\s*([0-9][0-9,_]*)(?:\s*([kK]))?(?=\s*(?:$|[^\s0-9.,_]))", re.M)
 STOP_LABEL = re.compile(r"^\W*Stop line\W*:", re.M)  # a line that means to be one, read or not
 # BK5: a dispatch's own size, read as the stop line is read: `Predicted tokens: 60,000` on a line of its own
@@ -235,6 +236,16 @@ def line(lines):
     None when neither has one. The origin.kind "coordinator" field is the harness's own, and undocumented (measured
     on 49 of 49 parent messages in 141 transcripts, 2026-12-08); a line without it keeps the dispatch line."""
     limit = stop_line(brief(lines))
+    for c in parent_texts(lines):
+        n = stop_line(c)
+        if n is not None:
+            limit = n
+    return limit
+
+
+def parent_texts(lines):
+    """The text of each later message from the agent's parent, in order: a transcript line with type "user", string
+    content and origin.kind "coordinator" (BK4)."""
     for raw in lines[1:]:
         if b'"coordinator"' not in raw:  # most lines: no parse
             continue
@@ -245,10 +256,20 @@ def line(lines):
             c = r["message"]["content"]
         except (ValueError, KeyError, TypeError, AttributeError):
             continue
-        n = stop_line(c) if isinstance(c, str) else None
-        if n is not None:
-            limit = n
-    return limit
+        if isinstance(c, str):
+            yield c
+
+
+def unread(lines):
+    """The `Stop line:` text of the parent's latest message that names one, when it does not read as a number of
+    tokens; None when it reads, or no message names one (review F9: a mistyped change is named, not ignored)."""
+    found = None
+    for c in parent_texts(lines):
+        if stop_line(c) is not None:
+            found = None
+        elif m := LOOSE.search(c):
+            found = m.group(0).strip()
+    return found
 
 
 def spent(lines):
@@ -280,6 +301,7 @@ def start_up(lines):
 
 
 def main():
+    bad = None
     try:
         d = json.loads(sys.stdin.read())
         if not d.get("agent_id") or d.get("tool_name") in REPORT_TOOLS:
@@ -294,6 +316,7 @@ def main():
         repo = closing_commit(d)
         if repo is not False and spend_closing_commit(d, repo):
             return
+        bad = unread(lines)
     except Exception:  # fail open: a broken check never stops an agent
         return
     reason = (f"bakehouse stop-line: this agent has used {used:,} tokens, at or past the stop line of {limit:,} "
@@ -305,6 +328,9 @@ def main():
               f"List in the report each file you wrote outside the repository and your record folder (a scratch or "
               f"temporary folder), with its full path, so the work in it is not lost. "
               f"{SHAPE}")
+    if bad:
+        reason += (f" Your parent's later '{bad}' was not read as a number of tokens, so the line above holds: say so "
+                   f"in your report.")
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                              "permissionDecisionReason": reason}}))
 

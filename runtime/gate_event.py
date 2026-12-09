@@ -8,8 +8,8 @@ recorded, and its writer refuses when it cannot be. That stays in predict-gate.p
 Where the event goes: the project of the repository at `path` (runtime/locator.py, through ops-event.sh);
 else the project of the working directory's repository.
 
-A command (decision.sh, spend.sh, predict-gate.sh, records-check) passes wait=None: its write is never cut, and
-when it still fails the command prints one stderr line (lost()). A project that keeps no ops ledger is told apart
+A command (decision.sh, spend.sh, predict-gate.sh, records-check) passes wait=None: its write waits up to
+COMMAND_WAIT_S (a ledger lock that never frees must not hang a command or a git commit), and when it still fails the command prints one stderr line (lost()). A project that keeps no ops ledger is told apart
 by the type of the reason refused() returns (NoLedger), never by reading ops-event.sh's text; lost() prints
 nothing for it. The agent-roles hook keeps its cut: it passes what is left of its own budget.
 """
@@ -23,6 +23,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 NOTE_CHARS = 300
+COMMAND_WAIT_S = 30  # a command's cap: far above a loaded write (3 s at most, BK24), below a hung lock (review F5)
 WAIT_S = 3  # a hook's cap, well inside the agent-roles hook's own 30 s budget (RUN_BUDGET_S); a slow write is
 # cut, never waited on
 
@@ -48,12 +49,11 @@ def refused(
 ):
     """Write one gate-refused event. None when written, else why not: a NoLedger when the project keeps no
     ops ledger. wait: the seconds the write may take (at most WAIT_S); a caller with its own deadline (the
-    agent-roles hook) passes what is left of it; None: no cap (a command, which has no deadline).
+    agent-roles hook) passes what is left of it; None: a command, which waits up to COMMAND_WAIT_S.
     note_chars: the note is cut to this many characters; None keeps it whole (close's refusal, which lists
     every refusal with its id)."""
-    if wait is not None:
-        wait = min(wait, WAIT_S)
-    if wait is not None and wait <= 0:
+    wait = COMMAND_WAIT_S if wait is None else min(wait, WAIT_S)
+    if wait <= 0:
         return "no time was left before the caller's deadline; not written"
     try:
         # OPS_TS and OPS_COMMIT would back-date the event or pin it to another commit: a refusal is dated now

@@ -88,6 +88,42 @@ class CommandWait(tge.SpendScratch):
             + "records-check: gate event records-check:input not written: ops-event: the disk is full\n",
         )
 
+    def test_a_command_write_is_cut_at_its_own_cap_and_says_so(self):
+        # review F5: a lock that never frees cannot hang a command; the cap is gate_event.COMMAND_WAIT_S (30 s),
+        # lowered here to 1 s in this process
+        sys.path.insert(0, str(self.rt))
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("gate_event_f5", self.rt / "gate_event.py")
+        ge = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(ge)
+        ge.COMMAND_WAIT_S = 1
+        self.writer("sleep 10\n")
+        t0 = time.monotonic()
+        why = ge.refused("decision:category", "p", "n", path=str(self.root), wait=None)
+        self.assertLess(time.monotonic() - t0, 5)
+        self.assertEqual(why, "ops-event.sh did not finish in 1 s; cut")
+        self.assertFalse(isinstance(why, ge.NoLedger))
+
+    def test_a_git_repository_with_no_team_gets_no_line(self):
+        # review F10 (option B): no team, so the reason is a NoLedger and lost() prints nothing
+        import contextlib
+        import importlib.util
+        import io
+        import subprocess as sp
+        repo = self.root / "no-team"
+        repo.mkdir()
+        sp.run(["git", "init", "-q", str(repo)], check=True)
+        spec = importlib.util.spec_from_file_location("gate_event_f10", self.rt / "gate_event.py")
+        ge = importlib.util.module_from_spec(spec)
+        sys.path.insert(0, str(self.rt))
+        spec.loader.exec_module(ge)
+        why = ge.refused("decision:category", "p", "n", path=str(repo), wait=None)
+        self.assertIsInstance(why, ge.NoLedger)
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            ge.lost("decision", "decision:category", why)
+        self.assertEqual(err.getvalue(), "")
+
     def test_a_hook_write_is_still_cut_at_3_s(self):
         d = self.pre("role:no-such-role", "p")
         fast = self.hook(d)

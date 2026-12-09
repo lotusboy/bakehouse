@@ -55,6 +55,19 @@ class FailureText(unittest.TestCase):
         self.assertNotIn("test_c_passes", text)
         self.assertNotIn("Ran 3 tests", text)
 
+    def test_a_failing_test_with_a_docstring_keeps_its_traceback(self):
+        # review F1: unittest prints the docstring line between the heading and the separator
+        got = self.measure("import unittest\n\n\nclass D(unittest.TestCase):\n    def test_d(self):\n"
+                           "        \"\"\"A test with a docstring.\"\"\"\n        self.assertEqual(1, 2, 'planted')\n")
+        self.assertEqual(got["test_planted.D.test_d"], "fail")
+        self.assertIn("AssertionError: 1 != 2 : planted", self.side.read_text())
+
+    def test_a_run_that_dies_before_its_report_keeps_the_runs_own_text(self):
+        # review F13: no report block, so the run's own stderr is kept for its load key
+        got = self.measure("import os\nimport sys\n\nsys.stderr.write('planted crash\\n')\nsys.stderr.flush()\nos._exit(3)\n")
+        self.assertEqual(got, {"test_planted.load": "error"})
+        self.assertIn("planted crash", self.side.read_text())
+
     def test_a_run_with_no_failure_writes_no_failure_file(self):
         self.measure(PLANTED)
         self.assertTrue(self.side.exists())

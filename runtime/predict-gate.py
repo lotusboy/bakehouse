@@ -476,7 +476,7 @@ def record_override(reason: str, task: str, repo: Path, r: dict, gate: str = "pr
 
 def refusal_event(gate: str, purpose: str, note: str, task: str | None, count, path, whole: bool = False):
     """One gate-refused event for a refusal that stands (docs/PROJECT-TEAM.md, "Gate refusals"). Best
-    effort, with no time cap: the gate has refused already, so a failed write changes nothing it prints or returns
+    effort, waiting up to gate_event.COMMAND_WAIT_S: the gate has refused already, so a failed write changes nothing it prints or returns
     but one stderr line (gate_event.lost). Never called from run_check, which records-check also runs on every
     register build."""
     try:

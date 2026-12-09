@@ -34,7 +34,8 @@ def failure_texts(stderr, out):
         key = f"{m.group(3)}.{m.group(4)}.{m.group(5)}"
         if out.get(key) not in ("fail", "error"):
             continue
-        rest = re.sub(r"\A\n-{70}\n", "", stderr[m.end():])  # the line under the block's heading
+        # the separator under the block's heading, and the test's docstring line above it when it has one (review F1)
+        rest = re.sub(r"\A\n(?:[^\n]*\n)?-{70}\n", "", stderr[m.end():])
         end = SEPARATOR.search(rest)
         texts[key] = trim(rest[:end.start()] if end else rest)
     for key, v in out.items():

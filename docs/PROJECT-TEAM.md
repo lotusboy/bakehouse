@@ -1455,7 +1455,8 @@ to send its findings so far, and to say what is left undone.
   read. A later message from the agent's parent (SendMessage) with a `Stop line:` line of its own replaces it,
   raised or lowered, and the latest one wins (BK4). The hook knows a parent's message by the transcript line's
   type `user`, string content and `origin.kind` `coordinator`, a harness field it does not document; a tool
-  result, a task notification or a file the agent reads never sets the line. agent-roles.py's stop check reads
+  result, a task notification or a file the agent reads never sets the line. A parent's line that does not read as
+  a number of tokens leaves the line as it was, and the stop message names it. agent-roles.py's stop check reads
   the line with the same function (stop-line.py `line()`).
 - The check uses the last finished turn: the turn that crosses the line finishes, and the next tool call is
   the first one denied.
@@ -1850,7 +1851,9 @@ refusals can be counted per tool and per check. The event is ops-event.sh's, wit
   `agent` is counted.
 - spend.sh reads `runtime/agent-roles.json` when it starts, so that file not parsing stops every
   spend.sh command, not only `record`.
-- A command's event write has no time limit (BK24: on a loaded machine the old 3-second cut lost events). The
+- A command's event write waits up to 30 seconds (`gate_event.COMMAND_WAIT_S`; BK24: on a loaded machine the
+  old 3-second cut lost events, and a ledger lock that never frees must not hang a command or a git commit); a
+  write cut there prints its line. The
   agent-roles hook's write waits at most 3 seconds (`gate_event.WAIT_S`), and at most what is left of its
   30-second run. A write cut there is lost and logged, and the hook's output is unchanged.
 - The runtime's guard test (test_gate_events.py, `refusal_forms`) sees a refusal only when it is spelt

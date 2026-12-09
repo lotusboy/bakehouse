@@ -764,9 +764,11 @@ class TestRefusalsWriteOneEvent(SpendScratch):
 
     def test_a_cut_write_leaves_no_writer_process_alive(self):
         """A writer cut at gate_event.WAIT_S is killed with its whole process group: neither it nor a child
-        it started is alive afterwards, so nothing can append after the tool has returned (re-check N2)."""
+        it started is alive afterwards, so nothing can append after the tool has returned (re-check N2). Since BK24
+        the hook's path is the one cut at WAIT_S (review F4; the owner's yes, d20261209-d73389)."""
         import time
 
+        d = self.pre("role:no-such-role", "p")
         pids = self.root / "writer.pids"
         ops = self.rt / "ops-event.sh"
         ops.unlink()
@@ -774,10 +776,7 @@ class TestRefusalsWriteOneEvent(SpendScratch):
             f"#!/bin/sh\necho $$ > {pids}\nsleep 37 &\necho $! >> {pids}\nwait\n"
         )
         ops.chmod(0o755)
-        p = self.decision("ask", "--category", " ")
-        self.assertEqual(
-            (p.returncode, p.stderr), (1, "decision: --category is empty\n")
-        )
+        self.hook(d)
         alive = [int(x) for x in pids.read_text().split()]
         self.assertEqual(len(alive), 2)
         deadline = time.monotonic() + 3

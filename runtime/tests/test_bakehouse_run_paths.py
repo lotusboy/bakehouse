@@ -47,6 +47,14 @@ class RecordCommit(rf.Project):
         self.assertIn("bakehouse run <script>", out)
         self.assertIn("committed", out)
 
+    def test_a_driver_keeping_the_versioned_root_in_a_variable_is_noted(self):
+        # review F3: the version ends the path, and a pre-release version counts
+        for root in ("/Users/Bob/.claude/plugins/cache/bakehouse/bakehouse/0.18.37",
+                     "/Users/Bob/.claude/plugins/cache/bakehouse/bakehouse/0.18.37-rc1"):
+            with self.subTest(root=root):
+                out = self.commit_driver(f"#!/bin/sh\nset -e\nROOT={root}\n\"$ROOT/runtime/heavy-run.sh\" run\n")
+                self.assertIn("note: drivers/measure.sh:3 names a versioned plugin folder", out)
+
     def test_a_driver_using_bakehouse_run_gets_no_note(self):
         out = self.commit_driver("#!/bin/sh\nset -e\nbakehouse run heavy-run.sh run\n")
         self.assertNotIn("note:", out)

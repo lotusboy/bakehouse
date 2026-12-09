@@ -609,6 +609,16 @@ def main(argv=None) -> int:
         return 130
 
 
+def run_limits(todo):
+    """{run key: its timeout}: a mutant's entry timeout, else the block's; a control (keyed by argv) or a probe (keyed
+    by file and argv) shared by entries gets the longest of theirs."""
+    limit = {}
+    for m in todo:
+        for k in (tuple(m["argv"]), (m["file"], tuple(m["argv"]))):
+            limit[k] = max(limit.get(k, 0), m["timeout"])
+    return limit
+
+
 def batch(a) -> int:
     p = plan(a)
     if p["work"] is not None:
@@ -653,10 +663,7 @@ def batch(a) -> int:
             raise Refused("; ".join(bad))
         # a run's limit: its mutant's entry timeout, else the block's; a control or probe shared by entries gets the
         # longest of theirs
-        limit = {}
-        for m in p["todo"]:
-            for k in (tuple(m["argv"]), (m["file"], tuple(m["argv"]))):
-                limit[k] = max(limit.get(k, 0), m["timeout"])
+        limit = run_limits(p["todo"])
         for i, argv_ in enumerate(dict.fromkeys(tuple(m["argv"]) for m in p["todo"])):
             d = copy(tar, work, f"control-{i}", snaps)
             code, tail = run(list(argv_), d, p["env"], limit[argv_])
@@ -694,7 +701,7 @@ def batch(a) -> int:
             if code is None:  # 0.18.37: a timeout said "probe ok"
                 raise Refused(
                     f"the probe of {f_} {tail}: the named tests did not finish with the file emptied, so the probe "
-                    f"proves nothing (raise the binding's mutation.timeout, or name faster tests): {' '.join(argv_)}"
+                    f"proves nothing (raise the timeout of the route's entry in the binding's mutation.tests, else mutation.timeout, or name faster tests): {' '.join(argv_)}"
                 )
             if code == 0:
                 raise Refused(

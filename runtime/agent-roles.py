@@ -1554,6 +1554,9 @@ def keep_start_up(d):
     never changes what the hook returns."""
     if not d.get("agent_id"):
         return
+    env = {k: v for k, v in os.environ.items() if k != "CLAUDE_PROJECT_DIR"}
+    if locator.find(d.get("cwd") or os.getcwd(), env) is None:  # review F6: no team, nothing kept
+        return
     import spend
     sl = stop_line_module()
     with open(sl.transcript(d), "rb") as f:

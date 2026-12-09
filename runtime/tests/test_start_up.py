@@ -83,6 +83,18 @@ class StartUp(ttr.Fixture):
         self.assertEqual(kept["startUp"], 37_512)
         self.assertFalse((self.machine / "start-up" / "a0.json").exists())
 
+    def test_a_subagent_in_a_folder_with_no_team_keeps_no_start_up(self):
+        # review F6: the machine folder gets no file for a project that does not use bakehouse
+        plain = self.repo.parent / "plain"
+        plain.mkdir()
+        t = self.repo.parent / "agent-p1.jsonl"
+        t.write_text(json.dumps({"type": "user", "message": {"role": "user", "content": "Do."}}) + "\n"
+                     + json.dumps(usage(37_512)) + "\n")
+        self.run_hook({"hook_event_name": "SubagentStop", "agent_id": "p1", "agent_type": "general-purpose",
+                       "agent_transcript_path": str(t), "transcript_path": str(self.repo.parent / "s.jsonl"),
+                       "session_id": "s1", "cwd": str(plain), "stop_hook_active": False})
+        self.assertFalse((self.machine / "start-up" / "p1.json").exists())
+
     def test_a_spend_record_keeps_the_agents_measured_start_up(self):
         self.stop("a1", usage(37_512), usage(90_000))
         self.record("a1")
@@ -114,6 +126,11 @@ class StartUp(ttr.Fixture):
         text, got = self.report(), json.loads(self.report("--json"))
         self.assertNotIn("start-up", text)
         self.assertEqual(sorted(got), ["agents", "day", "kind", "since", "source", "stream", "total", "wave"])
+
+    def test_the_report_gives_the_median_not_the_mean(self):
+        # review F11: 10,000, 11,000 and 90,000: median 11,000, mean 37,000
+        self.seed("engineer", 10_000, 11_000, 90_000)
+        self.assertEqual(json.loads(self.report("--json"))["startUp"], {"engineer": {"median": 11_000, "agents": 3}})
 
     def test_a_dispatch_under_the_roles_median_start_up_plus_its_predicted_tokens_gets_a_note_naming_both(self):
         self.seed("engineer", 40_000, 45_000, 50_000)

@@ -179,7 +179,7 @@ class BadInput(Exception):
 
 
 def refusal_event(e: BadInput, path=None):
-    """One gate-refused event for a refused input, with no time cap. Best effort: a failed write changes nothing
+    """One gate-refused event for a refused input, waiting up to gate_event.COMMAND_WAIT_S. Best effort: a failed write changes nothing
     but one stderr line (gate_event.lost)."""
     try:
         sys.path.insert(0, str(HERE))
