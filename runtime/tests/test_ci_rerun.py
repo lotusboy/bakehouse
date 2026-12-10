@@ -1,6 +1,6 @@
 """BK25 (backlog 26, architect Q7(a)): a CI job GitHub never gave a machine does not turn main red. ci.yml runs Ubuntu
-only on a push to main and both systems on a pull request; a second workflow re-runs, once, a CI run that ended
-cancelled on its first attempt when a cancelled job started no step. It holds `actions: write` only, never checks
+only on a push to main and both systems on a pull request; a second workflow re-runs, once, each job of a CI run's
+first attempt that started no step and was not acquired by a runner. It holds `actions: write` only, never checks
 out or runs the pull request's code, and passes the ids through env. Read as text (the standard library has no YAML
 reader). Standard library only."""
 
@@ -62,15 +62,22 @@ class Rerun(unittest.TestCase):
         env = block(self.text, "env", indent=8)
         self.assertIn("RUN_ID: ${{ github.event.workflow_run.id }}", [x.strip() for x in env])
 
-    def test_it_reruns_once_only_a_cancelled_first_attempt_with_a_job_that_started_no_step(self):
-        (cond,) = [x.strip() for x in self.text.splitlines() if x.strip().startswith("if:")]
-        self.assertEqual(cond, "if: github.event.workflow_run.conclusion == 'cancelled' && "
-                               "github.event.workflow_run.run_attempt == 1")
+    def test_it_reruns_once_only_a_first_attempt_that_ended_failed_or_cancelled(self):
+        """Review F7 and the PM's check: a CI run whose macOS job was never acquired ends as failure (runs 48579061195
+        and 48603631041), so the condition takes failure as well as cancelled, on the first attempt only."""
+        lines = [x.strip() for x in self.text.splitlines()]
+        i = lines.index("if: >-")
+        self.assertEqual(" ".join(lines[i + 1:i + 3]),
+                         "(github.event.workflow_run.conclusion == 'failure' || "
+                         "github.event.workflow_run.conclusion == 'cancelled') && "
+                         "github.event.workflow_run.run_attempt == 1")
+
+    def test_it_reruns_only_a_job_that_started_no_step_and_was_not_acquired(self):
         self.assertIn('select(.conclusion == "cancelled" and '
                       '([.steps[]? | select(.status != "queued")] | length) == 0)', self.text)
-        self.assertEqual(len(re.findall(r'gh api -X POST "repos/\$REPO/actions/runs/\$RUN_ID/rerun-failed-jobs"',
-                                        self.text)), 1)
-
+        self.assertIn("grep -q 'was not acquired by Runner'", self.text)
+        self.assertEqual(len(re.findall(r'gh api -X POST "repos/\$REPO/actions/jobs/\$id/rerun"', self.text)), 1)
+        self.assertNotIn("rerun-failed-jobs", self.text)
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,8 +1,9 @@
 name: Re-run a job GitHub never started
 
 # Backlog 26 (BK25): a CI job GitHub never gave a machine is cancelled after 15 min ("The job was not acquired by
-# Runner of type hosted"), and the run reads as red with no test failed. When a CI run ends cancelled on its first
-# attempt, and a cancelled job started no step, this re-runs the run's failed and cancelled jobs, once.
+# Runner of type hosted"), and the run reads as red (its conclusion is failure, or cancelled) with no test failed.
+# When a CI run ends that way on its first attempt, this re-runs each such job, once: a cancelled job that started no
+# step and whose annotation says it was not acquired. A run a person cancelled has no such annotation (review F7).
 # Safe for a fork's pull request: it never checks out or runs the pull request's code; it only reads the run's jobs
 # and calls the re-run API. The run id comes in through env, never written into the script. A re-run keeps the run's
 # own token (a fork's stays read-only). Its second attempt is never re-run again (run_attempt 1 only).
@@ -17,21 +18,26 @@ permissions:
 jobs:
   rerun:
     name: Re-run once
-    if: github.event.workflow_run.conclusion == 'cancelled' && github.event.workflow_run.run_attempt == 1
+    if: >-
+      (github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'cancelled')
+      && github.event.workflow_run.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Re-run when a cancelled job started no step
+      - name: Re-run each job GitHub never gave a machine
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ github.event.workflow_run.id }}
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          n="$(gh api "repos/$REPO/actions/runs/$RUN_ID/jobs" --jq '[.jobs[] | select(.conclusion == "cancelled" and ([.steps[]? | select(.status != "queued")] | length) == 0)] | length')"
-          if [ "$n" -gt 0 ]; then
-            echo "$n cancelled job(s) of run $RUN_ID started no step: re-running its failed and cancelled jobs, once"
-            gh api -X POST "repos/$REPO/actions/runs/$RUN_ID/rerun-failed-jobs"
-          else
-            echo "every cancelled job of run $RUN_ID started a step: nothing re-run"
-          fi
+          gh api "repos/$REPO/actions/runs/$RUN_ID/jobs" --jq '.jobs[] | select(.conclusion == "cancelled" and ([.steps[]? | select(.status != "queued")] | length) == 0) | "\(.id) \(.check_run_url)"' > "$RUNNER_TEMP/jobs.txt"
+          n=0
+          while read -r id url; do
+            if gh api "$url/annotations" --jq '.[].message' | grep -q 'was not acquired by Runner'; then
+              echo "job $id of run $RUN_ID was never given a machine: re-running it, once"
+              gh api -X POST "repos/$REPO/actions/jobs/$id/rerun" || echo "job $id could not be re-run"
+              n=$((n + 1))
+            fi
+          done < "$RUNNER_TEMP/jobs.txt"
+          [ "$n" -gt 0 ] || echo "no job of run $RUN_ID went unstarted for want of a machine: nothing re-run"
