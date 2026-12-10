@@ -374,12 +374,23 @@ class FixRound(Base):
 
     def test_an_interrupt_during_the_push_takes_the_commit_back(self):
         self.started()
+        fired = self.repo.parent / "push-hook-fired"
         self.hook(self.repo, "while read -r a b c d; do\n"
                   f"  git -C '{self.records}' diff --name-only \"${{d}}\" \"${{b}}\" -- reservations/ | grep -q 'W-' "
-                  "|| continue\n  kill -INT \"$(ps -o ppid= -p \"${PPID}\" | tr -d ' ')\"; sleep 1; exit 1\n"
+                  f"|| continue\n  touch '{fired}'\n"
+                  "  kill -INT \"$(ps -o ppid= -p \"${PPID}\" | tr -d ' ')\"; sleep 1; exit 1\n"
                   "done\nexit 0\n")
         head = self.rgit("rev-parse", "HEAD")
-        p = self.bakehouse("reserve", "--repo", self.repo)
+        # backlog 24: one 20 s bound covers every network step of a reserve (records_sync.BOUND); under a loaded suite
+        # the steps before the push can use it up, so the push never runs and nothing is interrupted. Such a try must
+        # leave the records as they were; it is made again, 3 tries in all, until the push ran
+        for _ in range(3):
+            p = self.bakehouse("reserve", "--repo", self.repo)
+            if fired.exists():
+                break
+            self.assertNotEqual(p.returncode, 0, p.stdout)
+            self.assertEqual((self.rgit("rev-parse", "HEAD"), self.held(self.records)), (head, ["FLOOR"]), p.stderr)
+        self.assertTrue(fired.exists(), f"the push never ran in 3 tries: {p.stderr}")
         self.assertNotEqual(p.returncode, 0)
         self.assertIn("KeyboardInterrupt", p.stderr)
         self.assertEqual((self.rgit("rev-parse", "HEAD"), self.held(self.records)), (head, ["FLOOR"]))

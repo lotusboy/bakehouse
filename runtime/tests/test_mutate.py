@@ -4,6 +4,7 @@ python3 -m unittest discover runtime/tests"""
 import importlib.util
 import json
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -590,16 +591,40 @@ class TestRun(Fixture):
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
                 )
-                for _ in range(100):
-                    if pidf.exists() and pidf.read_text():
-                        break
-                    time.sleep(0.1)
-                p.send_signal(sig)
-                self.assertEqual(p.wait(timeout=20), want)
-                time.sleep(0.5)
-                with self.assertRaises(ProcessLookupError):
-                    os.kill(int(pidf.read_text()), 0)
-                self.assertFalse(any(self.work.iterdir()), "the work folder is removed")
+                # backlog 24: under a loaded suite the batch can take longer than 10 s to start its test, and 20 s
+                # to stop; the waits have deadlines that fail plainly, and a failed subTest reaps its batch and its
+                # test and empties the work folder, so the next subTest starts clean
+                done = False
+                try:
+                    deadline = time.monotonic() + 60
+                    while not (pidf.exists() and pidf.read_text()):
+                        if p.poll() is not None or time.monotonic() > deadline:
+                            self.fail(f"the batch did not start its test in 60 s (exit {p.poll()})")
+                        time.sleep(0.1)
+                    p.send_signal(sig)
+                    self.assertEqual(p.wait(timeout=60), want)
+                    deadline = time.monotonic() + 10
+                    while True:  # the batch killed the test's process group; it is gone once reaped
+                        try:
+                            os.kill(int(pidf.read_text()), 0)
+                        except ProcessLookupError:
+                            break
+                        if time.monotonic() > deadline:
+                            self.fail("the batch's test is still running 10 s after the batch ended")
+                        time.sleep(0.1)
+                    self.assertFalse(any(self.work.iterdir()), "the work folder is removed")
+                    done = True
+                finally:
+                    if p.poll() is None:
+                        p.kill()
+                        p.wait()
+                    if not done and pidf.exists() and pidf.read_text():  # only on a failure: a pid is reused
+                        try:
+                            os.kill(int(pidf.read_text()), signal.SIGKILL)
+                        except OSError:
+                            pass
+                    for x in self.work.iterdir() if not done else ():
+                        shutil.rmtree(x, ignore_errors=True)
 
     def test_the_site_skips_leading_blank_text(self):
         code, out = self.run_(
