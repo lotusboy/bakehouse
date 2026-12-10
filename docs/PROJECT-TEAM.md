@@ -1458,7 +1458,9 @@ to send its findings so far, and to say what is left undone.
   raised or lowered, and the latest one wins (BK4). The hook knows a parent's message by the transcript line's
   type `user`, string content and `origin.kind` `coordinator`, a harness field it does not document; a tool
   result, a task notification or a file the agent reads never sets the line. A parent's line that does not read as
-  a number of tokens leaves the line as it was, and the stop message names it. agent-roles.py's stop check reads
+  a number of tokens leaves the line as it was, and the stop message names it. So does a later message naming a
+  stop line under an origin kind other than `coordinator`, `peer` or `task-notification`, or with none: the stop
+  message names its kind, in case the harness renamed the field (BK25). agent-roles.py's stop check reads
   the line with the same function (stop-line.py `line()`).
 - The check uses the last finished turn: the turn that crosses the line finishes, and the next tool call is
   the first one denied.
