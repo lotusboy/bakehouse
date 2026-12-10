@@ -7,6 +7,7 @@ python3 -m unittest runtime/tests/test_reservations.py
 """
 
 import json
+import signal
 import subprocess
 import sys
 import unittest
@@ -373,24 +374,18 @@ class FixRound(Base):
         self.assertEqual(self.rgit("status", "--porcelain", "--", "reservations"), "")
 
     def test_an_interrupt_during_the_push_takes_the_commit_back(self):
+        # backlog 24: the interrupt this test sends must be able to land. A process started while its parent ignores
+        # SIGINT (a background job of a non-interactive shell) inherits the ignore, and Python then raises no
+        # KeyboardInterrupt. So the test turns SIGINT back on for the processes it starts.
+        old = signal.signal(signal.SIGINT, signal.default_int_handler)
+        self.addCleanup(signal.signal, signal.SIGINT, old)
         self.started()
-        fired = self.repo.parent / "push-hook-fired"
         self.hook(self.repo, "while read -r a b c d; do\n"
                   f"  git -C '{self.records}' diff --name-only \"${{d}}\" \"${{b}}\" -- reservations/ | grep -q 'W-' "
-                  f"|| continue\n  touch '{fired}'\n"
-                  "  kill -INT \"$(ps -o ppid= -p \"${PPID}\" | tr -d ' ')\"; sleep 1; exit 1\n"
+                  "|| continue\n  kill -INT \"$(ps -o ppid= -p \"${PPID}\" | tr -d ' ')\"; sleep 1; exit 1\n"
                   "done\nexit 0\n")
         head = self.rgit("rev-parse", "HEAD")
-        # backlog 24: one 20 s bound covers every network step of a reserve (records_sync.BOUND); under a loaded suite
-        # the steps before the push can use it up, so the push never runs and nothing is interrupted. Such a try must
-        # leave the records as they were; it is made again, 3 tries in all, until the push ran
-        for _ in range(3):
-            p = self.bakehouse("reserve", "--repo", self.repo)
-            if fired.exists():
-                break
-            self.assertNotEqual(p.returncode, 0, p.stdout)
-            self.assertEqual((self.rgit("rev-parse", "HEAD"), self.held(self.records)), (head, ["FLOOR"]), p.stderr)
-        self.assertTrue(fired.exists(), f"the push never ran in 3 tries: {p.stderr}")
+        p = self.bakehouse("reserve", "--repo", self.repo)
         self.assertNotEqual(p.returncode, 0)
         self.assertIn("KeyboardInterrupt", p.stderr)
         self.assertEqual((self.rgit("rev-parse", "HEAD"), self.held(self.records)), (head, ["FLOOR"]))
