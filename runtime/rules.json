@@ -2134,6 +2134,16 @@
    "note": "0.18.13, the spend gauge (a stopgap until the platform shows an agent its own spend)"
   },
   {
+   "id": "pm-36",
+   "file": "skills/pm/SKILL.md",
+   "sentences": [
+    "- **Turn a repeated routine into code that stops on failure.** A routine the PM has done by hand twice, or a step that slipped once, is never left to memory: propose to the owner a script or hook that runs it and stops at the first failure, with its cost and why it is safe to run."
+   ],
+   "enforcer": "prompt",
+   "proof": "prompt only: no tool, hook or review brief checks it",
+   "note": "BK2 (built in BK25): the PM's own routines become code that stops on failure; test_pm_routines states it"
+  },
+  {
    "id": "bakehouse-change-85",
    "file": "commands/change.md",
    "sentences": [
