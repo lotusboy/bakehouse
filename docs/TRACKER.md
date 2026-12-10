@@ -427,3 +427,6 @@ serves: in the 2 projects that use bakehouse and in bakehouse itself, a newcomer
 ground: "runtime/" "tools/measure-tests.py" "skills/pm/SKILL.md" "agents/engineer.md" "commands/change.md" "README.md" "docs/" ".github/workflows/" ".team/binding.json"
 branch: fix/BK25-batch-c
 mode: fast, bakehouse's profile (the owner's decision d20261210-bbda92, 2026-12-10): predictions off, so the test-moves gate is skipped and recorded as skipped, and close carries the owner's override of its no-prediction refusal; the engineer runs the tests it touches; the whole suite runs at merge; the two-pass reviewer is kept; mutants are the reviewer's pick. The floor stays: door, decision ledger, spend waves, stop lines, reviewer before merge, whole suite at merge, no push.
+BASE: b07084c
+record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-10-BK25-step1-review
+route: look-around (bakehouse door --task BK25, 2026-12-10): serious findings on these paths from BK23 and BK24, BK24 reached fix round 2; an architect check covers the gate-code items (F7, mutation routes, start-up files, BK4's field, BK5's agent id, BK10's wrappers) and the place of the route check
