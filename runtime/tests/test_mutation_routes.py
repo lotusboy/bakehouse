@@ -21,6 +21,8 @@ RUNTIME = Path(__file__).resolve().parents[1]
 _spec = importlib.util.spec_from_file_location("mutate_routes", RUNTIME / "mutate.py")
 mutate = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(mutate)
+sys.path.insert(0, str(RUNTIME))
+import locator  # noqa: E402 (after the runtime folder is on the path)
 
 BLOCK = {"command": ["python3", "-m", "unittest"],
          "tests": [{"files": "src/a.py", "tests": ["tests/test_a.py", "tests/test_new.py"]},
@@ -92,6 +94,20 @@ class Routes(unittest.TestCase):
         (line,) = self.lines()
         self.assertTrue(line.startswith("mutate: no base branch (mainFollows, main or master) shares history with "),
                         line)
+
+    def test_a_repository_with_master_only_takes_master_as_its_base(self):
+        """Review F5: the master fallback of locator.base_branch, the one rule the door and this line share."""
+        self.git("branch", "-m", "main", "master")
+        self.assertEqual(locator.base_branch(self.repo, None), "master")
+        self.assertIn("since master:", self.lines()[0])
+        self.assertEqual(locator.base_branch(self.repo, "trunk"), "master")  # a mainFollows branch that is not there
+
+    def test_a_test_file_only_changed_on_the_branch_is_not_listed(self):
+        """Review F4 (R10): only test files added on the branch are listed; one that was already there is not new."""
+        self.write("tests/test_a.py", "import unittest  # changed on the branch\n")
+        self.commit("change an older test")
+        for line in self.lines(sha=self.git("rev-parse", "HEAD")):
+            self.assertNotIn("tests/test_a.py", line)
 
     def test_plan_prints_the_line_before_any_run(self):
         mutants = self.repo.parent / f"{self.repo.name}-mutants.json"
