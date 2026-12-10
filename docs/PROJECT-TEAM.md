@@ -1470,10 +1470,13 @@ to send its findings so far, and to say what is left undone.
   above it, a line under 62,600, and lets the dispatch go ahead (0.18.27).
 - Measured start-up (BK5). At SubagentStop the agent-roles hook reads the agent's first usage record (its
   tokens before any work of its own) and keeps it in the machine folder, `start-up/<agent id>.json`;
-  `spend.sh record --agent <id>` puts it on the row as `startUp`, and `spend.sh report` gives each kind's
-  median start-up. At a dispatch, when the role has a measured median, or the prompt has a line of its own
-  `Predicted tokens: <tokens>`, the note compares the stop line with that median (else 32,600) plus the
-  predicted tokens (else 30,000) and names both figures. With neither, the note is the one above.
+  `spend.sh record --agent <id>` puts it on the row as `startUp` and removes the file (a `--correct` row
+  keeps the earlier row's figure), and `spend.sh report` gives each kind's median start-up. A first record
+  that finds no file says so in one line, `no start-up file for <id>`, and its row and exit code are as
+  before (a `SPEND_TS` backfill does not print it). At a dispatch, when the role has a measured median, or
+  the prompt has a line of its own `Predicted tokens: <tokens>`, the note compares the stop line with that
+  median (else 32,600) plus the predicted tokens (else 30,000) and names both figures. With neither, the note
+  is the one above.
 
 ### Why the confidence, and whether it is the proper fix
 

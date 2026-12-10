@@ -16,7 +16,8 @@ Event kinds:
   agent       agent, label, tokens, wave, kind, source, task, model, note, corrects,
               why, predicted, predictedTokens, result, outcome; startUp when measured (BK5: the agent's tokens at
               its first usage record, which the agent-roles hook keeps at SubagentStop in the machine folder's
-              start-up/<agent id>.json)
+              start-up/<agent id>.json; record removes the file once the row is written, a correction keeps
+              the earlier row's figure, and a first record with no file says so in one line)
 Every first record of an agent states the role it ran as (`--kind`), why that tool was chosen, what was
 predicted (result and tokens), what happened and the outcome (owner, 2026-09-27 and 2026-10-14: track tool
 use in results, not only stats). A run that went worse or failed, or whose tokens are off the prediction
@@ -525,10 +526,16 @@ def cmd_record(a):
            "why": a.why, "predicted": a.predicted, "predictedTokens": a.predicted_tokens,
            "result": a.result, "outcome": a.outcome, "steppedBack": getattr(a, "stepped_back", None)}
     up = start_up_of(a.agent)
+    if up is None and a.correct and earlier:
+        up = earlier[-1].get("startUp")  # BK25: the file went with the first record; a correction keeps its figure
     if up is not None:
         row["startUp"] = up
     was = segments(ev).get(a.agent, [])
     append(project, row)
+    try:  # BK25: the row holds the figure now, so the file goes (before, it was never removed)
+        start_up_file(a.agent).unlink(missing_ok=True)
+    except OSError as e:
+        print(f"start-up file for {a.agent} not removed ({e}); its row stands")
     ev = read_events(project)
     segs = segments(ev)[a.agent]
     here = share(segs, a.wave)
@@ -536,6 +543,8 @@ def cmd_record(a):
         print(stub_lesson(project, a, here))
     print(f"recorded {a.agent} ({a.label}): {a.tokens:,} tokens, {a.source}"
           + (f", wave {a.wave}" if a.wave else ", no wave open"))
+    if up is None and not a.correct and not os.environ.get("SPEND_TS"):  # BK5's agent id: said, not silent
+        print(f"no start-up file for {a.agent}: its row has no startUp (kept by the agent-roles hook at SubagentStop)")
     if here != a.tokens:
         print(f"{a.agent}: {here:,} of its {a.tokens:,} tokens are in {'this' if a.wave else 'no'} wave")
     if a.wave and known[a.wave]["closed"]:  # a late record (0.18.26): it counts in the closed wave's total
