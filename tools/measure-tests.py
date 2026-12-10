@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """The measure step for bakehouse's own work orders: each test's result, as one flat JSON file.
 Usage: tools/measure-tests.py <out.json> runtime/tests/test_x.py ...
-Each key is "<module>.<Class>.<test>"; each value is "pass", "fail", "error" or "skip". A file that is missing or
+Each key is "<module>.<Class>.<test>"; each value is "pass", "fail", "error" or "skip". A test with subTests that has
+no result line of its own (unittest prints none after a failing subTest) takes the worst of its subTests' results:
+error, then fail, then skip (BK25, review F7); its failure text holds each of its blocks. A file that is missing or
 fails to import gives one key, "loader._FailedTest.<module>", with the value "error" (unittest reports the failed
 import as a test); a run that reports no test line at all gives "<module>.load", "error". Writes the file and prints the counts.
 BK20: each "fail" or "error" key's failure text (unittest's traceback, its last TEXT_CHARS characters) goes in
@@ -16,7 +18,12 @@ from pathlib import Path
 TOP = Path(__file__).resolve().parent.parent
 LINE = re.compile(r"^(test\w*) \((?:[\w.]+\.)?(\w+)\.(\w+)\.(\w+)\)(?:\n.*?)? \.\.\. (ok|FAIL|ERROR|skipped.*|expected failure|unexpected success)$",
                   re.M)
-HEAD = re.compile(r"^(FAIL|ERROR): (test\w*) \((?:[\w.]+\.)?(\w+)\.(\w+)\.(\w+)\)$", re.M)
+# BK25 (F7): a subTest's result is an indented second line, `  test_x (m.C.test_x) (i=1) ... FAIL` (` [msg]` for a
+# message); a key LINE does not set takes the worst of its subTests' results
+SUB = re.compile(r"^  (test\w*) \((?:[\w.]+\.)?(\w+)\.(\w+)\.(\w+)\)(?: \(.*?\)| \[.*?\])?(?:\n.*?)? \.\.\. "
+                 r"(ok|FAIL|ERROR|skipped.*|expected failure|unexpected success)$", re.M)
+WORST = ("error", "fail", "skip", "pass")
+HEAD = re.compile(r"^(FAIL|ERROR): (test\w*) \((?:[\w.]+\.)?(\w+)\.(\w+)\.(\w+)\)(?: \(.*\)| \[.*\])?$", re.M)
 SEPARATOR = re.compile(r"^(?:={70}|-{70})$", re.M)
 TEXT_CHARS = 4000  # the end of a traceback holds the assertion; a longer text is cut at its start
 STATUS = {"ok": "pass", "FAIL": "fail", "ERROR": "error", "expected failure": "pass", "unexpected success": "fail"}
@@ -37,7 +44,9 @@ def failure_texts(stderr, out):
         # the separator under the block's heading, and the test's docstring line above it when it has one (review F1)
         rest = re.sub(r"\A\n(?:[^\n]*\n)?-{70}\n", "", stderr[m.end():])
         end = SEPARATOR.search(rest)
-        texts[key] = trim(rest[:end.start()] if end else rest)
+        block = (rest[:end.start()] if end else rest).strip()
+        texts[key] = f"{texts[key]}\n\n{block}" if key in texts else block  # each subTest's block, not the last only
+    texts = {k: trim(v) for k, v in texts.items()}
     for key, v in out.items():
         if v in ("fail", "error") and key not in texts:
             texts[key] = trim(stderr)  # no report block for it (a run with no test line): the run's own text
@@ -49,6 +58,12 @@ def measure(path, texts=None):
     out, module = {}, Path(path).stem
     for m in LINE.finditer(p.stderr):
         out[f"{m.group(2)}.{m.group(3)}.{m.group(4)}"] = STATUS.get(m.group(5), "skip")
+    subs = {}
+    for m in SUB.finditer(p.stderr):
+        key = f"{m.group(2)}.{m.group(3)}.{m.group(4)}"
+        subs[key] = min(subs.get(key, "pass"), STATUS.get(m.group(5), "skip"), key=WORST.index)
+    for key, v in subs.items():
+        out.setdefault(key, v)
     if not out:
         out[f"{module}.load"] = "error"
     if texts is not None:

@@ -19,7 +19,7 @@
     {"files": "runtime/gate_event.py", "tests": ["runtime/tests/test_gate_event_wait.py", "runtime/tests/test_gate_events.py"]},
     {"files": "runtime/stop-line.py", "tests": ["runtime/tests/test_stop_line_message.py", "runtime/tests/test_stop_line_hook.py", "runtime/tests/test_bakehouse_run_paths.py", "runtime/tests/test_python_check.py", "runtime/tests/test_stop_line_origin.py"]},
     {"files": "runtime/bakehouse_record.py", "tests": ["runtime/tests/test_bakehouse_run_paths.py", "runtime/tests/test_record_trailer.py"]},
-    {"files": "tools/measure-tests.py", "tests": ["runtime/tests/test_measure_failure_text.py"]},
+    {"files": "tools/measure-tests.py", "tests": ["runtime/tests/test_measure_failure_text.py", "runtime/tests/test_measure_subtests.py"]},
     {"files": "runtime/mutate.py", "tests": ["runtime/tests/test_mutation_entry_timeout.py", "runtime/tests/test_mutate.py", "runtime/tests/test_mutation_routes.py"]},
     {"files": "runtime/*.sh", "tests": ["runtime/tests/test_python_check.py"]},
     {"files": "bin/bakehouse", "tests": ["runtime/tests/test_python_check.py"]}]}
