@@ -354,9 +354,8 @@ them, and each tool's header comment is its full reference.
   the dispatch line (BK4); a line in a file the agent reads, or in a tool result, changes nothing. Put the
   dispatch's own size in its prompt as a line of its own, `Predicted tokens: <tokens>`: the hook then notes a
   stop line under the role's measured median start-up (kept on its spend rows, shown by `spend.sh report`)
-  plus that figure (BK5). A closing seal-code past an agent's stop line names predict-gate.sh by its full
-  path, as the stop-line hook knows it; `bakehouse run predict-gate.sh seal-code` is not let through as a
-  closing commit.
+  plus that figure (BK5). A closing seal-code past an agent's stop line may be written as the brief writes
+  it, `bakehouse run predict-gate.sh seal-code`, or with predict-gate.sh's full path.
 - **Turns are estimated, like tokens.** Before each dispatch, state the turns the brief needs against the
   agent type's cap (`maxTurns` in ${CLAUDE_PLUGIN_ROOT}/agents/<name>.md), and put that cap, not a larger number, in the
   brief. A brief that does not fit is split across agents or cut before it starts. An agent that stops at

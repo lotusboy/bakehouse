@@ -11,6 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_run_folders as rf  # noqa: E402
+import test_stop_line_closing_commit as cc  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT_PATH = re.compile(r"\$\{CLAUDE_PLUGIN_ROOT\}/runtime/[\w.-]+\.(?:sh|py)\b")
@@ -59,6 +60,24 @@ class RecordCommit(rf.Project):
         out = self.commit_driver("#!/bin/sh\nset -e\nbakehouse run heavy-run.sh run\n")
         self.assertNotIn("note:", out)
         self.assertIn("committed", out)
+
+
+class ClosingSealCode(cc.ClosingCommit):
+    """The owner's blind review F1: past the stop line, the brief's own `bakehouse run predict-gate.sh seal-code`
+    is the one closing commit, as predict-gate.sh by its full path is; `bakehouse run` of any other script is not."""
+
+    def test_bakehouse_run_seal_code_is_a_closing_commit(self):
+        self.assertEqual(self.call('bakehouse run predict-gate.sh seal-code W-1 first -- -q -m "W-1: the change"'), "")
+
+    def test_bakehouse_run_of_another_script_is_not_a_closing_commit(self):
+        self.denied(self.call('bakehouse run mutate.sh seal-code W-1 first -- -q -m "W-1: the change"'))
+
+
+def load_tests(loader, tests, pattern):
+    """This file's own tests: ClosingSealCode inherits the closing-commit fixture's tests, which run in their file."""
+    own = [ClosingSealCode(n) for n in sorted(ClosingSealCode.__dict__) if n.startswith("test_")]
+    return unittest.TestSuite([loader.loadTestsFromTestCase(Templates), loader.loadTestsFromTestCase(RecordCommit),
+                               *own])
 
 
 if __name__ == "__main__":

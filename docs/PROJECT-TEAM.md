@@ -1436,7 +1436,8 @@ to send its findings so far, and to say what is left undone.
   (0.18.17). 0.18.16 denied them too, and a stopped background agent's report was lost.
 - One closing commit of work already staged is let through past the line, once per agent (0.18.33): a plain
   `git [-C <dir>] commit` with a message (`-m`) and only `--trailer`, `-q` or `-s` besides, or bakehouse's own
-  `predict-gate.sh seal-code <work order> <round> [--repo <dir>] -- -m ...`. Anything with `-a`, `--all`, a
+  `predict-gate.sh seal-code <work order> <round> [--repo <dir>] -- -m ...`, by its full path or as
+  `bakehouse run predict-gate.sh seal-code ...` (BK24). Anything with `-a`, `--all`, a
   pathspec, `--amend`, `-F`, `--no-verify` or no message is denied, as is a second commit.
 - The command is judged as the shell will run it (0.18.35): a shell operator, or `{ } * ? [ ] ~ \ #`, outside
   quotes is denied, and so is `$`, a backquote or `\` inside double quotes. A message in quotes may hold any

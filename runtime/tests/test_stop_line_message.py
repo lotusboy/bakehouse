@@ -102,6 +102,14 @@ class LaterMessage(unittest.TestCase):
         self.transcript("Stop line: 100,000\n", other, usage(150_000))
         self.assertIn("stop line of 100,000", self.run_hook() or "")
 
+    def test_a_peer_message_does_not_set_the_line(self):
+        # the owner's blind review Q1: another session's or agent's message is origin "peer" (2,057 of 2,057
+        # such lines in this machine's transcripts, 2026-12-10); only the parent's is "coordinator"
+        other = parent("Stop line: 500,000\n", kind="peer")
+        other["origin"].update({"from": "a04ab501ab0ef6d74", "name": "general-purpose"})
+        self.transcript("Stop line: 100,000\n", other, usage(150_000))
+        self.assertIn("stop line of 100,000", self.run_hook() or "")
+
     def test_an_unreadable_later_line_is_named_in_the_stop_message(self):
         # review F9
         self.transcript("Stop line: 100,000\n", parent("Stop line: 1.5k\n"), usage(150_000))

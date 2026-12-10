@@ -144,7 +144,8 @@ def seal_code_repo(head):
 def closing_commit(d):
     """The repository the call commits in (a Path, or None when it cannot be told) when the tool call only commits
     work already staged: `git [-C <dir>] commit <message args>`, or bakehouse's own
-    `predict-gate.sh seal-code <work order> <round> [--repo <dir>] -- <message args>`; False otherwise."""
+    `predict-gate.sh seal-code <work order> <round> [--repo <dir>] -- <message args>`, named by its full path or as
+    `bakehouse run predict-gate.sh seal-code ...` (the brief's form, BK24); False otherwise."""
     if d.get("tool_name") != "Bash":
         return False
     cmd = (d.get("tool_input") or {}).get("command")
@@ -160,6 +161,8 @@ def closing_commit(d):
             where = Path(t[1]) if os.path.isabs(t[1]) else (where / t[1] if where else None)
             t = t[2:]
         return where if t[:1] == ["commit"] and commit_args_ok(t[1:]) else False
+    if t[:3] == ["bakehouse", "run", "predict-gate.sh"]:  # blind review F1: `bakehouse run` runs the same script
+        t = [str(PREDICT_GATE)] + t[3:]
     ours = os.path.isabs(t[0]) and Path(t[0]).resolve() == PREDICT_GATE
     if ours and t[1:2] == ["seal-code"] and "--" in t:
         if seal_code_repo(t[2:t.index("--")]) is None or not commit_args_ok(t[t.index("--") + 1:]):

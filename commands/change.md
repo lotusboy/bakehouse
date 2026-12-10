@@ -676,10 +676,10 @@ command, pass and when]. The gates that prove the need: [work order: gates].
   the main clone's `<branch>` is merged into this branch; if the seal refuses for that reason, stop and
   report it to the PM. In a clone, run `bakehouse setup --pointer` first, as this brief's clone line says;
   without it, give each seal `--repo <the main clone>`. If it still refuses with `--repo`, stop and report it to
-  the PM. Never set `OPS_TS` or `OPS_COMMIT` for a seal. Commit the round's first code through `predict-gate.sh seal-code {id} <round> --
+  the PM. Never set `OPS_TS` or `OPS_COMMIT` for a seal. Commit the round's first code through `bakehouse run predict-gate.sh seal-code {id} <round> --
   <git commit args>`, which commits the staged code and seals that commit; that commit is not amended or
   rebased afterwards. A commit that changes nothing under the code roots (tests only) is a plain git commit. Seal each measured file as you write it, after its baseline is sealed:
-  `predict-gate.sh seal {id} <round> <measured file> --report <measure report>`. Afterwards read it back exactly; stop on any unpredicted move. Never edit a
+  `bakehouse run predict-gate.sh seal {id} <round> <measured file> --report <measure report>`. Afterwards read it back exactly; stop on any unpredicted move. Never edit a
   test or an output to make a gate pass.
   The record folder holds, before close: the prediction, moves.baseline.json, moves.measured.json
   (one of each per round) and result.md. For each predicted move that did not happen (section 2 of
