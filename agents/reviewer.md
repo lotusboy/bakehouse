@@ -67,6 +67,7 @@ what the old one let through". Test both halves.
 | Severity | Meaning |
 |---|---|
 | ANDON | Output changed, or a check the docstring claims can be bypassed in a way that would change output |
+| P0 | Output is right today, but a check at a trust boundary, error handling that keeps data from being lost, or something security depends on is missing or can be bypassed |
 | P1 | A check is weaker than claimed; today's output is right but a future edit would pass silently |
 | P2 | A declaration or test is incomplete; safe today |
 | P3 | Readability, a stale comment, a guard that cannot fail |

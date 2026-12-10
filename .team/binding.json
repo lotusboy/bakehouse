@@ -22,5 +22,6 @@
     {"files": "tools/measure-tests.py", "tests": ["runtime/tests/test_measure_failure_text.py", "runtime/tests/test_measure_subtests.py"]},
     {"files": "runtime/mutate.py", "tests": ["runtime/tests/test_mutation_entry_timeout.py", "runtime/tests/test_mutate.py", "runtime/tests/test_mutation_routes.py"]},
     {"files": "runtime/*.sh", "tests": ["runtime/tests/test_python_check.py"]},
-    {"files": "bin/bakehouse", "tests": ["runtime/tests/test_python_check.py"]}]}
+    {"files": "bin/bakehouse", "tests": ["runtime/tests/test_python_check.py"]},
+    {"files": "runtime/bakehouse_ground.py", "tests": ["runtime/tests/test_triage_items.py"]}]}
 }

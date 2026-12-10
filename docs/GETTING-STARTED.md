@@ -241,6 +241,7 @@ serves: a person who submits an empty note gets a clear message, and no model ca
 
 2. If `git rev-parse --abbrev-ref origin/HEAD` prints an error, set it:
 
+ground: "src/api/summarise.js" "test/summarise.test.js"
    ```bash
    git remote set-head origin --auto
    ```
@@ -251,6 +252,9 @@ serves: a person who submits an empty note gets a clear message, and no model ca
    ```bash
    bakehouse setup
    ```
+- `ground:` names the files or folders the change is expected to touch, as quoted paths from the
+  repository root with spaces between, written before any edit. Without it, the PM writes it before the
+  door (`bakehouse door --task <id>`), which stops when there is none.
 
    - It makes the records worktree `../notes-app.bakehouse-records` on the branch `bakehouse-records`.
    - It writes the git config `bakehouse.records`, and installs the post-commit drift report.

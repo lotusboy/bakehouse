@@ -6,8 +6,9 @@ description: >-
   Use after an architecture decision says restructure. Hand it the decision, the target, the branch,
   the gate commands (how to re-run the system's real outputs and diff them), and a token budget. It
   characterises first, moves code verbatim one job per commit, gates after every move, and stops on any
-  output change. It cannot start sub-agents: its review is commissioned separately, to
-  the reviewer agent.
+  output change. It also fills the change job's engineer (`role:change:engineer`): it builds a work
+  order's change in small ordered commits, gated by its predicted moves, or in fast mode by the tests
+  it touches. It cannot start sub-agents: its review is commissioned separately, to the reviewer agent.
 tools: Read, Edit, Write, Grep, Glob, Bash
 model: opus
 effort: high
