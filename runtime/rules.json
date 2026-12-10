@@ -1951,7 +1951,7 @@
    "id": "bakehouse-change-69",
    "file": "commands/change.md",
    "sentences": [
-    "For each predicted move that did not happen (section 2 of `predict-gate.sh check`), write one line of reason in moves.missed.json beside the measured file (moves.missed.fix<N>.json for fix round N), as {\"<key>\": \"<reason>\"}: close refuses a missed move with no reason."
+    "For each predicted move that did not happen (section 2 of `bakehouse run predict-gate.sh check`), write one line of reason in moves.missed.json beside the measured file (moves.missed.fix<N>.json for fix round N), as {\"<key>\": \"<reason>\"}: close refuses a missed move with no reason."
    ],
    "enforcer": "code",
    "proof": "test_predict_gate.Close.test_s1_q3_close_refuses_a_missed_move_with_no_reason"

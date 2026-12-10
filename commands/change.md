@@ -81,7 +81,7 @@ the job's re-entry state.
   `origin/<default>`. Every "merged" and every "on the default branch" below means on
   `origin/<default>`, never a local branch. If `origin/HEAD` is not set, ask the owner which branch
   pull requests go into. In a repository with no remote there is no `origin/<default>`: the default
-  branch is the local one the owner names (for example `main`), and `predict-gate.sh close --merged`
+  branch is the local one the owner names (for example `main`), and `bakehouse run predict-gate.sh close --merged`
   reads only `HEAD`, so it runs on that branch after the local merge.
 - **The tracker item**: the lines in `<binding.tracker.file>` that carry `{id}`, where `{id}` matches
   `binding.tracker.id`. An item may span a register row and a section under its own heading; read
@@ -338,10 +338,10 @@ branch), `BASE` and the record folder. Commit by path, with the trailer. Fill th
    already there.
 
    **Seals (bakehouse `docs/PREDICT-GATE.md`, "Sealing").** Whoever commits a prediction or a
-   baseline seals it at that commit: `predict-gate.sh seal {id} <round> <file>`, `<round>` being
+   baseline seals it at that commit: `bakehouse run predict-gate.sh seal {id} <round> <file>`, `<round>` being
    `first` or the round label. When the PM commits it in the main checkout, the project is found
    from the file's repository. The engineer seals each measured file the moment it writes it, with the measure
-   report: `predict-gate.sh seal {id} <round> <measured file> --report <measure report>`. Seal the
+   report: `bakehouse run predict-gate.sh seal {id} <round> <measured file> --report <measure report>`. Seal the
    round's baseline before its measured file: a measured seal is refused while the baseline its check
    uses has no seal (a chained round's baseline that holds an earlier round's sealed measured file is
    already covered). With the binding's `mainFollows` set, the first round's baseline seals only when the main
@@ -349,7 +349,7 @@ branch), `BASE` and the record folder. Commit by path, with the trailer. Fill th
    closes, and `<branch>` merges into a product branch only between work orders, before the next baseline. A measured seal with no report, or a report with no `head.sha`, is refused. A clone of
    the project runs `bakehouse setup --pointer <the main clone>` first; without it the seal refuses (or give
    `--repo <the main clone>`). Never set `OPS_TS` or `OPS_COMMIT` for a seal: it refuses them.
-   The engineer commits each round's first code through `predict-gate.sh seal-code {id} <round> --
+   The engineer commits each round's first code through `bakehouse run predict-gate.sh seal-code {id} <round> --
    <git commit args>`, which commits the staged code and seals that commit in one step; close compares
    that seal with the round's prediction seal. That commit is not amended or rebased afterwards; a later
    change goes in a new commit. A commit that changes nothing under the code roots (tests only) is a plain
@@ -395,7 +395,7 @@ branch), `BASE` and the record folder. Commit by path, with the trailer. Fill th
    committed with or after its prediction.
 
    A prediction changed after its first seal is also sealed again, by the PM, at the commit that
-   changes it: `predict-gate.sh revise {id} <round> <file> --decision <decision id>`, citing the
+   changes it: `bakehouse run predict-gate.sh revise {id} <round> <file> --decision <decision id>`, citing the
    same decision, asked with `--approves` and `--task {id}`. It refuses a decision that does not approve
    this work order's revise. It refuses a prediction that has not changed.
 3. **Continue.** If the engineer is no longer running, dispatch a fresh `role:change:engineer` with
@@ -449,7 +449,7 @@ round N saves its filled brief first, as step 6.1 does, as `brief.engineer.fix<N
 - A prediction or measurement the round supersedes goes to `history/` with `git mv`, in its own
   commit that cites the owner's decision (see "`history/`" and step 6.2). Never edit or delete it.
   The PM retires each moved file that was sealed, at that commit:
-  `predict-gate.sh retire {id} <round> <history file> --decision <decision id>`.
+  `bakehouse run predict-gate.sh retire {id} <round> <history file> --decision <decision id>`.
 - The fix round's prediction and baseline are sealed when they are committed, and each measured file
   when it is written, as in step 6.1.
 - A fix round's prediction names the round before's measured file as its `"baseline"`
@@ -516,7 +516,7 @@ After the pull request that carries the job's branch **has merged**:
   a job again.
 - **The owner's repo**: the order is step 9's `close <id>`, then, after the merge, `close <id> --merged`.
   The engineer's result entry marks the item done. Check that it is there on
-  `origin/<default>`. Run `git fetch`, then `predict-gate.sh close <id> --merged` on the merged
+  `origin/<default>`. Run `git fetch`, then `bakehouse run predict-gate.sh close <id> --merged` on the merged
   default branch. It checks that the record's files at `HEAD` (in records mode, the records
   worktree's `HEAD`) hash to the sha256 values in step 9's `work-order-closed` line (after an
   overridden close, the files of the rounds it overrode too). It does not re-run the history, trailer
@@ -683,7 +683,7 @@ command, pass and when]. The gates that prove the need: [work order: gates].
   test or an output to make a gate pass.
   The record folder holds, before close: the prediction, moves.baseline.json, moves.measured.json
   (one of each per round) and result.md. For each predicted move that did not happen (section 2 of
-  `predict-gate.sh check`), write one line of reason in moves.missed.json beside the measured file
+  `bakehouse run predict-gate.sh check`), write one line of reason in moves.missed.json beside the measured file
   (moves.missed.fix<N>.json for fix round N), as {"<key>": "<reason>"}: close refuses a missed move
   with no reason. /bakehouse:health flags the record folder when it lacks one or
   holds one empty: the folder named above, and any other folder of the work order that holds a
