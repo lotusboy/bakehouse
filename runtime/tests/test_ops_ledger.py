@@ -24,7 +24,7 @@ class Fixture(unittest.TestCase):
         t = Path(self.tmp.name).resolve()
         self.rt = t / "runtime"
         self.rt.mkdir()
-        for s in ("locator.py", "ops-event.sh", "ops_ledger.py", "ops-gap.sh"):
+        for s in ("locator.py", "ops-event.sh", "ops_ledger.py", "ops-gap.sh", "python-check.sh"):
             (self.rt / s).symlink_to(RUNTIME / s)
         self.owned, self.other = t / "owned", t / "other"
         self.records = {}
