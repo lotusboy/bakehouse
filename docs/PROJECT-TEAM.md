@@ -622,7 +622,7 @@ in the binding, because preflight cannot check it.
 | `records` | `since`: the date the record contracts apply from (`YYYY-MM-DD`); `jobs`: artefacts added to a job's record contract (see "Records against the process"). It may add, never remove. `codeRoots`: the folders whose commits are code, in any binding. It is used when `signal` names no `codeRoots`: a binding with no `signal`, or a `signal` that is a command or a pointer. A rules `signal` that names its own `codeRoots` wins | no; `change` and `refactor` need code roots here or in `signal.codeRoots` |
 | `mainFollows` | `{"branch": "<branch>"}`: the branch engine changes merge into as each work order closes, read in the main clone. With it, a work order's first baseline seals only when that branch is merged into the code checkout's `HEAD`; session start and close say when it has engine commits the branch lacks ("Two product branches that follow one branch") | no |
 | `careLimits` | hard limits, never fast: `{"paths": [<glob>...], "predictionKeys": [<glob>...]}`, globs repository-relative, `**` any depth; a folder is written `folder/**`. `paths`: a door path that matches, or that holds a tracked file that matches, fails `fast-limit`. `predictionKeys`: keys of the prediction file that mark a change only a measure shows; a match, or a predicted key that is itself a pattern (holds `*` or `?`), raises fast to normal at the prediction ("The door"). A hard limit is never fast; the route rises to normal at the prediction when a predicted key matches. Two examples: `{"paths": ["src/billing/**", "schema/*.sql"]}` (priced code and the database schema); `{"predictionKeys": ["*.price", "*.requestHash"]}` (a priced output, a request hash). A careLimits that is not an object, has a key other than these two, or a list that is not a list of strings, is exit 2, naming the key. Preflight notes a `paths` glob that can match nothing under a code root ("Preflight", check 2) | no |
-| `mutation` | what the mutation runner runs for a mutated file: `command`, `env`, `timeout`, `tests` (a list of `{"files": <glob>, "tests": [<path>, ...]}`), `loads` (a command that prints where the tests' environment loads a file from), and `links` (paths in the copy that get a snapshot of a linked git repository; see "The mutation runner") | no |
+| `mutation` | what the mutation runner runs for a mutated file: `command`, `env`, `timeout`, `tests` (a list of `{"files": <glob>, "tests": [<path>, ...]}`, each with an optional `command` and `timeout` of its own), `loads` (a command that prints where the tests' environment loads a file from), and `links` (paths in the copy that get a snapshot of a linked git repository; see "The mutation runner") | no |
 
 Placeholders are `{…}` only, from this closed list: `{root}`, `{register}`, `{id}`, `{n}`, `{date}`,
 `{part}`, `{name}`. Anything else fails preflight.
@@ -1194,6 +1194,13 @@ clean copy does not carry, such as an environment folder:
 }
 ```
 
+An entry's `command` replaces the block's, and its `timeout` (whole seconds above 0) replaces the block's for
+the control, the probe and the mutants of the files it matches; a control or probe that entries share gets the
+longest. A whole-suite entry (one whose `tests` are the whole test folder) takes far longer than one file's
+tests, and its control timed out at the block's 600 s three times (backlog 20): give that entry the suite's
+parallel runner as its `command` (in bakehouse, `["bash", "tools/run-tests.sh"]`; in a pytest project, its
+parallel plugin) and a `timeout` of its own, so the block's figure stays right for every other entry.
+
 `links` (optional), `{"<path in the copy>": "<path in the checkout>"}`, is for a git repository the
 checkout only points at, such as a data folder held in its own repository. Per batch, the runner takes one
 `git archive` of that repository's committed HEAD into the work folder and links the path in every copy
@@ -1429,7 +1436,8 @@ to send its findings so far, and to say what is left undone.
   (0.18.17). 0.18.16 denied them too, and a stopped background agent's report was lost.
 - One closing commit of work already staged is let through past the line, once per agent (0.18.33): a plain
   `git [-C <dir>] commit` with a message (`-m`) and only `--trailer`, `-q` or `-s` besides, or bakehouse's own
-  `predict-gate.sh seal-code <work order> <round> [--repo <dir>] -- -m ...`. Anything with `-a`, `--all`, a
+  `predict-gate.sh seal-code <work order> <round> [--repo <dir>] -- -m ...`, by its full path or as
+  `bakehouse run predict-gate.sh seal-code ...` (BK24). Anything with `-a`, `--all`, a
   pathspec, `--amend`, `-F`, `--no-verify` or no message is denied, as is a second commit.
 - The command is judged as the shell will run it (0.18.35): a shell operator, or `{ } * ? [ ] ~ \ #`, outside
   quotes is denied, and so is `$`, a backquote or `\` inside double quotes. A message in quotes may hold any
@@ -1445,14 +1453,26 @@ to send its findings so far, and to say what is left undone.
   (0.18.36).
 
 - The line goes in the dispatch prompt itself. A stop line only in a brief file the prompt points to is not
-  read.
+  read. A later message from the agent's parent (SendMessage) with a `Stop line:` line of its own replaces it,
+  raised or lowered, and the latest one wins (BK4). The hook knows a parent's message by the transcript line's
+  type `user`, string content and `origin.kind` `coordinator`, a harness field it does not document; a tool
+  result, a task notification or a file the agent reads never sets the line. A parent's line that does not read as
+  a number of tokens leaves the line as it was, and the stop message names it. agent-roles.py's stop check reads
+  the line with the same function (stop-line.py `line()`).
 - The check uses the last finished turn: the turn that crosses the line finishes, and the next tool call is
   the first one denied.
-- A dispatch prompt with no `Stop line:` line, and the main session, are never stopped.
+- An agent with no `Stop line:` line in its dispatch prompt or in a parent's message, and the main session, are
+  never stopped.
 - It fails open: an input or transcript it cannot read lets the call through.
 - The total includes the agent's start load, about 32,600 tokens (its instructions and tools, measured
   2026-12-03). At the dispatch, the agent-roles hook notes a stop line that leaves less than 30,000 tokens
   above it, a line under 62,600, and lets the dispatch go ahead (0.18.27).
+- Measured start-up (BK5). At SubagentStop the agent-roles hook reads the agent's first usage record (its
+  tokens before any work of its own) and keeps it in the machine folder, `start-up/<agent id>.json`;
+  `spend.sh record --agent <id>` puts it on the row as `startUp`, and `spend.sh report` gives each kind's
+  median start-up. At a dispatch, when the role has a measured median, or the prompt has a line of its own
+  `Predicted tokens: <tokens>`, the note compares the stop line with that median (else 32,600) plus the
+  predicted tokens (else 30,000) and names both figures. With neither, the note is the one above.
 
 ### Why the confidence, and whether it is the proper fix
 
@@ -1713,8 +1733,11 @@ refusals can be counted per tool and per check. The event is ops-event.sh's, wit
   else the project of the working directory's repository (`runtime/locator.py`, through `OPS_REPO`).
   A repository with no team, or whose binding does not say `"owned": true`, keeps no ledger, and the
   event is not written.
-- **Best effort.** The tool has refused already. A failed write changes neither its exit code nor what
-  it prints. The hooks log a failed write to `logs/agent-roles.log` in the machine folder.
+- **Best effort.** The tool has refused already. A failed write changes neither its exit code nor its
+  message. A command (decision.sh, spend.sh, predict-gate.sh, records-check) adds one stderr line before or
+  after it, `<tool>: gate event <gate> not written: <reason>` (BK24), so a lost event is seen; a project that
+  keeps no ledger gets no such line (gate_event.py tells it apart by the type of the reason, NoLedger, not by
+  its text). The hooks log a failed write to `logs/agent-roles.log` in the machine folder.
 - **Overrides keep their events.** The owner's override of `predict-gate.sh check` or `close` writes
   its existing event, purpose and outcome `done` unchanged, now with the gate. records-check still
   matches an overridden close by that purpose. An override that cannot be recorded is refused, as
@@ -1829,9 +1852,11 @@ refusals can be counted per tool and per check. The event is ops-event.sh's, wit
   `agent` is counted.
 - spend.sh reads `runtime/agent-roles.json` when it starts, so that file not parsing stops every
   spend.sh command, not only `record`.
-- The event write waits at most 3 seconds (`gate_event.WAIT_S`); in the agent-roles hook, at most what is
-  left of its 30-second run. A write cut there is lost, and the
-  tool's exit and output are unchanged.
+- A command's event write waits up to 30 seconds (`gate_event.COMMAND_WAIT_S`; BK24: on a loaded machine the
+  old 3-second cut lost events, and a ledger lock that never frees must not hang a command or a git commit); a
+  write cut there prints its line. The
+  agent-roles hook's write waits at most 3 seconds (`gate_event.WAIT_S`), and at most what is left of its
+  30-second run. A write cut there is lost and logged, and the hook's output is unchanged.
 - The runtime's guard test (test_gate_events.py, `refusal_forms`) sees a refusal only when it is spelt
   `sys.exit(...)`, `raise SystemExit`, a literal `return 1` or `return 2`, a hook block or deny, or a
   `fail()` without a gate, and it judges "next to an event write" by position: it does not catch

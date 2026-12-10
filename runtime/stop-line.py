@@ -12,7 +12,11 @@ What it does, for a tool call made inside a subagent (the input has agent_id):
      <transcript_path without .jsonl>/subagents/agent-<agent_id>.jsonl.
   2. Reads the dispatch prompt (the transcript's first record: the Agent call's prompt, not a brief file it
      points to) for a line `Stop line: <tokens>` ("90,000", "90000", "90k"; a word after the number is
-     allowed). A prompt with no such line is never stopped.
+     allowed). A later message from the agent's parent (SendMessage) with such a line replaces it, the latest one
+     winning (BK4): a transcript line with type "user", string content and origin.kind "coordinator". Text the
+     agent itself brings in (a tool result, a task notification, anything without that origin) never sets the
+     line. line() is the one reader; agent-roles.py's past_stop_line calls it too. An agent with no line in its
+     dispatch prompt or any parent message is never stopped.
   3. Reads the total from the transcript's last usage record. At or past the stop line, the tool call is
      denied, and the reason tells the agent to send its findings now. The tools that send a report
      (SubagentHandback, SendMessage) are never denied: 0.18.16 denied them, and a stopped agent's report was
@@ -34,8 +38,11 @@ import sys
 from pathlib import Path
 
 # only a clean number: "90,000", "90000", "90k", then a space or the line's end (0.18.36: "1.5k" read as 1)
+LOOSE = re.compile(r"^\s*Stop line:.*$", re.M)  # any line that names a stop line, read or not
 STOP = re.compile(r"^\s*Stop line:\s*([0-9][0-9,_]*)(?:\s*([kK]))?(?=\s*(?:$|[^\s0-9.,_]))", re.M)
 STOP_LABEL = re.compile(r"^\W*Stop line\W*:", re.M)  # a line that means to be one, read or not
+# BK5: a dispatch's own size, read as the stop line is read: `Predicted tokens: 60,000` on a line of its own
+PREDICTED = re.compile(STOP.pattern.replace("Stop line", "Predicted tokens"), re.M)
 FIELDS = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens")
 # The tools a stopped agent sends its report with (0.18.17): never denied, or the report is lost.
 REPORT_TOOLS = ("SubagentHandback", "SendMessage")
@@ -137,7 +144,8 @@ def seal_code_repo(head):
 def closing_commit(d):
     """The repository the call commits in (a Path, or None when it cannot be told) when the tool call only commits
     work already staged: `git [-C <dir>] commit <message args>`, or bakehouse's own
-    `predict-gate.sh seal-code <work order> <round> [--repo <dir>] -- <message args>`; False otherwise."""
+    `predict-gate.sh seal-code <work order> <round> [--repo <dir>] -- <message args>`, named by its full path or as
+    `bakehouse run predict-gate.sh seal-code ...` (the brief's form, BK24); False otherwise."""
     if d.get("tool_name") != "Bash":
         return False
     cmd = (d.get("tool_input") or {}).get("command")
@@ -153,6 +161,8 @@ def closing_commit(d):
             where = Path(t[1]) if os.path.isabs(t[1]) else (where / t[1] if where else None)
             t = t[2:]
         return where if t[:1] == ["commit"] and commit_args_ok(t[1:]) else False
+    if t[:3] == ["bakehouse", "run", "predict-gate.sh"]:  # blind review F1: `bakehouse run` runs the same script
+        t = [str(PREDICT_GATE)] + t[3:]
     ours = os.path.isabs(t[0]) and Path(t[0]).resolve() == PREDICT_GATE
     if ours and t[1:2] == ["seal-code"] and "--" in t:
         if seal_code_repo(t[2:t.index("--")]) is None or not commit_args_ok(t[t.index("--") + 1:]):
@@ -209,8 +219,8 @@ def transcript(d):
     return main.with_suffix("") / "subagents" / f"agent-{d['agent_id']}.jsonl"
 
 
-def stop_line(text):
-    m = STOP.search(text)
+def stop_line(text, pattern=STOP):
+    m = pattern.search(text)
     if not m:
         return None
     n = int(m.group(1).replace(",", "").replace("_", ""))
@@ -222,6 +232,47 @@ def brief(lines):
     if isinstance(c, list):
         c = "\n".join(b.get("text", "") for b in c if isinstance(b, dict))
     return c if isinstance(c, str) else ""
+
+
+def line(lines):
+    """The stop line in force for the transcript `lines`: the latest parent message's, else the dispatch prompt's;
+    None when neither has one. The origin.kind "coordinator" field is the harness's own, and undocumented (measured
+    on 49 of 49 parent messages in 141 transcripts, 2026-12-08); a line without it keeps the dispatch line."""
+    limit = stop_line(brief(lines))
+    for c in parent_texts(lines):
+        n = stop_line(c)
+        if n is not None:
+            limit = n
+    return limit
+
+
+def parent_texts(lines):
+    """The text of each later message from the agent's parent, in order: a transcript line with type "user", string
+    content and origin.kind "coordinator" (BK4)."""
+    for raw in lines[1:]:
+        if b'"coordinator"' not in raw:  # most lines: no parse
+            continue
+        try:
+            r = json.loads(raw)
+            if r.get("type") != "user" or r.get("origin", {}).get("kind") != "coordinator":
+                continue
+            c = r["message"]["content"]
+        except (ValueError, KeyError, TypeError, AttributeError):
+            continue
+        if isinstance(c, str):
+            yield c
+
+
+def unread(lines):
+    """The `Stop line:` text of the parent's latest message that names one, when it does not read as a number of
+    tokens; None when it reads, or no message names one (review F9: a mistyped change is named, not ignored)."""
+    found = None
+    for c in parent_texts(lines):
+        if stop_line(c) is not None:
+            found = None
+        elif m := LOOSE.search(c):
+            found = m.group(0).strip()
+    return found
 
 
 def spent(lines):
@@ -237,13 +288,29 @@ def spent(lines):
     return None
 
 
+def start_up(lines):
+    """An agent's start-up (BK5): the total at its transcript's first usage record, its tokens before any work of its
+    own (instructions, tools, the dispatch prompt); None when it has none."""
+    for raw in lines:
+        if b'"usage"' not in raw:
+            continue
+        try:
+            u = json.loads(raw)["message"]["usage"]
+        except (ValueError, KeyError, TypeError):
+            continue
+        if isinstance(u, dict):
+            return sum(int(u.get(k) or 0) for k in FIELDS)
+    return None
+
+
 def main():
+    bad = None
     try:
         d = json.loads(sys.stdin.read())
         if not d.get("agent_id") or d.get("tool_name") in REPORT_TOOLS:
             return
         lines = transcript(d).read_bytes().splitlines()
-        limit = stop_line(brief(lines))
+        limit = line(lines)
         if limit is None:
             return
         used = spent(lines[1:])
@@ -252,15 +319,21 @@ def main():
         repo = closing_commit(d)
         if repo is not False and spend_closing_commit(d, repo):
             return
+        bad = unread(lines)
     except Exception:  # fail open: a broken check never stops an agent
         return
     reason = (f"bakehouse stop-line: this agent has used {used:,} tokens, at or past the stop line of {limit:,} "
-              f"in its dispatch prompt. Make no more tool calls except to send your report, and one closing commit of work "
+              f"in its dispatch prompt or its parent's latest message. Make no more tool calls except to send your report, and one closing commit of work "
               f"already staged (a plain git commit -m, or predict-gate.sh seal-code), once. Send your findings so far "
               f"now, with SubagentHandback if you have it, else as your final reply, and say that the work stopped "
               f"at the stop line and what is left undone. If a job you started is still running (a measurement, a mutant "
               f"batch), list each one in the report: its pid or output file, and the commands to run when it ends. "
+              f"List in the report each file you wrote outside the repository and your record folder (a scratch or "
+              f"temporary folder), with its full path, so the work in it is not lost. "
               f"{SHAPE}")
+    if bad:
+        reason += (f" Your parent's later '{bad}' was not read as a number of tokens, so the line above holds: say so "
+                   f"in your report.")
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                              "permissionDecisionReason": reason}}))
 

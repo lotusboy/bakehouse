@@ -72,11 +72,14 @@ _TASK = None
 
 def fail(msg, gate=None):
     """Refuse: exit 1 with the message. A refusal with a gate id first writes one gate-refused event to
-    the project's ops ledger (docs/PROJECT-TEAM.md, "Gate refusals"); a failed write changes nothing."""
+    the project's ops ledger (docs/PROJECT-TEAM.md, "Gate refusals"), waiting up to gate_event.COMMAND_WAIT_S; a failed write changes
+    nothing but one stderr line before the message (gate_event.lost)."""
     if gate and _PROJECT:
         try:
             import gate_event
-            gate_event.refused(gate, "decision.sh refused", f"decision: {msg}", task=_TASK, path=_PROJECT.root)
+            err = gate_event.refused(gate, "decision.sh refused", f"decision: {msg}", task=_TASK, path=_PROJECT.root,
+                                     wait=None)
+            gate_event.lost("decision", gate, err)
         except Exception:  # noqa: BLE001, S110 - the event reports a refusal; it never changes one
             pass
     sys.exit(f"decision: {msg}")

@@ -34,9 +34,9 @@ tokens and wait for the owner's go.
 - **`{root}`**: the repo root, `git rev-parse --show-toplevel`. Stay in it. Run every git command
   in the records folder as `git -C {records} …`; never `cd` away from the repo.
 - **`{records}`**: the project's records folder, where the register, the ops ledger and the other
-  team records live: `python3 "${CLAUDE_PLUGIN_ROOT}/runtime/locator.py" records`.
+  team records live: `bakehouse run locator.py records`.
 - **The binding**: `{root}/.team/binding.json`, or, for a repo another party owns, the one in its
-  sidecar folder: `python3 "${CLAUDE_PLUGIN_ROOT}/runtime/locator.py" binding` prints its path.
+  sidecar folder: `bakehouse run locator.py binding` prints its path.
 - **The register**: `{records}/registers/<binding.register>`.
 - **The default branch**: run `git fetch` first. Then `git rev-parse --abbrev-ref origin/HEAD` gives
   `origin/<default>`. Every "merged" and every "on the default branch" below means on
@@ -90,7 +90,7 @@ Each step says who does it. "PM" is this session.
 From the repo root, run:
 
 ```
-python3 "${CLAUDE_PLUGIN_ROOT}/runtime/team-preflight.py" refactor <part> --repo "$(git rev-parse --show-toplevel)"
+bakehouse run team-preflight.py refactor <part> --repo "$(git rev-parse --show-toplevel)"
 ```
 
 - It exits non-zero: show its output and stop. Change nothing. A missing binding means the team does
@@ -180,7 +180,7 @@ Find where this part's job stands before doing anything else. Run `git fetch` fi
    saved: it names no record folder, because none exists before the owner's decision, and the register's
    decision holds the owner's words, not a brief.
 3. Record the run (owned repos only):
-   `${CLAUDE_PLUGIN_ROOT}/runtime/ops-event.sh agent-run - "architect: <part>" <model> - - <tokens> <seconds> <outcome>`.
+   `bakehouse run ops-event.sh agent-run - "architect: <part>" <model> - - <tokens> <seconds> <outcome>`.
 
 ### 5. The decision (PM → owner)
 
@@ -442,6 +442,8 @@ Both: run BASE against BASE first. Scratch dir: [PM: a folder under the system t
   inside the record folder above. The driver signal (runtime/driver-signal.py) reads driver scripts
   only from a drivers* folder directly inside a run's record folder, so it can count the same script
   written again in run after run.
+  Candidate code (a change you try out before it goes in the repository) goes in that drivers/ folder
+  too, so it survives a reboot; the scratch dir holds throwaway output only, which a reboot can clear.
   Runs that must not run in parallel: [binding.gates.oneAtATime, or "none named"].
   A clone of this repository (a lane clone, or a clone made for a run): before any bakehouse tool in
   it, run `bakehouse setup --pointer [PM: the main clone's full path]`. Without it every team tool

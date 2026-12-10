@@ -74,9 +74,9 @@ the job's re-entry state.
 - **`{root}`**: the repo root, `git rev-parse --show-toplevel`. Stay in it. Run every git command
   in the records folder as `git -C {records} …`; never `cd` away from the repo.
 - **`{records}`**: the project's records folder, where the ops ledger and the other team records
-  live: `python3 "${CLAUDE_PLUGIN_ROOT}/runtime/locator.py" records`.
+  live: `bakehouse run locator.py records`.
 - **The binding**: `{root}/.team/binding.json`, or, for a repo another party owns, the one in its
-  sidecar folder: `python3 "${CLAUDE_PLUGIN_ROOT}/runtime/locator.py" binding` prints its path.
+  sidecar folder: `bakehouse run locator.py binding` prints its path.
 - **The default branch**: run `git fetch` first. Then `git rev-parse --abbrev-ref origin/HEAD` gives
   `origin/<default>`. Every "merged" and every "on the default branch" below means on
   `origin/<default>`, never a local branch. If `origin/HEAD` is not set, ask the owner which branch
@@ -172,7 +172,7 @@ Each step says who does it. "PM" is this session.
 From the repo root, run:
 
 ```
-python3 "${CLAUDE_PLUGIN_ROOT}/runtime/team-preflight.py" change <id> --repo "$(git rev-parse --show-toplevel)"
+bakehouse run team-preflight.py change <id> --repo "$(git rev-parse --show-toplevel)"
 ```
 
 - It exits non-zero: show its output and stop. Change nothing. A missing binding means the team does
@@ -409,7 +409,7 @@ branch), `BASE` and the record folder. Commit by path, with the trailer. Fill th
    skill, "Name the trigger that fired").
 5. The engineer cannot start agents. Never ask it to start the reviewer.
 6. Record each run (owned repos only), with `{id}` as the task:
-   `${CLAUDE_PLUGIN_ROOT}/runtime/ops-event.sh agent-run - "engineer: <id>" <model> - - <tokens> <seconds> <outcome>`.
+   `bakehouse run ops-event.sh agent-run - "engineer: <id>" <model> - - <tokens> <seconds> <outcome>`.
 
 ### 7. Review (PM, then `role:change:reviewer`)
 
@@ -480,7 +480,7 @@ round N saves its filled brief first, as step 6.1 does, as `brief.engineer.fix<N
    Then run, from the repo root:
 
    ```
-   "${CLAUDE_PLUGIN_ROOT}/runtime/predict-gate.sh" close <id>
+   bakehouse run predict-gate.sh close <id>
    ```
 
    Commit the whole record folder first: close reads it from git at `HEAD`, and an untracked or
@@ -491,7 +491,7 @@ round N saves its filled brief first, as step 6.1 does, as `brief.engineer.fix<N
    A non-zero exit stops the job here: no pull request. Every refusal reason is listed in bakehouse
    `docs/PREDICT-GATE.md`, "Closing a work order". The pass is the command's exit 0, never a reading.
    The owner's exception only:
-   `PREDICT_GATE_CLOSE_OVERRIDE="<reason> | covers: R-xxxxxx,..." "${CLAUDE_PLUGIN_ROOT}/runtime/predict-gate.sh" close <id>`,
+   `PREDICT_GATE_CLOSE_OVERRIDE="<reason> | covers: R-xxxxxx,..." bakehouse run predict-gate.sh close <id>`,
    naming every refusal id the close lists (each refusal is listed as `R-xxxxxx: <text>`), which is
    recorded in the ops ledger. Close needs an owned repository: the ops ledger exists only there. In
    another party's repository close cannot record a pass, so a change job there stops at this step
@@ -551,7 +551,7 @@ not a gate.
    - a **static scan** of every stated value in the latest outputs and their data files, rows
      included, for the cases no input reaches.
    A shadow measured as a flat before/after pair can go through
-   `"${CLAUDE_PLUGIN_ROOT}/runtime/shadow-predict.sh"`, which writes the prediction file from it and an
+   `bakehouse run shadow-predict.sh`, which writes the prediction file from it and an
    expect file written first (bakehouse `docs/PREDICT-GATE.md`, "Writing the prediction from a shadow").
    The tool is optional: an engineer who derives the values by reasoning keeps doing so.
 2. Each predicted move names the output, the case, the value before and the value after. Each
@@ -560,7 +560,7 @@ not a gate.
    for equality.
 3. The prediction goes to the owner before any site is switched (step 6.2).
 4. Then measure into `moves.measured.json` (the binding's measurement, flat key → value), with
-   `moves.baseline.json` measured on BASE, and run `"${CLAUDE_PLUGIN_ROOT}/runtime/predict-gate.sh" check
+   `moves.baseline.json` measured on BASE, and run `bakehouse run predict-gate.sh check
    --measured <record>/moves.measured.json`; the prediction and baseline beside it are found from its
    round. A non-zero exit is an andon. The pass is the gate's exit 0, not the engineer's reading. The
    prediction file is `moves.prediction.json` (format: bakehouse `docs/PREDICT-GATE.md`); each
@@ -659,7 +659,7 @@ command, pass and when]. The gates that prove the need: [work order: gates].
   sites; static scan of every stated value, data rows included) to the record folder as
   [the file name in binding.gates.predictedMoves.prediction]: every expected move with its case and its value before
   and after, and every must-not-move output as unchanged.
-  A shadow measured as a flat before/after pair can go through `${CLAUDE_PLUGIN_ROOT}/runtime/shadow-predict.sh`,
+  A shadow measured as a flat before/after pair can go through `bakehouse run shadow-predict.sh`,
   which writes the prediction from it and an expect file you write first. The tool is optional: values
   you derive by reasoning stay hand-written. A round that moves nothing writes
   "noMoves": true and lists no move; it passes only when its measured pair shows 0 moved keys. Commit it by its path, its subject starting
@@ -670,16 +670,16 @@ command, pass and when]. The gates that prove the need: [work order: gates].
   retired to `history/`. A fix round with its own `moves.baseline<R>.json` leaves the `"baseline"` field out of
   its prediction; it is then measured against that file, and close takes its code base from the measure report's
   `base`. Seal the prediction at the commit that adds it, and the baseline at the
-  commit that adds it: `${CLAUDE_PLUGIN_ROOT}/runtime/predict-gate.sh seal {id} <round> <file>`,
+  commit that adds it: `bakehouse run predict-gate.sh seal {id} <round> <file>`,
   `<round>` being `first` or the round label. Then STOP and report it. Switch no site
   until the PM says go. With the binding's `mainFollows` set, the first round's baseline seals only when
   the main clone's `<branch>` is merged into this branch; if the seal refuses for that reason, stop and
   report it to the PM. In a clone, run `bakehouse setup --pointer` first, as this brief's clone line says;
   without it, give each seal `--repo <the main clone>`. If it still refuses with `--repo`, stop and report it to
-  the PM. Never set `OPS_TS` or `OPS_COMMIT` for a seal. Commit the round's first code through `predict-gate.sh seal-code {id} <round> --
+  the PM. Never set `OPS_TS` or `OPS_COMMIT` for a seal. Commit the round's first code through `bakehouse run predict-gate.sh seal-code {id} <round> --
   <git commit args>`, which commits the staged code and seals that commit; that commit is not amended or
   rebased afterwards. A commit that changes nothing under the code roots (tests only) is a plain git commit. Seal each measured file as you write it, after its baseline is sealed:
-  `predict-gate.sh seal {id} <round> <measured file> --report <measure report>`. Afterwards read it back exactly; stop on any unpredicted move. Never edit a
+  `bakehouse run predict-gate.sh seal {id} <round> <measured file> --report <measure report>`. Afterwards read it back exactly; stop on any unpredicted move. Never edit a
   test or an output to make a gate pass.
   The record folder holds, before close: the prediction, moves.baseline.json, moves.measured.json
   (one of each per round) and result.md. For each predicted move that did not happen (section 2 of
@@ -690,7 +690,7 @@ command, pass and when]. The gates that prove the need: [work order: gates].
   prediction or a result.md (a design folder's flags clear when the work order closes cleanly).
   Every commit subject, a fix round's included, starts with the work-order id: a commit that names
   no id belongs to no work order.
-  Mutation testing: run `${CLAUDE_PLUGIN_ROOT}/runtime/mutate.sh` with `--by engineer`; it writes
+  Mutation testing: run `bakehouse run mutate.sh` with `--by engineer`; it writes
   engineer-mutations.json (engineer-mutations-fix<N>.json for fix round N) in the record folder.
 Run BASE against BASE first. Scratch dir: [PM: a folder under the system temp directory, outside
 the repo, named by the work order id, never by the user's name].
@@ -698,6 +698,8 @@ the repo, named by the work order id, never by the user's name].
   inside the record folder above. The driver signal (runtime/driver-signal.py) reads driver scripts
   only from a drivers* folder directly inside a run's record folder, so it can count the same script
   written again in run after run.
+  Candidate code (a change you try out before it goes in the repository) goes in that drivers/ folder
+  too, so it survives a reboot; the scratch dir holds throwaway output only, which a reboot can clear.
   Runs that must not run in parallel: [binding.gates.oneAtATime, or "none named"].
   A clone of this repository (a lane clone, or a clone made for a run): before any bakehouse tool in
   it, run `bakehouse setup --pointer [PM: the main clone's full path]`. Without it every team tool

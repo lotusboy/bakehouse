@@ -71,6 +71,7 @@ mustNotMove: test_stop_line_hook.*, test_stop_line_room.*, test_stop_line_closin
 decided: owner, 2026-12-05
 serves: every PM in the 2 projects and in bakehouse can change a running agent's stop line on the owner's word instead of stopping it and starting another; 1 of 1 hook that holds the line.
 ground: "runtime/stop-line.py" "runtime/tests/" "skills/pm/SKILL.md" "runtime/rules.json"
+batch: built in BK24 (batch B of the backlog, the owner's decision d20261208-e5b068); this item's fields stand as written, and BK24's done line closes it
 
 ## BK5: a dispatch's stop line is checked against the role's measured start-up
 
@@ -84,6 +85,7 @@ mustNotMove: test_stop_line_room.*, test_stop_line_hook.*, test_spend_and_save_r
 decided: owner, 2026-12-05
 serves: every PM in the 2 projects and in bakehouse sizes a stop line from its own measured start-up instead of by hand; 5 of 5 engineers stopped early in the first project's note, plus B1's.
 ground: "runtime/agent-roles.py" "runtime/spend.py" "runtime/stop-line.py" "runtime/tests/" "docs/PROJECT-TEAM.md"
+batch: built in BK24 (batch B of the backlog, the owner's decision d20261208-e5b068); this item's fields stand as written, and BK24's done line closes it
 
 ## BK6: an agent's candidate files live in its record folder, never in a scratch folder
 
@@ -97,6 +99,7 @@ mustNotMove: test_stop_line_handover.*, test_stop_line_hook.*, test_rules_regist
 decided: owner, 2026-12-05
 serves: a stopped agent's work survives a reboot in every project that uses bakehouse; 1 of 1 lost-candidate case reported, found by hand.
 ground: "commands/change.md" "commands/refactor.md" "runtime/stop-line.py" "runtime/rules.json" "runtime/tests/"
+batch: built in BK24 (batch B of the backlog, the owner's decision d20261208-e5b068); this item's fields stand as written, and BK24's done line closes it
 
 ## BK7: briefs and drivers name plugin scripts through `bakehouse run`, never a versioned path
 
@@ -110,6 +113,7 @@ mustNotMove: test_rules_register.*, test_team_roles.*
 decided: owner, 2026-12-05
 serves: committed drivers keep working across upgrades in every project that uses bakehouse; 1 of 1 pinned driver reported, and every brief bakehouse writes today.
 ground: "commands/change.md" "commands/refactor.md" "skills/pm/SKILL.md" "runtime/bakehouse_record.py" "runtime/tests/"
+batch: built in BK24 (batch B of the backlog, the owner's decision d20261208-e5b068); this item's fields stand as written, and BK24's done line closes it
 
 ## BK8: a decision's hand-set time stamp marks its row as backfilled
 
@@ -317,6 +321,7 @@ mustNotMove: test_predict_gate.*, test_measure_tests.* (if present)
 decided: PM, 2026-12-07, logged from BK16's refused check.
 serves: every unpredicted move in a bakehouse work order can be judged from its record; 1 of 1 measure steps that drop the failure text.
 ground: "tools/measure-tests.py" "runtime/tests/"
+batch: built in BK24 (batch B of the backlog, the owner's decision d20261208-e5b068); this item's fields stand as written, and BK24's done line closes it
 
 ## BK21: test_decision_ledger's unattended start test errors now and then
 
@@ -330,6 +335,7 @@ mustNotMove: test_decision_ledger.* (every other test)
 decided: PM, 2026-12-07, logged from BK16's refused check.
 serves: a bakehouse work order's measurement is not stopped by a test that errors off its path; 1 of 1 known intermittent tests.
 ground: "runtime/tests/test_decision_ledger.py" "runtime/tests/test_gate_events.py" "runtime/decision.py"
+batch: built in BK24 (batch B of the backlog, the owner's decision d20261208-e5b068); this item's fields stand as written, and BK24's done line closes it
 
 ## BK22: a decision row whose ts is not a string does not break decision.sh
 
@@ -375,3 +381,31 @@ found-not-fixed: review note F4 (two "only one reader" tests may be narrower tha
 disposition: disposition.md in the record folder.
 pull request: https://github.com/lotusboy/bakehouse/pull/4
 done: BK23 done, 2026-12-08; closed, merged by pull request #4 (54a09b9), close --merged passed 2026-12-08, no exception. This closes the folded items BK3, BK9, BK17, BK18, BK19 and BK22 (each item's batch: line). Release 0.18.45 (batch A) waits for the owner's yes.
+
+## BK24: batch B of the backlog: results lost under load, mutation runs, CI, stop lines and briefs
+
+id: BK24
+need: carry out work orders BK4, BK5, BK6, BK7, BK20 and BK21 as each is written in this tracker, in one change; and (load) a command that refuses (decision.sh, spend.sh, predict-gate.sh, records-check) writes its gate-refused event even on a loaded machine, and when the event still cannot be written it says so on stderr in one line instead of dropping it silently, while the hooks keep their short limit; and (backlog 8) test_decision_ledger's test_r1_the_confidence_line_rises and test_ground's test_nothing_is_written pass under load or alone, each fixed where its cause lies; and (backlog 20) a mutation run whose test route is the whole suite finishes instead of timing out its control; and (backlog 7) CI runs once per commit, not once per push and again per pull request or tag.
+evidence: each folded item's own evidence line (BK4, BK5, BK6, BK7, BK20, BK21). Load: runtime/gate_event.py:19 WAIT_S = 3 cuts every gate-refused write at 3 s and kills it, and every command caller drops the returned reason (decision.py:76-81, predict-gate.py:481-487 `except Exception: pass`; the writer itself returns a reason, never raises). Five sightings on 7-8 Dec: BK16's first measurement (test_decision_ledger unattended start, error); BK16 fix2's first measurement (a test_decision_ledger key absent); BK16 fix2's plain suite (test_record_name_dispatch, test_stop_gate_list_fix1 failed, passed alone 3 of 3); the owner's blind review of pull request #3, NOTE (test_decision_stamp_mark and test_record_name_dispatch raised IndexError because the refusal's gate event list was empty, 6 files at a time; passed alone 3 of 3). Inference, not yet proven: the 3 s cut is the cause. Backlog 8 (BACKLOG.md, 3 Dec): the two tests fail on load or alone. Backlog 20 (first-project note 10, A1817): mutate.sh's control timed out 3 times at 600 s when a file's test route was the whole suite. Backlog 7: on 8 Dec PR #4's head 6675b43 ran the full CI twice (push and pull_request), and each release runs it on main and again on the tag.
+layer: each folded item's own layer line; load: runtime/gate_event.py (the wait) and its command callers in decision.py, spend.py, predict-gate.py and records-check.py (the dropped reason); backlog 8: the two tests or the code they reach, as their kept error text shows; backlog 20: runtime/mutate.py (the control and mutant runs); backlog 7: .github/workflows/ci.yml.
+gates: unit, test-moves, suite, home-scan
+expected: the union of the folded items' expected lines, each a new key -> pass (BK21's moves come once its cause is known from BK20's kept text, by amendment before the build); and load: a command's refusal writes its event when the write takes longer than 3 s; a command whose event write fails prints one line naming the gate and the reason, with its exit code and message unchanged; a hook's write is still cut at 3 s; backlog 8: each of the two tests passes in a loaded run (new keys for any new test; the two existing keys stay pass); backlog 20: a mutation run whose route is the whole suite finishes on a test project (the option chosen at the architect check); backlog 7: a test reads .github/workflows/ci.yml and finds a push runs on main only and a pull request runs once.
+mustNotMove: test_stop_line_hook.*, test_stop_line_room.*, test_stop_line_closing_commit.*, test_stop_line_handover.*, test_stop_line_report_tools.*, test_spend_and_save_report.*, test_team_roles.*, test_rules_register.*, test_predict_gate.*, test_gate_events.*, test_decision_ledger.* (but the BK21 and backlog-8 keys), test_ground.* (but the backlog-8 key), test_mutate*.*, and every other key of the measured test files.
+decided: owner, 2026-12-08 (decision d20261208-e5b068: clear the backlog in 3 batches, each one pull request and one release; 'start batch B tonight', 19:45); the folded items' own decided lines stand.
+serves: in the 2 projects that use bakehouse and in bakehouse itself, a refusal's record and a test's result are not lost when the machine is busy, a mutation run of a whole-suite route finishes, CI runs once per commit, a running agent's stop line can be changed and is sized from measured start-up, an agent's candidate work survives a reboot, and committed drivers survive upgrades; 9 of 9 open items in batch B.
+ground: "runtime/gate_event.py" "runtime/decision.py" "runtime/spend.py" "runtime/predict-gate.py" "runtime/records-check.py" "runtime/agent-roles.py" "runtime/stop-line.py" "runtime/mutate.py" "runtime/bakehouse_record.py" "runtime/rules.json" "tools/measure-tests.py" "commands/change.md" "commands/refactor.md" "skills/pm/SKILL.md" "docs/" ".github/workflows/ci.yml" "runtime/tests/" ".team/binding.json"
+branch: fix/BK24-batch-b
+BASE: 8455333
+record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-08-BK24-step1-review
+route: look-around (bakehouse door --task BK24, 2026-12-08); BK23's architect report (runs/2026-12-08-BK23-step1-review/architect.md) covers none of batch B's areas; a new architect check covers the load losses, the backlog-8 tests and BK21, the mutation timeout, and BK4 and BK5's place
+prediction: moves.prediction.json (first round, 46 moves, by the engineer), the owner's decision d20261208-413f3b (the architect's option B for the load rule: a command's event write is not cut at 3 s, a lost write is said in one line, no line when the project keeps no ops ledger; and the approved edit of one released test)
+prediction fix1: moves.prediction.fix1.json (10 moves, by the PM, from a measured scratch draft), the owner's decision d20261209-efc874
+prediction fix2: moves.prediction.fix2.json (3 moves, by the PM, from a measured scratch draft), the owner's decision d20261210-5ab142
+result: load: a refusing command (decision.sh, spend.sh, predict-gate.sh, records-check) waits up to 30 s (gate_event.COMMAND_WAIT_S) to write its gate event and says a lost one in one line (gate_event.lost), with its exit code and message unchanged; no line when the project keeps no ops ledger (NoLedger); the hooks keep the 3 s cut. BK4: one stop-line reader (stop-line.py line()) takes the latest coordinator message's Stop line over the dispatch line, and names an unreadable one. BK5: the SubagentStop hook keeps each agent's start-up (only where there is a team); spend record adds startUp; the report gives the median per role; the dispatch note compares the line with the median plus a `Predicted tokens:` line. BK6: briefs put candidate code in drivers/ and the stop message asks for outside files. BK7: briefs and the PM skill use `bakehouse run <script>`; record commit notes a driver naming a versioned plugin folder. BK20: failures.<measured stem>.txt keeps each failing key's traceback. BK21 and backlog 8: not reproduced in 60 runs (q2.md); the two decision-ledger tests fail only on a lost event, which the load fix removes; test_ground's cause stays unknown and its failure text is now kept. Backlog 20: a route entry's own timeout; a shared control takes the longest (mutate.run_limits). Backlog 7: CI on pushes to main and on pull requests. Fix2 (the owner's blind review): past the stop line, `bakehouse run predict-gate.sh seal-code` is the one closing commit too (stop-line.py closing_commit), and the engineer brief's seal lines take `bakehouse run`; a peer's message does not set the stop line (pinned). Judged on 49 test files: 59 moved as predicted (46 first round, 10 fix1, 3 fix2), 0 unpredicted, 0 must-not-move moved.
+result files: moves.prediction.json, moves.baseline.json, moves.measured.json, moves.prediction.fix1.json, moves.measured.fix1.json, moves.prediction.fix2.json, moves.measured.fix2.json (each measured file sealed with its measure report), architect.md, q2.md, findings.md, owner-blind-review.md, pass1.md, pass2.md, contract.md, mutations.json, engineer-mutations.json, engineer-mutations-fix1.json, engineer-mutations-fix2.json, result.md, disposition.md, drivers/ in the record folder.
+result gates: unit pass (49 files); test-moves pass each round (first: 956 pass, 46 of 46; fix1: 966 pass, 10 of 10; fix2: 969 pass, 3 of 3); suite pass at 7fd24a2 (129 files, 2,143 tests, 0 failed, plain and with HOME and TMPDIR a new empty folder); home-scan pass. Mutation: the PM's first 8 (7 killed; PM-BK4 test-added in fix1); reviewer 15 (10 killed; RV-PM-BK4, RV1, RV4, RV7, RV10 test-added in fix1); the PM's fix1 10 of 10 killed on the repo's binding; the PM's fix2 2 of 2 killed once e07810b routed stop-line.py to test_bakehouse_run_paths (both survived before it).
+result commits: b6c8ef2 (code, docs and tests, seal-code), 60e67e1 (fix1, seal-code), c8708d0 (mutation routes for the new tests, binding only), 60efeee (tracker), dbf1d26 (pull request line), 7fd24a2 (fix2, seal-code), e07810b (stop-line.py's mutation route names test_bakehouse_run_paths, binding only), this tracker commit.
+result fix rounds: fix1 by the PM (review F1 to F6 and F8 to F13; decision d20261209-d73389): 10 of 10 moves, check PASS, 0 unpredicted, 0 must-not-move moved. Released-test edits, each on the owner's yes: test_gate_events test_a_slow_ledger_write_is_cut_at_three_seconds (d20261208-413f3b) and test_a_cut_write_leaves_no_writer_process_alive (d20261209-d73389), both now on the hook's path. fix2 by the PM (the owner's blind review F1 and Q1; decision d20261210-442772): 3 of 3 moves, check PASS, 0 unpredicted, 0 must-not-move moved.
+found-not-fixed: review F7 (a test that fails only inside a subTest gets no key and no failure text; older code); two timing tests found under load (test_mutate's interrupted batch, test_reservations' interrupted push; BACKLOG item 24); a check that every changed code file has a mutation route (the gap repeated in BK23 and BK24); BK4 rests on the harness's undocumented origin.kind "coordinator" field; BK5 assumes a completion notice's agent id equals SubagentStop's; the owner's blind review NOTE 2 (start-up files are never removed). All go to batch C's triage.
+disposition: disposition.md in the record folder.
+pull request: https://github.com/lotusboy/bakehouse/pull/5

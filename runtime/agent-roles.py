@@ -1524,12 +1524,13 @@ def stop_line_module():
 
 
 def past_stop_line(d) -> bool:
-    """True when the stopping agent's transcript shows it at or past the stop line in its dispatch prompt, read as
-    the stop-line hook reads it; False when it is not, or that cannot be read."""
+    """True when the stopping agent's transcript shows it at or past its stop line (its dispatch prompt's, or its
+    parent's latest message's), read by the stop-line hook's own reader; False when it is not, or that cannot be
+    read."""
     try:
         sl = stop_line_module()
         lines = sl.transcript(d).read_bytes().splitlines()
-        limit = sl.stop_line(sl.brief(lines))
+        limit = sl.line(lines)
         used = sl.spent(lines[1:])
         return limit is not None and used is not None and used >= limit
     except Exception:  # noqa: BLE001 - unreadable: the stop checks run as before
@@ -1547,10 +1548,57 @@ def let_stop_past_the_line(out, d):
                              f"{out.get('reason', '')}"}
 
 
+def keep_start_up(d):
+    """BK5: at SubagentStop, the agent's start-up (its tokens at its transcript's first usage record, read by
+    stop-line.py) is kept in the machine folder under its agent id, for `spend.sh record` to put on its row. It
+    never changes what the hook returns."""
+    if not d.get("agent_id"):
+        return
+    env = {k: v for k, v in os.environ.items() if k != "CLAUDE_PROJECT_DIR"}
+    if locator.find(d.get("cwd") or os.getcwd(), env) is None:  # review F6: no team, nothing kept
+        return
+    import spend
+    sl = stop_line_module()
+    with open(sl.transcript(d), "rb") as f:
+        n = sl.start_up(f)
+    if n is None:
+        return
+    out = spend.start_up_file(d["agent_id"])
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps({"agent": d["agent_id"], "agentType": d.get("agent_type"), "startUp": n}) + "\n",
+                   encoding="utf-8")
+
+
+def role_start_up(d):
+    """(the dispatch's role, (its median measured start-up, how many agents) or None) from the spend ledger of the
+    dispatch's project (BK5), through spend.py's one median; (None, None) when it cannot be read."""
+    try:
+        import contextlib
+        import io
+        import spend
+        st = (d.get("tool_input") or {}).get("subagent_type") or "general-purpose"
+        cwd = d.get("cwd") or os.getcwd()
+        role = st.split(":")[-1] if st.startswith("role:") else team_roles.role_of(st, tables(), users_at(cwd))[0]
+        if not role:
+            return None, None
+        project = locator.find(cwd, {k: v for k, v in os.environ.items() if k != "CLAUDE_PROJECT_DIR"})
+        if project is None:
+            return role, None
+        with contextlib.redirect_stderr(io.StringIO()):  # a line that is not JSON is skipped here, unsaid
+            rows = spend.agents(spend.read_events(project))
+        return role, spend.start_up_medians(rows).get(role)
+    except Exception as e:  # noqa: BLE001 - the note falls back to START_LOAD
+        log(f"ERROR start-up median: {e!r}")
+        return None, None
+
+
 def stop_room_note(d):
     """One line telling the user that an agent dispatch's stop line leaves less than STOP_ROOM tokens above an
     agent's start load (0.18.27), read as the stop-line hook reads it (runtime/stop-line.py); else None. It never
-    refuses or changes the dispatch."""
+    refuses or changes the dispatch. BK5: when the dispatch's role has a measured start-up (its median over the
+    spend ledger's rows), or the prompt has a `Predicted tokens:` line, the line is compared with that start-up (else
+    START_LOAD) plus the predicted tokens (else STOP_ROOM), and the note names both figures. With neither, the note
+    is the one above, word for word."""
     if d.get("hook_event_name") != "PreToolUse" or d.get("tool_name") != "Agent":
         return None
     prompt = (d.get("tool_input") or {}).get("prompt")
@@ -1562,7 +1610,24 @@ def stop_room_note(d):
         return ("bakehouse: the dispatch prompt has a Stop line the stop-line hook cannot read as tokens, so this "
                 "agent is not stopped at a line: write it on a line of its own as `Stop line: 90,000` or "
                 "`Stop line: 90k`. The dispatch goes ahead.")
-    if line is None or line - START_LOAD >= STOP_ROOM:
+    if line is None:
+        return None
+    role, measured = role_start_up(d)
+    predicted = sl.stop_line(prompt, sl.PREDICTED)
+    if measured is not None or predicted is not None:
+        start = measured[0] if measured else START_LOAD
+        need = start + (predicted if predicted is not None else STOP_ROOM)
+        if line >= need:
+            return None
+        start_said = (f"the {role} role's median start-up, {start:,} (measured on {measured[1]} agent"
+                      f"{'s' if measured[1] != 1 else ''})" if measured
+                      else f"an agent's start load, about {START_LOAD:,} (no {role or 'such'} agent's start-up is "
+                           "measured yet)")
+        room_said = (f"the brief's predicted tokens, {predicted:,}" if predicted is not None
+                     else f"{STOP_ROOM:,} for the agent's own work")
+        return (f"bakehouse: the dispatch prompt's stop line, {line:,}, is under {need:,}: {start_said} plus "
+                f"{room_said}. The agent may stop before it writes its records. The dispatch goes ahead.")
+    if line - START_LOAD >= STOP_ROOM:
         return None
     room = line - START_LOAD
     left = f"leaves about {room:,} tokens" if room > 0 else "leaves no tokens"
@@ -1592,6 +1657,11 @@ def main():
     except Exception as e:  # fail open
         log(f"ERROR: {e!r}")
         out = None
+    if d.get("hook_event_name") == "SubagentStop":
+        try:
+            keep_start_up(d)
+        except Exception as e:  # noqa: BLE001 - the start-up is a measure; it never changes the stop
+            log(f"ERROR start-up: {e!r}")
     try:
         out = with_note(out, stale_note(d))
     except Exception as e:  # the warning never breaks a dispatch

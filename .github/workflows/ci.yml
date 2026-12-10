@@ -1,7 +1,10 @@
 name: CI
 
+# Once per commit (backlog 7): a push to main, and a pull request. A branch push with an open pull request ran the
+# whole suite twice, and a release tag ran it again on a commit main had already run; a tag push runs nothing.
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:
