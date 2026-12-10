@@ -13,7 +13,7 @@
 #
 # Usage: ops-gap.sh [warn-threshold, default 5]   (from inside the repository, or set OPS_REPO)
 set -euo pipefail
-command -v python3 >/dev/null 2>&1 || { echo "$(basename "$0"): python3 not found on PATH — this tool needs it (standard library only)." >&2; exit 127; }
+. "$(dirname "$0")/python-check.sh"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 THRESHOLD="${1:-5}"
 REPO="$(git -C "${OPS_REPO:-$PWD}" rev-parse --show-toplevel 2>/dev/null)" \

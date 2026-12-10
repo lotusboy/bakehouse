@@ -182,7 +182,8 @@ def agents(events):
 def start_up_file(agent):
     """The machine-folder file that holds one agent's measured start-up (BK5): written by the agent-roles hook at
     SubagentStop, read by record."""
-    return locator.machine_dir(os.environ) / "start-up" / f"{re.sub(r'[^\w.-]', '_', str(agent))}.json"
+    name = re.sub(r"[^\w.-]", "_", str(agent))  # outside the f-string: Python 3.9 refuses a backslash inside one
+    return locator.machine_dir(os.environ) / "start-up" / f"{name}.json"
 
 
 def start_up_of(agent):

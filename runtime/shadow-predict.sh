@@ -9,5 +9,5 @@
 # The expect file, the rules and the exit codes: runtime/shadow-predict.py docstring and
 # docs/PREDICT-GATE.md, "Writing the prediction from a shadow".
 set -euo pipefail
-command -v python3 >/dev/null 2>&1 || { echo "$(basename "$0"): python3 not found on PATH — this tool needs it (standard library only)." >&2; exit 127; }
+. "$(dirname "$0")/python-check.sh"
 exec python3 "$(dirname "$0")/shadow-predict.py" "$@"

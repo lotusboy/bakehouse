@@ -112,7 +112,8 @@ More on each: [Docs](#docs).
 
 ## Requirements
 
-Python: the tools need Python 3.10 or later. The plugin's hooks run the first `python3` on the hook's
+Python: the tools need Python 3.10 or later; a tool or `bakehouse` started under an older `python3` stops at
+once with one line naming the Python it found. The plugin's hooks run the first `python3` on the hook's
 PATH and still load under Python 3.9 (macOS's `/usr/bin/python3`), so the dispatch gate and the session
 start keep working there. Git 2.42 or later (`git worktree add --orphan`).
 

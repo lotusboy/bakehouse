@@ -47,6 +47,10 @@ def run(argv) -> int:
 
 
 def main(argv) -> int:
+    if sys.version_info < (3, 10):  # BK10: one plain line, not a crash partway in (runtime/python-check.sh for .sh)
+        print(f"bakehouse: {sys.executable} is Python {sys.version.split()[0]}; bakehouse needs Python 3.10 or later.",
+              file=sys.stderr)
+        return 127
     if argv and argv[0] == "run":
         return run(argv[1:])
     if not argv or argv[0] not in COMMANDS:

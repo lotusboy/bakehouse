@@ -35,5 +35,5 @@
 #   decision.sh ask ... --approves accept --waves a,b,c   # an over-ceiling close question naming its waves (BK9)
 # Defaults: runtime/decision-config.json; per project: .team/decision-config.json.
 set -euo pipefail
-command -v python3 >/dev/null 2>&1 || { echo "$(basename "$0"): python3 not found on PATH — this tool needs it (standard library only)." >&2; exit 127; }
+. "$(dirname "$0")/python-check.sh"
 exec python3 "$(dirname "$0")/decision.py" "$@"

@@ -15,5 +15,5 @@
 # the latest row per entry id counts. --repo defaults to the current folder's repository.
 # Exit codes: 0 ok; 1 compare found an entry not ratified, or check found a problem; 2 usage or input error.
 set -euo pipefail
-command -v python3 >/dev/null 2>&1 || { echo "$(basename "$0"): python3 not found on PATH — this tool needs it (standard library only)." >&2; exit 127; }
+. "$(dirname "$0")/python-check.sh"
 exec python3 "$(dirname "$0")/ratify.py" "$@"
