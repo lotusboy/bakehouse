@@ -535,6 +535,14 @@ def main_tip(project: Project, branch: str) -> str | None:
     return _git(main, "rev-parse", "-q", "--verify", f"refs/heads/{branch}^{{commit}}") if main else None
 
 
+def base_branch(repo: Path, follows: str | None) -> str | None:
+    """The base branch in `repo`: the branch mainFollows names (`follows`), else main, else master, the first that is
+    a local branch there; None when none is. The one rule for bakehouse_door's binding check and mutate.py's route
+    line (BK25)."""
+    return next((b for b in ([follows] if follows else []) + ["main", "master"]
+                 if _git(repo, "rev-parse", "-q", "--verify", f"refs/heads/{b}^{{commit}}")), None)
+
+
 ITEM_ID = re.compile(r"^[\s>*\-]*id:\s*`?([^\s`]+)`?\s*$", re.I)  # an item's `id:` line, as bakehouse_door reads it
 ITEM_BRANCH = re.compile(r"^[\s>*\-]*branch:\s*`?([^\s`]+)`?\s*$", re.I)
 

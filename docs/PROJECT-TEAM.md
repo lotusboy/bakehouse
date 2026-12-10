@@ -1147,7 +1147,10 @@ An engineer passes `--by engineer`: its rows go to `engineer-mutations.json` (a 
 
 It refuses the whole batch, before anything runs, when `find` does not occur exactly once in the file
 at the commit, when no `mutation.tests` entry names tests for the file, or when an id is already a row
-of the round's file. It makes a `git archive` copy of the commit (never the working tree), runs the
+of the round's file. Then, for each mutated file, it prints one line naming the test files added on the
+branch (since its merge-base with the base branch: the one `mainFollows` names, else `main`, else `master`)
+that the file's own route does not name, a line and not a refusal (BK25); a test file is an added file in a
+folder that some route's tests are in. It makes a `git archive` copy of the commit (never the working tree), runs the
 named tests on it unmutated first (a failing control refuses the batch), then plants each mutant in a
 fresh copy, runs the tests with the block's `env` and `timeout`, and removes the copy. Before any test
 runs, every mutant is planted once in an archived copy: a file that is a symlink or resolves outside
