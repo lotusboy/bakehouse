@@ -9,7 +9,10 @@ delegates it to agents, and checks each result before it lands. The team brings:
 - append-only records of every gate, decision and agent run, kept on their own branch of your repo.
 
 Status: early. Release R0 is the first move of these tools out of the notes tool where they grew. It
-works on one project at a time, on one machine.
+works on one project at a time. Two or more machines, or two or more people, work once the records are in
+format 2 (`bakehouse setup migrate`): [Getting started, section
+10](docs/GETTING-STARTED.md#10-a-second-machine-or-a-second-developer) says how, and what bakehouse does
+not do yet.
 
 ## Docs
 
@@ -21,20 +24,6 @@ works on one project at a time, on one machine.
 - [The predicted-moves gate](docs/PREDICT-GATE.md): the prediction, baseline and measured files, sealing
   and close.
 - [Tools](docs/TOOLS.md): every script, what it does and what it writes.
-
-## People and machines
-
-- One machine: several sessions, and lane clones, work in one history. A lane clone set up with
-  `bakehouse setup --pointer <main clone>` writes to the main clone's records.
-- Two or more machines, or two or more people, each with their own main clone: the records must be in
-  format 2 (`bakehouse setup migrate`). Then each main clone writes its own records files, and bakehouse
-  moves them through the `bakehouse-records` branch on the remote. Steps:
-  [Getting started, "10. A second machine or a second developer"](docs/GETTING-STARTED.md#10-a-second-machine-or-a-second-developer).
-- In format 1 (a project set up before 0.8.0 and not migrated), run bakehouse on one machine only. Each
-  main clone would keep its own records branch, nothing would move them, and each machine's status and
-  gates would see only its own records.
-- Not yet in bakehouse: nothing stops two people taking the same work item, and nothing records an
-  agreement to change shared code. Section 10 says how to work until it does.
 
 ## One team plugin per repo
 
@@ -102,6 +91,20 @@ The plugin is switched on per project, never for every repo on the machine.
 
 A new session in the project is told to load the `bakehouse:pm` skill. To turn that off on this
 machine, write `none` into `~/.local/state/bakehouse/role`.
+
+## People and machines
+
+- One machine: several sessions, and lane clones, work in one history. A lane clone set up with
+  `bakehouse setup --pointer <main clone>` writes to the main clone's records.
+- Two or more machines, or two or more people, each with their own main clone: the records must be in
+  format 2 (`bakehouse setup migrate`). Then each main clone writes its own records files, and bakehouse
+  moves them through the `bakehouse-records` branch on the remote. Steps:
+  [Getting started, "10. A second machine or a second developer"](docs/GETTING-STARTED.md#10-a-second-machine-or-a-second-developer).
+- In format 1 (a project set up before 0.8.0 and not migrated), run bakehouse on one machine only. Each
+  main clone would keep its own records branch, nothing would move them, and each machine's status and
+  gates would see only its own records.
+- Not yet in bakehouse: nothing stops two people taking the same work item, and nothing records an
+  agreement to change shared code. Section 10 says how to work until it does.
 
 ## Commands
 

@@ -21,6 +21,31 @@ To try bakehouse before you write any of these files, copy the finished project:
   [section 10](#10-a-second-machine-or-a-second-developer)
   ([README, "People and machines"](../README.md#people-and-machines)).
 
+## Words this guide uses
+
+| Word | Meaning |
+|---|---|
+| PM | your main Claude Code session: it plans the work, dispatches agents and checks each result |
+| work order | one change the owner decided, written as a tracker item |
+| tracker item | the work order's fields (`id:`, `need:`, `serves:` and the rest) in the tracker file |
+| binding | `.team/binding.json`: the facts about this repo the team reads |
+| gate | a named check with a command and a pass rule, run before work may go on |
+| gate list | `.team/gates.json`: every gate a work order may name |
+| measure step | your script that writes each output the change may move, one key per output |
+| measured file | the measure step's JSON output for one run |
+| baseline | the measured file taken on BASE, before the change |
+| BASE | the commit the work order's branch starts from |
+| prediction | the engineer's list of every key it expects the change to move, written before its first edit |
+| predicted moves | the gate that compares the measured file with the baseline and the prediction |
+| seal | a commit that fixes a prediction, baseline or measured file, so it cannot change unseen |
+| close | the last check of a work order (`bakehouse run predict-gate.sh close <id>`) |
+| records worktree | the `bakehouse-records` branch, checked out beside the main clone, holding the team's records |
+| record folder | one run's folder under `runs/` in the records worktree |
+| records format | 1: one file per ledger; 2: one file per writer, so machines can share the records |
+| door | `bakehouse door`: the route a work order takes (fast, normal or look-around) |
+| lane | a second clone of the project, so work can run side by side |
+| stop line | the token count in a dispatch at which an agent must stop and report |
+
 ## 1. Install the plugin
 
 1. Open the project's main clone.
@@ -65,7 +90,7 @@ Write `.team/gates.json`:
     {"id": "unit", "command": "npm test", "pass": "exit 0", "when": "after every commit"},
     {"id": "api-moves",
      "command": "node tools/measure.mjs <record folder>/moves.measured.json",
-     "pass": "predict-gate.sh check --measured <record folder>/moves.measured.json exits 0",
+     "pass": "bakehouse run predict-gate.sh check --measured <record folder>/moves.measured.json exits 0",
      "when": "on BASE into moves.baseline.json first; then after the change"}
   ]
 }
@@ -216,6 +241,7 @@ expected: summarise.empty.status 200 -> 400; summarise.empty.body -> {"error":"t
 mustNotMove: summarise.ok.*
 decided: owner, 2026-11-15
 serves: a person who submits an empty note gets a clear message, and no model call is paid for; 2 of the 3 request cases the measure step sends.
+ground: "src/api/summarise.js" "test/summarise.test.js"
 ```
 
 - The eight fields are `id`, `need`, `evidence`, `layer`, `gates`, `expected`, `mustNotMove` and
@@ -225,6 +251,9 @@ serves: a person who submits an empty note gets a clear message, and no model ca
 - `expected` and `mustNotMove` name keys of the measured file.
 - `decided` names a role and a date, never a person's name.
 - `serves:` is required. It names the outcome for the owner and a count of what the change reaches.
+- `ground:` names the files or folders the change is expected to touch, as quoted paths from the
+  repository root with spaces between, written before any edit. Without it, the PM writes it before the
+  door (`bakehouse door --task <id>`), which stops when there is none.
 - `branch:` is optional. Without it, the job opens a branch in the binding's `branches.change` form and
   writes the line itself.
 - Each field in full: [`commands/change.md`](../commands/change.md#the-work-order), "The work order".
@@ -241,7 +270,6 @@ serves: a person who submits an empty note gets a clear message, and no model ca
 
 2. If `git rev-parse --abbrev-ref origin/HEAD` prints an error, set it:
 
-ground: "src/api/summarise.js" "test/summarise.test.js"
    ```bash
    git remote set-head origin --auto
    ```
@@ -252,9 +280,6 @@ ground: "src/api/summarise.js" "test/summarise.test.js"
    ```bash
    bakehouse setup
    ```
-- `ground:` names the files or folders the change is expected to touch, as quoted paths from the
-  repository root with spaces between, written before any edit. Without it, the PM writes it before the
-  door (`bakehouse door --task <id>`), which stops when there is none.
 
    - It makes the records worktree `../notes-app.bakehouse-records` on the branch `bakehouse-records`.
    - It writes the git config `bakehouse.records`, and installs the post-commit drift report.
@@ -320,7 +345,7 @@ What happens:
 5. The PM brings you the prediction. You give a go, or not. Nothing is switched before your go.
 6. The engineer makes the change and measures it. Any move it did not predict stops the job.
 7. A reviewer reviews the diff. A fix round follows when it finds something.
-8. `predict-gate.sh close T1` must exit 0. Then the PM opens a pull request. You merge it.
+8. `bakehouse run predict-gate.sh close T1` must exit 0. Then the PM opens a pull request. You merge it.
 
 Every step in full: [`commands/change.md`](../commands/change.md), "The steps".
 
