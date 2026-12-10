@@ -13,6 +13,7 @@
 #
 # Usage: ops-gap.sh [warn-threshold, default 5]   (from inside the repository, or set OPS_REPO)
 set -euo pipefail
+_bakehouse_hook=1  # the git post-commit hook's report: it runs under 3.9 as before, and never blocks
 . "$(dirname "$0")/python-check.sh"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 THRESHOLD="${1:-5}"

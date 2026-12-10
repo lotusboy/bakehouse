@@ -65,7 +65,7 @@ class Wrappers(unittest.TestCase):
 
     def test_an_old_python3_first_on_path_stops_every_wrapper_with_one_line(self):
         d = self.fake("3.9")
-        for w in WRAPPERS:
+        for w in (w for w in WRAPPERS if w.name != "ops-gap.sh"):
             with self.subTest(wrapper=w.name):
                 p = self.run_with(d, w, "--help")
                 self.assertEqual((p.returncode, p.stdout), (127, ""))
@@ -83,6 +83,45 @@ class Wrappers(unittest.TestCase):
                 self.assertEqual(p.returncode, 127)
                 self.assertEqual(len(p.stderr.splitlines()), 1, p.stderr)
                 self.assertIn("this tool needs Python 3.10 or later", p.stderr)
+
+    def test_the_two_git_hook_paths_run_under_an_old_python3_as_before(self):
+        """Review F2, F3: the pre-commit gate (predict-gate.sh hook) and the post-commit report (ops-gap.sh) check only
+        that python3 is there, so a commit runs under 3.9 as it did before BK10."""
+        d = self.fake("3.9")
+        p = self.run_with(d, RUNTIME / "predict-gate.sh", "hook")
+        self.assertEqual((p.returncode, p.stdout, p.stderr), (0, "3.9\n", ""))
+        p = self.run_with(d, RUNTIME / "ops-gap.sh", "5")
+        self.assertNotIn("needs Python 3.10", p.stderr)
+        self.assertIn("not inside a git repository", p.stderr)
+        p = self.run_with(d, RUNTIME / "predict-gate.sh", "check")
+        self.assertEqual(p.returncode, 127)
+        self.assertIn("this tool needs Python 3.10 or later", p.stderr)
+
+    def test_a_git_hook_path_still_needs_python3_to_be_there(self):
+        empty = self.tmp / "nopython"
+        empty.mkdir()
+        for tool in ("bash", "dirname", "basename", "git"):
+            found = shutil.which(tool)
+            if found:
+                (empty / tool).symlink_to(found)
+        env = {**os.environ, "PATH": str(empty)}
+        p = subprocess.run([str(empty / "bash"), str(RUNTIME / "predict-gate.sh"), "hook"], capture_output=True,
+                           text=True, env=env, cwd=self.tmp)
+        self.assertEqual(p.returncode, 127)
+        self.assertIn("python3 not found on PATH", p.stderr)
+
+    @unittest.skipUnless(old_python(), "no python3 older than 3.10 on this machine")
+    def test_a_real_old_python3_runs_the_pre_commit_gate(self):
+        d = self.tmp / "old"
+        d.mkdir()
+        (d / "python3").symlink_to(old_python())
+        repo = self.tmp / "repo"
+        subprocess.run(["git", "init", "-q", str(repo)], check=True)
+        env = {**os.environ, "PATH": f"{d}{os.pathsep}{os.environ['PATH']}", "PYTHONDONTWRITEBYTECODE": "1"}
+        p = subprocess.run(["bash", str(RUNTIME / "predict-gate.sh"), "hook"], capture_output=True, text=True,
+                           env=env, cwd=repo)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertNotIn("needs Python 3.10", p.stderr)
 
     def test_a_3_10_python3_passes_the_check_and_is_run(self):
         p = self.run_with(self.fake("3.10"), RUNTIME / "mutate.sh", "--help")
