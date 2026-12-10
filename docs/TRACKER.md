@@ -441,3 +441,4 @@ result commits: 06a05a5 to bd0a0f2 (the engineer, 13 commits), cadba8a and 6719e
 result fix rounds: fix1 by the PM (d20261210-a2bbb8, d20261210-dbae45): F1 to F7 fixed, plus a PM finding (the re-run workflow fired only on a cancelled run; not-acquired runs end as failure), and backlog 24's cause. Released tests changed, each on the owner's yes: test_role_prompts (d20261210-611618), test_ops_ledger (d20261210-13b40a), test_mutate and test_reservations (backlog 24).
 found-not-fixed: the machine-wide git-hook launcher follows the last copy that set it (BACKLOG 27); predict-gate.py's speed (BACKLOG 28); unrouted()'s line stays noisy (review F4, accepted with the architect's option 2).
 disposition: disposition.md in the record folder.
+pull request: https://github.com/lotusboy/bakehouse/pull/6
