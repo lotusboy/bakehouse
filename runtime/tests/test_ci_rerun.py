@@ -30,7 +30,8 @@ class CiSystems(unittest.TestCase):
     def test_a_push_runs_ubuntu_only_and_a_pull_request_both_systems(self):
         (line,) = [x.strip() for x in CI.read_text().splitlines() if x.strip().startswith("os:")]
         self.assertEqual(line, "os: ${{ github.event_name == 'pull_request' && "
-                               "fromJSON('[\"ubuntu-latest\", \"macos-latest\"]') || fromJSON('[\"ubuntu-latest\"]') }}")
+                               "fromJSON('[\"ubuntu-latest\", \"macos-latest\"]') || "
+                               "fromJSON('[\"ubuntu-latest\"]') }}")
 
     def test_the_tests_job_reads_its_systems_from_the_matrix(self):
         self.assertIn("    runs-on: ${{ matrix.os }}", CI.read_text().splitlines())
@@ -65,8 +66,8 @@ class Rerun(unittest.TestCase):
         (cond,) = [x.strip() for x in self.text.splitlines() if x.strip().startswith("if:")]
         self.assertEqual(cond, "if: github.event.workflow_run.conclusion == 'cancelled' && "
                                "github.event.workflow_run.run_attempt == 1")
-        self.assertIn('select(.conclusion == "cancelled" and ([.steps[]? | select(.status != "queued")] | length) == 0)',
-                      self.text)
+        self.assertIn('select(.conclusion == "cancelled" and '
+                      '([.steps[]? | select(.status != "queued")] | length) == 0)', self.text)
         self.assertEqual(len(re.findall(r'gh api -X POST "repos/\$REPO/actions/runs/\$RUN_ID/rerun-failed-jobs"',
                                         self.text)), 1)
 

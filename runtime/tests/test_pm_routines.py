@@ -35,7 +35,8 @@ class PmRoutines(unittest.TestCase):
 
     def test_the_rule_register_holds_its_sentence(self):
         rules = json.loads((ROOT / "runtime" / "rules.json").read_text(encoding="utf-8"))["rules"]
-        mine = [r for r in rules if r["file"] == "skills/pm/SKILL.md" and any(x.startswith(LEAD) for x in r["sentences"])]
+        mine = [r for r in rules
+                if r["file"] == "skills/pm/SKILL.md" and any(x.startswith(LEAD) for x in r["sentences"])]
         self.assertEqual(len(mine), 1)
         (sentence,) = mine[0]["sentences"]
         self.assertIn(norm(sentence), section_4())
