@@ -17,7 +17,7 @@
                          {"files": "runtime/team-preflight.py", "tests": ["runtime/tests/test_preflight_id_history.py", "runtime/tests/test_team_preflight.py"]},
                          {"files": "runtime/locator.py", "tests": ["runtime/tests/test_item_branch.py", "runtime/tests/test_seal_on_branch.py", "runtime/tests/test_stop_hook_branch_paths.py"]},
     {"files": "runtime/gate_event.py", "tests": ["runtime/tests/test_gate_event_wait.py", "runtime/tests/test_gate_events.py"]},
-    {"files": "runtime/stop-line.py", "tests": ["runtime/tests/test_stop_line_message.py", "runtime/tests/test_stop_line_hook.py"]},
+    {"files": "runtime/stop-line.py", "tests": ["runtime/tests/test_stop_line_message.py", "runtime/tests/test_stop_line_hook.py", "runtime/tests/test_bakehouse_run_paths.py"]},
     {"files": "runtime/bakehouse_record.py", "tests": ["runtime/tests/test_bakehouse_run_paths.py", "runtime/tests/test_record_trailer.py"]},
     {"files": "tools/measure-tests.py", "tests": ["runtime/tests/test_measure_failure_text.py"]},
     {"files": "runtime/mutate.py", "tests": ["runtime/tests/test_mutation_entry_timeout.py", "runtime/tests/test_mutate.py"]}]}
