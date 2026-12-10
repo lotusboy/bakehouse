@@ -1,0 +1,37 @@
+name: Re-run a job GitHub never started
+
+# Backlog 26 (BK25): a CI job GitHub never gave a machine is cancelled after 15 min ("The job was not acquired by
+# Runner of type hosted"), and the run reads as red with no test failed. When a CI run ends cancelled on its first
+# attempt, and a cancelled job started no step, this re-runs the run's failed and cancelled jobs, once.
+# Safe for a fork's pull request: it never checks out or runs the pull request's code; it only reads the run's jobs
+# and calls the re-run API. The run id comes in through env, never written into the script. A re-run keeps the run's
+# own token (a fork's stays read-only). Its second attempt is never re-run again (run_attempt 1 only).
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  actions: write
+
+jobs:
+  rerun:
+    name: Re-run once
+    if: github.event.workflow_run.conclusion == 'cancelled' && github.event.workflow_run.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Re-run when a cancelled job started no step
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          n="$(gh api "repos/$REPO/actions/runs/$RUN_ID/jobs" --jq '[.jobs[] | select(.conclusion == "cancelled" and ([.steps[]? | select(.status != "queued")] | length) == 0)] | length')"
+          if [ "$n" -gt 0 ]; then
+            echo "$n cancelled job(s) of run $RUN_ID started no step: re-running its failed and cancelled jobs, once"
+            gh api -X POST "repos/$REPO/actions/runs/$RUN_ID/rerun-failed-jobs"
+          else
+            echo "every cancelled job of run $RUN_ID started a step: nothing re-run"
+          fi
