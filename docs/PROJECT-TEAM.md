@@ -2046,7 +2046,8 @@ For whoever adds a tool or changes one.
   another path (the machine folder's launcher, or a moved or copied clone's old one); it keeps an existing
   launcher's target. Under `core.hooksPath` nothing is moved over: that folder may be shared by other
   repositories. A session start there names, in one line, a hook that still runs the machine folder's `git-hook`;
-  the owner runs `bakehouse setup` and puts the line it prints in that hook's place. Two things still reach the
+  the owner runs `bakehouse setup` (with `--pre-commit` when the hook is pre-commit, since setup prints a
+  pre-commit line only then) and puts the line it prints in that hook's place. Two things still reach the
   machine folder's `git-hook`, which bakehouse no longer writes or deletes: an older copy's `bakehouse setup` run
   again, until the next session start moves the hooks back; and a hook without bakehouse's marker line.
 - The binding has no default-branch field and no pull-request tool field. Jobs read the default

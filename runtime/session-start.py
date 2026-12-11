@@ -128,19 +128,21 @@ def hooks_path_notice(env, folder):
     if p.returncode or not p.stdout.strip():
         return None
     machine = str(locator.machine_dir(env) / "git-hook")
-    stale = []
+    stale = {}
     for name in ("pre-commit", "post-commit"):
         hook = Path(p.stdout.strip()) / name
         try:
             if machine in hook.read_text(errors="replace"):
-                stale.append(str(hook))
+                stale[name] = str(hook)
         except OSError:
             pass
     if not stale:
         return None
-    return (f"bakehouse: {' and '.join(stale)} run{'s' if len(stale) == 1 else ''} the machine folder's git-hook "
-            f"({machine}), which bakehouse no longer keeps current. Run `bakehouse setup` in this project and put "
-            "the line it prints in place of that one.")
+    # fix3: setup prints a pre-commit line only with --pre-commit (bakehouse_setup.install_hooks)
+    setup = "bakehouse setup --pre-commit" if "pre-commit" in stale else "bakehouse setup"
+    return (f"bakehouse: {' and '.join(stale.values())} run{'s' if len(stale) == 1 else ''} the machine folder's "
+            f"git-hook ({machine}), which bakehouse no longer keeps current. Run `{setup}` in this project and put "
+            f"the line{'s' if len(stale) > 1 else ''} it prints in place of {'those' if len(stale) > 1 else 'that one'}.")
 
 
 def main_follows_notice(project):

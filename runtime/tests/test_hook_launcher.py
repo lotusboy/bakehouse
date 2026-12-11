@@ -274,11 +274,20 @@ class MoveOver(Case):
         self.assertEqual(len(lines), 1, out)
         self.assertIn(str(shared / "pre-commit"), lines[0])
         self.assertNotIn(str(shared / "post-commit"), lines[0])
-        self.assertIn("bakehouse setup", lines[0])
+        self.assertIn("`bakehouse setup --pre-commit`", lines[0])  # fix3: setup prints a pre-commit line only then
         for name, text in stale.items():
             self.assertEqual((shared / name).read_text(), text)
         self.assertFalse(self.launcher_of(self.repo).exists())
         self.assertFalse(machine.exists())
+        # fix3: a stale post-commit hook alone is sent to plain setup, which prints the post-commit line
+        (shared / "pre-commit").write_text("#!/bin/sh\nexit 0\n")
+        (shared / "post-commit").write_text(f"#!/bin/sh\n{machine} post-commit\n")
+        out = self.start(self.repo, self.plugin_root("0.18.49"))
+        lines = [line for line in out.splitlines() if "machine folder's git-hook" in line]
+        self.assertEqual(len(lines), 1, out)
+        self.assertIn(str(shared / "post-commit"), lines[0])
+        self.assertIn("`bakehouse setup`", lines[0])
+        (shared / "post-commit").write_text(stale["post-commit"])
         # a core.hooksPath folder whose hooks do not run the machine launcher gets no line
         (shared / "pre-commit").write_text("#!/bin/sh\nexit 0\n")
         out = self.start(self.repo, self.plugin_root("0.18.48"))
