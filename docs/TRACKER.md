@@ -472,3 +472,4 @@ result gates: unit pass (touched files each commit; test_setup 57, test_hook_lau
 result commits: ed4d4a5, 85d3368, baa559d (the engineer); 0e20035, 407463d, 54bf502 (fix round 1); e7abb2a (amendment 2); this tracker commit.
 result fix rounds: fix1 by the PM (d20261211-c8f077): F1 nothing is moved over under core.hooksPath (ANDON); F2 move-over keeps an existing launcher's target (P1); F3 routes name every test file that runs each file; F4 the guard test reaches the guard; F5 no git gives no line; F7 a symlinked cache folder test; F6 skipped as cosmetic. Released tests changed, on the owner's go: test_setup.py's launcher-place tests and the bodies the work order names; the reviewer accepted :369 and :744.
 found-not-fixed: none.
+pull request: https://github.com/lotusboy/bakehouse/pull/7
