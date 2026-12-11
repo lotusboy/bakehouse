@@ -11,6 +11,7 @@
 # $BAKEHOUSE_LANE is unset), in the machine folder's locks/ (runtime/locator.py). $BAKEHOUSE_LANE /
 # $BAKEHOUSE_WO label the events (see lane-event.sh). The command's exit code is returned.
 set -uo pipefail
+. "$(dirname "$0")/python-check.sh"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # The job runs whether or not its lane event is written; a lost event is said, never hidden.
 lost() { echo "heavy-run.sh: warning: the $1 lane event was not written (run heavy-run.sh from the project's own folder, or, in a clone of the project, run \`bakehouse setup --pointer <main clone>\` first)" >&2; }

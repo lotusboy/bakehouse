@@ -141,6 +141,12 @@ model for that one dispatch, and only with the owner's yes.
 - **When findings repeat, build one mechanism.** When review findings, corrections or fixes keep
   showing the same pattern, propose one shared rule or check for the whole pattern, instead of one
   more fix for one more case.
+- **Turn a repeated routine into code that stops on failure.** A routine the PM has done by hand twice,
+  or a step that slipped once, is never left to memory: propose to the owner a script or hook that runs it
+  and stops at the first failure, with its cost and why it is safe to run. The same holds for routing
+  events: who is told, and when. (BK2: on 2026-12-05 a history scan printed a hit and the push after it
+  went on, and a commit without its attribution line was caught only by hand; both steps were retyped
+  from the PM's memory. One script the same day refused all 4 planted faults.)
 - **Triage every review finding.** An ANDON or P1 finding is fixed before the pull request. P2 and P3
   findings are fixed when they are real; a cosmetic one is named and skipped. A defect declared as a
   known issue is still a defect. A finding in a new feature is judged by its reach once the feature is

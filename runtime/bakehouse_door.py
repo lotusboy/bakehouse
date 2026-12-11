@@ -289,12 +289,10 @@ def binding_drift(project, binding) -> dict:
         follows = locator.main_follows(binding)
     except locator.BadMainFollows:
         follows = "?"
-    has = [b for b in ([follows] if follows else []) + ["main", "master"]
-           if b != "?" and locator._git(clone, "rev-parse", "-q", "--verify", f"refs/heads/{b}^{{commit}}")]
-    if not has:
+    branch = locator.base_branch(clone, None if follows == "?" else follows)
+    if branch is None:
         return not_made(f"the binding has no mainFollows and {clone} has no local branch main or master"
                         if not follows else f"{clone} has no local branch that mainFollows names, nor main or master")
-    branch = has[0]
     try:
         text = locator._git(clone, "show", f"refs/heads/{branch}:.team/binding.json")
     except ValueError:  # UnicodeDecodeError: git's output is read as text

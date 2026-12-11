@@ -157,7 +157,8 @@ class TestEngineerSeals(unittest.TestCase):
     def test_the_engineer_prompt_states_the_seal_rule(self):
         text = " ".join((RUNTIME.parent / "agents" / "engineer.md").read_text().split())
         self.assertIn("In a change job you must seal what you commit", text)
-        for word in ("`predict-gate.sh seal`", "`--report <measure report>`", "`predict-gate.sh seal-code`"):
+        for word in ("`bakehouse run predict-gate.sh seal`", "`--report <measure report>`",
+                     "`bakehouse run predict-gate.sh seal-code`"):
             self.assertIn(word, text)
         # fix1 F1, F2
         self.assertNotIn("the baseline and then the prediction", text)

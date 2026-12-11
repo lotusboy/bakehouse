@@ -14,9 +14,10 @@
 > Script paths on this page, `runtime/<script>`, are in the plugin's folder (`${CLAUDE_PLUGIN_ROOT}`
 > in a command or agent body).
 >
-> **Python.** The tools need Python 3.10 or later. The plugin's hooks run the first `python3` on the
-> hook's PATH and load under Python 3.9 too (macOS's `/usr/bin/python3`), so the dispatch gate and the
-> session start keep working there.
+> **Python.** The tools need Python 3.10 or later; a tool or `bakehouse` started under an older `python3` stops
+> at once with one line naming the Python it found (runtime/python-check.sh). The plugin's hooks run the first
+> `python3` on the hook's PATH and load under Python 3.9 too (macOS's `/usr/bin/python3`), so the dispatch gate
+> and the session start keep working there.
 
 ## What it is
 
@@ -1146,7 +1147,10 @@ An engineer passes `--by engineer`: its rows go to `engineer-mutations.json` (a 
 
 It refuses the whole batch, before anything runs, when `find` does not occur exactly once in the file
 at the commit, when no `mutation.tests` entry names tests for the file, or when an id is already a row
-of the round's file. It makes a `git archive` copy of the commit (never the working tree), runs the
+of the round's file. Then, for each mutated file, it prints one line naming the test files added on the
+branch (since its merge-base with the base branch: the one `mainFollows` names, else `main`, else `master`)
+that the file's own route does not name, a line and not a refusal (BK25); a test file is an added file in a
+folder that some route's tests are in. It makes a `git archive` copy of the commit (never the working tree), runs the
 named tests on it unmutated first (a failing control refuses the batch), then plants each mutant in a
 fresh copy, runs the tests with the block's `env` and `timeout`, and removes the copy. Before any test
 runs, every mutant is planted once in an archived copy: a file that is a symlink or resolves outside
@@ -1457,7 +1461,9 @@ to send its findings so far, and to say what is left undone.
   raised or lowered, and the latest one wins (BK4). The hook knows a parent's message by the transcript line's
   type `user`, string content and `origin.kind` `coordinator`, a harness field it does not document; a tool
   result, a task notification or a file the agent reads never sets the line. A parent's line that does not read as
-  a number of tokens leaves the line as it was, and the stop message names it. agent-roles.py's stop check reads
+  a number of tokens leaves the line as it was, and the stop message names it. So does a later message naming a
+  stop line under an origin kind other than `coordinator`, `peer` or `task-notification`, or with none: the stop
+  message names its kind, in case the harness renamed the field (BK25). agent-roles.py's stop check reads
   the line with the same function (stop-line.py `line()`).
 - The check uses the last finished turn: the turn that crosses the line finishes, and the next tool call is
   the first one denied.
@@ -1469,10 +1475,13 @@ to send its findings so far, and to say what is left undone.
   above it, a line under 62,600, and lets the dispatch go ahead (0.18.27).
 - Measured start-up (BK5). At SubagentStop the agent-roles hook reads the agent's first usage record (its
   tokens before any work of its own) and keeps it in the machine folder, `start-up/<agent id>.json`;
-  `spend.sh record --agent <id>` puts it on the row as `startUp`, and `spend.sh report` gives each kind's
-  median start-up. At a dispatch, when the role has a measured median, or the prompt has a line of its own
-  `Predicted tokens: <tokens>`, the note compares the stop line with that median (else 32,600) plus the
-  predicted tokens (else 30,000) and names both figures. With neither, the note is the one above.
+  `spend.sh record --agent <id>` puts it on the row as `startUp` and removes the file (a `--correct` row
+  keeps the earlier row's figure), and `spend.sh report` gives each kind's median start-up. A first record
+  that finds no file says so in one line, `no start-up file for <id>`, and its row and exit code are as
+  before (a `SPEND_TS` backfill does not print it). At a dispatch, when the role has a measured median, or
+  the prompt has a line of its own `Predicted tokens: <tokens>`, the note compares the stop line with that
+  median (else 32,600) plus the predicted tokens (else 30,000) and names both figures. With neither, the note
+  is the one above.
 
 ### Why the confidence, and whether it is the proper fix
 

@@ -15,8 +15,10 @@ What it does, for a tool call made inside a subagent (the input has agent_id):
      allowed). A later message from the agent's parent (SendMessage) with such a line replaces it, the latest one
      winning (BK4): a transcript line with type "user", string content and origin.kind "coordinator". Text the
      agent itself brings in (a tool result, a task notification, anything without that origin) never sets the
-     line. line() is the one reader; agent-roles.py's past_stop_line calls it too. An agent with no line in its
-     dispatch prompt or any parent message is never stopped.
+     line; when the agent is stopped, a later user line naming a stop line under an origin kind other than
+     coordinator, peer or task-notification (or none) is named in the reason (BK25). line() is the one reader;
+     agent-roles.py's past_stop_line calls it too. An agent with no line in its dispatch prompt or any parent
+     message is never stopped.
   3. Reads the total from the transcript's last usage record. At or past the stop line, the tool call is
      denied, and the reason tells the agent to send its findings now. The tools that send a report
      (SubagentHandback, SendMessage) are never denied: 0.18.16 denied them, and a stopped agent's report was
@@ -275,6 +277,29 @@ def unread(lines):
     return found
 
 
+KNOWN_ORIGINS = ("coordinator", "peer", "task-notification")  # the kinds measured; only coordinator sets the line
+
+
+def unknown_origin(lines):
+    """The origin kind of the latest later user line whose string text names a stop line under a kind this hook does
+    not know (not coordinator, peer or task-notification); "none" when the line has no origin or no kind. None when
+    there is no such line (BK25, BK4's field: origin.kind is undocumented, so a renamed kind is named, not ignored)."""
+    found = None
+    for raw in lines[1:]:
+        if b"Stop line" not in raw:  # most lines: no parse
+            continue
+        try:
+            r = json.loads(raw)
+            if r.get("type") != "user":
+                continue
+            c, kind = r["message"]["content"], (r.get("origin") or {}).get("kind")
+        except (ValueError, KeyError, TypeError, AttributeError):
+            continue
+        if isinstance(c, str) and STOP_LABEL.search(c) and kind not in KNOWN_ORIGINS:
+            found = str(kind) if kind else "none"
+    return found
+
+
 def spent(lines):
     for line in reversed(lines):
         if b'"usage"' not in line:
@@ -320,6 +345,7 @@ def main():
         if repo is not False and spend_closing_commit(d, repo):
             return
         bad = unread(lines)
+        odd = unknown_origin(lines)
     except Exception:  # fail open: a broken check never stops an agent
         return
     reason = (f"bakehouse stop-line: this agent has used {used:,} tokens, at or past the stop line of {limit:,} "
@@ -334,6 +360,9 @@ def main():
     if bad:
         reason += (f" Your parent's later '{bad}' was not read as a number of tokens, so the line above holds: say so "
                    f"in your report.")
+    if odd:
+        reason += (f" A later message naming a stop line came with origin kind '{odd}', which this hook does not read "
+                   f"as your parent's, so it did not change the line above: say so in your report.")
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                              "permissionDecisionReason": reason}}))
 

@@ -11,3 +11,4 @@ expected: summarise.empty.status 200 -> 400; summarise.empty.body -> {"error":"t
 mustNotMove: summarise.ok.*
 decided: owner, 2026-11-15
 serves: a person who submits an empty note gets a clear message, and no model call is paid for; 2 of the 3 request cases the measure step sends.
+ground: "src/api/summarise.js" "test/summarise.test.js"

@@ -45,7 +45,8 @@
 # Every line is appended under the ledger lock, through runtime/ops_ledger.py. Once the chain has started
 # (the first sealed event), every new line carries prev, the sha256 of the line before it.
 set -euo pipefail
-command -v python3 >/dev/null 2>&1 || { echo "$(basename "$0"): python3 not found on PATH — this tool needs it (standard library only)." >&2; exit 127; }
+_bakehouse_hook=1  # hooks start this writer (a refusal's gate event): it runs under 3.9 as before (blind review F1)
+. "$(dirname "$0")/python-check.sh"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(git -C "${OPS_REPO:-$PWD}" rev-parse --show-toplevel 2>/dev/null)" \
   || { echo "ops-event: ${OPS_REPO:-$PWD} is not inside a git repository" >&2; exit 1; }

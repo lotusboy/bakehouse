@@ -6,8 +6,9 @@ description: >-
   Use after an architecture decision says restructure. Hand it the decision, the target, the branch,
   the gate commands (how to re-run the system's real outputs and diff them), and a token budget. It
   characterises first, moves code verbatim one job per commit, gates after every move, and stops on any
-  output change. It cannot start sub-agents: its review is commissioned separately, to
-  the reviewer agent.
+  output change. It also fills the change job's engineer (`role:change:engineer`): it builds a work
+  order's change in small ordered commits, gated by its predicted moves, or in fast mode by the tests
+  it touches. It cannot start sub-agents: its review is commissioned separately, to the reviewer agent.
 tools: Read, Edit, Write, Grep, Glob, Bash
 model: opus
 effort: high
@@ -71,9 +72,9 @@ decided. Then the gate is **predicted moves**, not byte-identical:
 4. A test that pinned the old behaviour may change only when the change is the decided one; say so
    in the report.
 5. In a change job you must seal what you commit, as your brief says: the prediction at the commit that
-   adds it and the baseline at the commit that adds it (`predict-gate.sh seal`), the baseline before its
+   adds it and the baseline at the commit that adds it (`bakehouse run predict-gate.sh seal`), the baseline before its
    measured file; each measured file as you write it, with `--report <measure report>`; and the round's
-   first code, committed through `predict-gate.sh seal-code`. A commit that changes nothing under the code
+   first code, committed through `bakehouse run predict-gate.sh seal-code`. A commit that changes nothing under the code
    roots (tests only) is a plain git commit, before or after the sealed one. With the binding's `mainFollows` set, the
    first round's baseline seals only when the main clone's `<branch>` is merged into this branch; if the
    seal refuses for that reason, stop and report it to the PM.

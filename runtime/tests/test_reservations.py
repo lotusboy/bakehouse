@@ -7,6 +7,7 @@ python3 -m unittest runtime/tests/test_reservations.py
 """
 
 import json
+import signal
 import subprocess
 import sys
 import unittest
@@ -373,6 +374,11 @@ class FixRound(Base):
         self.assertEqual(self.rgit("status", "--porcelain", "--", "reservations"), "")
 
     def test_an_interrupt_during_the_push_takes_the_commit_back(self):
+        # backlog 24: the interrupt this test sends must be able to land. A process started while its parent ignores
+        # SIGINT (a background job of a non-interactive shell) inherits the ignore, and Python then raises no
+        # KeyboardInterrupt. So the test turns SIGINT back on for the processes it starts.
+        old = signal.signal(signal.SIGINT, signal.default_int_handler)
+        self.addCleanup(signal.signal, signal.SIGINT, old)
         self.started()
         self.hook(self.repo, "while read -r a b c d; do\n"
                   f"  git -C '{self.records}' diff --name-only \"${{d}}\" \"${{b}}\" -- reservations/ | grep -q 'W-' "

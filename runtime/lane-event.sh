@@ -13,6 +13,7 @@
 # ops-event.sh does (a lane clone's records pointer names the main clone's records).
 # $BAKEHOUSE_LANE and $BAKEHOUSE_WO fill `lane` and `workOrder` when not given.
 set -euo pipefail
+. "$(dirname "$0")/python-check.sh"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 [ $# -ge 1 ] || { echo "usage: lane-event.sh <kind> [key=value ...]" >&2; exit 2; }
 REPO="$(git -C "${OPS_REPO:-$PWD}" rev-parse --show-toplevel 2>/dev/null)" \

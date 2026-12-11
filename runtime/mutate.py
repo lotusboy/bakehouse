@@ -49,7 +49,9 @@ What it does, in order. Steps 1-4 refuse with nothing written (exit 2):
   1. The block, the list, the commit, the record and its batch log (writable files, not folders; the
      log JSON lines), --work (its nearest existing folder writable), the test program (a relative one:
      a file with the exec bit at the commit), and for each mutant: an entry names tests for its file, the file and each named test path exist
-     at the commit, `find` occurs there exactly once (overlapping matches counted).
+     at the commit, `find` occurs there exactly once (overlapping matches counted). Then, per mutated
+     file, one line names the test files added on the branch that its route does not name (unrouted(),
+     BK25): a line, not a refusal.
   2. `git archive` of the commit, once (never the working tree), and of each `links` repository's
      HEAD into a read-only snapshot. The archived-copy check: each mutant is planted once in an
      extracted copy; a file missing there (export-ignore), a symlink or a path outside the copy, a
@@ -423,7 +425,8 @@ def plan(a) -> dict:
     if bpath is None or not Path(bpath).is_file():
         raise Refused(f"no binding for {repo}: name one with --binding")
     try:
-        block = json.loads(Path(bpath).read_text(encoding="utf-8")).get("mutation")
+        whole = json.loads(Path(bpath).read_text(encoding="utf-8"))
+        block = whole.get("mutation")
     except (OSError, ValueError, AttributeError) as e:
         raise Refused(f"{bpath} is not a JSON object ({e})")
     if block is None:
@@ -530,6 +533,8 @@ def plan(a) -> dict:
                          timeout=e.get("timeout", block.get("timeout", TIMEOUT))))
     if bad:
         raise Refused("; ".join(bad))
+    for line in unrouted(repo, sha, whole, block, [m["file"] for m in todo]):
+        print(line)
     env = dict(os.environ, **{k: expand(v, repo) for k, v in block.get("env", {}).items()})
     return {
         "repo": repo,
@@ -544,6 +549,35 @@ def plan(a) -> dict:
         "data": data,
         "loads": block.get("loads"),
     }
+
+
+def unrouted(repo, sha, binding, block, files) -> list:
+    """BK25: per mutated file, one line naming the test files added on this branch (from its merge-base with the base
+    branch, locator.base_branch, to sha) that the file's own route does not name. A line, not a refusal: BK24 left 4
+    new test files out of their code files' routes, and those files' mutants ran without them. A test file is an
+    added file in a folder that some route's tests are in (or that a route names)."""
+    try:
+        follows = locator.main_follows(binding)
+    except locator.BadMainFollows:
+        follows = None
+    base = locator.base_branch(repo, follows)
+    mb = git(repo, "merge-base", f"refs/heads/{base}", sha, text=True) if base else None
+    if mb is None or mb.returncode:
+        return [f"mutate: no base branch (mainFollows, main or master) shares history with {sha[:12]} in {repo}, so "
+                "the test files added on this branch were not checked against the routes"]
+    added = git(repo, "diff", "--name-only", "--no-renames", "--diff-filter=A", "-z", mb.stdout.strip(), sha,
+                text=True).stdout.split("\0")
+    routed = [t.rstrip("/") for e in block["tests"] for t in e["tests"]]
+    folders = {x for t in routed for x in (t, os.path.dirname(t))}
+    new = [f for f in added if f and os.path.dirname(f) in folders]
+    out = []
+    for f in dict.fromkeys(files):
+        named = [t.rstrip("/") for t in next(e for e in block["tests"] if fnmatch.fnmatchcase(f, e["files"]))["tests"]]
+        gap = [t for t in new if not any(t == n or t.startswith(n + "/") for n in named)]
+        if gap:
+            out.append(f"mutate: the route for {f} does not name {len(gap)} test file(s) added on this branch since "
+                       f"{base}: {', '.join(gap)}; add each that tests {f} to the binding's mutation.tests")
+    return out
 
 
 def link_problem(d: Path, at: str):

@@ -272,7 +272,8 @@ def site(text, had):
         path = os.path.normpath(re.split(cut, text, maxsplit=1)[0].rstrip(MARKS + ",;.:") or ".")
         if path in had:
             return path
-    return "" if re.split(r"[\s*`,;.:]", text, maxsplit=1)[0].lower() == "none" else None
+    # BK25 (T5): a "." ends the word only at its end, so "none." is none and "none.py" is a path
+    return "" if re.split(r"[\s*`,;:]", text, maxsplit=1)[0].rstrip(".").lower() == "none" else None
 
 
 def at_path(path, serious):
