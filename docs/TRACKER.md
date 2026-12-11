@@ -443,3 +443,4 @@ result fix round 2: by the PM after the owner's blind review of pull request #6 
 found-not-fixed: the machine-wide git-hook launcher follows the last copy that set it (BACKLOG 27); predict-gate.py's speed (BACKLOG 28); unrouted()'s line stays noisy (review F4, accepted with the architect's option 2).
 disposition: disposition.md in the record folder.
 pull request: https://github.com/lotusboy/bakehouse/pull/6
+done: BK25 done, 2026-12-11; merged by pull request #6 (47bfbe1); closed with the owner's override of its one refusal, no prediction in fast mode (d20261211-bb158c, citing d20261210-bbda92). close --merged refuses a fast-mode record (the closed event hashes no file; no override exists): its merge check passed; the gap is in BACKLOG 25. This closes the folded items BK2 and BK10 (each item's batch: line). Release 0.18.47 (batch C).
