@@ -36,8 +36,7 @@ jobs:
           while read -r id url; do
             if gh api "$url/annotations" --jq '.[].message' | grep -q 'was not acquired by Runner'; then
               echo "job $id of run $RUN_ID was never given a machine: re-running it, once"
-              gh api -X POST "repos/$REPO/actions/jobs/$id/rerun" || echo "job $id could not be re-run"
-              n=$((n + 1))
+              if gh api -X POST "repos/$REPO/actions/jobs/$id/rerun"; then n=$((n + 1)); else echo "job $id could not be re-run"; fi
             fi
           done < "$RUNNER_TEMP/jobs.txt"
           [ "$n" -gt 0 ] || echo "no job of run $RUN_ID went unstarted for want of a machine: nothing re-run"

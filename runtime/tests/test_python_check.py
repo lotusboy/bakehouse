@@ -25,6 +25,7 @@ BIN = ROOT / "bin" / "bakehouse"
 CHECK = RUNTIME / "python-check.sh"
 WRAPPERS = sorted(p for p in RUNTIME.glob("*.sh") if p != CHECK)
 HOOKS = ("agent-roles.py", "session-start.py", "stop-line.py")
+HOOK_STARTED = ("ops-gap.sh", "ops-event.sh")  # started by a hook, so they check only that python3 is there
 
 
 def old_python():
@@ -65,7 +66,7 @@ class Wrappers(unittest.TestCase):
 
     def test_an_old_python3_first_on_path_stops_every_wrapper_with_one_line(self):
         d = self.fake("3.9")
-        for w in (w for w in WRAPPERS if w.name != "ops-gap.sh"):
+        for w in (w for w in WRAPPERS if w.name not in HOOK_STARTED):
             with self.subTest(wrapper=w.name):
                 p = self.run_with(d, w, "--help")
                 self.assertEqual((p.returncode, p.stdout), (127, ""))
@@ -96,6 +97,22 @@ class Wrappers(unittest.TestCase):
         p = self.run_with(d, RUNTIME / "predict-gate.sh", "check")
         self.assertEqual(p.returncode, 127)
         self.assertIn("this tool needs Python 3.10 or later", p.stderr)
+
+    def test_the_gate_event_writer_runs_under_an_old_python3_as_before(self):
+        """Blind review F1: every hook's refusal starts ops-event.sh to write its gate event, so it checks only that
+        python3 is there; under a 3.9 python3 it reaches its own work instead of stopping at 127."""
+        p = self.run_with(self.fake("3.9"), RUNTIME / "ops-event.sh", "gate-refused", "-", "probe")
+        self.assertNotIn("needs Python 3.10", p.stderr)
+        self.assertNotEqual(p.returncode, 127, p.stderr)
+
+    @unittest.skipUnless(old_python(), "no python3 older than 3.10 on this machine")
+    def test_a_real_old_python3_runs_the_gate_event_writer(self):
+        d = self.tmp / "old"
+        d.mkdir()
+        (d / "python3").symlink_to(old_python())
+        p = self.run_with(d, RUNTIME / "ops-event.sh", "gate-refused", "-", "probe")
+        self.assertNotIn("needs Python 3.10", p.stderr)
+        self.assertNotEqual(p.returncode, 127, p.stderr)
 
     def test_a_git_hook_path_still_needs_python3_to_be_there(self):
         empty = self.tmp / "nopython"

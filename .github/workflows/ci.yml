@@ -18,6 +18,8 @@ jobs:
       matrix:
         # Backlog 26 (BK25): a push to main runs Ubuntu only; a pull request runs both systems, and it already tests
         # the merge result. GitHub's macOS capacity left a main run cancelled ("not acquired") 4 times since 8 Dec.
+        # The gap, chosen by the owner (2026-12-11): a commit put straight on main, or a pull request merged after
+        # main moved on, gets no macOS run here; release.sh runs the whole suite on macOS before every release.
         os: ${{ github.event_name == 'pull_request' && fromJSON('["ubuntu-latest", "macos-latest"]') || fromJSON('["ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60

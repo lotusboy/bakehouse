@@ -78,6 +78,8 @@ class Rerun(unittest.TestCase):
         self.assertIn("grep -q 'was not acquired by Runner'", self.text)
         self.assertEqual(len(re.findall(r'gh api -X POST "repos/\$REPO/actions/jobs/\$id/rerun"', self.text)), 1)
         self.assertNotIn("rerun-failed-jobs", self.text)
+        # blind review note: a job is counted as re-run only when its POST succeeded
+        self.assertIn('if gh api -X POST "repos/$REPO/actions/jobs/$id/rerun"; then n=$((n + 1)); else', self.text)
 
 if __name__ == "__main__":
     unittest.main()
