@@ -15,9 +15,9 @@ hook must never stop a session from starting.
    c. Move-over: hooks with bakehouse's marker that exec any other path (the machine folder's launcher, which older
       copies wrote, or an old path after the clone was moved or copied) are rewritten to exec the clone's launcher.
       A hook without the marker is untouched, and nothing is moved over under core.hooksPath, whose folder may be
-      shared by other repositories.
-   c. A missing launcher is written again only when this project's git hooks are bakehouse's (`bakehouse setup`
-      wrote them); otherwise only setup creates it. The machine folder's git-hook is never written or deleted.
+      shared by other repositories: there, a hook that still runs the machine folder's git-hook (the line an older
+      `bakehouse setup` printed) gets one line naming it, and nothing is written (BK26 fix2).
+   The machine folder's git-hook is never written or deleted.
 2. Finds the project through the locator, from the folder locator.hook_folder names ($CLAUDE_PROJECT_DIR,
    else the hook input's cwd, else the process cwd: after a compaction the process cwd is wherever the
    shell last was), and prints, for the session's context:
@@ -119,6 +119,30 @@ def role(env):
     return "pm", f"bakehouse: {path} holds {text!r}, not `pm` or `none`; treating it as `pm`."
 
 
+def hooks_path_notice(env, folder):
+    """BK26 fix2: under core.hooksPath, the line naming the hooks there that still run the machine folder's git-hook,
+    which no session start keeps current any more; or None. It writes nothing: that folder may be shared."""
+    if not bakehouse_setup.hooks_path_set(folder):
+        return None
+    p = bakehouse_setup.git(folder, "rev-parse", "--path-format=absolute", "--git-path", "hooks")
+    if p.returncode or not p.stdout.strip():
+        return None
+    machine = str(locator.machine_dir(env) / "git-hook")
+    stale = []
+    for name in ("pre-commit", "post-commit"):
+        hook = Path(p.stdout.strip()) / name
+        try:
+            if machine in hook.read_text(errors="replace"):
+                stale.append(str(hook))
+        except OSError:
+            pass
+    if not stale:
+        return None
+    return (f"bakehouse: {' and '.join(stale)} run{'s' if len(stale) == 1 else ''} the machine folder's git-hook "
+            f"({machine}), which bakehouse no longer keeps current. Run `bakehouse setup` in this project and put "
+            "the line it prints in place of that one.")
+
+
 def main_follows_notice(project):
     """The line saying the main clone's mainFollows branch has N > 0 engine commits this checkout's HEAD lacks, a
     line saying the binding's code roots stop the count, or None (the switch off, none missing, or anything git
@@ -148,6 +172,12 @@ def main(env=os.environ, stream=sys.stdin):
         retarget(env, folder)
     except Exception as e:
         print(f"bakehouse: could not retarget the git-hook launcher: {e}", file=sys.stderr)
+    try:
+        notice = hooks_path_notice(env, folder)
+    except Exception:  # noqa: BLE001 - a notice never stops a session
+        notice = None
+    if notice:
+        print(notice)
     try:
         project = locator.find(folder, env)
     except locator.SetupNeeded as e:

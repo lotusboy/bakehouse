@@ -259,6 +259,31 @@ class MoveOver(Case):
         self.assertFalse(self.launcher_of(self.repo).exists())
         self.assertFalse(self.launcher_of(other).exists())
 
+    def test_under_core_hooks_path_a_hook_running_the_machine_launcher_is_named_and_nothing_is_written(self):
+        # fix2 (the blind review's F1): the line an older `bakehouse setup` printed for a core.hooksPath folder
+        shared = self.tmp / "own-hooks"
+        shared.mkdir()
+        machine = self.machine / "git-hook"
+        stale = {"pre-commit": f"#!/bin/sh\n{machine} pre-commit || exit 1\n",
+                 "post-commit": "#!/bin/sh\necho someone else's hook\n"}
+        for name, text in stale.items():
+            (shared / name).write_text(text)
+        self.git(self.repo, "config", "core.hooksPath", str(shared))
+        out = self.start(self.repo, self.plugin_root("0.18.47"))
+        lines = [line for line in out.splitlines() if "machine folder's git-hook" in line]
+        self.assertEqual(len(lines), 1, out)
+        self.assertIn(str(shared / "pre-commit"), lines[0])
+        self.assertNotIn(str(shared / "post-commit"), lines[0])
+        self.assertIn("bakehouse setup", lines[0])
+        for name, text in stale.items():
+            self.assertEqual((shared / name).read_text(), text)
+        self.assertFalse(self.launcher_of(self.repo).exists())
+        self.assertFalse(machine.exists())
+        # a core.hooksPath folder whose hooks do not run the machine launcher gets no line
+        (shared / "pre-commit").write_text("#!/bin/sh\nexit 0\n")
+        out = self.start(self.repo, self.plugin_root("0.18.48"))
+        self.assertNotIn("machine folder's git-hook", out)
+
     def test_a_hook_without_the_marker_is_untouched(self):
         self.set_up(self.repo)
         machine = self.machine / "git-hook"
