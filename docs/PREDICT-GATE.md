@@ -793,8 +793,8 @@ after the measurement refuses the close.)
 
 **Before every commit (opt-in).** `bakehouse setup --pre-commit` writes a pre-commit hook into the
 repository's local `.git/hooks`, which git never commits. Plain `bakehouse setup` does not: the hook is
-never installed automatically. The hook runs `predict-gate.sh hook` through the git-hook
-launcher in the machine folder.
+never installed automatically. The hook runs `predict-gate.sh hook` through the clone's git-hook
+launcher, `bakehouse/git-hook` in its common git folder.
 
 1. The hook acts only when a commit stages a `moves.measured*.json`. One under a `history/` folder is
    skipped only when the folder that holds that `history/` has a `moves.prediction*` of its own in
