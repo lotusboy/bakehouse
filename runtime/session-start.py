@@ -4,16 +4,18 @@ hook must never stop a session from starting.
 
 1. Works on one git-hook launcher only: that of the clone of the folder below (its common git folder's
    bakehouse/git-hook, so a linked worktree's session works on its main clone's), never another project's, and
-   only when $CLAUDE_PLUGIN_ROOT holds runtime/predict-gate.sh (BK26, amendment 1). In this order:
-   a. Move-over: when this project's hooks carry bakehouse's marker and exec any other path (the machine folder's
-      launcher, which older copies wrote, or an old path after the clone was moved or copied), it writes the
-      clone's launcher with $CLAUDE_PLUGIN_ROOT as its target and rewrites those hooks. A hook without the marker
-      is untouched.
-   b. Otherwise it moves the launcher's target to $CLAUDE_PLUGIN_ROOT only when the target is gone (its
+   only when $CLAUDE_PLUGIN_ROOT holds runtime/predict-gate.sh (BK26, amendments 1 and 2):
+   a. A missing launcher is written, with $CLAUDE_PLUGIN_ROOT as its target, only when this project's hooks carry
+      bakehouse's marker.
+   b. An existing launcher's target moves to $CLAUDE_PLUGIN_ROOT only when the target is gone (its
       runtime/predict-gate.sh or runtime/ops-gap.sh is not executable), checked first; or when the target is a
       version folder beside $CLAUDE_PLUGIN_ROOT (the same plugin cache folder), both .claude-plugin/plugin.json
       versions read as X.Y.Z, and $CLAUDE_PLUGIN_ROOT's is strictly newer. Else it leaves it: an older or equal
       version, a local copy chosen with `bakehouse setup`, or a version it cannot read (only setup moves those).
+   c. Move-over: hooks with bakehouse's marker that exec any other path (the machine folder's launcher, which older
+      copies wrote, or an old path after the clone was moved or copied) are rewritten to exec the clone's launcher.
+      A hook without the marker is untouched, and nothing is moved over under core.hooksPath, whose folder may be
+      shared by other repositories.
    c. A missing launcher is written again only when this project's git hooks are bakehouse's (`bakehouse setup`
       wrote them); otherwise only setup creates it. The machine folder's git-hook is never written or deleted.
 2. Finds the project through the locator, from the folder locator.hook_folder names ($CLAUDE_PROJECT_DIR,
@@ -43,7 +45,10 @@ PM = ("bakehouse: this project has a team. Be its PM: load the `bakehouse:pm` sk
 
 def marked_hooks(folder):
     """{name: (path, text)} of this project's pre-commit and post-commit hooks that carry bakehouse's marker line
-    (`bakehouse setup` wrote them)."""
+    (`bakehouse setup` wrote them). Nothing under core.hooksPath: that folder may be shared by other repositories, and
+    setup does not write there either (BK26 fix1, F1)."""
+    if bakehouse_setup.hooks_path_set(folder):
+        return {}
     p = bakehouse_setup.git(folder, "rev-parse", "--path-format=absolute", "--git-path", "hooks")
     if p.returncode or not p.stdout.strip():
         return {}
@@ -90,17 +95,15 @@ def retarget(env, folder):
     if path is None:
         return
     hooks = marked_hooks(folder)
-    other = {name: hook for name, (hook, text) in hooks.items() if exec_path(text) not in (None, str(path))}
-    if other:  # move-over (6): the hooks exec the machine launcher, or an old path of a moved or copied clone
-        bakehouse_setup.write_launcher(root, folder)
-        for name, hook in other.items():
-            bakehouse_setup.write_atomic(hook, bakehouse_setup.hook_stub(path, name))
-    elif path.is_file():
+    if path.is_file():  # an existing launcher keeps its target unless rules (4) and (5) move it (BK26 fix1, F2)
         target = bakehouse_setup.launcher_target(path)
         if target != root and moves(target, root):
             bakehouse_setup.write_launcher(root, folder)
     elif hooks:
         bakehouse_setup.write_launcher(root, folder)
+    for name, (hook, text) in hooks.items():
+        if exec_path(text) not in (None, str(path)):  # move-over (6): the machine launcher, or a moved clone's path
+            bakehouse_setup.write_atomic(hook, bakehouse_setup.hook_stub(path, name))
 
 
 def role(env):

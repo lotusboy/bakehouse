@@ -172,6 +172,16 @@ class VersionRule(Case):
         self.set_up(self.repo)
         self.assertEqual(self.target(self.repo), str(ts.ROOT))
 
+    def test_the_cache_folder_is_compared_through_a_symlink(self):
+        # fix1 (F7): the session's root, or the launcher's target, may name the cache folder through a link
+        self.set_up(self.repo)
+        v9, v47 = self.plugin_root("0.18.9"), self.plugin_root("0.18.47")
+        link = self.tmp / "link"
+        link.symlink_to(self.tmp / "cache", target_is_directory=True)
+        self.assertTrue(self.moved(v9, link / "bakehouse" / "0.18.47"))
+        self.assertTrue(self.moved(link / "bakehouse" / "0.18.9", v47))
+        self.assertFalse(self.moved(link / "bakehouse" / "0.18.47", v9))
+
     def test_plugin_version_reads_only_x_y_z(self):
         root = self.tmp / "r"
         self.assertIsNone(bakehouse_setup.plugin_version(root))
@@ -211,11 +221,43 @@ class MoveOver(Case):
         launcher = self.launcher_of(self.repo).read_text()
         new = self.plugin_root("0.18.47")
         self.start(copy, new)
-        self.assertEqual(self.target(copy), str(new))
+        self.assertEqual(self.target(copy), str(ts.ROOT))  # fix1 (F2): the copied launcher keeps its target
         for name in ("pre-commit", "post-commit"):
             self.assertEqual(self.hook(copy, name).read_text(), self.hook_text(name, copy))
             self.assertEqual(self.hook(self.repo, name).read_text(), before[name])
         self.assertEqual(self.launcher_of(self.repo).read_text(), launcher)
+
+    def test_move_over_keeps_an_existing_launchers_target_unless_the_version_rule_moves_it(self):
+        # fix1 (F2): an older copy's `bakehouse setup` run again pointed the hooks at the machine launcher
+        machine = self.machine / "git-hook"
+        v9, v47, v48 = (self.plugin_root(v) for v in ("0.18.9", "0.18.47", "0.18.48"))
+        copy = self.plugin_root("0.0.1", folder="bakehouse", parent=self.tmp / "copies")
+        self.set_up(self.repo)
+        for chosen, session, want in ((v47, v9, v47), (copy, v48, copy), (v47, v48, v48)):
+            with self.subTest(chosen=chosen.name, session=session.name):
+                bakehouse_setup.write_launcher(chosen, self.repo)
+                self.stub_hooks(self.repo, machine)
+                self.start(self.repo, session)
+                self.assertEqual(self.target(self.repo), str(want))
+                for name in ("pre-commit", "post-commit"):
+                    self.assertEqual(self.hook(self.repo, name).read_text(), self.hook_text(name))
+
+    def test_nothing_is_moved_over_under_core_hooks_path(self):
+        # fix1 (F1): a core.hooksPath folder may be shared by other repositories
+        shared = self.tmp / "shared-hooks"
+        shared.mkdir()
+        machine = self.machine / "git-hook"
+        stubs = {n: bakehouse_setup.hook_stub(machine, n) for n in ("pre-commit", "post-commit")}
+        for name, text in stubs.items():
+            bakehouse_setup.write_atomic(shared / name, text)
+        other = self.make_repo("other", {"owned": True})
+        for repo in (self.repo, other):
+            self.git(repo, "config", "core.hooksPath", str(shared))
+        self.start(self.repo, self.plugin_root("0.18.47"))
+        for name, text in stubs.items():
+            self.assertEqual((shared / name).read_text(), text)
+        self.assertFalse(self.launcher_of(self.repo).exists())
+        self.assertFalse(self.launcher_of(other).exists())
 
     def test_a_hook_without_the_marker_is_untouched(self):
         self.set_up(self.repo)

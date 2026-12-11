@@ -671,9 +671,11 @@ class SessionStart(Base):
         self.assertEqual(self.launcher.read_text(), text)
 
     def test_never_retargets_to_a_root_without_the_scripts(self):
-        bakehouse_setup.write_launcher(ROOT, self.repo)
+        # BK26 fix1 (F4): the target is gone, so only this guard keeps the launcher where it is
+        gone = self.tmp / "gone"
+        bakehouse_setup.write_launcher(gone, self.repo)
         self.run_hook(self.repo, CLAUDE_PLUGIN_ROOT=str(self.tmp / "elsewhere" / "bakehouse-v0"))
-        self.assertEqual(bakehouse_setup.launcher_target(self.launcher), str(ROOT))
+        self.assertEqual(bakehouse_setup.launcher_target(self.launcher), str(gone))
 
     def test_never_creates_the_launcher_without_a_project_with_bakehouse_hooks(self):
         self.run_hook(self.tmp, CLAUDE_PLUGIN_ROOT=str(ROOT))

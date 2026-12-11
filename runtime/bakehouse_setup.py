@@ -111,10 +111,19 @@ def git(where, *args):
 def launcher_path(where) -> Path | None:
     """The launcher of the clone `where` is in: bakehouse/git-hook in its common git folder (BK26). None when
     `where` is not inside a git repository."""
-    p = git(where, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    try:
+        p = git(where, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    except OSError:  # no git at all (BK26 fix1, F5)
+        return None
     if p.returncode or not p.stdout.strip():
         return None
     return Path(p.stdout.strip()) / "bakehouse" / "git-hook"
+
+
+def hooks_path_set(where) -> str:
+    """The core.hooksPath `where` sets, or "": git then ignores the clone's hooks folder, so neither setup nor a
+    session start writes hooks there."""
+    return git(where, "config", "--get", "core.hooksPath").stdout.strip()
 
 
 def launcher_target(path: Path) -> str | None:
@@ -206,7 +215,7 @@ def install_hooks(project, launcher: Path, pre_commit: bool) -> bool:
         say('post-commit: not installed, because the binding does not say "owned": true')
     add = {"pre-commit": f"{shlex.quote(str(launcher))} pre-commit || exit 1",
            "post-commit": f"{shlex.quote(str(launcher))} post-commit"}
-    hp = git(project.root, "config", "--get", "core.hooksPath").stdout.strip()
+    hp = hooks_path_set(project.root)
     if hp:
         say(f"{project.root} sets core.hooksPath ({hp}), so git ignores its hooks folder. Hooks not installed. "
             "Add these lines instead:")
