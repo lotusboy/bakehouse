@@ -2,10 +2,20 @@
 """The plugin's SessionStart hook (design 05 §9, §10.1 item 8). Standard library only. Always exits 0: a
 hook must never stop a session from starting.
 
-1. Moves the git-hook launcher's target to $CLAUDE_PLUGIN_ROOT when it differs (the plugin folder changes
-   on every update), only when that root holds runtime/predict-gate.sh. A missing launcher is written again
-   only when this project's git hooks are bakehouse's (`bakehouse setup` wrote them); otherwise only setup
-   creates it.
+1. Works on one git-hook launcher only: that of the clone of the folder below (its common git folder's
+   bakehouse/git-hook, so a linked worktree's session works on its main clone's), never another project's, and
+   only when $CLAUDE_PLUGIN_ROOT holds runtime/predict-gate.sh (BK26, amendment 1). In this order:
+   a. Move-over: when this project's hooks carry bakehouse's marker and exec any other path (the machine folder's
+      launcher, which older copies wrote, or an old path after the clone was moved or copied), it writes the
+      clone's launcher with $CLAUDE_PLUGIN_ROOT as its target and rewrites those hooks. A hook without the marker
+      is untouched.
+   b. Otherwise it moves the launcher's target to $CLAUDE_PLUGIN_ROOT only when the target is gone (its
+      runtime/predict-gate.sh or runtime/ops-gap.sh is not executable), checked first; or when the target is a
+      version folder beside $CLAUDE_PLUGIN_ROOT (the same plugin cache folder), both .claude-plugin/plugin.json
+      versions read as X.Y.Z, and $CLAUDE_PLUGIN_ROOT's is strictly newer. Else it leaves it: an older or equal
+      version, a local copy chosen with `bakehouse setup`, or a version it cannot read (only setup moves those).
+   c. A missing launcher is written again only when this project's git hooks are bakehouse's (`bakehouse setup`
+      wrote them); otherwise only setup creates it. The machine folder's git-hook is never written or deleted.
 2. Finds the project through the locator, from the folder locator.hook_folder names ($CLAUDE_PROJECT_DIR,
    else the hook input's cwd, else the process cwd: after a compaction the process cwd is wherever the
    shell last was), and prints, for the session's context:
@@ -21,6 +31,7 @@ other content is read as `pm`, and one line says so.
 """
 import json
 import os
+import shlex
 import sys
 from pathlib import Path
 
@@ -30,30 +41,66 @@ PM = ("bakehouse: this project has a team. Be its PM: load the `bakehouse:pm` sk
       "for the whole session.")
 
 
-def has_bakehouse_hooks(folder) -> bool:
-    """This project's git hooks folder holds a hook `bakehouse setup` wrote (its marker line)."""
+def marked_hooks(folder):
+    """{name: (path, text)} of this project's pre-commit and post-commit hooks that carry bakehouse's marker line
+    (`bakehouse setup` wrote them)."""
     p = bakehouse_setup.git(folder, "rev-parse", "--path-format=absolute", "--git-path", "hooks")
     if p.returncode or not p.stdout.strip():
-        return False
+        return {}
+    found = {}
     for name in ("pre-commit", "post-commit"):
+        hook = Path(p.stdout.strip()) / name
         try:
-            if bakehouse_setup.MARKER in (Path(p.stdout.strip()) / name).read_text(errors="replace"):
-                return True
+            text = hook.read_text(errors="replace")
         except OSError:
-            pass
-    return False
+            continue
+        if bakehouse_setup.MARKER in text:
+            found[name] = (hook, text)
+    return found
+
+
+def exec_path(text):
+    """The path a hook's `exec <path> <name>` line names (bakehouse_setup.hook_stub), or None."""
+    for line in text.splitlines():
+        if line.startswith("exec "):
+            try:
+                words = shlex.split(line)
+            except ValueError:
+                return None
+            return words[1] if len(words) > 1 else None
+    return None
+
+
+def moves(target, root) -> bool:
+    """BK26 amendment 1 (4) and (5): a session start moves a launcher whose target is `target` to `root` only when
+    the target is gone, checked first, or is a version folder beside root with an older X.Y.Z version."""
+    if not target or not all(os.access(Path(target, "runtime", s), os.X_OK) for s in ("predict-gate.sh", "ops-gap.sh")):
+        return True
+    if Path(target).resolve().parent != Path(root).resolve().parent:
+        return False
+    old, new = bakehouse_setup.plugin_version(target), bakehouse_setup.plugin_version(root)
+    return old is not None and new is not None and new > old
 
 
 def retarget(env, folder):
     root = env.get("CLAUDE_PLUGIN_ROOT")
     if not root or not (Path(root) / "runtime" / "predict-gate.sh").is_file():
         return
-    path = bakehouse_setup.launcher_path(env)
-    if path.is_file():
-        if bakehouse_setup.launcher_target(path) != root:
-            bakehouse_setup.write_launcher(root, env)
-    elif has_bakehouse_hooks(folder):
-        bakehouse_setup.write_launcher(root, env)
+    path = bakehouse_setup.launcher_path(folder)
+    if path is None:
+        return
+    hooks = marked_hooks(folder)
+    other = {name: hook for name, (hook, text) in hooks.items() if exec_path(text) not in (None, str(path))}
+    if other:  # move-over (6): the hooks exec the machine launcher, or an old path of a moved or copied clone
+        bakehouse_setup.write_launcher(root, folder)
+        for name, hook in other.items():
+            bakehouse_setup.write_atomic(hook, bakehouse_setup.hook_stub(path, name))
+    elif path.is_file():
+        target = bakehouse_setup.launcher_target(path)
+        if target != root and moves(target, root):
+            bakehouse_setup.write_launcher(root, folder)
+    elif hooks:
+        bakehouse_setup.write_launcher(root, folder)
 
 
 def role(env):
