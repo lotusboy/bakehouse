@@ -460,3 +460,6 @@ ground: "runtime/bakehouse_setup.py" "runtime/session-start.py" "runtime/tests/t
 branch: fix/BK26-hook-launcher
 mode: fast, bakehouse's profile (the owner's decision d20261210-bbda92, 2026-12-10), as BK25: predictions off, so the test-moves gate is skipped and recorded as skipped, and close carries the owner's override of its no-prediction refusal; the engineer runs the tests it touches; the whole suite runs once at merge; the two-pass reviewer is kept; mutants are the reviewer's pick. The floor stays: door, decision ledger, spend waves, stop lines, reviewer before merge, whole suite at merge, no push.
 route: look-around (bakehouse door --task BK26, 2026-12-11): BK23 reached fix round 2 on these paths, with an altitude trigger; an architect check of the launcher placement and the version rule comes before the engineer.
+BASE: c9eb71d
+record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-11-BK26-step1-review
+go: the owner's go on this work order in fast mode, 2026-12-11 (d20261211-01efc0); spend wave BK26, ceiling 350,000 tokens; covers editing test_setup.py's launcher-place tests.
