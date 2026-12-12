@@ -338,24 +338,9 @@ branch), `BASE` and the record folder. Commit by path, with the trailer. Fill th
    `bakehouse door --task {id}` (step 4.3), then dispatch again. A fix round's engineer finds the event
    already there.
 
-   **Seals (bakehouse `docs/PREDICT-GATE.md`, "Sealing").** Whoever commits a prediction or a
-   baseline seals it at that commit: `bakehouse run predict-gate.sh seal {id} <round> <file>`, `<round>` being
-   `first` or the round label. When the PM commits it in the main checkout, the project is found
-   from the file's repository. The engineer seals each measured file the moment it writes it, with the measure
-   report: `bakehouse run predict-gate.sh seal {id} <round> <measured file> --report <measure report>`. Seal the
-   round's baseline before its measured file: a measured seal is refused while the baseline its check
-   uses has no seal (a chained round's baseline that holds an earlier round's sealed measured file is
-   already covered). With the binding's `mainFollows` set, the first round's baseline seals only when the main
-   clone's `<branch>` is merged into this branch: engine changes merge into `<branch>` when each work order
-   closes, and `<branch>` merges into a product branch only between work orders, before the next baseline. A measured seal with no report, or a report with no `head.sha`, is refused. A clone of
-   the project runs `bakehouse setup --pointer <the main clone>` first; without it the seal refuses (or give
-   `--repo <the main clone>`). Never set `OPS_TS` or `OPS_COMMIT` for a seal: it refuses them.
-   The engineer commits each round's first code through `bakehouse run predict-gate.sh seal-code {id} <round> --
-   <git commit args>`, which commits the staged code and seals that commit in one step; close compares
-   that seal with the round's prediction seal. That commit is not amended or rebased afterwards; a later
-   change goes in a new commit. A commit that changes nothing under the code roots (tests only) is a plain
-   git commit, before or after the sealed one. The role hook also sends the engineer back once for a
-   moves file whose bytes no seal names.
+   **Seals.** The seal mechanics are written once, in the [engineer brief](#engineer-brief)'s Gate line;
+   the rules behind them are in bakehouse `docs/PREDICT-GATE.md`, "Sealing". Whoever commits a prediction or
+   a baseline seals it at that commit, the PM too, with the commands that brief writes.
 2. **The prediction check (PM → owner).** Compare the prediction with the work order:
    - every move in `expected` appears in the prediction;
    - every move in the prediction appears in `expected`;
@@ -681,9 +666,13 @@ command, pass and when]. The gates that prove the need: [work order: gates].
   report it to the PM. In a clone, run `bakehouse setup --pointer` first, as this brief's clone line says;
   without it, give each seal `--repo <the main clone>`. If it still refuses with `--repo`, stop and report it to
   the PM. Never set `OPS_TS` or `OPS_COMMIT` for a seal. Commit the round's first code through `bakehouse run predict-gate.sh seal-code {id} <round> --
-  <git commit args>`, which commits the staged code and seals that commit; that commit is not amended or
-  rebased afterwards. A commit that changes nothing under the code roots (tests only) is a plain git commit. Seal each measured file as you write it, after its baseline is sealed:
-  `bakehouse run predict-gate.sh seal {id} <round> <measured file> --report <measure report>`. Afterwards read it back exactly; stop on any unpredicted move. Never edit a
+  <git commit args>`, which commits the staged code and seals that commit; close compares that seal with the
+  round's prediction seal. That commit is not amended or rebased afterwards; a later change goes in a new
+  commit. A commit that changes nothing under the code roots (tests only) is a plain git commit, before or
+  after the sealed one. Seal each measured file as you write it, after its baseline is sealed:
+  `bakehouse run predict-gate.sh seal {id} <round> <measured file> --report <measure report>` (the report
+  holds `base.sha` and `head.sha`). The role hook sends you back once for a moves file whose bytes no seal
+  names. Afterwards read it back exactly; stop on any unpredicted move. Never edit a
   test or an output to make a gate pass.
   The record folder holds, before close: the prediction, moves.baseline.json, moves.measured.json
   (one of each per round) and result.md. For each predicted move that did not happen (section 2 of

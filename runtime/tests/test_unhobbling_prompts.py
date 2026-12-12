@@ -45,5 +45,25 @@ class TurnCaps(unittest.TestCase):
             self.assertRegex(front, r"(?m)^effort: high$", name)
 
 
+class SealsWrittenOnce(unittest.TestCase):
+    """(3) The seal mechanics are written once, in the engineer brief template; step 6.1 points to it and to
+    docs/PREDICT-GATE.md "Sealing"; agents/engineer.md keeps its rule sentence."""
+
+    def test_each_seal_command_is_written_once_in_change_md_inside_the_brief(self):
+        change = read("commands/change.md")
+        brief = change[change.index("### Engineer brief"):change.index("### Reviewer brief")]
+        for cmd in ("predict-gate.sh seal {id} <round> <file>", "predict-gate.sh seal-code {id} <round> --",
+                    "predict-gate.sh seal {id} <round> <measured file> --report", "for a seal"):
+            self.assertEqual(change.count(cmd), 1, cmd)
+            self.assertIn(cmd, brief)
+
+    def test_step_6_1_points_to_the_brief_and_the_sealing_section(self):
+        change = read("commands/change.md")
+        step = " ".join(change[change.index("### 6. Engineer"):change.index("2. **The prediction check")].split())
+        self.assertIn("The seal mechanics are written once, in the [engineer brief](#engineer-brief)'s Gate line", step)
+        self.assertIn('`docs/PREDICT-GATE.md`, "Sealing"', step)
+        self.assertIn("**Sealing: the evidence close will judge.**", read("docs/PREDICT-GATE.md"))
+
+
 if __name__ == "__main__":
     unittest.main()

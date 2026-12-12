@@ -166,18 +166,13 @@ class TestEngineerSeals(unittest.TestCase):
         self.assertIn("Never set `OPS_TS` or `OPS_COMMIT` for a seal.", brief)
 
     def test_the_engineer_prompt_states_the_seal_rule(self):
+        # BK28 (d20261212-f9a4e6): the mechanics are written once, in the engineer brief template; the engineer's
+        # prompt keeps the rule sentence and points to the brief
         text = " ".join((RUNTIME.parent / "agents" / "engineer.md").read_text().split())
-        self.assertIn("In a change job you must seal what you commit", text)
-        for word in ("`bakehouse run predict-gate.sh seal`", "`--report <measure report>`",
-                     "`bakehouse run predict-gate.sh seal-code`"):
-            self.assertIn(word, text)
-        # fix1 F1, F2
-        self.assertNotIn("the baseline and then the prediction", text)
-        self.assertIn("the prediction at the commit that adds it and the baseline at the commit that adds it", text)
-        self.assertIn("the baseline before its measured file", text)
-        self.assertIn("With the binding's `mainFollows` set, the first round's baseline seals only when the main "
-                      "clone's `<branch>` is merged into this branch; if the seal refuses for that reason, stop and "
-                      "report it to the PM.", text)
+        self.assertIn("In a change job you must seal what you commit, as your brief says: its Gate line writes out "
+                      "each seal.", text)
+        for word in ("predict-gate.sh seal", "--report", "seal-code", "mainFollows"):
+            self.assertNotIn(word, text)
 
 
 class TestFixRoundChain(unittest.TestCase):
