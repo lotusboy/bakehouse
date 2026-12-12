@@ -351,7 +351,9 @@ PM-built work orders can be compared with engineer-built ones before this become
 
    **Seals.** The seal mechanics are written once, in the [engineer brief](#engineer-brief)'s Gate line;
    the rules behind them are in bakehouse `docs/PREDICT-GATE.md`, "Sealing". Whoever commits a prediction or
-   a baseline seals it at that commit, the PM too, with the commands that brief writes.
+   a baseline seals it at that commit, the PM too, with the commands that brief writes. With the binding's
+   `mainFollows` set, the order in which the shared branch merges into the product branches is in bakehouse
+   `docs/PROJECT-TEAM.md`, "Two product branches that follow one branch".
 2. **The prediction check (PM → owner).** Compare the prediction with the work order:
    - every move in `expected` appears in the prediction;
    - every move in the prediction appears in `expected`;
@@ -717,7 +719,8 @@ the repo, named by the work order id, never by the user's name].
   lane's lock and lane-event.sh labels its events with them. The older lane variable names are not read.
 Leave alone: [binding.leaveAlone, or "none named"].
 Tracker (only when the binding says owned is true): in your last commit, write your result entry in
-the item {id} in [binding.tracker.file]: the record folder, the prediction file, each gate's result,
+the item {id} in [binding.tracker.file]: who built it (`built by: the PM` or `built by: an engineer agent`),
+the record folder, the prediction file, each gate's result,
 the moves measured against the prediction, the commits, found-not-fixed, and the done-mark.
 Commits: one job each; end each with this trailer: [PM: the session's own Co-Authored-By line].
 Report: result line, what moved against the prediction, each gate's result, tests, commits,

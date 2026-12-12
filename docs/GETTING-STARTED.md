@@ -339,7 +339,9 @@ What happens:
 2. It opens the branch `fix/T1-<name>` and names the record folder, for example
    `<the records worktree>/runs/2026-11-15-T1-step1-review/` (`bakehouse status` prints the records
    worktree's path as `records:`).
-3. Before each agent, it states a token estimate and waits for your go.
+3. Inside an approved work order and within its wave's ceiling, the PM dispatches the agents the route calls
+   for, stating each cost in one line. Your go is needed for more than one agent at once, for a dispatch that
+   could pass the ceiling, and for agents outside an approved work order beyond one bounded task.
 4. The engineer writes `moves.prediction.json` before its first edit, commits it with
    `bakehouse record commit`, and stops.
 5. The PM brings you the prediction. You give a go, or not. Nothing is switched before your go.

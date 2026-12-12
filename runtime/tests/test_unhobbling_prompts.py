@@ -180,5 +180,28 @@ class DispatchRule(unittest.TestCase):
         self.assertEqual(change.count("The owner's go at step 4.3 covers it on every route"), 2)
 
 
+class FixRound1Pointers(unittest.TestCase):
+    """Fix round 1 (d20261212-b03ab8): F5, the engineer brief's Tracker line asks who built it; F6, step 6.1 points to
+    the mainFollows merge order."""
+
+    def test_the_engineer_brief_asks_for_built_by(self):
+        change = read("commands/change.md")
+        brief = " ".join(change[change.index("### Engineer brief"):change.index("### Reviewer brief")].split())
+        self.assertIn("who built it (`built by: the PM` or `built by: an engineer agent`)", brief)
+
+    def test_step_6_1_points_to_the_merge_order(self):
+        change = read("commands/change.md")
+        step = " ".join(change[change.index("**Seals.**"):change.index("2. **The prediction check")].split())
+        self.assertIn('`docs/PROJECT-TEAM.md`, "Two product branches that follow one branch"', step)
+        self.assertIn("### Two product branches that follow one branch (`mainFollows`)", read("docs/PROJECT-TEAM.md"))
+
+
 if __name__ == "__main__":
     unittest.main()
+
+    def test_the_getting_started_guide_states_the_same_rule(self):
+        # fix round 1 F4 (d20261212-b03ab8)
+        guide = flat("docs/GETTING-STARTED.md")
+        self.assertIn(self.S1, guide)
+        self.assertIn(self.S2.replace("The owner's go", "Your go"), guide)
+        self.assertNotIn("states a token estimate and waits for your go", guide)
