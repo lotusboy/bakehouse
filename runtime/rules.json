@@ -1470,7 +1470,7 @@
    "id": "human-expert-01",
    "file": "agents/human-expert.md",
    "sentences": [
-    "NEVER hand it your own recommendation: it reads blind."
+    "Never hand it your own recommendation: it reads blind."
    ],
    "enforcer": "prompt",
    "proof": "prompt only: no tool, hook or review brief checks it",

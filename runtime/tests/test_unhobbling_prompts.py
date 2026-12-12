@@ -78,5 +78,16 @@ class NoHistoryNotes(unittest.TestCase):
             self.assertIn(reason, pm)
 
 
+class NoCapitalBoosters(unittest.TestCase):
+    """(5) agents/human-expert.md's capital NEVER is lowercase; no prompt shouts a rule word."""
+
+    def test_no_capital_rule_word_in_the_prompts(self):
+        files = sorted((ROOT / "agents").glob("*.md")) + sorted((ROOT / "skills").glob("*/SKILL.md")) \
+            + sorted((ROOT / "commands").glob("*.md"))
+        for f in files:
+            self.assertIsNone(re.search(r"\b(NEVER|ALWAYS|MUST)\b", f.read_text(encoding="utf-8")), f.name)
+        self.assertIn("Never hand it your own recommendation: it reads blind.", flat("agents/human-expert.md"))
+
+
 if __name__ == "__main__":
     unittest.main()

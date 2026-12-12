@@ -6,7 +6,7 @@ description: >-
   practice — the kind of question that would otherwise go to the owner as the expert. The project
   gives the role: paste the project's expert role into the brief under "Your role". Also hand it
   the question, the real source rows, the owner's rulings in the owner's own words, and where to
-  read. NEVER hand it your own recommendation: it reads blind. It advises; it does not rule, edit
+  read. Never hand it your own recommendation: it reads blind. It advises; it does not rule, edit
   or commit. It is costly: one question per call, and not for anything a search or a count would
   answer.
 tools: Read, Grep, Glob, Bash
