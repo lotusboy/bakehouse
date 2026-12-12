@@ -520,3 +520,6 @@ serves: every architect, engineer and reviewer dispatch in the 2 projects that u
 ground: "skills/pm/SKILL.md" "skills/dev-team/SKILL.md" "commands/change.md" "commands/refactor.md" "agents/" "runtime/rules.json" "runtime/spend.py" "runtime/tests/" "docs/PROJECT-TEAM.md" "docs/TOOLS.md"
 branch: fix/BK28-unhobbling-round-2
 mode: fast, bakehouse's profile (d20261210-bbda92), as BK25 to BK27.
+route: look-around (bakehouse door --task BK28, 2026-12-12): BK27 reached fix round 2 in the same files; an architect check of the turn-cap measurement, the report's placement and the released tests the prompt edits move comes before the engineer.
+BASE: d01397d
+record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-12-BK28-step1-review
