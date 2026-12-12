@@ -1,0 +1,94 @@
+"""BK27 (the audit's F10, amendment 1): an agent could not see its stop line coming, so it stopped before its last
+check (BK26's architect). When an agent's spend is at or above 80% of its stop line and below it, the stop-line hook
+gives it one line of text through PreToolUse hookSpecificOutput.additionalContext, with no permissionDecision key, so
+the call goes on as it would have. Once per stop line in force: a mark at stop-line-notice/<agent id> in the machine
+folder holds the line it was given for, so a raised line gives a new notice. A mark that cannot be written gives no
+notice. The report tools get none. The denial at the line says the parent can continue the agent.
+Uses test_stop_line_hook's fixture and test_stop_line_message's parent(); only the tests defined here run from this
+file. Standard library only."""
+
+import json
+import os
+import subprocess
+import sys
+import unittest
+
+import test_stop_line_hook as sl
+import test_stop_line_message as tsm
+
+NOTICE = ("bakehouse stop-line: this agent has used {used:,} of its stop line of {limit:,} tokens; {left:,} are left. "
+          "Finish the check in hand, write your record, and send your report before the line; at the line every tool "
+          "call except the report is denied.")
+CONTINUE = ("Your parent can continue you with a higher stop line: name in your report what is left undone and what "
+            "you would do next.")
+
+
+class Notice(sl.StopLine):
+    def setUp(self):
+        super().setUp()
+        self.machine = self.tmp / "machine"
+
+    def call(self, used, *later, tool="Bash", agent="abc123", line="100,000"):
+        self.transcript(f"Stop line: {line}\n", *later, sl.usage(0, 0, used, 0))
+        d = {"hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": {"command": "ls"},
+             "session_id": "sess", "transcript_path": str(self.main), "agent_id": agent,
+             "agent_transcript_path": str(self.sub), "cwd": str(self.tmp)}
+        p = subprocess.run([sys.executable, str(sl.HOOK)], input=json.dumps(d), capture_output=True, text=True,
+                           timeout=20, env=dict(os.environ, BAKEHOUSE_MACHINE_DIR=str(self.machine)))
+        self.assertEqual((p.returncode, p.stderr), (0, ""))
+        return p.stdout.strip()
+
+    def notice(self, out):
+        self.assertTrue(out, "expected a notice, got no output")
+        o = json.loads(out)
+        self.assertEqual(list(o), ["hookSpecificOutput"])
+        h = o["hookSpecificOutput"]
+        self.assertEqual(sorted(h), ["additionalContext", "hookEventName"])  # no permissionDecision: the call goes on
+        self.assertEqual(h["hookEventName"], "PreToolUse")
+        return h["additionalContext"]
+
+    def test_at_80_to_99_percent_the_notice_carries_the_figures_and_no_permission_decision(self):
+        for used in (80_000, 85_000, 99_999):
+            with self.subTest(used=used):
+                self.assertEqual(self.notice(self.call(used, agent=f"a{used}")),
+                                 NOTICE.format(used=used, limit=100_000, left=100_000 - used))
+
+    def test_a_second_call_is_silent(self):
+        self.notice(self.call(85_000))
+        self.assertEqual(self.call(90_000), "")
+
+    def test_below_80_percent_is_silent_and_spends_no_notice(self):
+        self.assertEqual(self.call(79_999), "")
+        self.assertFalse((self.machine / "stop-line-notice" / "abc123").exists())
+        self.notice(self.call(80_000))
+
+    def test_a_raised_line_gives_a_new_notice(self):
+        self.notice(self.call(85_000))
+        raised = tsm.parent("Stop line: 200,000\n")
+        self.assertIn("of its stop line of 200,000 tokens; 30,000 are left", self.notice(self.call(170_000, raised)))
+        self.assertEqual(self.call(180_000, raised), "")
+
+    def test_the_report_tools_get_none(self):
+        for tool in ("SubagentHandback", "SendMessage"):
+            with self.subTest(tool=tool):
+                self.assertEqual(self.call(85_000, tool=tool), "")
+        self.notice(self.call(85_000))  # the report tools spent no notice
+
+    def test_the_denial_holds_the_continue_words(self):
+        reason = self.denied(self.call(100_000))
+        self.assertIn(CONTINUE, reason)
+        self.assertNotIn("origin kind", reason)  # test_stop_line_origin counts that clause once
+
+    def test_an_unwritable_mark_gives_no_notice_and_no_error(self):
+        self.machine.write_text("a file where the machine folder should be")
+        self.assertEqual(self.call(85_000), "")
+
+
+def load_tests(loader, tests, pattern):
+    """Only this file's own tests: the fixture's modules hold the other stop-line tests."""
+    names = [n for n in Notice.__dict__ if n.startswith("test_")]
+    return unittest.TestSuite(Notice(n) for n in sorted(names))
+
+
+if __name__ == "__main__":
+    unittest.main()

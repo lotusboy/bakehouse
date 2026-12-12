@@ -26,6 +26,12 @@ What it does, for a tool call made inside a subagent (the input has agent_id):
      `git [-C <dir>] commit -m ...`, or bakehouse's own `predict-gate.sh seal-code ... -- -m ...`, judged as
      the shell will run it (0.18.35): no shell operator, and nothing the shell expands, outside quotes. The
      once is spent when the commit moves HEAD: a commit that failed leaves it for the retry.
+  4. Below the stop line, from 80% of it, tells the agent once how much is left (BK27): one line of text through
+     PreToolUse hookSpecificOutput.additionalContext, with no permissionDecision key, so the call goes on as it
+     would have (a permissionDecision "allow" would skip the user's permission prompt). Once per stop line in
+     force: a mark at stop-line-notice/<agent id> in the machine folder, opened with "x" as the closing commit's
+     is, holds the line it was given for, so a raised line gives a new notice. A mark that cannot be written gives
+     no notice. The report tools get none. The denial at the line says the parent can continue the agent.
 
 The check uses the last finished turn, so the turn that crosses the line finishes; the next tool call is the
 first one denied. The main session (no agent_id) is never stopped. Fail-open: any error lets the call through.
@@ -48,6 +54,14 @@ PREDICTED = re.compile(STOP.pattern.replace("Stop line", "Predicted tokens"), re
 FIELDS = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens")
 # The tools a stopped agent sends its report with (0.18.17): never denied, or the report is lost.
 REPORT_TOOLS = ("SubagentHandback", "SendMessage")
+# BK27: one notice from 80% of the line, and the continue words in the denial at the line (amendment 1's texts).
+# Neither holds "origin kind": test_stop_line_origin counts that clause once in a reason.
+NOTICE_FROM = 0.8
+NOTICE = ("bakehouse stop-line: this agent has used {used:,} of its stop line of {limit:,} tokens; {left:,} are left. "
+          "Finish the check in hand, write your record, and send your report before the line; at the line every tool "
+          "call except the report is denied.")
+CONTINUE = ("Your parent can continue you with a higher stop line: name in your report what is left undone and what "
+            "you would do next.")
 
 
 # 0.18.33: past the line, one closing commit of work already staged is let through, once per agent, so an agent
@@ -213,6 +227,28 @@ def spend_closing_commit(d, repo):
         return False
 
 
+def notice_due(d, limit):
+    """Mark that this agent has had its notice for the stop line `limit`; True when it had none for that line yet,
+    False when it had, or the mark cannot be written (BK27: no notice then). The mark holds the line, so a raised
+    or lowered line gives a new notice. Modelled on spend_closing_commit's mark."""
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import locator
+        mark = locator.machine_dir(os.environ) / "stop-line-notice" / re.sub(r"[^\w.-]", "_", str(d["agent_id"]))
+        mark.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            with open(mark, "x", encoding="utf-8") as f:  # "x": a second call finds it
+                f.write(f"{limit}\n")
+            return True
+        except FileExistsError:
+            if mark.read_text(encoding="utf-8").strip() == str(limit):
+                return False
+            mark.write_text(f"{limit}\n", encoding="utf-8")
+            return True
+    except (OSError, KeyError, ImportError):
+        return False
+
+
 def transcript(d):
     p = d.get("agent_transcript_path")
     if p:
@@ -339,7 +375,12 @@ def main():
         if limit is None:
             return
         used = spent(lines[1:])
-        if used is None or used < limit:
+        if used is None:
+            return
+        if used < limit:
+            if used >= NOTICE_FROM * limit and notice_due(d, limit):
+                print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext":
+                                                         NOTICE.format(used=used, limit=limit, left=limit - used)}}))
             return
         repo = closing_commit(d)
         if repo is not False and spend_closing_commit(d, repo):
@@ -352,7 +393,7 @@ def main():
               f"in its dispatch prompt or its parent's latest message. Make no more tool calls except to send your report, and one closing commit of work "
               f"already staged (a plain git commit -m, or predict-gate.sh seal-code), once. Send your findings so far "
               f"now, with SubagentHandback if you have it, else as your final reply, and say that the work stopped "
-              f"at the stop line and what is left undone. If a job you started is still running (a measurement, a mutant "
+              f"at the stop line and what is left undone. {CONTINUE} If a job you started is still running (a measurement, a mutant "
               f"batch), list each one in the report: its pid or output file, and the commands to run when it ends. "
               f"List in the report each file you wrote outside the repository and your record folder (a scratch or "
               f"temporary folder), with its full path, so the work in it is not lost. "
