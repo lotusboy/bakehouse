@@ -26,8 +26,12 @@ came from. If a step needs a fact that none of these gives, stop and name the mi
 `/bakehouse:refactor <part>`, or has asked for the part to be refactored. Nothing here runs on the
 signal alone.
 
-**No dispatch without the owner's go on the spend.** Before each agent dispatch, state the estimated
-tokens and wait for the owner's go.
+**Dispatch and the owner's go.** Inside an approved work order and within its wave's ceiling, the PM
+dispatches the agents the route calls for, stating each cost in one line. The owner's go is needed for more
+than one agent at once, for a dispatch that could pass the ceiling, and for agents outside an approved work
+order beyond one bounded task. Here the approved work order is the plan the owner approved at step 5, written
+in the tracker item at step 6; the architect check of step 4 is one bounded task, dispatched with its cost
+stated.
 
 ## Words used below
 
@@ -174,8 +178,8 @@ Find where this part's job stands before doing anything else. Run `git fetch` fi
 2. **Architect.** Fill the [architect brief](#architect-brief). Check that no `{…}` and no `[…]`
    field is left. Name the mode in the brief: `RESTRUCTURE` when the part was flagged by fix
    pressure, `REDESIGN` when it was flagged by correction, override or declaration files piling up
-   (the step-back Compensation pile signal). State the token estimate and wait for the owner's go.
-   Dispatch it with
+   (the step-back Compensation pile signal). State its cost in one line: it is one bounded task (the
+   dispatch rule at the top). Dispatch it with
    `subagent_type: "role:refactor:architect"`. The architect reads and measures only. Its brief is not
    saved: it names no record folder, because none exists before the owner's decision, and the register's
    decision holds the owner's words, not a brief.
@@ -251,8 +255,9 @@ Owned repos only. Run `git fetch`.
 
 1. Check that no `{…}` and no `[…]` field is left in the brief. Save the filled brief in the record
    folder it names, as `brief.engineer.first.md`; it is committed with the step's other records (the
-   PM skill, "The records the PM keeps"). State the token estimate and wait
-   for the owner's go. Dispatch it with `subagent_type: "role:refactor:engineer"`, on the step's
+   PM skill, "The records the PM keeps"). State its cost in one line; the owner's go
+   on the plan covers it, unless it could pass the wave's ceiling. Dispatch it with
+   `subagent_type: "role:refactor:engineer"`, on the step's
    branch.
 2. **A meaning-change step** runs only when the plan names it. The engineer writes its prediction
    and stops. Bring the prediction to the owner as one decision, before any site is switched. On the
@@ -266,8 +271,9 @@ Owned repos only. Run `git fetch`.
 
 Dispatch the reviewer from this session as soon as the engineer reports. A reviewer started inside
 another agent dies when that agent hands back. Fill the [reviewer brief](#reviewer-brief). Save it
-in the record folder it names, as `brief.reviewer.first.md`, as step 7 does. State the
-token estimate and wait for the owner's go. Dispatch it with
+in the record folder it names, as `brief.reviewer.first.md`, as step 7 does. State its
+cost in one line; the owner's go on the plan covers it, unless it could pass the wave's ceiling. Dispatch
+it with
 `subagent_type: "role:refactor:reviewer"`. Record the run (owned repos only).
 
 Before you treat any agent's work as lost, check its record folder for `findings.md`, its branch and
@@ -346,8 +352,10 @@ not apply: 0 moves, 0 transitions, 0 flips.
 ## Rhythm with the owner
 
 - One decision at a time, each with a concrete example table.
-- State spend in tokens before each dispatch, and wait for the owner's go. If the owner tracks usage,
-  ask for a reading at each step's stop point. A usage reading never goes into the repo: not into a
+- State each dispatch's cost in tokens, in one line. The owner's go is needed for more than one agent at once,
+  for a dispatch that could pass the ceiling, and for agents outside an approved work order beyond one bounded
+  task. If the owner tracks usage, ask for a reading at each step's stop point. A usage reading never goes into
+  the repo: not into a
   branch, a commit, a review record or the tracker.
 - Recommend the proper fix. Never offer a stopgap as an equal option.
 - Say the result as a win: what now holds, measured, not what changed.

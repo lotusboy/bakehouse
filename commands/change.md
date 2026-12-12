@@ -24,10 +24,12 @@ from the repo files its pointers name, or from the tracker item. Never use a pat
 figure from anywhere else. A copied fact would bind every repo to the one it came from. If a step
 needs a fact that none of these gives, stop and name the missing field.
 
-**No dispatch without the owner's go on the spend.** Before each agent dispatch, state the estimated
-tokens and wait for the owner's go. On a fast or normal route, the owner's go on the work order (step 4.3)
-is that go for the engineer and the reviewer of the first round. The other exception is unattended mode: while it is on, the PM skill's
-"When the owner is away" section governs, with a headroom check before each dispatch.
+**Dispatch and the owner's go.** Inside an approved work order and within its wave's ceiling, the PM
+dispatches the agents the route calls for, stating each cost in one line. The owner's go is needed for more
+than one agent at once, for a dispatch that could pass the ceiling, and for agents outside an approved work
+order beyond one bounded task. A work order is approved by the owner's go on it at step 4.3, on every route.
+In unattended mode, the PM skill's "When the owner is away" section governs, with a headroom check before each
+dispatch.
 
 ## The work order
 
@@ -295,13 +297,15 @@ Find where this work order stands before doing anything else. Run `git fetch` fi
      the owner; dispatch a new check only when the report does not cover this change, saying why. The
      door counts trouble only from the latest architect look (`trouble counted from <time>`): this
      look-around comes from trouble since that look (the visits reasons say `since <time>`). A `reset`
-     reason says the look's reset changed the route: without it the route would be higher.
+     reason says the look's reset changed the route: without it the route would be higher. The owner's go
+     here, given with the architect's report, covers the engineer's and the reviewer's spend (steps 6.1 and
+     7); the prediction is its own ask (step 6.2).
    - **fast**: the owner's go here covers the engineer's and the reviewer's spend (steps 6.1 and 7) and
      the prediction (step 6.2). The review is the fast form (the [reviewer brief](#reviewer-brief)).
    - **normal**: the owner's go here covers the engineer's and the reviewer's spend (steps 6.1 and 7).
      The prediction is its own ask (step 6.2).
-   - On every route, two asks stay: the merge (step 9), and on look-around the spend waits in steps 6.1
-     and 7. The review, the prediction and its seal, and the close checks run on every route.
+   - On every route, the merge (step 9) stays an ask. The review, the prediction and its seal, and the close
+     checks run on every route.
 4. **A dry run stops here** and fills the briefs.
 
 ### 5. The branch (PM)
@@ -329,9 +333,9 @@ PM-built work orders can be compared with engineer-built ones before this become
 
 1. **Dispatch.** Check that no `{…}` and no `[…]` field is left in the brief. Save the filled brief in
    the record folder it names, as `brief.engineer.first.md`; it is committed with the round's other
-   records (the PM skill, "The records the PM keeps"). State the token
-   estimate. On fast and normal, the owner's go at step 4.3 covers it: dispatch without a second wait. On
-   look-around, wait for the owner's go. Dispatch it with `subagent_type: "role:change:engineer"`,
+   records (the PM skill, "The records the PM keeps"). State its cost in
+   one line. The owner's go at step 4.3 covers it on every route: dispatch without a second wait, unless it
+   could pass the wave's ceiling. Dispatch it with `subagent_type: "role:change:engineer"`,
    on the branch. The engineer writes the prediction file and commits it by its path before its
    first code edit, then stops and reports. Close refuses a code commit of the work order that no
    round's prediction commit comes before (by commit time; bakehouse `docs/PREDICT-GATE.md`). The role hook sends it back once if the record folder its brief names holds no
@@ -410,8 +414,8 @@ PM-built work orders can be compared with engineer-built ones before this become
 Dispatch the reviewer from this session as soon as the engineer reports. A reviewer started inside
 another agent dies when that agent hands back. Fill the [reviewer brief](#reviewer-brief). Save it
 in the record folder it names, as `brief.reviewer.first.md`, as step 6.1 does. On fast, fill its fast
-form. State the token estimate. On fast and normal, the owner's go at step 4.3 covers it: dispatch without
-a second wait. On look-around, wait for the owner's go. Dispatch it with
+form. State its cost in one line. The owner's go at step 4.3 covers it on every route: dispatch without a
+second wait, unless it could pass the wave's ceiling. Dispatch it with
 `subagent_type: "role:change:reviewer"`. Record the run (owned repos only).
 
 Before you treat any agent's work as lost, check its record folder for `findings.md`, its branch and
@@ -581,8 +585,10 @@ approved prediction file, and nothing else.
 
 - One decision at a time, each with a concrete example: one real input, the output today, the output
   after.
-- State spend in tokens before each dispatch, and wait for the owner's go. If the owner tracks usage,
-  ask for a reading at each stop point. A usage reading never goes into the repo: not into a branch,
+- State each dispatch's cost in tokens, in one line. The owner's go is needed for more than one agent at once,
+  for a dispatch that could pass the ceiling, and for agents outside an approved work order beyond one bounded
+  task. If the owner tracks usage, ask for a reading at each stop point. A usage reading never goes into the
+  repo: not into a branch,
   a commit, a review record or the tracker.
 - Recommend the proper fix. Never offer a stopgap as an equal option.
 - Open every report to the owner with two lines: what the change reaches, in scope against out of

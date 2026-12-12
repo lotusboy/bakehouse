@@ -136,5 +136,30 @@ class PmRechecks(unittest.TestCase):
         self.assertIn("never an agent's report", flat("skills/pm/SKILL.md"))
 
 
+class DispatchRule(unittest.TestCase):
+    """(9) d20261212-46ac8c: every file states the dispatch rule the same way; look-around's separate wait folds into
+    the go on the work order."""
+
+    S1 = ("Inside an approved work order and within its wave's ceiling, the PM dispatches the agents the route calls "
+          "for, stating each cost in one line.")
+    S2 = ("The owner's go is needed for more than one agent at once, for a dispatch that could pass the ceiling, and "
+          "for agents outside an approved work order beyond one bounded task.")
+
+    def test_every_file_states_it_the_same_way(self):
+        for rel in ("commands/change.md", "commands/refactor.md", "skills/pm/SKILL.md", "skills/dev-team/SKILL.md"):
+            text = flat(rel)
+            self.assertIn(self.S1, text, rel)
+            self.assertIn(self.S2, text, rel)
+            for old in ("No dispatch without the owner's go", "wait for the owner's go", "State spend in tokens before "
+                        "each dispatch", "say what it will cost and get a yes"):
+                self.assertNotIn(old, text, rel)
+
+    def test_look_around_waits_for_no_second_go(self):
+        change = flat("commands/change.md")
+        self.assertNotIn("on look-around the spend waits", change)
+        self.assertNotIn("On look-around, wait for the owner's go", change)
+        self.assertEqual(change.count("The owner's go at step 4.3 covers it on every route"), 2)
+
+
 if __name__ == "__main__":
     unittest.main()

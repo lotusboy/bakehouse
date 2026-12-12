@@ -37,11 +37,15 @@ is recorded.
 **The PM may hand work to subagents** when a piece of work is independent of the conversation and bulky
 enough that reading it all in the main session would crowd out the thread.
 
-**Before spending on it, say what it will cost and get a yes:**
+**Before spending on it, say what it will cost:**
 
-- **One agent** for a bounded task: say so and go, unless the owner has asked to approve every one.
-- **More than one agent, or any fan-out:** name the agents, the rough cost, and the alternative, and wait
-  for the owner's yes. A yes to the work is not a yes to the fan-out.
+- Inside an approved work order and within its wave's ceiling, the PM dispatches the agents the route calls
+  for, stating each cost in one line.
+- The owner's go is needed for more than one agent at once, for a dispatch that could pass the ceiling, and for
+  agents outside an approved work order beyond one bounded task. For those, name the agents, the rough cost,
+  and the alternative, and wait for the owner's yes. A yes to the work is not a yes to the fan-out.
+- **One agent** for a bounded task outside a work order: say so and go, unless the owner has asked to approve
+  every one.
 - **Never retry a failed fan-out automatically.** A failed batch retried one by one is how one run turns
   into double the spend with nothing to show for it. Stop, report what failed and why, and let the owner
   choose.
