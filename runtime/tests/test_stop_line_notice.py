@@ -1,8 +1,9 @@
 """BK27 (the audit's F10, amendment 1): an agent could not see its stop line coming, so it stopped before its last
 check (BK26's architect). When an agent's spend is at or above 80% of its stop line and below it, the stop-line hook
 gives it one line of text through PreToolUse hookSpecificOutput.additionalContext, with no permissionDecision key, so
-the call goes on as it would have. Once per stop line in force: a mark at stop-line-notice/<agent id> in the machine
-folder holds the line it was given for, so a raised line gives a new notice. A mark that cannot be written gives no
+the call goes on as it would have. Once per stop line in force: one mark per agent and line,
+stop-line-notice/<agent id>-<line> in the machine folder, never rewritten, so two calls at once give one notice
+(the first review's F1) and a raised or lowered line gives a new notice. A mark that cannot be written gives no
 notice. The report tools get none. The denial at the line says the parent can continue the agent.
 Uses test_stop_line_hook's fixture and test_stop_line_message's parent(); only the tests defined here run from this
 file. Standard library only."""
@@ -18,7 +19,7 @@ import test_stop_line_message as tsm
 
 NOTICE = ("bakehouse stop-line: this agent has used {used:,} of its stop line of {limit:,} tokens; {left:,} are left. "
           "Finish the check in hand, write your record, and send your report before the line; at the line every tool "
-          "call except the report is denied.")
+          "call except the report, and one closing commit of work already staged, is denied.")
 CONTINUE = ("Your parent can continue you with a higher stop line: name in your report what is left undone and what "
             "you would do next.")
 
@@ -29,14 +30,28 @@ class Notice(sl.StopLine):
         self.machine = self.tmp / "machine"
 
     def call(self, used, *later, tool="Bash", agent="abc123", line="100,000"):
+        return self.calls(used, *later, tool=tool, agent=agent, line=line)[0]
+
+    def calls(self, used, *later, tool="Bash", agent="abc123", line="100,000", at_once=1):
+        """`at_once` hook processes started together for one agent, as Claude Code runs parallel tool calls."""
         self.transcript(f"Stop line: {line}\n", *later, sl.usage(0, 0, used, 0))
         d = {"hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": {"command": "ls"},
              "session_id": "sess", "transcript_path": str(self.main), "agent_id": agent,
              "agent_transcript_path": str(self.sub), "cwd": str(self.tmp)}
-        p = subprocess.run([sys.executable, str(sl.HOOK)], input=json.dumps(d), capture_output=True, text=True,
-                           timeout=20, env=dict(os.environ, BAKEHOUSE_MACHINE_DIR=str(self.machine)))
-        self.assertEqual((p.returncode, p.stderr), (0, ""))
-        return p.stdout.strip()
+        env = dict(os.environ, BAKEHOUSE_MACHINE_DIR=str(self.machine))
+        given = self.tmp / "hook-input.json"
+        given.write_text(json.dumps(d))
+        ps = []
+        for _ in range(at_once):  # each reads its input from a file, so all run together, none waits for a pipe
+            with open(given) as stdin:
+                ps.append(subprocess.Popen([sys.executable, str(sl.HOOK)], stdin=stdin, stdout=subprocess.PIPE,
+                                           stderr=subprocess.PIPE, text=True, env=env))
+        outs = []
+        for p in ps:
+            out, err = p.communicate(timeout=20)
+            self.assertEqual((p.returncode, err), (0, ""))
+            outs.append(out.strip())
+        return outs
 
     def notice(self, out):
         self.assertTrue(out, "expected a notice, got no output")
@@ -57,9 +72,21 @@ class Notice(sl.StopLine):
         self.notice(self.call(85_000))
         self.assertEqual(self.call(90_000), "")
 
+    def test_two_calls_at_once_give_one_notice(self):
+        for n in range(30):  # the old rewritten mark gave two notices in about half of the trials of two calls
+            with self.subTest(trial=n):
+                outs = self.calls(85_000, agent=f"par{n}", at_once=6)
+                self.assertEqual(len([o for o in outs if o]), 1, outs)
+
+    def test_a_lowered_line_gives_a_new_notice(self):
+        self.notice(self.call(85_000))
+        lowered = tsm.parent("Stop line: 90,000\n")
+        self.assertIn("of its stop line of 90,000 tokens; 4,000 are left", self.notice(self.call(86_000, lowered)))
+        self.assertEqual(self.call(87_000, lowered), "")
+
     def test_below_80_percent_is_silent_and_spends_no_notice(self):
         self.assertEqual(self.call(79_999), "")
-        self.assertFalse((self.machine / "stop-line-notice" / "abc123").exists())
+        self.assertEqual(list((self.machine / "stop-line-notice").glob("abc123*")), [])
         self.notice(self.call(80_000))
 
     def test_a_raised_line_gives_a_new_notice(self):

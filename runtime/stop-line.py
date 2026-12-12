@@ -29,9 +29,9 @@ What it does, for a tool call made inside a subagent (the input has agent_id):
   4. Below the stop line, from 80% of it, tells the agent once how much is left (BK27): one line of text through
      PreToolUse hookSpecificOutput.additionalContext, with no permissionDecision key, so the call goes on as it
      would have (a permissionDecision "allow" would skip the user's permission prompt). Once per stop line in
-     force: a mark at stop-line-notice/<agent id> in the machine folder, opened with "x" as the closing commit's
-     is, holds the line it was given for, so a raised line gives a new notice. A mark that cannot be written gives
-     no notice. The report tools get none. The denial at the line says the parent can continue the agent.
+     force: one mark per agent and line, stop-line-notice/<agent id>-<line> in the machine folder, opened with "x"
+     as the closing commit's is and never rewritten, so two calls at once give one notice and a raised or lowered
+     line gives a new one. A mark that cannot be written gives no notice. The report tools get none. The denial at the line says the parent can continue the agent.
 
 The check uses the last finished turn, so the turn that crosses the line finishes; the next tool call is the
 first one denied. The main session (no agent_id) is never stopped. Fail-open: any error lets the call through.
@@ -59,7 +59,7 @@ REPORT_TOOLS = ("SubagentHandback", "SendMessage")
 NOTICE_FROM = 0.8
 NOTICE = ("bakehouse stop-line: this agent has used {used:,} of its stop line of {limit:,} tokens; {left:,} are left. "
           "Finish the check in hand, write your record, and send your report before the line; at the line every tool "
-          "call except the report is denied.")
+          "call except the report, and one closing commit of work already staged, is denied.")
 CONTINUE = ("Your parent can continue you with a higher stop line: name in your report what is left undone and what "
             "you would do next.")
 
@@ -229,22 +229,21 @@ def spend_closing_commit(d, repo):
 
 def notice_due(d, limit):
     """Mark that this agent has had its notice for the stop line `limit`; True when it had none for that line yet,
-    False when it had, or the mark cannot be written (BK27: no notice then). The mark holds the line, so a raised
-    or lowered line gives a new notice. Modelled on spend_closing_commit's mark."""
+    False when it had, or the mark cannot be written (BK27: no notice then). One mark per agent and line, opened
+    with "x" and never rewritten: the file's name carries the line, so two hook processes at once never read a
+    half-written mark (BK27 review F1), and a raised or lowered line gives a new notice. Modelled on
+    spend_closing_commit's mark."""
     try:
         sys.path.insert(0, str(Path(__file__).resolve().parent))
         import locator
-        mark = locator.machine_dir(os.environ) / "stop-line-notice" / re.sub(r"[^\w.-]", "_", str(d["agent_id"]))
+        agent = re.sub(r"[^\w.-]", "_", str(d["agent_id"]))
+        mark = locator.machine_dir(os.environ) / "stop-line-notice" / f"{agent}-{limit}"
         mark.parent.mkdir(parents=True, exist_ok=True)
         try:
-            with open(mark, "x", encoding="utf-8") as f:  # "x": a second call finds it
-                f.write(f"{limit}\n")
+            open(mark, "x").close()  # "x": exactly one call creates it; the name holds the line
             return True
         except FileExistsError:
-            if mark.read_text(encoding="utf-8").strip() == str(limit):
-                return False
-            mark.write_text(f"{limit}\n", encoding="utf-8")
-            return True
+            return False
     except (OSError, KeyError, ImportError):
         return False
 
