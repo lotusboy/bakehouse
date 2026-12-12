@@ -284,8 +284,9 @@ Find where this work order stands before doing anything else. Run `git fetch` fi
    into the owner's message as it is.
    - **look-around**: before the owner's go, give the `step-back` skill's helicopter view of the area
      in a few lines, and a Seesaw read: which layer owns the cause (the area, what feeds it, what reads
-     it). Then dispatch one architect check of the area (RESTRUCTURE or REDESIGN, the mode named; about
-     30k tokens; `spend.sh record --kind architect --task {id}`). With its report, the owner gets three
+     it). Then dispatch one architect check of the area (RESTRUCTURE or REDESIGN, the mode named; its
+     size: the architect row of `spend.sh report`, spend per agent by kind;
+     `spend.sh record --kind architect --task {id}`). With its report, the owner gets three
      options: go as written; go with a minimal change marked `shortcut:` because a redesign is decided;
      or redesign first (a refactor work order, and this one is held or becomes one of its stages). The
      step 4.2 check on an architecture decision then applies. When the reasons include `look-covered`,

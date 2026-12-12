@@ -167,9 +167,10 @@ model for that one dispatch, and only with the owner's yes.
   route drops the review, the prediction and its seal, or the close checks.
 - **Check the altitude before a fix round.** The reviewer gives each finding its reach and its layer.
   1. A finding whose layer is not the work order's owning layer, or that says two places own one rule,
-     may belong a layer up. Before any fix round, dispatch a short architect check of that layer (about
-     30k tokens), recorded as an architect run (`spend.sh record --kind architect --task <id>`). Its
-     answer decides: a fix in this work order, or a new work order for the owning layer.
+     may belong a layer up. Before any fix round, dispatch a short architect check of that layer (its size:
+     the architect row of `spend.sh report`, spend per agent by kind), recorded as an architect run
+     (`spend.sh record --kind architect --task <id>`). Its answer decides: a fix in this work order, or a
+     new work order for the owning layer.
   2. An ANDON or P1 finding is fixed whatever its reach. A P2 or P3 finding with reach 0, in code the
      work order did not change, goes into a new work order, logged in the tracker at once with the
      finding. It gets no fix round here, and it is never dropped.
@@ -354,7 +355,9 @@ them, and each tool's header comment is its full reference.
   update; if it is off 10 by more than a quarter, use the new figure and say so. The spend record still
   takes the harness's figure. This holds until the platform shows an agent its own spend.
 - **Put the stop line in the dispatch prompt.** Write it as a line of its own in the Agent call's
-  prompt, `Stop line: <tokens>`, as well as in the brief. bakehouse's stop-line hook reads the agent's
+  prompt, `Stop line: <tokens>`, as well as in the brief. Size it as a backstop above the role's highest
+  measured spend, the highest in its kind's row of `spend.sh report` (spend per agent by kind), not at the
+  dispatch's predicted size; the wave ceiling stays the spend limit. bakehouse's stop-line hook reads the agent's
   real spend from its transcript, and from the stop line on it denies the agent's tool calls, except the
   ones that send its report, and tells it to send its findings now. A stop line only in a brief file is not
   seen by the hook. The agent sees its spend only once, in the stop-line hook's notice at about 80% of its
