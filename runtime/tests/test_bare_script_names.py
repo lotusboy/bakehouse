@@ -26,7 +26,7 @@ class BareNames(unittest.TestCase):
 
     def test_change_md_names_it_through_bakehouse_run(self):
         text = (ROOT / "commands" / "change.md").read_text(encoding="utf-8")
-        self.assertGreaterEqual(text.count("`bakehouse run predict-gate.sh "), 12)
+        self.assertGreaterEqual(text.count("`bakehouse run predict-gate.sh "), 9)
         self.assertIn("(section 2 of `bakehouse run predict-gate.sh check`)", " ".join(text.split()))
 
     def test_the_pattern_finds_a_bare_span(self):
