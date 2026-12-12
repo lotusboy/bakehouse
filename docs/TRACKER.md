@@ -523,3 +523,4 @@ mode: fast, bakehouse's profile (d20261210-bbda92), as BK25 to BK27.
 route: look-around (bakehouse door --task BK28, 2026-12-12): BK27 reached fix round 2 in the same files; an architect check of the turn-cap measurement, the report's placement and the released tests the prompt edits move comes before the engineer.
 BASE: d01397d
 record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-12-BK28-step1-review
+go: the owner's go on this work order in fast mode, 2026-12-12 (d20261212-0510eb); spend wave BK28, ceiling 500,000 tokens; stop lines architect 130,000, engineer 340,000, reviewer 190,000.
