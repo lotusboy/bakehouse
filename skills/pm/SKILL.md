@@ -296,7 +296,7 @@ them, and each tool's header comment is its full reference.
   a question that is not grounded (written in after a rushed heuristic was put to the owner as fact):
   `--read <file>` names a source the PM opened itself — raw document, product data or code, never an
   agent's report — with `--read-what` saying which rows or lines; a guess word (probably, should,
-  infer, pattern, works it out…) must be labelled `guess:` in the question; the ask that opens fix round N
+  infer, works it out…) must be labelled `guess:` in the question; the ask that opens fix round N
   gives `--task` and `--fix-round N`, and round 2 or later needs `--rechecked`, what the PM re-checked at the source
   first, because a second round means the design may be wrong; and a fix round gives `--upstream`,
   what feeds the failing step and what the PM saw when it looked there (Seesaw,
