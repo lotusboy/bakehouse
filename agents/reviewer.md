@@ -54,8 +54,8 @@ brief: exactly the predicted moves, and the work order's need met. Test every ha
   each one that passes, with the exact reorder or edit.
 - Perform mutations yourself: the engineer's, and your own, until each check the change adds or
   claims, and each changed condition, comparison or constant an output depends on, has been attacked
-  at least once. Write your
-  mutants and those as a JSON list of `{id, file, find, replace, note}` and run them through
+  at least once. Write all of
+  them (the engineer's and your own) as a JSON list of `{id, file, find, replace, note}` and run them through
   `${CLAUDE_PLUGIN_ROOT}/runtime/mutate.sh --mutants <list> --record <your run directory> --round <your
   round>` (docs/PROJECT-TEAM.md, "The mutation runner"): it plants each in a clean copy of the
   commit, runs the tests the binding names, and writes the rows. Do not write your own harness. A
