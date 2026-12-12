@@ -65,5 +65,18 @@ class SealsWrittenOnce(unittest.TestCase):
         self.assertIn("**Sealing: the evidence close will judge.**", read("docs/PREDICT-GATE.md"))
 
 
+class NoHistoryNotes(unittest.TestCase):
+    """(4) History notes in the PM skill's rule sentences are shortened to their reason."""
+
+    def test_the_pm_skill_keeps_the_reasons_not_the_history(self):
+        pm = flat("skills/pm/SKILL.md")
+        for note in ("written in after", "written into the tool after", "(BK2:", "planted faults"):
+            self.assertNotIn(note, pm)
+        for reason in ("so a rushed heuristic does not reach the owner as fact",
+                       "(Seesaw: a symptom patched downstream comes back)",
+                       "so a change does not find its edge cases one review round at a time"):
+            self.assertIn(reason, pm)
+
+
 if __name__ == "__main__":
     unittest.main()

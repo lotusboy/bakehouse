@@ -149,9 +149,8 @@ model for that one dispatch, and only with the owner's yes.
 - **Turn a repeated routine into code that stops on failure.** A routine the PM has done by hand twice,
   or a step that slipped once, is never left to memory: propose to the owner a script or hook that runs it
   and stops at the first failure, with its cost and why it is safe to run. The same holds for routing
-  events: who is told, and when. (BK2: on 2026-12-05 a history scan printed a hit and the push after it
-  went on, and a commit without its attribution line was caught only by hand; both steps were retyped
-  from the PM's memory. One script the same day refused all 4 planted faults.)
+  events: who is told, and when. (A step retyped from memory slips: a push
+  can go on after a scan's hit, and a commit can lose its attribution line.)
 - **Triage every review finding.** An ANDON or P1 finding is fixed before the pull request. P2 and P3
   findings are fixed when they are real; a cosmetic one is named and skipped. A defect declared as a
   known issue is still a defect. A finding in a new feature is judged by its reach once the feature is
@@ -299,19 +298,19 @@ them, and each tool's header comment is its full reference.
   question, record it with `bakehouse run decision.sh ask` (the question as sent, the options, the
   recommendation, a confidence between 0 and 1, and a one-line pointer to the evidence), with
   `--confidence-why` and `--proper-fix` for the two lines under the recommendation (§6, "A short core"). The tool refuses
-  a question that is not grounded (written in after a rushed heuristic was put to the owner as fact):
+  a question that is not grounded, so a rushed heuristic does not reach the owner as fact:
   `--read <file>` names a source the PM opened itself — raw document, product data or code, never an
   agent's report — with `--read-what` saying which rows or lines; a guess word (probably, should,
   infer, works it out…) must be labelled `guess:` in the question; the ask that opens fix round N
   gives `--task` and `--fix-round N`, and round 2 or later needs `--rechecked`, what the PM re-checked at the source
   first, because a second round means the design may be wrong; and a fix round gives `--upstream`,
-  what feeds the failing step and what the PM saw when it looked there (Seesaw,
-  written into the tool after the PM patched a symptom twice). The tool never refuses a question
+  what feeds the failing step and what the PM saw when it looked there (Seesaw:
+  a symptom patched downstream comes back). The tool never refuses a question
   inside a fix round for having no `--fix-round`: it records the question inside the work order's
   current round with one note, and it refuses a round number already used. From fix round 3 of a task — or a
   second fix round asked after two earlier ones — the tool refuses without `--stepped-back`, a
   one-line summary of the step-back done first (the `step-back` skill's helicopter view); `spend.sh record --kind architect` refuses a second architect run for the same
-  task without it (written in after a change found its edge cases one review round at a time).
+  task without it, so a change does not find its edge cases one review round at a time.
   A question that proposes a code change on a task (a fix or a design change) gives `--change` (a fix
   round implies it), with `--layer in|out` (the change's layer against the work order's owning layer),
   `--owners N` (how many places own the rule it touches) and `--area <name>` (the module or data shape
