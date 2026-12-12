@@ -676,22 +676,24 @@ def work_orders(events, asks):
     tokens (each agent's latest row, agents(), so a continued agent's total counts once), its agents by kind (count
     and tokens), its highest fix round and its asks, from the spend ledger's events and the decision ledger's ask rows
     (BK28: the figures the audit's before-and-after plan compares). An ask the PM decided itself (`autonomous`) is not
-    the owner's and is not counted. A task is matched without regard to case, as decision.sh matches it."""
+    the owner's and is not counted. A task is matched without regard to case, as decision.sh matches it. A work
+    order's first time is its earliest stamp that reads as a time (decision.stamp_time); one with none sorts last."""
+    import decision
     out = {}
 
     def order(task, ts):
-        o = out.setdefault(task.lower(), {"task": task, "first": ts, "tokens": 0, "kinds": {}, "fixRound": 0,
+        o = out.setdefault(task.lower(), {"task": task, "first": None, "tokens": 0, "kinds": {}, "fixRound": 0,
                                           "asks": 0})
-        # shortcut: the first stamp is compared as text, right while one project's stamps share a zone; parse them
-        # (decision.stamp_time) when a ledger mixes zones
-        o["first"] = min(o["first"], ts)
+        t = decision.stamp_time(ts)
+        if t is not None and (o["first"] is None or t < o["first"]):
+            o["first"] = t
         return o
 
     for r in agents(events):
         if not r.get("task"):
             continue
         n = r["tokens"] if isinstance(r.get("tokens"), int) and not isinstance(r["tokens"], bool) else 0
-        o = order(str(r["task"]), str(r.get("ts", "")))
+        o = order(str(r["task"]), r.get("ts"))
         k = o["kinds"].setdefault(str(r.get("kind")), {"agents": 0, "tokens": 0})
         o["tokens"] += n
         k["agents"] += 1
@@ -699,12 +701,12 @@ def work_orders(events, asks):
     for d in asks:
         if not d.get("task") or d.get("autonomous"):
             continue
-        o = order(str(d["task"]), str(d.get("ts", "")))
+        o = order(str(d["task"]), d.get("ts"))
         o["asks"] += 1
         fr = d.get("fixRound")
         if isinstance(fr, int) and not isinstance(fr, bool) and fr > o["fixRound"]:
             o["fixRound"] = fr
-    return sorted(out.values(), key=lambda o: o["first"])
+    return sorted(out.values(), key=lambda o: (o["first"] is None, o["first"].timestamp() if o["first"] else 0))
 
 
 def cmd_orders(a):
@@ -712,7 +714,9 @@ def cmd_orders(a):
     label = name_of(project)
     import decision
     asks = [d["ask"] for d in decision.decisions(project)[0].values()]
-    rows = [o for o in work_orders(read_events(project), asks) if not a.since or o["first"][:10] >= a.since]
+    # an order with no stamp that reads as a time cannot be dated, so --since keeps it
+    rows = [o for o in work_orders(read_events(project), asks)
+            if not a.since or o["first"] is None or o["first"].date().isoformat() >= a.since]
     if a.json:
         print(json.dumps({"stream": label, "since": a.since,
                           "orders": [{k: v for k, v in o.items() if k != "first"} for o in rows]},

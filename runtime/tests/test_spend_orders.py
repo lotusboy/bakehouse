@@ -86,6 +86,26 @@ class Orders(ttr.Fixture):
         self.assertEqual(self.orders("--since", "2026-12-07"), "repo: no work order has an agent row or an ask since "
                                                                "2026-12-07\n")
 
+    def test_work_orders_are_listed_by_their_first_time_not_by_ledger_order(self):
+        # fix round 1 F11 (d20261212-b03ab8): BK20's ask is written after every agent row but is the earliest stamp
+        asks = self.ASKS + (("2026-11-30T09:00:00+00:00", "d20261130-000008", "BK20", None, {}),)
+        self.ledgers(self.AGENTS, asks)
+        self.assertEqual([o["task"] for o in json.loads(self.orders("--json"))["orders"]],
+                         ["BK20", "BK25", "BK27", "BK28"])
+
+    def test_a_stamp_that_is_not_a_time_never_dates_a_work_order(self):
+        # fix round 1 F9 (d20261212-b03ab8): an agent row's integer stamp (a hand edit; the decision reader already
+        # skips such an ask) does not move BK27's first day, and BK29, whose one row has no stamp, sorts last and is
+        # kept by --since (as text, "" sorted first and was never kept)
+        self.ledgers(self.AGENTS + ((20261201, "e7", "engineer", "BK27", 1_000),), self.ASKS)
+        with (self.records / "spend/ledger.jsonl").open("a") as f:
+            f.write(json.dumps({"event": "agent", "agent": "e8", "label": "x", "tokens": 2_000, "wave": None,
+                                "kind": "engineer", "source": "harness", "task": "BK29"}) + "\n")
+        self.assertEqual([o["task"] for o in json.loads(self.orders("--json"))["orders"]],
+                         ["BK25", "BK27", "BK28", "BK29"])
+        self.assertEqual([o["task"] for o in json.loads(self.orders("--since", "2026-12-05", "--json"))["orders"]],
+                         ["BK27", "BK28", "BK29"])
+
     def test_an_empty_ledger_says_so(self):
         self.assertEqual(self.orders(), "repo: no work order has an agent row or an ask\n")
 
