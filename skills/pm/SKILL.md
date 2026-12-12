@@ -71,6 +71,11 @@ PM checks it before it reaches the owner.
 - what the agent must not do (commit, push, start further agents);
 - the shape of the report.
 
+Steps, amendments and exact wording that a brief adds serve the goal; they are the PM's or the owner's
+best guess at how to meet it. Say so in the brief, and state an amendment as the outcome it is meant
+to reach. Then an agent that finds the wording would break the goal stops and reports both, instead of
+building the wording.
+
 **A brief for new or changed code also carries two rules.** An agent told only "keep it simple"
 decides for itself what simple means, so the brief says it.
 
