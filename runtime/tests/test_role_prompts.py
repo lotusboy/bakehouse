@@ -69,15 +69,21 @@ class TestRecordsAndLanes(unittest.TestCase):
         self.refactor = (RUNTIME.parent / "commands" / "refactor.md").read_text()
 
     def test_m6_the_pm_commits_the_records_after_each_close_and_before_the_session_ends(self):
+        # BK28 (d20261212-289d91, d20261212-f9a4e6): the PM commits by path, as every other file says
         b = bullet(self.pm, "The records folder is always committed: after each close, and before the session ends.")
-        self.assertIn("`git -C <records> add -A -- . ':!ops/events.jsonl' ':!ops/events' && { git -C <records> diff "
-                      "--cached --quiet || git -C <records> commit -m \"<work order or 'records'>: records\"; }`", b)
-        self.assertEqual(self.pm.count("git -C <records> add -A"), 1)
+        self.assertIn("`bakehouse record commit <the run folder> -m \"<work order>: records\"` in records mode", b)
+        self.assertIn("`git -C <records> status --short --untracked-files=all -- . ':!ops'`", b)
+        self.assertIn("`git -C <records> add -- <each path it lists> && git -C <records> commit -m \"<work order or "
+                      "'records'>: records\" -- <each path it lists>`", b)
+        self.assertIn("Never `git add -A`: other sessions may have writes in flight.", b)
+        self.assertEqual(self.pm.count("add -A"), 1)
 
     def test_p2_2_the_records_commit_stages_everything_but_the_ops_ledger(self):
-        # S16 fix2 P2-2: the seal anchors commit the ops ledger themselves, by path; the PM's add leaves it alone
+        # S16 fix2 P2-2: the seal anchors commit the ops ledger themselves, by path; the PM's commit leaves it alone.
+        # BK28: the status command lists each other changed file by its own path, and only those are committed
         b = bullet(self.pm, "The records folder is always committed: after each close, and before the session ends.")
-        add = b.split("`git -C <records> add", 1)[1].split(" && ", 1)[0]
+        status = b.split("`git -C <records> status", 1)[1].split("`", 1)[0]
+        add = b.split("`git -C <records> add", 1)[1].split("`", 1)[0]
         with tempfile.TemporaryDirectory() as t:
             rec = Path(t)
             env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": t, "GIT_CONFIG_NOSYSTEM": "1",
@@ -87,9 +93,14 @@ class TestRecordsAndLanes(unittest.TestCase):
                       "spend/ledger/alpha.jsonl"):
                 (rec / f).parent.mkdir(parents=True, exist_ok=True)
                 (rec / f).write_text("{}\n")
+            listed = subprocess.run(f"git -C {shlex.quote(t)} status{status}", shell=True, check=True, env=env,
+                                    capture_output=True, text=True).stdout.splitlines()
+            paths = [line[3:] for line in listed]
+            add = add.split(" && ", 1)[0].replace("<each path it lists>", " ".join(map(shlex.quote, paths)))
             subprocess.run(f"git -C {shlex.quote(t)} add{add}", shell=True, check=True, env=env)
             staged = subprocess.run(["git", "-C", t, "diff", "--cached", "--name-only"], capture_output=True,
                                     text=True, check=True, env=env).stdout.split()
+        self.assertEqual(sorted(paths), ["decisions/ledger.jsonl", "spend/ledger.jsonl", "spend/ledger/alpha.jsonl"])
         self.assertEqual(staged, ["decisions/ledger.jsonl", "spend/ledger.jsonl", "spend/ledger/alpha.jsonl"])
 
     def test_m7_the_lane_variables_are_named_where_lanes_are_set(self):

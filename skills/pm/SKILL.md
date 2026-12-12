@@ -282,11 +282,15 @@ them, and each tool's header comment is its full reference.
 
 - **The records folder is always committed: after each close, and before the session ends.** The tools
   write the records but commit only the ops ledger's seal anchors and close lines, and, in records format 2, the
-  decision and spend lines (each tool commits its own writer file and syncs), so the PM commits the records worktree
-  (`bakehouse status` names it), as the session committed its notes folder before, leaving the ops ledger to
-  the seal anchors, and committing only when something is staged (the tools may have committed everything already):
-  `git -C <records> add -A -- . ':!ops/events.jsonl' ':!ops/events' && { git -C <records> diff --cached --quiet ||
-  git -C <records> commit -m "<work order or 'records'>: records"; }`. Then run `bakehouse sync`: in records format 2 it pushes the records to the
+  decision and spend lines (each tool commits its own writer file and syncs), so the PM commits the rest of the
+  records worktree (`bakehouse status` names it) by path, leaving `ops/` to the seal anchors. First the work
+  order's run folder: `bakehouse record commit <the run folder> -m "<work order>: records"` in records mode (in tree
+  mode, git by path: `git add -- <the run folder>`, then `git commit -m "<work order>: records" -- <the run folder>`).
+  Then list what is left: `git -C <records> status --short --untracked-files=all -- . ':!ops'`. Commit each file
+  it lists by its own path: `git -C <records> add -- <each path it lists> && git -C <records> commit -m "<work
+  order or 'records'>: records" -- <each path it lists>`. When it lists nothing, the tools have committed
+  everything already: make no commit. Never `git add -A`: other sessions may have writes in flight. Then run
+  `bakehouse sync`: in records format 2 it pushes the records to the
   other machines and pulls theirs; a line starting `bakehouse sync:` says why it could not, and the commit stays
   local. A record left uncommitted is lost to a `git clean` or a move.
 - **A lane's commands carry its lane and its work order.** Where work runs in lanes, set

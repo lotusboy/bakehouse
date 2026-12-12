@@ -228,11 +228,11 @@
    "id": "pm-24",
    "file": "skills/pm/SKILL.md",
    "sentences": [
-    "- **The records folder is always committed: after each close, and before the session ends.** The tools write the records but commit only the ops ledger's seal anchors and close lines, and, in records format 2, the decision and spend lines (each tool commits its own writer file and syncs), so the PM commits the records worktree (`bakehouse status` names it), as the session committed its notes folder before, leaving the ops ledger to the seal anchors, and committing only when something is staged (the tools may have committed everything already): `git -C <records> add -A -- ."
+    "- **The records folder is always committed: after each close, and before the session ends.** The tools write the records but commit only the ops ledger's seal anchors and close lines, and, in records format 2, the decision and spend lines (each tool commits its own writer file and syncs), so the PM commits the rest of the records worktree (`bakehouse status` names it) by path, leaving `ops/` to the seal anchors."
    ],
    "enforcer": "prompt",
    "proof": "prompt only: no tool, hook or review brief checks it",
-   "note": "S16 M6: only seal anchors commit in the records worktree; 0.12.0: decision and spend lines commit themselves in records format 2; S16 fix2 P2-2: the PM's add leaves out the ops ledger, which the anchors commit by path (the census ends this sentence at the pathspec `.`)"
+   "note": "S16 M6: only seal anchors commit in the records worktree; 0.12.0: decision and spend lines commit themselves in records format 2; S16 fix2 P2-2: the PM's add leaves out the ops ledger, which the anchors commit by path (the census ends this sentence at the pathspec `.`); BK28 (d20261212-289d91): the PM commits by path, the run folder through bakehouse record commit, then each file git status lists outside ops/"
   },
   {
    "id": "pm-25",
@@ -2114,6 +2114,16 @@
    "enforcer": "prompt",
    "proof": "prompt only: no tool, hook or review brief checks it",
    "note": "BK2 (built in BK25): the PM's own routines become code that stops on failure; test_pm_routines states it"
+  },
+  {
+   "id": "pm-37",
+   "file": "skills/pm/SKILL.md",
+   "sentences": [
+    "Never `git add -A`: other sessions may have writes in flight."
+   ],
+   "enforcer": "prompt",
+   "proof": "prompt only: no tool, hook or review brief checks it",
+   "note": "BK28 (d20261212-289d91): the PM's records commit keeps the rule change.md, refactor.md and health.md state"
   },
   {
    "id": "bakehouse-change-85",

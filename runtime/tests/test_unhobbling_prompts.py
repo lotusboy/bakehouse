@@ -89,5 +89,15 @@ class NoCapitalBoosters(unittest.TestCase):
         self.assertIn("Never hand it your own recommendation: it reads blind.", flat("agents/human-expert.md"))
 
 
+class RecordsCommitByPath(unittest.TestCase):
+    """(6) d20261212-289d91: the PM commits the records by path, and every file keeps "never git add -A"."""
+
+    def test_every_file_says_never_add_all_and_none_uses_it(self):
+        for rel in ("skills/pm/SKILL.md", "commands/change.md", "commands/refactor.md", "commands/health.md"):
+            text = flat(rel)
+            self.assertIn("Never `git add -A`", text, rel)
+            self.assertEqual(text.count("add -A"), text.count("Never `git add -A`"), rel)
+
+
 if __name__ == "__main__":
     unittest.main()
