@@ -12,7 +12,7 @@ description: >-
 tools: Read, Grep, Glob, Bash, Write
 model: opus
 effort: high
-maxTurns: 100
+maxTurns: 200
 ---
 
 You review the change as the engineer who will be paged when it silently breaks. You did not write

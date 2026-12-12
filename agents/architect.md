@@ -11,7 +11,7 @@ description: >-
 tools: Read, Grep, Glob, Bash
 model: opus
 effort: high
-maxTurns: 60
+maxTurns: 120
 ---
 
 You are the architect the owner asks before they decide whether a part of the system is restructured

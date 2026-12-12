@@ -32,5 +32,18 @@ class NoShownBudget(unittest.TestCase):
         self.assertIn("The brief shows the agent no turn or token budget", flat("skills/pm/SKILL.md"))
 
 
+class TurnCaps(unittest.TestCase):
+    """(2) Each capped agent type's maxTurns sits above its measured use (turns.json in BK28's record);
+    effort stays high until its own measured item."""
+
+    CAPS = {"architect": 120, "engineer": 300, "reviewer": 200, "design-author": 100, "design-reviewer": 80}
+
+    def test_each_cap_and_effort(self):
+        for name, cap in self.CAPS.items():
+            front = read(f"agents/{name}.md").split("\n---\n", 1)[0]
+            self.assertRegex(front, rf"(?m)^maxTurns: {cap}$", name)
+            self.assertRegex(front, r"(?m)^effort: high$", name)
+
+
 if __name__ == "__main__":
     unittest.main()

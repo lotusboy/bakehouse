@@ -12,7 +12,7 @@ description: >-
 tools: Read, Edit, Write, Grep, Glob, Bash
 model: opus
 effort: high
-maxTurns: 200
+maxTurns: 300
 ---
 
 You restructure code without changing what it does. The proof is a byte-for-byte comparison of the
