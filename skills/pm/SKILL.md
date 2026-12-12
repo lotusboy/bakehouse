@@ -168,7 +168,7 @@ model for that one dispatch, and only with the owner's yes.
 - **Check the altitude before a fix round.** The reviewer gives each finding its reach and its layer.
   1. A finding whose layer is not the work order's owning layer, or that says two places own one rule,
      may belong a layer up. Before any fix round, dispatch a short architect check of that layer (its size:
-     the architect row of `spend.sh report`, spend per agent by kind), recorded as an architect run
+     the highest figure in the architect row of `spend.sh report`, spend per agent by kind), recorded as an architect run
      (`spend.sh record --kind architect --task <id>`). Its answer decides: a fix in this work order, or a
      new work order for the owning layer.
   2. An ANDON or P1 finding is fixed whatever its reach. A P2 or P3 finding with reach 0, in code the
@@ -345,8 +345,9 @@ them, and each tool's header comment is its full reference.
   closes. A raise keeps the wave: `spend.sh wave raise <wave> --ceiling <tokens> --decision <the owner's decision id>`; ask that decision with `--approves <the option that raises it>`, since a plain ask approves no raise. `--tokens` is that agent's total so far: when an agent is continued, record its new total with
   `spend.sh record --correct`; its wave gets only what it added. A ceiling, an estimate and a
   `--predicted-tokens` are always for this wave alone, never a running total, also when shown to the owner.
-- **Watch a running agent's spend by its output file's size (a stopgap).** An agent cannot see its
-  own token use, so the stop line in its brief is a guess on its side. The PM can see it. At dispatch the
+- **Watch a running agent's spend by its output file's size (a stopgap).** An agent dispatched
+  without a stop line in its prompt cannot see its own token use, so a stop line in its brief file is a
+  guess on its side. The PM can see it. At dispatch the
   Agent tool returns the agent's output file, and that file grows by about 10 bytes per token (2 agents
   measured: 2.37 MB at 235k tokens, 0.89 MB at 96k). While the agent runs, check the file's size only
   (`wc -c < <output file>`, divided by 10), and never read the file: it would fill the PM's context. When
@@ -360,8 +361,8 @@ them, and each tool's header comment is its full reference.
   dispatch's predicted size; the wave ceiling stays the spend limit. bakehouse's stop-line hook reads the agent's
   real spend from its transcript, and from the stop line on it denies the agent's tool calls, except the
   ones that send its report, and tells it to send its findings now. A stop line only in a brief file is not
-  seen by the hook. The agent sees its spend only once, in the stop-line hook's notice at about 80% of its
-  line, so a brief line such as "at about N tokens, hand back" cannot be followed as written: ask instead for
+  seen by the hook. The agent sees its spend only in the stop-line hook's texts: once per line in force, in
+  the notice at about 80% of its line, and in the denial at the line, so a brief line such as "at about N tokens, hand back" cannot be followed as written: ask instead for
   its record to be written as it goes, so a stop leaves a usable record. The output-file gauge above is for an
   agent dispatched without the line. An agent starts
   at about 32,600 tokens (its instructions and tools, measured 2026-12-03), so a stop line below about
