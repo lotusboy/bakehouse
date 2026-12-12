@@ -27,6 +27,25 @@ class NoShownBudget(unittest.TestCase):
             for shown in ("[PM: tokens]", "[PM: turns]", "Leave 15 turns", "token budget.", "turn budget."):
                 self.assertNotIn(shown, text, f"{rel} still shows an agent a budget: {shown}")
 
+    FIGURE = re.compile(r"(?i)\b\d[\d,.]*\s*k?\s+(?:tokens|turns)\b|\b(?:tokens|turns)\s*:\s*\d|\bbudget\b")
+
+    def test_no_brief_template_and_no_agent_shows_a_figure_or_a_budget(self):
+        # fix round 1 F10 (d20261212-b03ab8): any figure of tokens or turns, and the word budget, not only the old fields
+        for rel in ("commands/change.md", "commands/refactor.md"):
+            text = read(rel)
+            templates = text[text.index("## Brief templates"):]
+            self.assertIsNone(self.FIGURE.search(templates), rel)
+        for agent in sorted((ROOT / "agents").glob("*.md")):
+            self.assertIsNone(self.FIGURE.search(agent.read_text(encoding="utf-8")), agent.name)
+
+    def test_the_pm_skill_puts_no_prediction_in_a_prompt(self):
+        # fix round 1 F3 (d20261212-b03ab8): the PM states its prediction to the owner; the hook code is unchanged
+        pm = flat("skills/pm/SKILL.md")
+        self.assertNotIn("Predicted tokens", pm)
+        self.assertIn("State the dispatch's predicted size to the owner, in the one-line cost statement, and not in "
+                      "the prompt or the brief: the agent would read it as a budget.", pm)
+        self.assertNotRegex(pm, r"(?i)\b(?:cap|budget|limit)\b[^.]{0,40}\bin the brief\b")
+
     def test_the_pm_skill_no_longer_puts_the_cap_in_the_brief(self):
         self.assertNotIn("put that cap, not a larger number, in the brief", flat("skills/pm/SKILL.md"))
         self.assertIn("The brief shows the agent no turn or token budget", flat("skills/pm/SKILL.md"))

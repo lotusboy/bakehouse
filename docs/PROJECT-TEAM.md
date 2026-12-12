@@ -1497,7 +1497,8 @@ with a higher stop line, and asks the agent to name in its report what is left u
   before (a `SPEND_TS` backfill does not print it). At a dispatch, when the role has a measured median, or
   the prompt has a line of its own `Predicted tokens: <tokens>`, the note compares the stop line with that
   median (else 32,600) plus the predicted tokens (else 30,000) and names both figures. With neither, the note
-  is the one above.
+  is the one above. The PM's prompts carry no `Predicted tokens:` line: an agent reads a figure in its
+  prompt as a budget, so the PM states its prediction to the owner instead.
 
 ### Why the confidence, and whether it is the proper fix
 

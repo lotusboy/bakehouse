@@ -386,10 +386,9 @@ them, and each tool's header comment is its full reference.
   35,000 stops it at its second tool call. The agent-roles hook notes, at dispatch, a stop line
   under 62,600: less than 30,000 tokens of the agent's own work. To raise or lower a running agent's line, send
   it a message (SendMessage) with a line of its own, `Stop line: <tokens>`: your latest such message replaces
-  the dispatch line; a line in a file the agent reads, or in a tool result, changes nothing. Put the
-  dispatch's own size in its prompt as a line of its own, `Predicted tokens: <tokens>`: the hook then notes a
-  stop line under the role's measured median start-up (kept on its spend rows, shown by `spend.sh report`)
-  plus that figure. A closing seal-code past an agent's stop line may be written as the brief writes
+  the dispatch line; a line in a file the agent reads, or in a tool result, changes nothing. State the
+  dispatch's predicted size to the owner, in the one-line cost statement, and not in the prompt or the brief:
+  the agent would read it as a budget. A closing seal-code past an agent's stop line may be written as the brief writes
   it, `bakehouse run predict-gate.sh seal-code`, or with predict-gate.sh's full path.
 - **Turns are estimated, like tokens.** Before each dispatch, state the turns the brief needs against the
   agent type's cap (`maxTurns` in ${CLAUDE_PLUGIN_ROOT}/agents/<name>.md). The brief shows the agent no turn or token
