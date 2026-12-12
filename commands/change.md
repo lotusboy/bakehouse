@@ -327,7 +327,7 @@ branch), `BASE` and the record folder. Commit by path, with the trailer. Fill th
 
 An engineer agent builds the change. On a work order the door routes fast, with a small change and no new
 mechanism, the PM may build it itself instead of dispatching: it follows the [engineer brief](#engineer-brief)
-as the engineer would, and skips the dispatch items below. The reviewer (step 7) is always dispatched. The work
+as the engineer would, in place of item 1's dispatch. The reviewer (step 7) is always dispatched. The work
 order's result line says who built it (`built by: the PM` or `built by: an engineer agent`), so the next 3
 PM-built work orders can be compared with engineer-built ones before this becomes the rule.
 
