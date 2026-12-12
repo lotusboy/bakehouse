@@ -179,6 +179,13 @@ class DispatchRule(unittest.TestCase):
         self.assertNotIn("On look-around, wait for the owner's go", change)
         self.assertEqual(change.count("The owner's go at step 4.3 covers it on every route"), 2)
 
+    def test_the_getting_started_guide_states_the_same_rule(self):
+        # fix round 1 F4 (d20261212-b03ab8)
+        guide = flat("docs/GETTING-STARTED.md")
+        self.assertIn(self.S1, guide)
+        self.assertIn(self.S2.replace("The owner's go", "Your go"), guide)
+        self.assertNotIn("states a token estimate and waits for your go", guide)
+
 
 class FixRound1Pointers(unittest.TestCase):
     """Fix round 1 (d20261212-b03ab8): F5, the engineer brief's Tracker line asks who built it; F6, step 6.1 points to
@@ -198,10 +205,3 @@ class FixRound1Pointers(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-
-    def test_the_getting_started_guide_states_the_same_rule(self):
-        # fix round 1 F4 (d20261212-b03ab8)
-        guide = flat("docs/GETTING-STARTED.md")
-        self.assertIn(self.S1, guide)
-        self.assertIn(self.S2.replace("The owner's go", "Your go"), guide)
-        self.assertNotIn("states a token estimate and waits for your go", guide)
