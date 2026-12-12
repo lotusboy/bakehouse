@@ -1435,7 +1435,18 @@ the agent finishes. When the dispatch prompt has a line `Stop line: <tokens>` (`
 then a space or the line's end) and that total is at or past it, the tool call is denied. Other forms
 (`1.5k`, `120.000`, `90 000`, `**Stop line:** 90,000`) are not read as a number, and the agent-roles hook
 says so at the dispatch (0.18.36). The reason gives both figures and tells the agent
-to send its findings so far, and to say what is left undone.
+to send its findings so far, and to say what is left undone. It also says the agent's parent can continue it
+with a higher stop line, and asks the agent to name in its report what is left undone and what it would do next
+(BK27).
+
+- Before the line, from 80% of it, the hook tells the agent once how much is left (BK27): one line of text
+  through PreToolUse `hookSpecificOutput.additionalContext`, with no `permissionDecision` key, so the call goes
+  on as it would have (an `allow` would skip the user's permission prompt). The notice gives the tokens used,
+  the line and what is left, and asks the agent to finish the check in hand, write its record and send its
+  report before the line. It comes once per stop line in force: a marker in the machine folder, under
+  `stop-line-notice/<agent id>`, holds the line it was given for, so a raised line gives a new notice. A marker
+  that cannot be written gives no notice. The report tools get none. That a dispatched agent receives the text
+  is read from the harness's PreToolUse schema (Claude Code 2.1.330), not yet seen live.
 
 - The tools that send a report, SubagentHandback and SendMessage, are let through past the stop line
   (0.18.17). 0.18.16 denied them too, and a stopped background agent's report was lost.
