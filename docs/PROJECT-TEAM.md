@@ -2037,8 +2037,19 @@ For whoever adds a tool or changes one.
   branch is only as current as its last pull, so a work order closed elsewhere and not yet pulled is not seen.
 - The locator's git calls have no timeout of their own: a records folder on a stalled mount makes session
   start wait until the harness's hook timeout.
-- There is one git-hook launcher per machine. Every session start points it at that session's plugin
-  root, so two projects on different plugin versions point it at each other in turn.
+- Each clone has its own git-hook launcher, `bakehouse/git-hook` in its common git folder: a linked worktree and
+  the records worktree share their main clone's; a lane clone has its own. `bakehouse setup` writes it with its
+  own plugin root. A session start works on its own project's launcher only. It moves the target only when the
+  target is gone, or is an older version folder beside the session's own plugin root (versions compared as
+  numbers). It leaves an equal or newer version, a local copy chosen with `bakehouse setup`, and a version it
+  cannot read; `bakehouse setup` moves those. A session start also moves over hooks bakehouse wrote that exec
+  another path (the machine folder's launcher, or a moved or copied clone's old one); it keeps an existing
+  launcher's target. Under `core.hooksPath` nothing is moved over: that folder may be shared by other
+  repositories. A session start there names, in one line, a hook that still runs the machine folder's `git-hook`;
+  the owner runs `bakehouse setup` (with `--pre-commit` when the hook is pre-commit, since setup prints a
+  pre-commit line only then) and puts the line it prints in that hook's place. Two things still reach the
+  machine folder's `git-hook`, which bakehouse no longer writes or deletes: an older copy's `bakehouse setup` run
+  again, until the next session start moves the hooks back; and a hook without bakehouse's marker line.
 - The binding has no default-branch field and no pull-request tool field. Jobs read the default
   branch from `origin/HEAD` and open a pull request with the repo host's own tool, or hand the owner
   the branch name and the pull request text.

@@ -2,10 +2,22 @@
 """The plugin's SessionStart hook (design 05 §9, §10.1 item 8). Standard library only. Always exits 0: a
 hook must never stop a session from starting.
 
-1. Moves the git-hook launcher's target to $CLAUDE_PLUGIN_ROOT when it differs (the plugin folder changes
-   on every update), only when that root holds runtime/predict-gate.sh. A missing launcher is written again
-   only when this project's git hooks are bakehouse's (`bakehouse setup` wrote them); otherwise only setup
-   creates it.
+1. Works on one git-hook launcher only: that of the clone of the folder below (its common git folder's
+   bakehouse/git-hook, so a linked worktree's session works on its main clone's), never another project's, and
+   only when $CLAUDE_PLUGIN_ROOT holds runtime/predict-gate.sh (BK26, amendments 1 and 2):
+   a. A missing launcher is written, with $CLAUDE_PLUGIN_ROOT as its target, only when this project's hooks carry
+      bakehouse's marker.
+   b. An existing launcher's target moves to $CLAUDE_PLUGIN_ROOT only when the target is gone (its
+      runtime/predict-gate.sh or runtime/ops-gap.sh is not executable), checked first; or when the target is a
+      version folder beside $CLAUDE_PLUGIN_ROOT (the same plugin cache folder), both .claude-plugin/plugin.json
+      versions read as X.Y.Z, and $CLAUDE_PLUGIN_ROOT's is strictly newer. Else it leaves it: an older or equal
+      version, a local copy chosen with `bakehouse setup`, or a version it cannot read (only setup moves those).
+   c. Move-over: hooks with bakehouse's marker that exec any other path (the machine folder's launcher, which older
+      copies wrote, or an old path after the clone was moved or copied) are rewritten to exec the clone's launcher.
+      A hook without the marker is untouched, and nothing is moved over under core.hooksPath, whose folder may be
+      shared by other repositories: there, a hook that still runs the machine folder's git-hook (the line an older
+      `bakehouse setup` printed) gets one line naming it, and nothing is written (BK26 fix2).
+   The machine folder's git-hook is never written or deleted.
 2. Finds the project through the locator, from the folder locator.hook_folder names ($CLAUDE_PROJECT_DIR,
    else the hook input's cwd, else the process cwd: after a compaction the process cwd is wherever the
    shell last was), and prints, for the session's context:
@@ -21,6 +33,7 @@ other content is read as `pm`, and one line says so.
 """
 import json
 import os
+import shlex
 import sys
 from pathlib import Path
 
@@ -30,30 +43,67 @@ PM = ("bakehouse: this project has a team. Be its PM: load the `bakehouse:pm` sk
       "for the whole session.")
 
 
-def has_bakehouse_hooks(folder) -> bool:
-    """This project's git hooks folder holds a hook `bakehouse setup` wrote (its marker line)."""
+def marked_hooks(folder):
+    """{name: (path, text)} of this project's pre-commit and post-commit hooks that carry bakehouse's marker line
+    (`bakehouse setup` wrote them). Nothing under core.hooksPath: that folder may be shared by other repositories, and
+    setup does not write there either (BK26 fix1, F1)."""
+    if bakehouse_setup.hooks_path_set(folder):
+        return {}
     p = bakehouse_setup.git(folder, "rev-parse", "--path-format=absolute", "--git-path", "hooks")
     if p.returncode or not p.stdout.strip():
-        return False
+        return {}
+    found = {}
     for name in ("pre-commit", "post-commit"):
+        hook = Path(p.stdout.strip()) / name
         try:
-            if bakehouse_setup.MARKER in (Path(p.stdout.strip()) / name).read_text(errors="replace"):
-                return True
+            text = hook.read_text(errors="replace")
         except OSError:
-            pass
-    return False
+            continue
+        if bakehouse_setup.MARKER in text:
+            found[name] = (hook, text)
+    return found
+
+
+def exec_path(text):
+    """The path a hook's `exec <path> <name>` line names (bakehouse_setup.hook_stub), or None."""
+    for line in text.splitlines():
+        if line.startswith("exec "):
+            try:
+                words = shlex.split(line)
+            except ValueError:
+                return None
+            return words[1] if len(words) > 1 else None
+    return None
+
+
+def moves(target, root) -> bool:
+    """BK26 amendment 1 (4) and (5): a session start moves a launcher whose target is `target` to `root` only when
+    the target is gone, checked first, or is a version folder beside root with an older X.Y.Z version."""
+    if not target or not all(os.access(Path(target, "runtime", s), os.X_OK) for s in ("predict-gate.sh", "ops-gap.sh")):
+        return True
+    if Path(target).resolve().parent != Path(root).resolve().parent:
+        return False
+    old, new = bakehouse_setup.plugin_version(target), bakehouse_setup.plugin_version(root)
+    return old is not None and new is not None and new > old
 
 
 def retarget(env, folder):
     root = env.get("CLAUDE_PLUGIN_ROOT")
     if not root or not (Path(root) / "runtime" / "predict-gate.sh").is_file():
         return
-    path = bakehouse_setup.launcher_path(env)
-    if path.is_file():
-        if bakehouse_setup.launcher_target(path) != root:
-            bakehouse_setup.write_launcher(root, env)
-    elif has_bakehouse_hooks(folder):
-        bakehouse_setup.write_launcher(root, env)
+    path = bakehouse_setup.launcher_path(folder)
+    if path is None:
+        return
+    hooks = marked_hooks(folder)
+    if path.is_file():  # an existing launcher keeps its target unless rules (4) and (5) move it (BK26 fix1, F2)
+        target = bakehouse_setup.launcher_target(path)
+        if target != root and moves(target, root):
+            bakehouse_setup.write_launcher(root, folder)
+    elif hooks:
+        bakehouse_setup.write_launcher(root, folder)
+    for name, (hook, text) in hooks.items():
+        if exec_path(text) not in (None, str(path)):  # move-over (6): the machine launcher, or a moved clone's path
+            bakehouse_setup.write_atomic(hook, bakehouse_setup.hook_stub(path, name))
 
 
 def role(env):
@@ -67,6 +117,32 @@ def role(env):
     if text in ("pm", "none"):
         return text, None
     return "pm", f"bakehouse: {path} holds {text!r}, not `pm` or `none`; treating it as `pm`."
+
+
+def hooks_path_notice(env, folder):
+    """BK26 fix2: under core.hooksPath, the line naming the hooks there that still run the machine folder's git-hook,
+    which no session start keeps current any more; or None. It writes nothing: that folder may be shared."""
+    if not bakehouse_setup.hooks_path_set(folder):
+        return None
+    p = bakehouse_setup.git(folder, "rev-parse", "--path-format=absolute", "--git-path", "hooks")
+    if p.returncode or not p.stdout.strip():
+        return None
+    machine = str(locator.machine_dir(env) / "git-hook")
+    stale = {}
+    for name in ("pre-commit", "post-commit"):
+        hook = Path(p.stdout.strip()) / name
+        try:
+            if machine in hook.read_text(errors="replace"):
+                stale[name] = str(hook)
+        except OSError:
+            pass
+    if not stale:
+        return None
+    # fix3: setup prints a pre-commit line only with --pre-commit (bakehouse_setup.install_hooks)
+    setup = "bakehouse setup --pre-commit" if "pre-commit" in stale else "bakehouse setup"
+    return (f"bakehouse: {' and '.join(stale.values())} run{'s' if len(stale) == 1 else ''} the machine folder's "
+            f"git-hook ({machine}), which bakehouse no longer keeps current. Run `{setup}` in this project and put "
+            f"the line{'s' if len(stale) > 1 else ''} it prints in place of {'those' if len(stale) > 1 else 'that one'}.")
 
 
 def main_follows_notice(project):
@@ -98,6 +174,12 @@ def main(env=os.environ, stream=sys.stdin):
         retarget(env, folder)
     except Exception as e:
         print(f"bakehouse: could not retarget the git-hook launcher: {e}", file=sys.stderr)
+    try:
+        notice = hooks_path_notice(env, folder)
+    except Exception:  # noqa: BLE001 - a notice never stops a session
+        notice = None
+    if notice:
+        print(notice)
     try:
         project = locator.find(folder, env)
     except locator.SetupNeeded as e:

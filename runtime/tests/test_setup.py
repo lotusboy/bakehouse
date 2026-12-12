@@ -32,7 +32,7 @@ class Base(unittest.TestCase):
                     "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": str(self.tmp / ".gitconfig"),
                     "BAKEHOUSE_MACHINE_DIR": str(self.machine), **IDENT}
         self.repo = self.make_repo("proj", {"owned": True})
-        self.launcher = self.machine / "git-hook"
+        self.launcher = self.repo / ".git" / "bakehouse" / "git-hook"  # the clone's launcher (BK26)
 
     def tearDown(self):
         shutil.rmtree(self.tmp)
@@ -64,9 +64,10 @@ class Base(unittest.TestCase):
     def hook(self, repo, name):
         return Path(self.git(repo, "rev-parse", "--path-format=absolute", "--git-path", "hooks").stdout.strip()) / name
 
-    def hook_text(self, name):
-        """The git hook setup writes, as literal expected text (not built by hook_stub itself)."""
-        q = shlex.quote(str(self.launcher))
+    def hook_text(self, name, repo=None):
+        """The git hook setup writes in repo (self.repo by default), as literal expected text (not built by hook_stub
+        itself): it execs that clone's launcher (BK26)."""
+        q = shlex.quote(str(repo / ".git" / "bakehouse" / "git-hook" if repo else self.launcher))
         return ("#!/bin/sh\n# installed-by: bakehouse\n"
                 '[ "$(git symbolic-ref -q HEAD)" = refs/heads/bakehouse-records ] && exit 0\n'
                 f'[ -x {q} ] || {{ echo "bakehouse: the git-hook launcher "{q}" is missing or not executable, so the '
@@ -371,7 +372,7 @@ class Setup(Base):
         other = self.make_repo("other", {"owned": False})
         rc, out = self.setup_in(other)
         self.assertEqual(rc, 0, out)
-        self.assertEqual(self.hook(other, "pre-commit").read_text(), self.hook_text("pre-commit"))
+        self.assertEqual(self.hook(other, "pre-commit").read_text(), self.hook_text("pre-commit", other))
         self.assertFalse(self.hook(other, "post-commit").exists())
         self.assertIn('post-commit: not installed, because the binding does not say "owned": true', out)
 
@@ -432,7 +433,7 @@ class Pointer(Base):
         self.assertEqual(self.config(lane, "bakehouse.records"), str(rec))
         self.assertEqual(locator.find(lane, env={}).records, rec)
         for name in ("pre-commit", "post-commit"):
-            self.assertEqual(self.hook(lane, name).read_text(), self.hook_text(name))
+            self.assertEqual(self.hook(lane, name).read_text(), self.hook_text(name, lane))
         self.assertEqual(sorted(p.name for p in self.tmp.iterdir()), before)
         self.assertEqual(len(self.git(lane, "worktree", "list").stdout.splitlines()), 1)
         self.assertNotEqual(self.git(lane, "show-ref", "--verify", "--quiet", "refs/heads/bakehouse-records",
@@ -534,7 +535,7 @@ class Hooks(Base):
 
     def test_a_commit_in_the_records_worktree_runs_neither_hook_script(self):
         self.setup_in(self.repo)
-        bakehouse_setup.write_launcher(self.fake_root(), env=self.env)
+        bakehouse_setup.write_launcher(self.fake_root(), self.repo)
         rc, out = self.commit(self.repo, "--allow-empty", "-m", "code")
         self.assertEqual(rc, 0, out)
         self.assertEqual(self.marked(), ["pre", "post"])  # the hooks do run in the main clone
@@ -624,7 +625,7 @@ class Hooks(Base):
     def test_the_launcher_knows_the_records_worktree_by_its_branch(self):
         # S16 fix2 P2-5: not by comparing its path with the pointer, which may be stale or unset
         self.setup_in(self.repo)
-        bakehouse_setup.write_launcher(self.fake_root(), env=self.env)
+        bakehouse_setup.write_launcher(self.fake_root(), self.repo)
         self.git(self.repo, "config", "--unset", "bakehouse.records")
         rc, out = self.records_commit()
         self.assertEqual(rc, 0, out)
@@ -632,7 +633,7 @@ class Hooks(Base):
 
     def test_the_launcher_with_its_target_gone(self):
         self.setup_in(self.repo)
-        bakehouse_setup.write_launcher(self.tmp / "gone", env=self.env)
+        bakehouse_setup.write_launcher(self.tmp / "gone", self.repo)
         for name, code in (("pre-commit", 1), ("post-commit", 0)):
             p = subprocess.run([str(self.launcher), name], cwd=self.repo, capture_output=True, text=True,
                                env=self.env)
@@ -658,27 +659,33 @@ class SessionStart(Base):
         (self.machine / "role").write_text(text)
 
     def test_retargets_the_launcher_to_the_plugin_root(self):
-        bakehouse_setup.write_launcher("/old/root", env=self.env)
+        # BK26: the project's own launcher, moved here because its target is gone
+        bakehouse_setup.write_launcher("/old/root", self.repo)
         new = self.tmp / "new root"
         (new / "runtime").mkdir(parents=True)
         (new / "runtime" / "predict-gate.sh").write_text("#!/bin/sh\n")
-        self.run_hook(self.tmp, CLAUDE_PLUGIN_ROOT=str(new))
+        self.run_hook(self.repo, CLAUDE_PLUGIN_ROOT=str(new))
         self.assertEqual(bakehouse_setup.launcher_target(self.launcher), str(new))
         text = self.launcher.read_text()
-        bakehouse_setup.write_launcher(new, env=self.env)
+        bakehouse_setup.write_launcher(new, self.repo)
         self.assertEqual(self.launcher.read_text(), text)
 
     def test_never_retargets_to_a_root_without_the_scripts(self):
-        bakehouse_setup.write_launcher(ROOT, env=self.env)
-        self.run_hook(self.tmp, CLAUDE_PLUGIN_ROOT=str(self.tmp / "elsewhere" / "bakehouse-v0"))
-        self.assertEqual(bakehouse_setup.launcher_target(self.launcher), str(ROOT))
+        # BK26 fix1 (F4): the target is gone, so only this guard keeps the launcher where it is
+        gone = self.tmp / "gone"
+        bakehouse_setup.write_launcher(gone, self.repo)
+        self.run_hook(self.repo, CLAUDE_PLUGIN_ROOT=str(self.tmp / "elsewhere" / "bakehouse-v0"))
+        self.assertEqual(bakehouse_setup.launcher_target(self.launcher), str(gone))
 
     def test_never_creates_the_launcher_without_a_project_with_bakehouse_hooks(self):
         self.run_hook(self.tmp, CLAUDE_PLUGIN_ROOT=str(ROOT))
         self.assertFalse(self.launcher.exists())
         # nor in a project whose git hooks are not bakehouse's
-        self.run_hook(self.make_repo("plain", None), CLAUDE_PLUGIN_ROOT=str(ROOT))
+        plain = self.make_repo("plain", None)
+        self.run_hook(plain, CLAUDE_PLUGIN_ROOT=str(ROOT))
         self.assertFalse(self.launcher.exists())
+        self.assertFalse((plain / ".git" / "bakehouse").exists())
+        self.assertFalse(self.machine.exists())
 
     def test_recreates_a_missing_launcher_for_a_project_with_bakehouse_hooks(self):
         self.setup_in(self.repo)
@@ -743,7 +750,7 @@ class SessionStart(Base):
 
     def test_a_broken_machine_folder_still_exits_zero(self):
         self.setup_in(self.repo)
-        shutil.rmtree(self.machine)
+        self.assertFalse(self.machine.exists())  # BK26: setup writes no launcher in the machine folder
         self.machine.write_text("not a folder")
         out = self.run_hook(self.repo, CLAUDE_PLUGIN_ROOT=str(ROOT))
         self.assertIn("load the `bakehouse:pm` skill", out)

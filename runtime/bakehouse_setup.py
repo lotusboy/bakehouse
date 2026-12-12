@@ -10,13 +10,16 @@ orphan branch `bakehouse-records` (checked out instead when the branch already e
 and writes git config `bakehouse.records`. With --no-remote-check the owner asserts that origin has never held
 the records branch: setup makes the orphan branch here without asking origin (for a remote that needs a login
 setup cannot give). In a lane clone it only copies the main clone's pointer. Both
-then write the git-hook launcher in the machine folder and install the git hooks, which exec it: the
+then write the clone's git-hook launcher, `bakehouse/git-hook` in the clone's common git folder (`git rev-parse
+--git-common-dir`: a linked worktree and the records worktree share their main clone's; a lane clone has its own),
+and install the git hooks, which exec it: the
 post-commit drift report, and the pre-commit gate only with --pre-commit (as Permanence's
 `predict-gate.sh install-hook`, never run automatically; owner ruling 2026-11-14).
 
-The launcher holds one target line naming the plugin root. setup writes it; the plugin's SessionStart
-hook moves the target when the plugin folder changes. The hooks never name the plugin folder, which
-changes on every update.
+The launcher holds one target line naming the plugin root. setup writes it, always with its own root; the
+plugin's SessionStart hook moves the target of its own project's launcher only, by BK26's rules
+(runtime/session-start.py). The hooks never name the plugin folder, which changes on every update. setup never
+writes or deletes the machine folder's git-hook, the launcher before BK26: older copies still write and run it.
 
 The writer id: in the main clone setup also sets the records worktree's git config `bakehouse.writer`, when it is
 unset, to --writer <name> (1 to 32 letters, digits or hyphens), else `w` and 8 random hex characters. It names the
@@ -74,7 +77,7 @@ DECISIONS.md
 LAUNCHER = """\
 #!/bin/sh
 # The bakehouse git-hook launcher: the hooks `bakehouse setup` installs exec this file.
-# `bakehouse setup` writes it; the plugin's SessionStart hook keeps ROOT on the installed plugin.
+# `bakehouse setup` writes it, one per clone; the plugin's SessionStart hook moves ROOT to a newer installed plugin.
 # Usage: git-hook pre-commit|post-commit
 ROOT=@ROOT@
 # The records worktree shares its clone's hooks: a commit there (known by its branch) runs no team hook.
@@ -105,8 +108,22 @@ def git(where, *args):
                           env=locator.git_env())
 
 
-def launcher_path(env=os.environ) -> Path:
-    return locator.machine_dir(env) / "git-hook"
+def launcher_path(where) -> Path | None:
+    """The launcher of the clone `where` is in: bakehouse/git-hook in its common git folder (BK26). None when
+    `where` is not inside a git repository."""
+    try:
+        p = git(where, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    except OSError:  # no git at all (BK26 fix1, F5)
+        return None
+    if p.returncode or not p.stdout.strip():
+        return None
+    return Path(p.stdout.strip()) / "bakehouse" / "git-hook"
+
+
+def hooks_path_set(where) -> str:
+    """The core.hooksPath `where` sets, or "": git then ignores the clone's hooks folder, so neither setup nor a
+    session start writes hooks there."""
+    return git(where, "config", "--get", "core.hooksPath").stdout.strip()
 
 
 def launcher_target(path: Path) -> str | None:
@@ -133,8 +150,23 @@ def write_atomic(path: Path, text: str):
         raise
 
 
-def write_launcher(root, env=os.environ) -> Path:
-    path = launcher_path(env)
+def plugin_version(root) -> tuple[int, ...] | None:
+    """The version in root's .claude-plugin/plugin.json as a tuple of integers (0.18.47 is newer than 0.18.9, as
+    team_roles.stale_hooks compares); None when it cannot be read or is not X.Y.Z."""
+    try:
+        v = json.loads(Path(root, ".claude-plugin", "plugin.json").read_text())["version"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    if not isinstance(v, str) or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", v):
+        return None
+    return tuple(map(int, v.split(".")))
+
+
+def write_launcher(root, where) -> Path:
+    """Writes the launcher of the clone `where` is in, its target root."""
+    path = launcher_path(where)
+    if path is None:
+        raise ValueError(f"{where} is not inside a git repository")
     write_atomic(path, LAUNCHER.replace("@ROOT@", shlex.quote(str(root))))
     return path
 
@@ -183,7 +215,7 @@ def install_hooks(project, launcher: Path, pre_commit: bool) -> bool:
         say('post-commit: not installed, because the binding does not say "owned": true')
     add = {"pre-commit": f"{shlex.quote(str(launcher))} pre-commit || exit 1",
            "post-commit": f"{shlex.quote(str(launcher))} post-commit"}
-    hp = git(project.root, "config", "--get", "core.hooksPath").stdout.strip()
+    hp = hooks_path_set(project.root)
     if hp:
         say(f"{project.root} sets core.hooksPath ({hp}), so git ignores its hooks folder. Hooks not installed. "
             "Add these lines instead:")
@@ -235,7 +267,7 @@ def id_form_note(project) -> str | None:
 
 
 def finish(project, root, env, pre_commit) -> int:
-    launcher = write_launcher(root, env)
+    launcher = write_launcher(root, project.root)
     say(f"{launcher} written, target {root}")
     note = id_form_note(project)
     if note:
