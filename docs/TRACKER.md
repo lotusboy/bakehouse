@@ -491,3 +491,6 @@ serves: every architect, engineer and reviewer dispatch in the 2 projects that u
 ground: "skills/pm/SKILL.md" "skills/dev-team/SKILL.md" "agents/engineer.md" "agents/reviewer.md" "commands/change.md" "runtime/rules.json" "runtime/stop-line.py" "runtime/tests/"
 branch: fix/BK27-unhobbling-round-1
 mode: fast, bakehouse's profile (d20261210-bbda92), as BK25 and BK26.
+route: look-around (bakehouse door --task BK27, 2026-12-12): BK26 reached fix round 3 on the session-start and setup paths; an architect check of F10's mechanism (how the stop-line hook can tell an agent its remaining spend once, before the line) and of the diff's wording comes before the engineer.
+BASE: 6924a87
+record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-12-BK27-step1-review
