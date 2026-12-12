@@ -209,11 +209,12 @@ def start_up_medians(rows):
 
 def spend_by_kind(rows):
     """{kind: (how many agents, the median, the highest of their spend)}, from agents()'s rows, one per agent, so a
-    correction counts once: what the PM skill sizes a stop line above (BK27)."""
+    correction counts once: what the PM skill sizes a stop line above (BK27). Measured rows only: an estimate or a
+    self-reported figure is left out (blind review F2)."""
     by = defaultdict(list)
     for r in rows:
         n = r.get("tokens")
-        if isinstance(n, int) and not isinstance(n, bool):
+        if r.get("source") == "harness" and isinstance(n, int) and not isinstance(n, bool):
             by[str(r.get("kind"))].append(n)
     return {k: (len(v), round(statistics.median(v)), max(v)) for k, v in by.items()}
 
@@ -665,7 +666,7 @@ def cmd_report(a):
     # a work order may move that test.
     per = spend_by_kind(rows)
     if per:
-        print("spend per agent by kind (BK27: each agent's latest row):")
+        print("spend per agent by kind (BK27: each agent's latest row, measured by the harness):")
         for name, (n, m, top) in sorted(per.items()):
             print(f"  {name}: {n} agent{'s' if n != 1 else ''}, median {m:,}, highest {top:,}")
 
