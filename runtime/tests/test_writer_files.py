@@ -538,21 +538,14 @@ class ThreeFiles(Base):
 
 
 def pm_commit(case, rec):
-    """The PM's records commit, exactly as skills/pm/SKILL.md documents it, with <records> filled in: the status
-    command lists what is left outside ops/, and each file it lists is added and committed by its own path (BK28,
-    d20261212-289d91). These tests leave no run folder uncommitted, so the run folder's own commit has no work."""
-    pm = " ".join((RUNTIME.parent / "skills" / "pm" / "SKILL.md").read_text().split())
-    status = re.search(r"`(git -C <records> status --short [^`]*)`", pm).group(1)
-    add = re.search(r"`(git -C <records> add -- <each path it lists> [^`]*)`", pm).group(1)
-    p = subprocess.run(status.replace("<records>", shlex.quote(str(rec))), shell=True, capture_output=True, text=True,
-                       env=case.env)
-    case.assertEqual(p.returncode, 0, p.stdout + p.stderr)
-    paths = [line[3:] for line in p.stdout.splitlines() if line.strip()]
-    if not paths:  # "When it lists nothing, the tools have committed everything already: make no commit."
-        return
-    cmd = add.replace("<each path it lists>", " ".join(shlex.quote(x) for x in paths))
-    p = subprocess.run(cmd.replace("<records>", shlex.quote(str(rec))).replace("<work order or 'records'>", "W"),
-                       shell=True, capture_output=True, text=True, env=case.env)
+    """The PM's records commit, exactly as skills/pm/SKILL.md documents it, with <records> filled in: its block lists
+    what is left outside the ops ledger and commits each file by its own path (BK28, d20261212-289d91; fix round 1,
+    d20261212-b03ab8). These tests leave no run folder uncommitted, so the run folder's own commit has no work."""
+    pm = (RUNTIME.parent / "skills" / "pm" / "SKILL.md").read_text()
+    m = re.search(r"\n  ```sh\n(  R=<records>;.*?)\n  ```\n", pm, re.DOTALL)
+    block = "\n".join(line[2:] for line in m.group(1).split("\n"))
+    run = block.replace("<records>", shlex.quote(str(rec))).replace("<work order or 'records'>", "W")
+    p = subprocess.run(["bash", "-c", run], capture_output=True, text=True, env=case.env)
     case.assertEqual(p.returncode, 0, p.stdout + p.stderr)
 
 

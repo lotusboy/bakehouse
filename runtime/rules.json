@@ -228,11 +228,11 @@
    "id": "pm-24",
    "file": "skills/pm/SKILL.md",
    "sentences": [
-    "- **The records folder is always committed: after each close, and before the session ends.** The tools write the records but commit only the ops ledger's seal anchors and close lines, and, in records format 2, the decision and spend lines (each tool commits its own writer file and syncs), so the PM commits the rest of the records worktree (`bakehouse status` names it) by path, leaving `ops/` to the seal anchors."
+    "- **The records folder is always committed: after each close, and before the session ends.** The tools write the records but commit only the ops ledger's seal anchors and close lines, and, in records format 2, the decision and spend lines (each tool commits its own writer file and syncs), so the PM commits the rest of the records worktree (`bakehouse status` names it) by path, leaving the ops ledger (`ops/events.jsonl`, `ops/events/`) to the seal anchors."
    ],
    "enforcer": "prompt",
    "proof": "prompt only: no tool, hook or review brief checks it",
-   "note": "S16 M6: only seal anchors commit in the records worktree; 0.12.0: decision and spend lines commit themselves in records format 2; S16 fix2 P2-2: the PM's add leaves out the ops ledger, which the anchors commit by path (the census ends this sentence at the pathspec `.`); BK28 (d20261212-289d91): the PM commits by path, the run folder through bakehouse record commit, then each file git status lists outside ops/"
+   "note": "S16 M6: only seal anchors commit in the records worktree; 0.12.0: decision and spend lines commit themselves in records format 2; S16 fix2 P2-2: the PM's add leaves out the ops ledger, which the anchors commit by path (the census ends this sentence at the pathspec `.`); BK28 (d20261212-289d91): the PM commits by path, the run folder through bakehouse record commit, then each file git status lists outside the ops ledger; fix round 1 (d20261212-b03ab8): the lane ledger included, paths from --porcelain -z, committed with --pathspec-from-file"
   },
   {
    "id": "pm-25",

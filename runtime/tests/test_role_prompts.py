@@ -16,6 +16,12 @@ from pathlib import Path
 RUNTIME = Path(__file__).resolve().parent.parent
 
 
+def records_block(text):
+    """The PM skill's records-commit block, the fenced sh block in the records bullet, without its indent."""
+    m = re.search(r"\n  ```sh\n(  R=<records>;.*?)\n  ```\n", text, re.DOTALL)
+    return "\n".join(line[2:] for line in m.group(1).split("\n")) if m else ""
+
+
 def bullet(text, head):
     """The list item that starts with **head**, up to the next top-level item or heading."""
     m = re.search(
@@ -69,39 +75,60 @@ class TestRecordsAndLanes(unittest.TestCase):
         self.refactor = (RUNTIME.parent / "commands" / "refactor.md").read_text()
 
     def test_m6_the_pm_commits_the_records_after_each_close_and_before_the_session_ends(self):
-        # BK28 (d20261212-289d91, d20261212-f9a4e6): the PM commits by path, as every other file says
+        # BK28 (d20261212-289d91, d20261212-f9a4e6): the PM commits by path, as every other file says; fix round 1
+        # (d20261212-b03ab8): the paths come from --porcelain -z and go to git through --pathspec-from-file
         b = bullet(self.pm, "The records folder is always committed: after each close, and before the session ends.")
         self.assertIn("`bakehouse record commit <the run folder> -m \"<work order>: records\"` in records mode", b)
-        self.assertIn("`git -C <records> status --short --untracked-files=all -- . ':!ops'`", b)
-        self.assertIn("`git -C <records> add -- <each path it lists> && git -C <records> commit -m \"<work order or "
-                      "'records'>: records\" -- <each path it lists>`", b)
+        block = records_block(self.pm)
+        self.assertIn("status --porcelain -z --no-renames --untracked-files=all -- . ':!ops/events.jsonl' "
+                      "':!ops/events'", block)
+        self.assertIn("add --pathspec-from-file=\"$add\" --pathspec-file-nul", block)
+        self.assertIn("commit -m \"<work order or 'records'>: records\" --pathspec-from-file=\"$all\" "
+                      "--pathspec-file-nul", block)
         self.assertIn("Never `git add -A`: other sessions may have writes in flight.", b)
         self.assertEqual(self.pm.count("add -A"), 1)
 
     def test_p2_2_the_records_commit_stages_everything_but_the_ops_ledger(self):
         # S16 fix2 P2-2: the seal anchors commit the ops ledger themselves, by path; the PM's commit leaves it alone.
-        # BK28: the status command lists each other changed file by its own path, and only those are committed
-        b = bullet(self.pm, "The records folder is always committed: after each close, and before the session ends.")
-        status = b.split("`git -C <records> status", 1)[1].split("`", 1)[0]
-        add = b.split("`git -C <records> add", 1)[1].split("`", 1)[0]
+        # BK28 fix round 1 (d20261212-b03ab8): the PM's block, run as written, commits every other change by its own
+        # path: the lane ledger, a rename, a deletion, a name with a space and one with an accent
+        block = records_block(self.pm)
         with tempfile.TemporaryDirectory() as t:
-            rec = Path(t)
+            rec = Path(t) / "records"
             env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": t, "GIT_CONFIG_NOSYSTEM": "1",
-                   "GIT_CONFIG_GLOBAL": str(rec / ".gitconfig")}
+                   "GIT_CONFIG_GLOBAL": str(Path(t) / ".gitconfig"), "TMPDIR": t}
+
+            def git(*a):
+                return subprocess.run(["git", "-C", str(rec), *a], check=True, env=env, capture_output=True,
+                                      text=True).stdout
+
             subprocess.run(["git", "init", "-q", str(rec)], check=True, env=env)
-            for f in ("ops/events.jsonl", "ops/events/alpha.jsonl", "decisions/ledger.jsonl", "spend/ledger.jsonl",
-                      "spend/ledger/alpha.jsonl"):
+            git("config", "user.email", "bob@example.com")
+            git("config", "user.name", "Bob")
+            for f in ("ops/events.jsonl", "ops/lanes.jsonl", "runs/r1/old.md", "gone.md"):
                 (rec / f).parent.mkdir(parents=True, exist_ok=True)
                 (rec / f).write_text("{}\n")
-            listed = subprocess.run(f"git -C {shlex.quote(t)} status{status}", shell=True, check=True, env=env,
-                                    capture_output=True, text=True).stdout.splitlines()
-            paths = [line[3:] for line in listed]
-            add = add.split(" && ", 1)[0].replace("<each path it lists>", " ".join(map(shlex.quote, paths)))
-            subprocess.run(f"git -C {shlex.quote(t)} add{add}", shell=True, check=True, env=env)
-            staged = subprocess.run(["git", "-C", t, "diff", "--cached", "--name-only"], capture_output=True,
-                                    text=True, check=True, env=env).stdout.split()
-        self.assertEqual(sorted(paths), ["decisions/ledger.jsonl", "spend/ledger.jsonl", "spend/ledger/alpha.jsonl"])
-        self.assertEqual(staged, ["decisions/ledger.jsonl", "spend/ledger.jsonl", "spend/ledger/alpha.jsonl"])
+            git("add", "-A")
+            git("commit", "-q", "-m", "start")
+            git("mv", "runs/r1/old.md", "runs/r1/new.md")
+            (rec / "gone.md").unlink()
+            for f in ("ops/events.jsonl", "ops/lanes.jsonl"):
+                (rec / f).write_text("{}\n{}\n")
+            for f in ("ops/events/alpha.jsonl", "ops/lanes/alpha.jsonl", "decisions/ledger.jsonl",
+                      "spend/ledger/alpha.jsonl", "runs/r1/a b.md", "runs/r1/caf\u00e9.md"):
+                (rec / f).parent.mkdir(parents=True, exist_ok=True)
+                (rec / f).write_text("{}\n")
+            run = block.replace("<records>", shlex.quote(str(rec))).replace("<work order or 'records'>", "W")
+            p = subprocess.run(["bash", "-c", run], env=env, capture_output=True, text=True)
+            self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+            committed = git("-c", "core.quotepath=false", "show", "--format=", "--name-only", "--no-renames",
+                            "HEAD").split("\n")
+            left = git("-c", "core.quotepath=false", "status", "--porcelain", "--untracked-files=all").splitlines()
+        self.assertEqual(sorted(x for x in committed if x),
+                         ["decisions/ledger.jsonl", "gone.md", "ops/lanes.jsonl", "ops/lanes/alpha.jsonl",
+                          "runs/r1/a b.md", "runs/r1/caf\u00e9.md", "runs/r1/new.md", "runs/r1/old.md",
+                          "spend/ledger/alpha.jsonl"])
+        self.assertEqual(sorted(left), [" M ops/events.jsonl", "?? ops/events/alpha.jsonl"])
 
     def test_m7_the_lane_variables_are_named_where_lanes_are_set(self):
         for text in (self.pm, self.change, self.refactor):

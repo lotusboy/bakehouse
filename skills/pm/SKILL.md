@@ -288,12 +288,21 @@ them, and each tool's header comment is its full reference.
 - **The records folder is always committed: after each close, and before the session ends.** The tools
   write the records but commit only the ops ledger's seal anchors and close lines, and, in records format 2, the
   decision and spend lines (each tool commits its own writer file and syncs), so the PM commits the rest of the
-  records worktree (`bakehouse status` names it) by path, leaving `ops/` to the seal anchors. First the work
+  records worktree (`bakehouse status` names it) by path, leaving the ops ledger (`ops/events.jsonl`,
+  `ops/events/`) to the seal anchors. First the work
   order's run folder: `bakehouse record commit <the run folder> -m "<work order>: records"` in records mode (in tree
   mode, git by path: `git add -- <the run folder>`, then `git commit -m "<work order>: records" -- <the run folder>`).
-  Then list what is left: `git -C <records> status --short --untracked-files=all -- . ':!ops'`. Commit each file
-  it lists by its own path: `git -C <records> add -- <each path it lists> && git -C <records> commit -m "<work
-  order or 'records'>: records" -- <each path it lists>`. When it lists nothing, the tools have committed
+  Then commit what is left, each file by its own path, with this block, `<records>` and the message filled in:
+
+  ```sh
+  R=<records>; st() { git -C "$R" status --porcelain -z --no-renames --untracked-files=all -- . ':!ops/events.jsonl' ':!ops/events'; };
+  add=$(mktemp); all=$(mktemp);
+  st | perl -0ne 'print substr($_, 3) if substr($_, 1, 1) ne " "' > "$add"; st | perl -0ne 'print substr($_, 3)' > "$all";
+  [ ! -s "$all" ] || { { [ ! -s "$add" ] || git -C "$R" add --pathspec-from-file="$add" --pathspec-file-nul; } && git -C "$R" commit -m "<work order or 'records'>: records" --pathspec-from-file="$all" --pathspec-file-nul; }; rm -f "$add" "$all"
+  ```
+
+  It lists every changed file outside the ops ledger, the lane ledger included, one path per entry with no quoting
+  and a rename as its two paths, so no path is retyped by hand. When it lists nothing, the tools have committed
   everything already: make no commit. Never `git add -A`: other sessions may have writes in flight. Then run
   `bakehouse sync`: in records format 2 it pushes the records to the
   other machines and pulls theirs; a line starting `bakehouse sync:` says why it could not, and the commit stays
