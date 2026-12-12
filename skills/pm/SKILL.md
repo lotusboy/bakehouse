@@ -46,8 +46,9 @@ enough that reading it all in the main session would crowd out the thread.
   into double the spend with nothing to show for it. Stop, report what failed and why, and let the owner
   choose.
 
-**The PM keeps the thread.** A subagent's report is input to the PM, not a finding in its own right — the
-PM checks it before it reaches the owner.
+**The PM keeps the thread.** A subagent's report is input to the PM. The PM checks at its source each claim the
+owner will act on (a finding behind a decision, a number in a reply, a pass or fail behind a merge or release) and
+passes the rest on as the agent's words, labelled so.
 
 **While an agent runs:**
 

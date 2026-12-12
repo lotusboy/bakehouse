@@ -48,7 +48,9 @@ what "done" means; what is already known; where to start; what must not change a
 what the agent must not do (commit, push, start further agents); and the shape of the report. The PM
 role (the `bakehouse:pm` skill, §2) adds what a brief for new or changed code carries.
 
-**An agent's report is a claim, not a result.** Check it before it is reported or committed.
+**An agent's report is a claim, not a result.** A subagent's report is input to the PM. The PM checks at its
+source each claim the owner will act on (a finding behind a decision, a number in a reply, a pass or fail behind a
+merge or release) and passes the rest on as the agent's words, labelled so.
 
 ## The checks
 

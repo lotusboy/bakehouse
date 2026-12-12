@@ -120,5 +120,21 @@ class PmBuilt(unittest.TestCase):
         self.assertIn("Agents do the building and the reviewing.", flat("commands/refactor.md"))
 
 
+class PmRechecks(unittest.TestCase):
+    """(8) d20261212-3b4d97: the PM skill and the dev-team skill say the same about checking agents' claims;
+    decision.sh's --read rule is unchanged."""
+
+    LINE = ("A subagent's report is input to the PM. The PM checks at its source each claim the owner will act on (a "
+            "finding behind a decision, a number in a reply, a pass or fail behind a merge or release) and passes the "
+            "rest on as the agent's words, labelled so.")
+
+    def test_both_skills_state_it_and_the_read_rule_stays(self):
+        for rel in ("skills/pm/SKILL.md", "skills/dev-team/SKILL.md"):
+            self.assertIn(self.LINE, flat(rel), rel)
+        self.assertNotIn("Check it before it is reported or committed", flat("skills/dev-team/SKILL.md"))
+        self.assertNotIn("the PM checks it before it reaches the owner", flat("skills/pm/SKILL.md"))
+        self.assertIn("never an agent's report", flat("skills/pm/SKILL.md"))
+
+
 if __name__ == "__main__":
     unittest.main()
