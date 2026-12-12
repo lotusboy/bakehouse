@@ -22,6 +22,7 @@
 #   --task, and a second architect run on one task needs --stepped-back.
 #   spend.sh status [--wave W] [--all] [--json]
 #   spend.sh report [--since 2026-10-10] [--json]
+#   spend.sh orders [--since 2026-10-10] [--json]   # per work order: tokens, agents by kind, highest fix round, asks
 #   spend.sh headroom wave-1 --est 120000   # exit 0: spent + estimate fits the ceiling; exit 1: it does not
 #   spend.sh wave close [wave-1]
 #   spend.sh wave raise wave-1 --ceiling 600000 --decision d20261130-1a2b3c   # the owner's approving decision

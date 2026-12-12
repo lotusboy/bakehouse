@@ -1,0 +1,105 @@
+"""BK28 (10), amendment 1: `spend.sh orders [--since] [--json]` prints one line per work order, from the spend ledger
+and the decision ledger beside it: total tokens (each agent's latest row, so a continuation counts once), agents by
+kind (count and tokens), the highest fix round, and the owner's asks. `report --json` is unchanged. Standard library
+only; builds a scratch project (test_team_roles.Fixture) as test_spend_per_kind does."""
+
+import json
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import test_start_up as tsu  # noqa: E402
+import test_team_roles as ttr  # noqa: E402
+
+SPEND = Path(__file__).resolve().parent.parent / "spend.sh"
+
+
+class Orders(ttr.Fixture):
+    report = tsu.StartUp.report
+
+    def ledgers(self, agents=(), asks=()):
+        """Agent rows (ts, agent, kind, task, tokens) into the spend ledger; ask rows (ts, id, task, fixRound, extra)
+        into the decision ledger."""
+        for rel, rows in (("spend/ledger.jsonl", [
+                {"ts": ts, "event": "agent", "agent": agent, "label": "x", "tokens": n, "wave": None, "kind": kind,
+                 "source": "harness", **({"task": task} if task else {})} for ts, agent, kind, task, n in agents]),
+                ("decisions/ledger.jsonl", [
+                {"ts": ts, "kind": "ask", "id": did, "category": "c", "question": "q?", "options": ["a", "b"],
+                 **({"task": task} if task else {}), **({"fixRound": fr} if fr else {}), **extra}
+                for ts, did, task, fr, extra in asks])):
+            f = self.records / rel
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text("".join(json.dumps(r) + "\n" for r in rows))
+
+    def orders(self, *extra):
+        p = subprocess.run([str(SPEND), "orders", *extra], cwd=self.repo, capture_output=True, text=True,
+                           env=self.env())
+        self.assertEqual(p.returncode, 0, p.stderr)
+        return p.stdout
+
+    AGENTS = (("2026-12-01T10:00:00+00:00", "a1", "architect", "BK25", 124_399),
+              ("2026-12-01T11:00:00+00:00", "e1", "engineer", "BK25", 200_000),
+              ("2026-12-01T12:00:00+00:00", "r1", "reviewer", "BK25", 150_000),
+              ("2026-12-01T13:00:00+00:00", "r2", "reviewer", "BK25", 50_000),
+              ("2026-12-02T09:00:00+00:00", "e1", "engineer", "BK25", 260_000),  # e1 continued: its new total
+              ("2026-12-05T10:00:00+00:00", "e9", "engineer", "BK27", 120_000),
+              ("2026-12-05T10:30:00+00:00", "x1", "engineer", None, 99_999))  # serves no work order
+    ASKS = (("2026-12-01T09:00:00+00:00", "d20261201-000001", "BK25", None, {}),
+            ("2026-12-01T14:00:00+00:00", "d20261201-000002", "BK25", 1, {}),
+            ("2026-12-02T10:00:00+00:00", "d20261202-000003", "bk25", 3, {}),  # matched without regard to case
+            ("2026-12-02T11:00:00+00:00", "d20261202-000004", "BK25", 2, {}),  # lower than the highest
+            ("2026-12-02T12:00:00+00:00", "d20261202-000005", "BK25", 9, {"autonomous": True}),  # the PM's own
+            ("2026-12-06T09:00:00+00:00", "d20261206-000006", "BK28", None, {}),  # asks, no agent yet
+            ("2026-12-06T09:30:00+00:00", "d20261206-000007", None, None, {}))  # names no work order
+
+    def test_one_line_per_work_order_with_tokens_kinds_fix_round_and_asks(self):
+        self.ledgers(self.AGENTS, self.ASKS)
+        self.assertEqual(self.orders().splitlines(), [
+            "BK25: 584,399 tokens; architect 1 (124,399), engineer 1 (260,000), reviewer 2 (200,000); fix round 3; "
+            "4 asks",
+            "BK27: 120,000 tokens; engineer 1 (120,000); fix round 0; 0 asks",
+            "BK28: 0 tokens; no agents; fix round 0; 1 ask"])
+
+    def test_a_continued_agent_counts_once_at_its_latest_total(self):
+        self.ledgers(self.AGENTS[1:2] + self.AGENTS[4:5])
+        self.assertEqual(self.orders().splitlines(), ["BK25: 260,000 tokens; engineer 1 (260,000); fix round 0; 0 asks"])
+
+    def test_json_gives_the_same_figures(self):
+        self.ledgers(self.AGENTS, self.ASKS)
+        got = json.loads(self.orders("--json"))
+        self.assertEqual(got["since"], None)
+        self.assertEqual(got["orders"][0], {"task": "BK25", "tokens": 584_399, "fixRound": 3, "asks": 4, "kinds": {
+            "architect": {"agents": 1, "tokens": 124_399}, "engineer": {"agents": 1, "tokens": 260_000},
+            "reviewer": {"agents": 2, "tokens": 200_000}}})
+        self.assertEqual([o["task"] for o in got["orders"]], ["BK25", "BK27", "BK28"])
+
+    def test_since_keeps_whole_work_orders_that_start_on_or_after_the_day(self):
+        self.ledgers(self.AGENTS, self.ASKS)
+        # BK25 started on 12-01 and still has rows on 12-02: it is left out whole, never cut in part
+        self.assertEqual([o["task"] for o in json.loads(self.orders("--since", "2026-12-02", "--json"))["orders"]],
+                         ["BK27", "BK28"])
+        # the day itself is in: BK27's first row is on 12-05
+        self.assertEqual([o["task"] for o in json.loads(self.orders("--since", "2026-12-05", "--json"))["orders"]],
+                         ["BK27", "BK28"])
+        self.assertEqual(self.orders("--since", "2026-12-07"), "repo: no work order has an agent row or an ask since "
+                                                               "2026-12-07\n")
+
+    def test_an_empty_ledger_says_so(self):
+        self.assertEqual(self.orders(), "repo: no work order has an agent row or an ask\n")
+
+    def test_report_json_keeps_its_keys(self):
+        self.ledgers(self.AGENTS, self.ASKS)
+        self.assertEqual(sorted(json.loads(self.report("--json"))),
+                         ["agents", "day", "kind", "since", "source", "stream", "total", "wave"])
+
+
+def load_tests(loader, tests, pattern):
+    """Only this file's own tests: the fixture's module holds other tests."""
+    names = [n for n in Orders.__dict__ if n.startswith("test_")]
+    return unittest.TestSuite(Orders(n) for n in sorted(names))
+
+
+if __name__ == "__main__":
+    unittest.main()
