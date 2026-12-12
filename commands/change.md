@@ -606,7 +606,7 @@ approved prediction file, and nothing else.
   still move an output that only a run shows.
 - The reviewer re-runs the work order's `evidence` on the new code. A change that passes its gates
   and leaves the evidence unchanged has not met the need.
-- The reviewer writes its record early and keeps within its turn budget. A reviewer that hits its cap
+- The reviewer writes its record early and as it goes. A reviewer that hits its cap or its stop line
   keeps only what is already on disk.
 - Dispatch the reviewer from this session. A reviewer started inside the engineer dies when the
   engineer hands back.
@@ -716,7 +716,7 @@ the item {id} in [binding.tracker.file]: the record folder, the prediction file,
 the moves measured against the prediction, the commits, found-not-fixed, and the done-mark.
 Commits: one job each; end each with this trailer: [PM: the session's own Co-Authored-By line].
 Report: result line, what moved against the prediction, each gate's result, tests, commits,
-found-not-fixed. Andon: stop and report. Budget: [PM: tokens].
+found-not-fixed. Andon: stop and report. Write your record as you go, so a stop leaves a usable record.
 ```
 
 ### Reviewer brief
@@ -758,11 +758,11 @@ perform in the round's mutations file: {id, mutation, site,
 gate, verdict, disposition}, a survivor's disposition `open: <finding id>` until someone decides,
 `test-added <test file>` or `accepted: <reason>` with its reach as a count. If Write is refused, use a
 shell heredoc.
-Turn budget: [PM: turns] of your cap. Leave 15 turns to write findings.md.
+Write findings.md as you go, so a stop leaves a usable record.
 ```
 
 **The fast form** (a work order whose route is fast). One reviewer. Add these lines after the `Diff:`
-line, and give the budget stated at step 4.3, about half of normal's:
+line:
 
 ```text
 Scope: the diff ([tracker: BASE]..[git: the branch head]) and the lines it touches, not the whole area.

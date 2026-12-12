@@ -4,7 +4,7 @@ description: >-
   Carries out a behaviour-preserving restructure — moving code to the module that owns its job,
   splitting a module, turning an implicit order into a declared one — behind a characterisation gate.
   Use after an architecture decision says restructure. Hand it the decision, the target, the branch,
-  the gate commands (how to re-run the system's real outputs and diff them), and a token budget. It
+  the gate commands (how to re-run the system's real outputs and diff them), and a stop line. It
   characterises first, moves code verbatim one job per commit, gates after every move, and stops on any
   output change. It also fills the change job's engineer (`role:change:engineer`): it builds a work
   order's change in small ordered commits, gated by its predicted moves, or in fast mode by the tests

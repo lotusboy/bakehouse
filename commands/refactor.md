@@ -356,7 +356,7 @@ not apply: 0 moves, 0 transitions, 0 flips.
 
 - The reviewer must **run** the risky case, not only read it. A reordered stage or a widened rule can
   pass every test and still move an output that only a run shows.
-- The reviewer writes its record early and keeps within its turn budget. A reviewer that hits its cap
+- The reviewer writes its record early and as it goes. A reviewer that hits its cap or its stop line
   keeps only what is already on disk.
 - Dispatch the reviewer from this session. A reviewer started inside the engineer dies when the
   engineer hands back.
@@ -401,7 +401,6 @@ in REDESIGN mode a redesign of the owning step, a smaller part of it, and accept
 gate (byte-identical or predicted moves), hours,
 tokens, what it leaves unsolved, and any meaning the owner must define first, with the moves it
 would cause.
-Budget: [PM: tokens].
 ```
 
 ### Engineer brief
@@ -459,7 +458,8 @@ result, found-not-fixed, the pre-mortem for the next step, and the done-mark. [L
 also mark the whole item done.]
 Commits: one job each; end each with this trailer: [PM: the session's own Co-Authored-By line].
 Report: result line, what moved where with line counts, each gate's result, tests, commits,
-found-not-fixed, pre-mortem for the next step. Andon: stop and report. Budget: [PM: tokens].
+found-not-fixed, pre-mortem for the next step. Andon: stop and report. Write your record as you go, so a stop
+leaves a usable record.
 ```
 
 ### Reviewer brief
@@ -494,7 +494,7 @@ perform in the round's mutations file: {id, mutation, site,
 gate, verdict, disposition}, a survivor's disposition `open: <finding id>` until someone decides,
 `test-added <test file>` or `accepted: <reason>` with its reach as a count. If Write is refused, use a
 shell heredoc.
-Turn budget: [PM: turns] of your cap. Leave 15 turns to write findings.md.
+Write findings.md as you go, so a stop leaves a usable record.
 ```
 
 ## Guardrails
