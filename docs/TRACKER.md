@@ -494,3 +494,4 @@ mode: fast, bakehouse's profile (d20261210-bbda92), as BK25 and BK26.
 route: look-around (bakehouse door --task BK27, 2026-12-12): BK26 reached fix round 3 on the session-start and setup paths; an architect check of F10's mechanism (how the stop-line hook can tell an agent its remaining spend once, before the line) and of the diff's wording comes before the engineer.
 BASE: 6924a87
 record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-12-BK27-step1-review
+go: the owner's go on this work order in fast mode, 2026-12-12 (d20261212-4fb6bc); spend wave BK27, ceiling 400,000 tokens; covers the rules.json entry F1 edits and new stop-line test keys.
