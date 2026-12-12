@@ -384,7 +384,8 @@ them, and each tool's header comment is its full reference.
   it, `bakehouse run predict-gate.sh seal-code`, or with predict-gate.sh's full path.
 - **Turns are estimated, like tokens.** Before each dispatch, state the turns the brief needs against the
   agent type's cap (`maxTurns` in ${CLAUDE_PLUGIN_ROOT}/agents/<name>.md). The brief shows the agent no turn or token
-  budget: the cap and the stop line are backstops the harness and the stop-line hook enforce. A brief that does not fit is split across agents or cut before it starts. An agent that stops at
+  budget: the cap and the stop line are backstops the harness and the stop-line hook enforce. A brief that does
+  not fit is split across agents or cut before it starts. An agent that stops at
   its cap is recorded with `ops-event.sh agent-run ... <turns used> ... turn-cap "briefed <N> of cap <M>; ..."`
   (docs/PROJECT-TEAM.md, "Turn caps"), then resumed or re-briefed. The four checkers (absence-check,
   blast-radius, count-check, human-expert) have no `maxTurns`: state their turn estimate with no cap, and
