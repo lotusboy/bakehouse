@@ -207,6 +207,17 @@ def start_up_medians(rows):
     return {k: (round(statistics.median(v)), len(v)) for k, v in by.items()}
 
 
+def spend_by_kind(rows):
+    """{kind: (how many agents, the median, the highest of their spend)}, from agents()'s rows, one per agent, so a
+    correction counts once: what the PM skill sizes a stop line above (BK27)."""
+    by = defaultdict(list)
+    for r in rows:
+        n = r.get("tokens")
+        if isinstance(n, int) and not isinstance(n, bool):
+            by[str(r.get("kind"))].append(n)
+    return {k: (len(v), round(statistics.median(v)), max(v)) for k, v in by.items()}
+
+
 def segments(events):
     """agent -> [[wave, amount], ...]: the tokens the agent added in each wave it was in, from its rows in ledger
     order. A row's `tokens` is the agent's total so far. Amounts are never negative, and an agent's sum to its
@@ -650,6 +661,13 @@ def cmd_report(a):
         print("median start-up by kind (BK5):")
         for name, (m, n) in sorted(ups.items()):
             print(f"  {m:>12,}  {name} ({n} agent{'s' if n != 1 else ''})")
+    # shortcut: text only; --json keeps its keys, which a released test pins (test_start_up), so add a key there when
+    # a work order may move that test.
+    per = spend_by_kind(rows)
+    if per:
+        print("spend per agent by kind (BK27: each agent's latest row):")
+        for name, (n, m, top) in sorted(per.items()):
+            print(f"  {name}: {n} agent{'s' if n != 1 else ''}, median {m:,}, highest {top:,}")
 
 
 def main():
