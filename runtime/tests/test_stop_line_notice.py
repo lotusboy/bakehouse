@@ -1,9 +1,10 @@
 """BK27 (the audit's F10, amendment 1): an agent could not see its stop line coming, so it stopped before its last
 check (BK26's architect). When an agent's spend is at or above 80% of its stop line and below it, the stop-line hook
 gives it one line of text through PreToolUse hookSpecificOutput.additionalContext, with no permissionDecision key, so
-the call goes on as it would have. Once per stop line in force: one mark per agent and line,
-stop-line-notice/<agent id>-<line> in the machine folder, never rewritten, so two calls at once give one notice
-(the first review's F1) and a raised or lowered line gives a new notice. A mark that cannot be written gives no
+the call goes on as it would have. Once per stop line given: one mark per agent, line and count of
+the parent's messages that set a line, stop-line-notice/<agent id>-<line>-<count> in the machine folder, never
+rewritten, so two calls at once give one notice (the first review's F1) and a raised or lowered line, even back to
+a value noticed before, gives a new notice (the blind review's F1). A mark that cannot be written gives no
 notice. The report tools get none. The denial at the line says the parent can continue the agent.
 Uses test_stop_line_hook's fixture and test_stop_line_message's parent(); only the tests defined here run from this
 file. Standard library only."""
@@ -83,6 +84,14 @@ class Notice(sl.StopLine):
         lowered = tsm.parent("Stop line: 90,000\n")
         self.assertIn("of its stop line of 90,000 tokens; 4,000 are left", self.notice(self.call(86_000, lowered)))
         self.assertEqual(self.call(87_000, lowered), "")
+
+    def test_a_line_lowered_back_to_a_noticed_value_gives_a_new_notice(self):
+        self.notice(self.call(85_000))
+        raised = tsm.parent("Stop line: 110,000\n")
+        self.assertIn("20,000 are left", self.notice(self.call(90_000, raised)))
+        back = tsm.parent("Stop line: 100,000\n")
+        self.assertIn("of its stop line of 100,000 tokens; 8,000 are left", self.notice(self.call(92_000, raised, back)))
+        self.assertEqual(self.call(93_000, raised, back), "")
 
     def test_below_80_percent_is_silent_and_spends_no_notice(self):
         self.assertEqual(self.call(79_999), "")

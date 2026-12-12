@@ -1444,9 +1444,10 @@ with a higher stop line, and asks the agent to name in its report what is left u
   on as it would have (an `allow` would skip the user's permission prompt). The notice gives the tokens used,
   the line and what is left, and asks the agent to finish the check in hand, write its record and send its
   report before the line (at the line, only the report and one closing commit of work already staged go
-  through). It comes once per stop line in force: one marker per agent and line in the machine folder,
-  `stop-line-notice/<agent id>-<line>`, created once and never rewritten, so two tool calls at once give one
-  notice and a raised or lowered line gives a new one. A marker that cannot be written gives no notice. The report tools get none. That a dispatched agent receives the text
+  through). It comes once per stop line given: one marker per agent, line and count of the parent's messages
+  that set a line, in the machine folder (`stop-line-notice/<agent id>-<line>-<count>`), created once and never
+  rewritten, so two tool calls at once give one notice, and a raised or lowered line, even back to a value
+  noticed before, gives a new one. A marker that cannot be written gives no notice. The report tools get none. That a dispatched agent receives the text
   is read from the harness's PreToolUse schema (Claude Code 2.1.330), not yet seen live.
 
 - The tools that send a report, SubagentHandback and SendMessage, are let through past the stop line

@@ -28,10 +28,11 @@ What it does, for a tool call made inside a subagent (the input has agent_id):
      once is spent when the commit moves HEAD: a commit that failed leaves it for the retry.
   4. Below the stop line, from 80% of it, tells the agent once how much is left (BK27): one line of text through
      PreToolUse hookSpecificOutput.additionalContext, with no permissionDecision key, so the call goes on as it
-     would have (a permissionDecision "allow" would skip the user's permission prompt). Once per stop line in
-     force: one mark per agent and line, stop-line-notice/<agent id>-<line> in the machine folder, opened with "x"
-     as the closing commit's is and never rewritten, so two calls at once give one notice and a raised or lowered
-     line gives a new one. A mark that cannot be written gives no notice. The report tools get none. The denial at the line says the parent can continue the agent.
+     would have (a permissionDecision "allow" would skip the user's permission prompt). Once per stop line
+     given: one mark per agent, line and count of the parent's messages that set a line,
+     stop-line-notice/<agent id>-<line>-<count> in the machine folder, opened with "x" as the closing commit's is
+     and never rewritten, so two calls at once give one notice, and a raised or lowered line, even one lowered back
+     to a value noticed before, gives a new one. A mark that cannot be written gives no notice. The report tools get none. The denial at the line says the parent can continue the agent.
 
 The check uses the last finished turn, so the turn that crosses the line finishes; the next tool call is the
 first one denied. The main session (no agent_id) is never stopped. Fail-open: any error lets the call through.
@@ -227,17 +228,18 @@ def spend_closing_commit(d, repo):
         return False
 
 
-def notice_due(d, limit):
-    """Mark that this agent has had its notice for the stop line `limit`; True when it had none for that line yet,
-    False when it had, or the mark cannot be written (BK27: no notice then). One mark per agent and line, opened
-    with "x" and never rewritten: the file's name carries the line, so two hook processes at once never read a
-    half-written mark (BK27 review F1), and a raised or lowered line gives a new notice. Modelled on
+def notice_due(d, limit, given):
+    """Mark that this agent has had its notice for the stop line `limit`, the `given`-th line its parent set (0: the
+    dispatch prompt's); True when it had none for that line yet, False when it had, or the mark cannot be written
+    (BK27: no notice then). One mark per agent, line and count, opened with "x" and never rewritten: the file's name
+    carries both, so two hook processes at once never read a half-written mark (BK27 review F1), and a raised or
+    lowered line, even back to a value noticed before, gives a new notice (blind review F1). Modelled on
     spend_closing_commit's mark."""
     try:
         sys.path.insert(0, str(Path(__file__).resolve().parent))
         import locator
         agent = re.sub(r"[^\w.-]", "_", str(d["agent_id"]))
-        mark = locator.machine_dir(os.environ) / "stop-line-notice" / f"{agent}-{limit}"
+        mark = locator.machine_dir(os.environ) / "stop-line-notice" / f"{agent}-{limit}-{given}"
         mark.parent.mkdir(parents=True, exist_ok=True)
         try:
             open(mark, "x").close()  # "x": exactly one call creates it; the name holds the line
@@ -377,7 +379,8 @@ def main():
         if used is None:
             return
         if used < limit:
-            if used >= NOTICE_FROM * limit and notice_due(d, limit):
+            given = sum(1 for c in parent_texts(lines) if stop_line(c) is not None)
+            if used >= NOTICE_FROM * limit and notice_due(d, limit, given):
                 print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext":
                                                          NOTICE.format(used=used, limit=limit, left=limit - used)}}))
             return
