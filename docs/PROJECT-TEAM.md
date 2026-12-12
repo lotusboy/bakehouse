@@ -1070,8 +1070,9 @@ planning folder) as `superseded`: the closed step record replaces them. A step f
 never superseded.
 
 **The reviewer's mutation record (`mutations.json`).** Every mutation a reviewer performs is one
-row of a JSON list, written beside its `findings.md`. The refactor reviewer's prompt asks for at least
-5 rows; the checks do not count them, so `[]` still passes. Each
+row of a JSON list, written beside its `findings.md`. The reviewer's prompt sets coverage, not a count:
+each check the change adds or claims, and each changed condition, comparison or constant an output
+depends on, attacked at least once; the checks do not count the rows, so `[]` still passes. Each
 findings file owes its own record, so a re-check that writes `findings-fix1.md` into the same folder
 writes `mutations-fix1.json` and leaves the earlier rows as they were. A `mutations*.json` that no
 findings file owes is not read. **History is read as it is:** a findings file whose adding commit is

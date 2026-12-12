@@ -117,14 +117,25 @@ class TestSkillReferences(unittest.TestCase):
 
 
 class TestReviewerPrompt(unittest.TestCase):
+    # shortcut: the name keeps the released key, which BK27's amendment 1 (d20261212-5c2ca2) lets this body change
+    # but not move; it now asserts coverage criteria, not 5 rows. Rename it when a work order may move the key.
     def test_b4_the_reviewer_owes_at_least_5_rows(self):
         text = " ".join(
             (RUNTIME.parent / "agents" / "reviewer.md").read_text().split()
         )
-        self.assertIn("Pick at least 5 of the engineer's mutation tests", text)
+        # BK27 F8: coverage criteria replace the fixed quotas of 10 moved units and 5 mutations
         self.assertIn(
-            "One row per mutation performed, and at least 5 rows (section 3).", text
+            "Perform mutations yourself: the engineer's, and your own, until each check the change adds or "
+            "claims, and each changed condition, comparison or constant an output depends on, has been attacked "
+            "at least once.", text
         )
+        self.assertIn(
+            "Confirm moved units are verbatim: compare them mechanically where the diff allows it, and read by "
+            "hand the units whose surroundings changed.", text
+        )
+        self.assertIn("One row per mutation performed (section 3).", text)
+        for quota in ("at least 10", "at least 5"):
+            self.assertNotIn(quota, text)
         self.assertNotIn("when you performed none", text)
 
 
