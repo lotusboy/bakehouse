@@ -90,7 +90,8 @@ finds nothing is a good result**, and the common one. It is not evidence the che
   The role hook ranks it above `opus` (haiku, sonnet, opus, fable), so a role's `nested_model` ceiling
   lowers a fable spawn as it lowers an opus one.
 
-**Effort cannot be set per agent**; the Agent tool takes `model` only. Do not promise it.
+**Effort is set per agent type**, in the `effort:` line of its definition (`agents/<name>.md`). The Agent
+tool (Claude Code 2.1.330) also takes an effort per dispatch; set it only when the owner or a skill asks for it.
 
 ## Independence, when agreement is the evidence
 
