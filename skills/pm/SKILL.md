@@ -336,10 +336,10 @@ them, and each tool's header comment is its full reference.
   reported with `bakehouse run spend.sh record` — the harness's figure, never the agent's own estimate. Open a
   wave with its ceiling before a batch starts (`spend.sh wave open`). At 80% of the ceiling, say so in the
   next update. At 100%, dispatch nothing more in that wave until the owner raises the ceiling or the wave
-  closes. A raise keeps the wave: `spend.sh wave raise <wave> --ceiling <tokens> --decision <the owner's decision id>`; ask that decision with `--approves <the option that raises it>`, since a plain ask approves no raise (0.18.42). `--tokens` is that agent's total so far: when an agent is continued, record its new total with
+  closes. A raise keeps the wave: `spend.sh wave raise <wave> --ceiling <tokens> --decision <the owner's decision id>`; ask that decision with `--approves <the option that raises it>`, since a plain ask approves no raise. `--tokens` is that agent's total so far: when an agent is continued, record its new total with
   `spend.sh record --correct`; its wave gets only what it added. A ceiling, an estimate and a
   `--predicted-tokens` are always for this wave alone, never a running total, also when shown to the owner.
-- **Watch a running agent's spend by its output file's size (a stopgap, 0.18.13).** An agent cannot see its
+- **Watch a running agent's spend by its output file's size (a stopgap).** An agent cannot see its
   own token use, so the stop line in its brief is a guess on its side. The PM can see it. At dispatch the
   Agent tool returns the agent's output file, and that file grows by about 10 bytes per token (2 agents
   measured: 2.37 MB at 235k tokens, 0.89 MB at 96k). While the agent runs, check the file's size only
@@ -348,19 +348,19 @@ them, and each tool's header comment is its full reference.
   has. When the agent finishes, divide the file's size by the harness's count and say the ratio in the next
   update; if it is off 10 by more than a quarter, use the new figure and say so. The spend record still
   takes the harness's figure. This holds until the platform shows an agent its own spend.
-- **Put the stop line in the dispatch prompt (0.18.16).** Write it as a line of its own in the Agent call's
+- **Put the stop line in the dispatch prompt.** Write it as a line of its own in the Agent call's
   prompt, `Stop line: <tokens>`, as well as in the brief. bakehouse's stop-line hook reads the agent's
   real spend from its transcript, and from the stop line on it denies the agent's tool calls, except the
   ones that send its report, and tells it to send its findings now. A stop line only in a brief file is not
   seen by the hook. The output-file gauge above is for an agent dispatched without the line. An agent starts
   at about 32,600 tokens (its instructions and tools, measured 2026-12-03), so a stop line below about
-  35,000 stops it at its second tool call. Since 0.18.27 the agent-roles hook notes, at dispatch, a stop line
+  35,000 stops it at its second tool call. The agent-roles hook notes, at dispatch, a stop line
   under 62,600: less than 30,000 tokens of the agent's own work. To raise or lower a running agent's line, send
   it a message (SendMessage) with a line of its own, `Stop line: <tokens>`: your latest such message replaces
-  the dispatch line (BK4); a line in a file the agent reads, or in a tool result, changes nothing. Put the
+  the dispatch line; a line in a file the agent reads, or in a tool result, changes nothing. Put the
   dispatch's own size in its prompt as a line of its own, `Predicted tokens: <tokens>`: the hook then notes a
   stop line under the role's measured median start-up (kept on its spend rows, shown by `spend.sh report`)
-  plus that figure (BK5). A closing seal-code past an agent's stop line may be written as the brief writes
+  plus that figure. A closing seal-code past an agent's stop line may be written as the brief writes
   it, `bakehouse run predict-gate.sh seal-code`, or with predict-gate.sh's full path.
 - **Turns are estimated, like tokens.** Before each dispatch, state the turns the brief needs against the
   agent type's cap (`maxTurns` in ${CLAUDE_PLUGIN_ROOT}/agents/<name>.md), and put that cap, not a larger number, in the
