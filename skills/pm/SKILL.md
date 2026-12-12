@@ -357,7 +357,10 @@ them, and each tool's header comment is its full reference.
   prompt, `Stop line: <tokens>`, as well as in the brief. bakehouse's stop-line hook reads the agent's
   real spend from its transcript, and from the stop line on it denies the agent's tool calls, except the
   ones that send its report, and tells it to send its findings now. A stop line only in a brief file is not
-  seen by the hook. The output-file gauge above is for an agent dispatched without the line. An agent starts
+  seen by the hook. The agent sees its spend only once, in the stop-line hook's notice at about 80% of its
+  line, so a brief line such as "at about N tokens, hand back" cannot be followed as written: ask instead for
+  its record to be written as it goes, so a stop leaves a usable record. The output-file gauge above is for an
+  agent dispatched without the line. An agent starts
   at about 32,600 tokens (its instructions and tools, measured 2026-12-03), so a stop line below about
   35,000 stops it at its second tool call. The agent-roles hook notes, at dispatch, a stop line
   under 62,600: less than 30,000 tokens of the agent's own work. To raise or lower a running agent's line, send
