@@ -53,9 +53,12 @@ role (the `bakehouse:pm` skill, §2) adds what a brief for new or changed code c
 ## The checks
 
 Three checker agents ship with bakehouse. Each is `sonnet`, each is called at a gate and watches
-nothing, and each answers one mechanical question about an artefact. **Run the check before the thing
-it guards leaves your hands** — before a commit, a reply to the owner, a backlog entry, or anything a
-customer or another team will see.
+nothing, and each answers one mechanical question about an artefact. Each costs a fresh agent's
+start-up, so use one where a fresh context adds evidence you lack: the claim will be acted on
+without being re-checked (the owner's decision, a released document, anything a customer or another
+team will see), and you have not already checked it the way the checker would. A claim you checked
+yourself in the session, with a search shown able to find the thing, a second independent count, or a
+list of consumers, goes out with that check named; a checker on it adds cost, not evidence.
 
 | checker | run it before | the one question |
 |---|---|---|
