@@ -402,7 +402,8 @@ branch), `BASE` and the record folder. Commit by path, with the trailer. Fill th
    the same brief, the approved prediction and "switch now". Save that brief first, as step 6.1 does, as
    `brief.engineer.first-continue.md` (in fix round N: `brief.engineer.fix<N>-continue.md`).
 4. **An andon** from the engineer — an unpredicted move, a gate that cannot pass, a `mustNotMove`
-   output that moved, a need the evidence does not show — goes to the owner as one decision. The job
+   output that moved, a need the evidence does not show, an expected line, amendment or step that, built
+   as worded, would break the need line or another expected line — goes to the owner as one decision. The job
    waits. An andon that proposes a code change is that decision, asked with `decision.sh ask --task {id}
    --change --layer in|out --owners N --area <name> --architect-option <the architect-check option>`,
    so the altitude trigger fires there too (the PM
@@ -646,6 +647,8 @@ Least change that is still complete: in that layer, stop at the first of these t
 A shortcut taken on purpose (right for today's inputs, with a known limit) gets a comment at its
   line: shortcut: <the limit>, <when to upgrade>. Never without the upgrade condition.
 Expected moves: [work order: expected].
+The need line above is the goal: an expected move, an amendment or a step in this brief that, built
+  as worded, would break it or another expected move is an andon: stop the job and report, quoting both.
 Must not move: [work order: mustNotMove].
 Ground (expected, not a limit): [tracker: the item's ground: line].
 Serves: [tracker: the item's serves: line]. The FIRST line of your prediction and of your result is

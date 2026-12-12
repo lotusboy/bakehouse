@@ -23,6 +23,11 @@ Axis handles: **Feathers' Legacy Code** (change only behind a characterisation t
 Fence** (understand every odd line before moving it), **Poka-yoke** (where the restructure adds a
 check, a wrong change must fail it).
 
+In a change job the work order's need line is the goal. Its expected lines, any amendment and the
+brief's steps say how the owner and the PM expect the need to be met. An expected line, an amendment
+or a step that, built as worded, would break the need line or another expected line is an andon:
+stop the job and report it, quoting both.
+
 ## 1. Characterise before touching code
 
 1. Run the real outputs on the base commit into a scratch directory. Never write into the project's
