@@ -2142,6 +2142,16 @@
    ],
    "enforcer": "code",
    "proof": "test_trailer_cutoff.TrailerCutoff.test_a_later_backfilled_no_stops_an_earlier_yes"
+  },
+  {
+   "id": "bakehouse-change-87",
+   "file": "commands/change.md",
+   "sentences": [
+    "The reviewer (step 7) is always dispatched."
+   ],
+   "enforcer": "prompt",
+   "proof": "prompt only: no tool, hook or review brief checks it",
+   "note": "BK28 (d20261212-10c0f7): the PM may build a fast, small change itself; the reviewer stays"
   }
  ],
  "notRules": [

@@ -99,5 +99,26 @@ class RecordsCommitByPath(unittest.TestCase):
             self.assertEqual(text.count("add -A"), text.count("Never `git add -A`"), rel)
 
 
+class PmBuilt(unittest.TestCase):
+    """(7) d20261212-10c0f7: on a fast, small change with no new mechanism the PM may build it itself; the reviewer
+    is always kept; the result line says who built it. commands/refactor.md is unchanged."""
+
+    LINE = ("Agents do the reviewing. An engineer agent builds, except on a work order the door routes fast with a "
+            "small change and no new mechanism, where the PM may build it itself (step 6); the result line says who "
+            "built it.")
+
+    def test_change_md_states_it_in_the_header_step_6_and_step_8(self):
+        change = read("commands/change.md")
+        self.assertIn(self.LINE, flat("commands/change.md"))
+        self.assertNotIn("Agents do the building", flat("commands/change.md"))
+        step6 = " ".join(change[change.index("### 6. Engineer"):change.index("1. **Dispatch.**")].split())
+        self.assertIn("or the PM itself on a fast, small change", step6)
+        self.assertIn("The reviewer (step 7) is always dispatched.", step6)
+        self.assertIn("The work order's result line says who built it", step6)
+        step8 = " ".join(change[change.index("### 8. Fix round"):change.index("Send the findings")].split())
+        self.assertIn("or by the PM itself while the work order is routed fast", step8)
+        self.assertIn("Agents do the building and the reviewing.", flat("commands/refactor.md"))
+
+
 if __name__ == "__main__":
     unittest.main()

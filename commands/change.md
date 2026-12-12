@@ -5,8 +5,9 @@ harness: claude-code
 
 # bakehouse — Change
 
-The `change` job for *this* repo, on one work order. You are the PM. Agents do the building and the
-reviewing. The owner takes every decision.
+The `change` job for *this* repo, on one work order. You are the PM. Agents do the reviewing. An engineer agent
+builds, except on a work order the door routes fast with a small change and no new mechanism, where the PM may
+build it itself (step 6); the result line says who built it. The owner takes every decision.
 
 A change makes the tool do something new, or fixes a defect. Its behaviour changes on purpose. So its
 gate is **predicted moves**: the engineer writes every expected output move before its first edit,
@@ -318,7 +319,13 @@ Then commit the job lines into the item on the branch: the `branch:` line (when 
 branch), `BASE` and the record folder. Commit by path, with the trailer. Fill the
 [engineer brief](#engineer-brief) from the work order and the binding. Go to step 6.
 
-### 6. Engineer (PM, then `role:change:engineer`)
+### 6. Engineer (PM, then `role:change:engineer`, or the PM itself on a fast, small change)
+
+An engineer agent builds the change. On a work order the door routes fast, with a small change and no new
+mechanism, the PM may build it itself instead of dispatching: it follows the [engineer brief](#engineer-brief)
+as the engineer would, and skips the dispatch items below. The reviewer (step 7) is always dispatched. The work
+order's result line says who built it (`built by: the PM` or `built by: an engineer agent`), so the next 3
+PM-built work orders can be compared with engineer-built ones before this becomes the rule.
 
 1. **Dispatch.** Check that no `{…}` and no `[…]` field is left in the brief. Save the filled brief in
    the record folder it names, as `brief.engineer.first.md`; it is committed with the round's other
@@ -410,7 +417,10 @@ a second wait. On look-around, wait for the owner's go. Dispatch it with
 Before you treat any agent's work as lost, check its record folder for `findings.md`, its branch and
 the ops ledger. An empty folder alone is not proof.
 
-### 8. Fix round (PM, then an engineer)
+### 8. Fix round (PM, then an engineer, or the PM itself as in step 6)
+
+A fix round is built as step 6 says: by an engineer agent, or by the PM itself while the work order is routed
+fast and the fix is small with no new mechanism. The result line says who built each round.
 
 Send the findings to the same engineer with SendMessage, if it is still running. Otherwise dispatch a
 fresh `role:change:engineer` with the findings, the branch and the brief. Each fresh dispatch of fix
