@@ -10,7 +10,6 @@ import hashlib
 import importlib.util
 import json
 import re
-import shlex
 import subprocess
 import sys
 import unittest
@@ -387,10 +386,10 @@ class TwoWriters(Base):
                                                    "2026-11-10T09:30:00+00:00"))
         self.assertIn("Result: CLOSED", work_order(self, b, "W-2", "src/b.py", "b = 1\n",
                                                    "2026-11-10T09:40:00+00:00", frm=10))  # its own evidence
-        for rec, w in ((self.records, "alpha"), (brec, "beta")):
+        for repo, rec, w in ((self.repo, self.records, "alpha"), (b, brec, "beta")):
             (rec / "spend" / "ledger").mkdir(parents=True, exist_ok=True)
             (rec / "spend" / "ledger" / f"{w}.jsonl").write_text("{}\n")  # another record, for the PM's commit
-            pm_commit(self, rec)  # the documented commit: the ops files stay with the seal anchors
+            pm_commit(self, repo)  # the documented commit: the ops files stay with the seal anchors
         self.rgit("push", "-q", "origin", "bakehouse-records")
         # B pulls A's records (a merge: both sides have commits), pushes; A pulls (a fast forward)
         for rec, push in ((brec, True), (self.records, False)):
@@ -537,15 +536,11 @@ class ThreeFiles(Base):
         self.assertIn("ops/events/beta.jsonl is BROKEN", p.stderr)
 
 
-def pm_commit(case, rec):
-    """The PM's records commit, exactly as skills/pm/SKILL.md documents it, with <records> filled in: its block lists
-    what is left outside the ops ledger and commits each file by its own path (BK28, d20261212-289d91; fix round 1,
-    d20261212-b03ab8). These tests leave no run folder uncommitted, so the run folder's own commit has no work."""
-    pm = (RUNTIME.parent / "skills" / "pm" / "SKILL.md").read_text()
-    m = re.search(r"\n  ```sh\n(  R=<records>;.*?)\n  ```\n", pm, re.DOTALL)
-    block = "\n".join(line[2:] for line in m.group(1).split("\n"))
-    run = block.replace("<records>", shlex.quote(str(rec))).replace("<work order or 'records'>", "W")
-    p = subprocess.run(["bash", "-c", run], capture_output=True, text=True, env=case.env)
+def pm_commit(case, repo):
+    """The PM's records commit after the run folder's, as skills/pm/SKILL.md documents it: `bakehouse record ledgers`,
+    run in the project's repo (BK29, d20261213-3a3227). These tests leave no run folder uncommitted, so the run
+    folder's own commit has no work."""
+    p = case.bakehouse("record", "ledgers", "-m", "W", cwd=repo)
     case.assertEqual(p.returncode, 0, p.stdout + p.stderr)
 
 
@@ -562,7 +557,7 @@ class PmCommit(Base):
         files = locator.ledger_files(self.records, "ops_ledger")
         why = "1 sealed event(s) of W-1 are not in a commit of the ledger"
         self.assertIn(why, " ".join(tsc.pg.sealed_state(files, "W-1")[2]))
-        pm_commit(self, self.records)
+        pm_commit(self, self.repo)
         self.assertEqual(self.rgit("log", "-1", "--format=", "--name-only").split(), ["spend/ledger/alpha.jsonl"])
         self.assertIn(why, " ".join(tsc.pg.sealed_state(files, "W-1")[2]))
 

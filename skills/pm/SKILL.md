@@ -287,28 +287,18 @@ them, and each tool's header comment is its full reference.
 
 - **The records folder is always committed: after each close, and before the session ends.** The tools
   write the records but commit only the ops ledger's seal anchors and close lines, and, in records format 2, the
-  decision and spend lines (each tool commits its own writer file and syncs), so the PM commits the rest of the
-  records worktree (`bakehouse status` names it) by path, leaving the ops ledger (`ops/events.jsonl`,
-  `ops/events/`) to the seal anchors. First the work
-  order's run folder: `bakehouse record commit <the run folder> -m "<work order>: records"` in records mode (in tree
-  mode, git by path: `git add -- <the run folder>`, then `git commit -m "<work order>: records" -- <the run folder>`).
-  Then commit what is left, each file by its own path, with this block, `<records>` and the message filled in:
-
-  ```sh
-  R=<records>; st() { git -C "$R" status --porcelain -z --no-renames --untracked-files=all -- . ':!ops/events.jsonl' ':!ops/events'; };
-  add=$(mktemp); all=$(mktemp);
-  st | perl -0ne 'print substr($_, 3) if substr($_, 1, 1) ne " "' > "$add"; st | perl -0ne 'print substr($_, 3)' > "$all";
-  [ ! -s "$all" ] || { { [ ! -s "$add" ] || git -C "$R" --literal-pathspecs add --pathspec-from-file="$add" --pathspec-file-nul; } && git -C "$R" --literal-pathspecs commit -m "<work order or 'records'>: records" --pathspec-from-file="$all" --pathspec-file-nul; }; rc=$?; rm -f "$add" "$all"; [ $rc -eq 0 ]
-  ```
-
-  It lists every changed file outside the ops ledger, the lane ledger included, one path per entry with no quoting
-  and a rename as its two paths, so no path is retyped by hand. Each path is read as a name, not as a pattern. When
-  it lists nothing, the tools have committed everything already: make no commit. When git turns down the add or the
-  commit, the block exits non-zero: read git's message, mend the cause and run it again. Never `git add -A`: other
-  sessions may have writes in flight. Then run
-  `bakehouse sync`: in records format 2 it pushes the records to the
-  other machines and pulls theirs; a line starting `bakehouse sync:` says why it could not, and the commit stays
-  local. A record left uncommitted is lost to a `git clean` or a move.
+  decision and spend lines (each tool commits its own writer file and syncs), so the PM commits the rest of what the
+  work order wrote in the records worktree with two commands. First the work order's run folder:
+  `bakehouse record commit <the run folder> -m "<work order>: records"` in records mode (in tree mode, git by path:
+  `git add -- <the run folder>`, then `git commit -m "<work order>: records" -- <the run folder>`). Then the rest:
+  `bakehouse record ledgers -m "<work order or 'records'>: records"`. It commits, each by name, only the lane,
+  decisions, spend and ratify ledgers' files, `modes/`, `TOOLS.md` and `registers/drivers.json`, and never the ops
+  ledger, a run folder or any other file, staged or not. It finds the records worktree itself, names each changed
+  file it left, makes no commit when nothing on its list changed, and exits non-zero with git's message when git
+  turns down the commit: mend the cause and run it again. After its commit it syncs the records with the other
+  machines (records format 2); a line starting `bakehouse sync:` says why it could not, and the commit stays local.
+  Never `git add -A`: other sessions may have writes in flight. A record left uncommitted is lost to a `git clean`
+  or a move.
 - **A lane's commands carry its lane and its work order.** Where work runs in lanes, set
   `BAKEHOUSE_LANE=<lane>` and `BAKEHOUSE_WO=<work order id>` in each lane's commands: `heavy-run.sh` takes
   that lane's lock and `lane-event.sh` labels the lane's events with them. The older lane variable names

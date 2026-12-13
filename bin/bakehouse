@@ -10,6 +10,8 @@
                                   these paths takes: fast, normal or look-around (runtime/bakehouse_door.py)
   bakehouse record commit <record folder> -m <message> [-m ...]   check and commit one run folder on the records
                                   branch (runtime/bakehouse_record.py)
+  bakehouse record ledgers -m <message> [-m ...]   commit the ledgers' files, modes/, TOOLS.md and the driver
+                                  register on the records branch, by name, and nothing else (runtime/bakehouse_record.py)
   bakehouse sync [--repo <folder>]   fetch, merge and push the records branch, in records format 2
                                   (runtime/records_sync.py)
   bakehouse reserve [--start] [--repo <folder>]   print the next free work-order id and record it on the records

@@ -18,7 +18,7 @@
                          {"files": "runtime/locator.py", "tests": ["runtime/tests/test_item_branch.py", "runtime/tests/test_seal_on_branch.py", "runtime/tests/test_stop_hook_branch_paths.py", "runtime/tests/test_mutation_routes.py", "runtime/tests/test_door_binding.py"]},
     {"files": "runtime/gate_event.py", "tests": ["runtime/tests/test_gate_event_wait.py", "runtime/tests/test_gate_events.py"]},
     {"files": "runtime/stop-line.py", "tests": ["runtime/tests/test_stop_line_message.py", "runtime/tests/test_stop_line_hook.py", "runtime/tests/test_bakehouse_run_paths.py", "runtime/tests/test_python_check.py", "runtime/tests/test_stop_line_origin.py", "runtime/tests/test_stop_line_notice.py", "runtime/tests/test_stop_line_report_tools.py", "runtime/tests/test_stop_line_closing_commit.py", "runtime/tests/test_closing_commit_shell_forms.py", "runtime/tests/test_stop_line_handover.py"]},
-    {"files": "runtime/bakehouse_record.py", "tests": ["runtime/tests/test_bakehouse_run_paths.py", "runtime/tests/test_record_trailer.py"]},
+    {"files": "runtime/bakehouse_record.py", "tests": ["runtime/tests/test_bakehouse_run_paths.py", "runtime/tests/test_record_trailer.py", "runtime/tests/test_record_ledgers.py"]},
     {"files": "tools/measure-tests.py", "tests": ["runtime/tests/test_measure_failure_text.py", "runtime/tests/test_measure_subtests.py"]},
     {"files": "runtime/mutate.py", "tests": ["runtime/tests/test_mutation_entry_timeout.py", "runtime/tests/test_mutate.py", "runtime/tests/test_mutation_routes.py"]},
     {"files": "runtime/blind-compare.sh", "tests": ["runtime/tests/test_blind_compare.py", "runtime/tests/test_python_check.py"]},

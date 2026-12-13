@@ -228,11 +228,11 @@
    "id": "pm-24",
    "file": "skills/pm/SKILL.md",
    "sentences": [
-    "- **The records folder is always committed: after each close, and before the session ends.** The tools write the records but commit only the ops ledger's seal anchors and close lines, and, in records format 2, the decision and spend lines (each tool commits its own writer file and syncs), so the PM commits the rest of the records worktree (`bakehouse status` names it) by path, leaving the ops ledger (`ops/events.jsonl`, `ops/events/`) to the seal anchors."
+    "- **The records folder is always committed: after each close, and before the session ends.** The tools write the records but commit only the ops ledger's seal anchors and close lines, and, in records format 2, the decision and spend lines (each tool commits its own writer file and syncs), so the PM commits the rest of what the work order wrote in the records worktree with two commands."
    ],
    "enforcer": "prompt",
    "proof": "prompt only: no tool, hook or review brief checks it",
-   "note": "S16 M6: only seal anchors commit in the records worktree; 0.12.0: decision and spend lines commit themselves in records format 2; S16 fix2 P2-2: the PM's add leaves out the ops ledger, which the anchors commit by path (the census ends this sentence at the pathspec `.`); BK28 (d20261212-289d91): the PM commits by path, the run folder through bakehouse record commit, then each file git status lists outside the ops ledger; fix round 1 (d20261212-b03ab8): the lane ledger included, paths from --porcelain -z, committed with --pathspec-from-file"
+   "note": "S16 M6: only seal anchors commit in the records worktree; 0.12.0: decision and spend lines commit themselves in records format 2; S16 fix2 P2-2: the PM's add leaves out the ops ledger, which the anchors commit by path (the census ends this sentence at the pathspec `.`); BK28 (d20261212-289d91): the PM commits by path, the run folder through bakehouse record commit, then each file git status lists outside the ops ledger; fix round 1 (d20261212-b03ab8): the lane ledger included, paths from --porcelain -z, committed with --pathspec-from-file; BK29 (d20261213-3a3227): the two commands, bakehouse record commit then bakehouse record ledgers, replace the shell block"
   },
   {
    "id": "pm-25",
@@ -2123,7 +2123,17 @@
    ],
    "enforcer": "prompt",
    "proof": "prompt only: no tool, hook or review brief checks it",
-   "note": "BK28 (d20261212-289d91): the PM's records commit keeps the rule change.md, refactor.md and health.md state"
+   "note": "BK28 (d20261212-289d91): the PM's records commit keeps the rule change.md, refactor.md and health.md state; BK29 (d20261213-3a3227): kept beside bakehouse record ledgers"
+  },
+  {
+   "id": "pm-38",
+   "file": "skills/pm/SKILL.md",
+   "sentences": [
+    "It commits, each by name, only the lane, decisions, spend and ratify ledgers' files, `modes/`, `TOOLS.md` and `registers/drivers.json`, and never the ops ledger, a run folder or any other file, staged or not."
+   ],
+   "enforcer": "code",
+   "proof": "test_record_ledgers.Ledgers.test_the_list_is_committed_by_name_and_every_other_change_is_named_and_left",
+   "note": "BK29 (d20261213-3a3227): bakehouse record ledgers (runtime/bakehouse_record.py) commits the fixed list only"
   },
   {
    "id": "bakehouse-change-85",

@@ -535,16 +535,55 @@ result spend: wave BK28 722,432 of 750,000 (raised from 500,000, d20261212-c8b7c
 pull request: https://github.com/lotusboy/bakehouse/pull/9
 done: BK28 done, 2026-12-13; merged by pull request #9 (cf7a5b9); closed with the owner's override of its one refusal, R-d00c66, no prediction in fast mode (d20261213-d18182, citing d20261210-bbda92). Suite once at 4b2fc8c: 144 files, 143 OK, one timing failure (test_hook_time_under_load) that passes alone three times; CI 4 of 4. Spend wave BK28 closed at 722,432 of 750,000 (architect, engineer, reviewer, and a blind-review agent the owner asked for); fix rounds 1 and 2 by the PM; the owner's second blind review's one finding went to BK29 (d20261213-803a24). Release 0.18.50.
 
-## BK29: what the PM's records commit covers
+## BK29: the PM's records commit is one Python command
 
 id: BK29
-need: the PM's records commit takes only what the PM's own work wrote, or the skill says plainly that it takes every change outside the ops ledger, and skills/pm/SKILL.md, commands/change.md and commands/refactor.md give one rule.
-evidence: BK28's blind review (2026-12-13), F1: the PM skill's records block committed a file another session had staged (runs/other-session/half.md) in its own commit; its stated reason, "other sessions may have writes in flight", is the case it does not handle; commands/change.md and commands/refactor.md say to add only the files the job changed, by path. The reach is the same as the add -A line before BK28. The same review's F6 (orders counts no fix round from an autonomous ask, sums rows not measured by the harness, and takes a --since that is not a date) and its observation that a round the PM builds itself skips three hook checks made at an engineer's dispatch (the door event, the missing prediction, an unsealed moves file).
-layer: to be found by the architect check this work order starts with: the records-commit rule in skills/pm/SKILL.md, commands/change.md and commands/refactor.md; runtime/spend.py for F6; the agent-roles hook or the PM skill for the PM-built round.
-gates: to be set after the architect check.
-expected: to be set after the architect check, with the owner.
-mustNotMove: to be set after the architect check, with the owner.
-decided: owner, 2026-12-13 (d20261213-9d6666).
-serves: the PM's records commit in every project that uses bakehouse (3 of 3), and the before-and-after figures of spend.sh orders.
-ground: "skills/pm/SKILL.md" "commands/change.md" "commands/refactor.md" "runtime/spend.py" "runtime/tests/"
-route: look-around: an architect check (about 30,000 tokens) of what the PM's records commit covers comes first; its answer goes to the owner before any code.
+need: the PM's records commit is one bakehouse command that finds the records folder itself, commits only the files a work order writes, by name, and fails out loud; the PM skill, commands/change.md and commands/refactor.md state one rule and point to it.
+evidence: BK28's reviews of the PM skill's records block (2026-12-12 and 2026-12-13): five defects in three reviews of a four-line shell block the PM fills in by hand (the lane ledger left out; a listing, not paths; always exit 0; paths read as patterns; another session's staged file committed; a wrong records path reporting success). The run-folder half, `bakehouse record commit` (runtime/bakehouse_record.py), has had none. skills/pm/SKILL.md says to commit every changed file outside the ops ledger; commands/change.md:792-793 and commands/refactor.md:517-518 say to add only the files the job changed. The architect's check (architect.md in the record folder, 2026-12-13) measured the paths committed by hand since 2026-11-01: runs/ 383 file entries, decisions/ 86, ops/events.jsonl 57, spend/ 43, modes/ 4.
+layer: runtime/bakehouse_record.py (the tool); prompt text (skills/pm/SKILL.md, commands/change.md, commands/refactor.md); docs/TOOLS.md and docs/PROJECT-TEAM.md; runtime/rules.json.
+gates: unit, test-moves, suite, home-scan
+expected: (1) `bakehouse record ledgers -m <message> [-m ...]` finds the records worktree itself (no path typed by hand) and commits, by name, only a fixed list: the lane, decisions, spend and ratify ledgers' files (the legacy file and, in records format 2, the writer files, through locator.ledger_files), modes/, TOOLS.md and registers/drivers.json; it reads each path as a name, not a pattern. (2) It never commits the ops ledger, any run folder, or a path another session staged that is not on the list; it names in one line each changed path it left. (3) No project or no records worktree: exit 2. A refused add or commit: exit 1, git's message shown, nothing left staged by it. Nothing to commit: exit 0, one line, no commit. A held index.lock is retried as `record commit` retries it. (4) After a commit it syncs as the other record writers do. (5) The PM skill's shell block is gone; the PM skill names `bakehouse record commit <run folder>` then `bakehouse record ledgers`; commands/change.md and commands/refactor.md point to the same two commands, so the three state one rule. (6) docs/TOOLS.md and docs/PROJECT-TEAM.md name the command. (7) The released keys the architect names move, as the owner approved (d20261213-3a3227): test_role_prompts test_m6 and test_p2_2, test_writer_files' pm_commit, and test_unhobbling_prompts RecordsBlockRuns and RecordsCommitByPath; their behaviour cases move to a new test file for the tool.
+mustNotMove: every key of `bakehouse record commit` (its gate, its trailers, its BK7 note); ops_ledger's anchor; records_sync's own-file commit; health.md's register commit; every key of every other test file.
+decided: owner, 2026-12-13 (d20261213-803a24, d20261213-3a3227).
+serves: the PM's records commit in every project that uses bakehouse (3 of 3).
+ground: "runtime/bakehouse_record.py" "bin/bakehouse" "skills/pm/SKILL.md" "commands/change.md" "commands/refactor.md" "docs/TOOLS.md" "docs/PROJECT-TEAM.md" "runtime/rules.json" "runtime/tests/"
+branch: fix/BK29-records-ledgers-command
+mode: fast, bakehouse's profile (d20261210-bbda92), as BK25 to BK28.
+route: normal (bakehouse door --task BK29, 2026-12-13: 191 files in the paths; reset by the architect look of BK29); the architect's check is done (architect.md in the record folder, its option B).
+BASE: cf7a5b9
+record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-13-BK29-step1-review
+go: the owner's go, 2026-12-13 (d20261213-3a3227); spend wave BK29, ceiling 450,000 tokens; stop lines engineer 240,000, reviewer 180,000.
+result: expected lines (1) to (7) built, none already met, none not built. `bakehouse record ledgers -m <message> [-m ...]` (runtime/bakehouse_record.py) finds the records worktree through the locator and commits, by name (--literal-pathspecs, commit --only), only the lane, decisions, spend and ratify ledgers' files (locator.ledger_files), modes/, TOOLS.md and registers/drivers.json; it names each other changed path in one line; exit 2 with no project or records worktree, 1 when git refuses (nothing left staged), 0 with one line when nothing listed changed; it reuses record commit's index.lock loop (now `retried`) and project lookup (now `project_at`), holds the writer's ops ledger lock around its commit and syncs after it. The PM skill's shell block is gone; the skill, change.md and refactor.md name record commit then record ledgers.
+result built by: an engineer agent.
+result gates: unit pass (each touched or reading test file: test_record_ledgers 17 tests, test_run_folders, test_record_trailer, test_bakehouse_run_paths, test_cli_entry_points, test_mutation_routes, test_role_prompts, test_unhobbling_prompts, test_rules_register, test_writer_files, test_bare_script_names, test_ground, test_ground_findings, test_pm_routines, test_triage_items, test_candidate_files, test_records_check, test_doc_links, test_python_check, test_confidence_why, test_mutation_entry_timeout, test_newcomer_docs, test_turn_caps_docs, test_records_sync, test_records_self_commit, test_gate_events, test_mutate); suite not run (the PM runs it at merge); home-scan pass; bakehouse_record.py imports under Python 3.9.6.
+result commits: ce3d627 (the command, its tests, its route), 37a3bc5 (prompts, rules.json pm-24 pm-37 pm-38, the released keys), 36589e8 (docs), and this tracker commit.
+result found-not-fixed: lane-event.sh appends under no lock (one write in append mode); modes/ is written by a tool outside this repo ("the running-modes tool"), whether it commits itself is unknown; registers/records.json in records format 1 and a binding's custom drivers.register file are not on the list (record ledgers names them as left); a refused commit also unstages a listed file another session had staged (a shortcut comment at its line).
+result review: first review (findings.md in the record folder): ANDON 0, P0 0, P1 0, P2 3, P3 3; 31 mutations, 26 killed; the 5 survivors: --only and --literal-pathspecs (equivalent or reach 0, accepted), the writer lock (F3), CLAUDE_PROJECT_DIR in moved code (accepted).
+result fix rounds: fix1 by the PM (d20261213-5a3430), 69f2d09: F1 a listed path staged as new then deleted (AD) no longer fails the run; F2 the driver register is the file the binding's drivers.register names, resolved as driver-signal.py resolves it; F3 a test holds the writer lock; F5 the list and git status are read under the lock (the test's F5 case found the list was read before it too); F6 a failed reset is named in the failure message (read, not tested); F4, the reset's declared shortcut, stays. Mutants: 4 of 4 killed (F1, F2, F3, F5), each restored from a saved copy.
+
+## BK30: spend.sh orders: fix rounds from every ask, measured rows only, a --since that is a date
+
+id: BK30
+need: `spend.sh orders` counts a fix round the PM opened itself, keeps rows the harness did not measure out of its totals or marks them, and refuses a --since that is not YYYY-MM-DD.
+evidence: BK28's first blind review, F6 (2026-12-13): an autonomous ask's fixRound is ignored; an estimate row of 500 shows as "engineer 1 (500)"; `--since 2026-12-2` printed "no work order ... since 2026-12-2" (`report --since` has the same flaw).
+layer: runtime/spend.py
+gates: to be set when the work order is written in full.
+expected: to be set with the owner.
+mustNotMove: to be set with the owner.
+decided: owner, 2026-12-13 (d20261213-3a3227).
+serves: the before-and-after figures of spend.sh orders, for bakehouse's own work orders.
+ground: "runtime/spend.py" "runtime/tests/"
+
+## BK31: a round the PM builds itself runs the checks an engineer's dispatch runs
+
+id: BK31
+need: when the PM builds a fast, small change itself, the three checks the agent-roles hook makes at an engineer's dispatch (a door event, a missing prediction, an unsealed moves file) still run, or the PM skill names them as the PM's own job on that path.
+evidence: BK28's first blind review, observation 2 (2026-12-13): commands/change.md lets the PM build a fast, small change; the three checks fire only on an engineer dispatch; close's own refusals still apply.
+layer: to be found by a look-around: the agent-roles hook, or the PM skill's build rule.
+gates: to be set after the look-around.
+expected: to be set after the look-around, with the owner.
+mustNotMove: to be set after the look-around, with the owner.
+decided: owner, 2026-12-13 (d20261213-3a3227).
+serves: every change the PM builds itself under the F17 trial, in bakehouse.
+ground: "runtime/agent-roles.py" "skills/pm/SKILL.md" "commands/change.md"
+route: look-around first.

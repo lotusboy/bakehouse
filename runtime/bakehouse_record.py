@@ -1,5 +1,6 @@
 """`bakehouse record commit <record folder> -m <message> [-m <message> ...]`: commit one run folder on the records
-branch. Standard library only. Run through bin/bakehouse.
+branch. `bakehouse record ledgers -m <message> [-m <message> ...]`: commit the ledgers and the other records files a
+work order writes outside its run folder (below). Standard library only. Run through bin/bakehouse.
 
 In records mode (locator.runs_location) a project's run folders sit under `runs/` in its records worktree. That
 worktree shares the main clone's git hooks, and bakehouse's hook launcher exits early on the records branch, so
@@ -24,6 +25,35 @@ commit that check would have judged:
 
 Exit 0 committed; 1 the gate refused, or git did not commit (its message is shown); 2 bad usage or a folder this
 command does not commit.
+
+`bakehouse record ledgers` (BK29) is the PM's records commit after `record commit`: the tools commit their own lines
+(the seal anchors and close lines, and in records format 2 each decision and spend line), and this commits the rest of
+what a work order writes in the records worktree, by name, and nothing else:
+1. The records worktree is the project's, found from the current folder through the locator (locator.records_owner,
+   else locator.find), as `record commit` finds it: no path is typed. No project, or no usable records worktree (no
+   pointer, or one that is not a records worktree): exit 2, with the locator's reason.
+2. The fixed list: the lane, decisions, spend and ratify ledgers' files (locator.ledger_files: the legacy file, and in
+   records format 2 every writer file), TOOLS.md (locator `tool_lessons`), the driver register (the binding's
+   `drivers.register`, resolved as driver-signal.py resolves it; registers/drivers.json by default) and every file
+   under modes/. The ops ledger is never on it: the seal anchors and close lines
+   commit it by path, each with its line's trailer, and no commit of other files may carry a line without its
+   trailer (ops_ledger.anchor). A run folder is never on it: `record commit` gates and commits one run folder, and
+   another session's may be half written.
+3. `git status` names the changed paths (staged, unstaged, untracked, deleted; a rename as its two paths). The
+   listed ones are staged (those with a change in the worktree: git add finds no path that is gone from both the
+   worktree and the index, as a `git mv`'s old path is) and committed by name (`--literal-pathspecs`, so a name like `o*` is read as that name,
+   never as a pattern) with `commit --only`, so nothing another session staged goes into the commit. A listed path
+   staged as new and then deleted (AD) is only added, which clears it: it has nothing to commit. Every other
+   changed path is named in one line and left as it was.
+4. Nothing listed changed: exit 0, one line (naming what it left), no commit. git refuses the add or the commit (a
+   project's own pre-commit hook, say): exit 1, git's message shown, and the listed paths unstaged again (a reset that fails too is named in that
+   message). A held
+   index.lock is retried as `record commit` retries it (retried, below).
+5. The status, the add and the commit hold this writer's ops ledger lock (records_sync.writer_lock), as the seal anchors, close
+   commits and decision and spend commits do, so they never run between another tool's line and its commit. After a
+   commit it syncs (records_sync.quiet), outside that lock, since the sync's merge takes it: in records format 2 the
+   records go to the other machines; a sync that fails is its one line, and the commit stays local.
+Each -m passes to git as `record commit` passes it.
 """
 
 from __future__ import annotations
@@ -41,8 +71,11 @@ from pathlib import Path
 
 import locator
 import ops_ledger
+import records_sync
 
-USAGE = "usage: bakehouse record commit <record folder> -m <message> [-m <message> ...]"
+USAGE = ("usage: bakehouse record commit <record folder> -m <message> [-m <message> ...]\n"
+         "       bakehouse record ledgers -m <message> [-m <message> ...]")
+MODES = "modes/"  # record ledgers commits every file under it; no locator field names it
 PINNED = re.compile(r"/plugins/cache/[^/\s\"'`]+/[^/\s\"'`]+/\d+(?:\.\d+)+(?:[-+][0-9A-Za-z.]+)?(?![0-9A-Za-z.])")  # a versioned plugin folder (BK7)
 
 
@@ -65,13 +98,19 @@ def parse(argv):
     """(folder, messages), or None for bad usage."""
     if len(argv) < 4 or argv[0] != "commit" or argv[1].startswith("-"):
         return None
-    msgs, rest = [], argv[2:]
+    msgs = messages(argv[2:])
+    return None if msgs is None else (argv[1], msgs)
+
+
+def messages(rest):
+    """The messages of `-m <message> [-m <message> ...]`, or None for bad usage."""
+    msgs = []
     while rest:
         if rest[0] != "-m" or len(rest) < 2:
             return None
         msgs.append(rest[1])
         rest = rest[2:]
-    return argv[1], msgs
+    return msgs
 
 
 def lost_trailers(msgs: list) -> list:
@@ -130,12 +169,19 @@ def commit(rec: Path, rel: str, msgs: list) -> str | None:
     for f, n in pinned(rec / rel):
         say(f"note: {f}:{n} names a versioned plugin folder: after an upgrade it runs that version's copy, and it "
             "breaks once the folder goes. Name the script as `bakehouse run <script>`, which serves every version.")
+    return retried(rec, [("add", "-A", "--", rel), ("commit", "-q", *[x for m in msgs for x in ("-m", m)], "--", rel)])
+
+
+def retried(rec: Path, steps: list) -> str | None:
+    """Run each git step (a tuple of git's arguments) in rec, in turn, until one fails; None when every step ran,
+    else git's reason. A held index.lock is retried from the first step, as ops_ledger.anchor retries it."""
     why = ""
     for i in range(ops_ledger.ANCHOR_TRIES):
-        p = git(rec, "add", "-A", "--", rel)
-        if p.returncode == 0:
-            p = git(rec, "commit", "-q", *[x for m in msgs for x in ("-m", m)], "--", rel)
-        if p.returncode == 0:
+        for step in steps:
+            p = git(rec, *step)
+            if p.returncode:
+                break
+        else:
             return None
         why = (p.stderr or p.stdout).strip()
         if "index.lock" not in why:
@@ -144,7 +190,104 @@ def commit(rec: Path, rel: str, msgs: list) -> str | None:
     return why or "git commit failed"
 
 
+def project_at(folder: Path):
+    """The project whose records worktree serves folder (a folder in that worktree counts), or None after saying
+    why there is none."""
+    env = {k: v for k, v in os.environ.items() if k != "CLAUDE_PROJECT_DIR"}
+    try:
+        project = locator.records_owner(folder, env) or locator.find(folder, env)
+    except locator.SetupNeeded as e:
+        say(str(e))
+        return None
+    if project is None:
+        say(f"{folder} is in no project with a team (no .team/binding.json), so it has no records worktree")
+    return project
+
+
+def driver_register(project) -> Path:
+    """The driver register driver-signal.py writes: the binding's drivers.register, resolved as driver-signal.py
+    resolves it (beside registers/drivers.json, unless absolute), else registers/drivers.json (BK29 fix round 1, F2).
+    A binding that cannot be read gives the default: driver-signal.py stops on that binding itself."""
+    try:
+        name = json.loads(Path(project.binding).read_text(encoding="utf-8")).get("drivers", {}).get("register")
+    except (OSError, ValueError, AttributeError):
+        name = None
+    return project.driver_register.parent / name if isinstance(name, str) and name.strip() else project.driver_register
+
+
+def listed(project) -> set:
+    """record ledgers' fixed list but modes/, as paths in the records worktree (the module's header, point 2). A
+    driver register outside the records worktree is not on it."""
+    rec = project.records
+    files = [p for f in locator.LEDGERS if f != "ops_ledger" for p in locator.ledger_files(rec, f)]
+    out = set()
+    for p in files + [project.tool_lessons, driver_register(project)]:
+        try:
+            out.add(Path(p).resolve().relative_to(rec.resolve()).as_posix())
+        except ValueError:
+            pass
+    return out
+
+
+def ledgers(argv) -> int:
+    """`bakehouse record ledgers -m <message> [-m ...]` (the module's header)."""
+    msgs = messages(argv)
+    if not msgs:
+        print(USAGE, file=sys.stderr)
+        return 2
+    project = project_at(Path.cwd())
+    if project is None:
+        return 2
+    rec = project.records
+    m = [x for msg in msgs for x in ("-m", msg)]
+    # the list (in records format 2 it globs the writer files) and git status are read under the lock, so no seal
+    # anchor or ledger commit moves the files or the index between the read and the commit (BK29 fix round 1, F5)
+    with records_sync.writer_lock(rec):
+        files = listed(project)
+        p = git(rec, "status", "--porcelain", "-z", "--no-renames", "--untracked-files=all")
+        if p.returncode:
+            say(f"nothing committed: git status failed in {rec}: {(p.stderr or p.stdout).strip()}")
+            return 1
+        changed = [(e[:2], e[3:]) for e in p.stdout.split("\0") if e]  # (git's XY status, the path)
+        mine = [x for _, x in changed if x in files or x.startswith(MODES)]
+        left = [x for _, x in changed if x not in mine]
+        # staged only, with no change in the worktree (a `git mv`'s old path, say): git add finds no such path, and
+        # `commit --only` commits it from HEAD and the worktree without an add
+        add = [x for xy, x in changed if x in mine and xy[1] != " "]
+        # staged as new, then deleted (AD): the add clears its index entry, and it is in neither HEAD nor the
+        # worktree, so `commit --only` would refuse it (BK29 fix round 1, F1)
+        mine = [x for xy, x in changed if x in mine and xy != "AD"]
+        leftline = f"left uncommitted, not on the list: {', '.join(left)}"
+        why = retried(rec, [("--literal-pathspecs", "add", "-A", "--", *add)] * bool(add) +
+                      [(*records_sync.LOCAL, "--literal-pathspecs", "commit", "-q", "--only", *m, "--", *mine)]
+                      * bool(mine))
+        if why:
+            # shortcut: a listed file another session had staged is unstaged too, its change kept in the worktree;
+            # upgrade to ops_ledger.anchor's saved index entries if a refusal must keep such a file staged
+            # (never a bare `git reset --`, which would unstage everything)
+            r = git(rec, "--literal-pathspecs", "reset", "-q", "--", *mine) if mine else None
+            if r is not None and r.returncode:  # BK29 fix round 1, F6
+                why += (f"; the reset that unstages them failed too, so these may still be staged: "
+                        f"{', '.join(mine)}: {(r.stderr or r.stdout).strip()}")
+    if why:
+        say(f"nothing committed: git did not commit in {rec}: {why}")
+        return 1
+    if not mine:
+        say("nothing to commit: no file on the list changed" + (f"; {leftline}" if left else ""))
+        return 0
+    say(f"committed {', '.join(mine)} on the {locator.RECORDS_BRANCH} branch: "
+        f"{git(rec, 'rev-parse', '--short', 'HEAD').stdout.strip()} in {rec}")
+    if left:
+        say(leftline)
+    line = records_sync.quiet(rec)
+    if line:
+        print(line, file=sys.stderr)
+    return 0
+
+
 def main(argv, root) -> int:
+    if argv[:1] == ["ledgers"]:
+        return ledgers(argv[1:])
     got = parse(argv)
     if got is None:
         print(USAGE, file=sys.stderr)
@@ -159,14 +302,8 @@ def main(argv, root) -> int:
     if not folder.is_dir():
         say(f"{folder} is not a folder")
         return 2
-    env = {k: v for k, v in os.environ.items() if k != "CLAUDE_PROJECT_DIR"}
-    try:
-        project = locator.records_owner(folder, env) or locator.find(folder, env)
-    except locator.SetupNeeded as e:
-        say(str(e))
-        return 2
+    project = project_at(folder)
     if project is None:
-        say(f"{folder} is in no project with a team (no .team/binding.json), so it has no records worktree")
         return 2
     try:
         binding = json.loads(project.binding.read_text(encoding="utf-8"))
