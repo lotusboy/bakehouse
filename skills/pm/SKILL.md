@@ -298,6 +298,8 @@ them, and each tool's header comment is its full reference.
   file it left, makes no commit when nothing on its list changed, and exits non-zero with git's message when git
   turns down the commit: mend the cause and run it again. After its commit it syncs the records with the other
   machines (records format 2); a line starting `bakehouse sync:` says why it could not, and the commit stays local.
+  The ops ledger's door and agent-run rows are committed by `bakehouse record ops -m "<work order>: ops ledger"`:
+  a close runs it, and the PM runs it before a session ends outside a close.
   Never `git add -A`: other sessions may have writes in flight. A record left uncommitted is lost to a `git clean`
   or a move.
 - **A lane's commands carry its lane and its work order.** Where work runs in lanes, set

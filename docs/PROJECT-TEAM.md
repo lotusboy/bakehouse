@@ -220,6 +220,8 @@ points. One function does it for every caller: `runtime/records_sync.py` `sync`.
    - At session start (`runtime/session-start.py`). The session always starts, whatever the sync does.
    - After `bakehouse record ledgers` commits (the PM skill's records commit, `skills/pm/SKILL.md`): it commits
      the ledgers' files, `modes/`, `TOOLS.md` and `registers/drivers.json` by name, then syncs.
+   - After `bakehouse record register` or `bakehouse record ops` commits: each commits its own files by name (the
+     health register, with `registers/records.json` in records format 1; this writer's ops ledger file), then syncs.
    - `bakehouse sync [--repo <folder>]`, run by hand. It moves commits only: anything else in the records
      worktree is committed first, a run folder with `bakehouse record commit` and the rest with
      `bakehouse record ledgers`.
