@@ -82,9 +82,11 @@ class TestRecordsAndLanes(unittest.TestCase):
         block = records_block(self.pm)
         self.assertIn("status --porcelain -z --no-renames --untracked-files=all -- . ':!ops/events.jsonl' "
                       "':!ops/events'", block)
-        self.assertIn("add --pathspec-from-file=\"$add\" --pathspec-file-nul", block)
-        self.assertIn("commit -m \"<work order or 'records'>: records\" --pathspec-from-file=\"$all\" "
-                      "--pathspec-file-nul", block)
+        self.assertIn("--literal-pathspecs add --pathspec-from-file=\"$add\" --pathspec-file-nul", block)
+        self.assertIn("--literal-pathspecs commit -m \"<work order or 'records'>: records\" "
+                      "--pathspec-from-file=\"$all\" --pathspec-file-nul", block)
+        # fix round 2 (d20261213-9d6666): the block keeps git's exit status past its clean-up
+        self.assertTrue(block.endswith('rc=$?; rm -f "$add" "$all"; [ $rc -eq 0 ]'), block)
         self.assertIn("Never `git add -A`: other sessions may have writes in flight.", b)
         self.assertEqual(self.pm.count("add -A"), 1)
 

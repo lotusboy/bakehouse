@@ -298,12 +298,14 @@ them, and each tool's header comment is its full reference.
   R=<records>; st() { git -C "$R" status --porcelain -z --no-renames --untracked-files=all -- . ':!ops/events.jsonl' ':!ops/events'; };
   add=$(mktemp); all=$(mktemp);
   st | perl -0ne 'print substr($_, 3) if substr($_, 1, 1) ne " "' > "$add"; st | perl -0ne 'print substr($_, 3)' > "$all";
-  [ ! -s "$all" ] || { { [ ! -s "$add" ] || git -C "$R" add --pathspec-from-file="$add" --pathspec-file-nul; } && git -C "$R" commit -m "<work order or 'records'>: records" --pathspec-from-file="$all" --pathspec-file-nul; }; rm -f "$add" "$all"
+  [ ! -s "$all" ] || { { [ ! -s "$add" ] || git -C "$R" --literal-pathspecs add --pathspec-from-file="$add" --pathspec-file-nul; } && git -C "$R" --literal-pathspecs commit -m "<work order or 'records'>: records" --pathspec-from-file="$all" --pathspec-file-nul; }; rc=$?; rm -f "$add" "$all"; [ $rc -eq 0 ]
   ```
 
   It lists every changed file outside the ops ledger, the lane ledger included, one path per entry with no quoting
-  and a rename as its two paths, so no path is retyped by hand. When it lists nothing, the tools have committed
-  everything already: make no commit. Never `git add -A`: other sessions may have writes in flight. Then run
+  and a rename as its two paths, so no path is retyped by hand. Each path is read as a name, not as a pattern. When
+  it lists nothing, the tools have committed everything already: make no commit. When git turns down the add or the
+  commit, the block exits non-zero: read git's message, mend the cause and run it again. Never `git add -A`: other
+  sessions may have writes in flight. Then run
   `bakehouse sync`: in records format 2 it pushes the records to the
   other machines and pulls theirs; a line starting `bakehouse sync:` says why it could not, and the commit stays
   local. A record left uncommitted is lost to a `git clean` or a move.
@@ -392,7 +394,8 @@ them, and each tool's header comment is its full reference.
   it, `bakehouse run predict-gate.sh seal-code`, or with predict-gate.sh's full path.
 - **Turns are estimated, like tokens.** Before each dispatch, state the turns the brief needs against the
   agent type's cap (`maxTurns` in ${CLAUDE_PLUGIN_ROOT}/agents/<name>.md). The brief shows the agent no turn or token
-  budget: the cap and the stop line are backstops the harness and the stop-line hook enforce. A brief that does
+  budget other than the stop line, which is a backstop: the harness enforces the cap, and the stop-line hook the stop
+  line. A brief that does
   not fit is split across agents or cut before it starts. An agent that stops at
   its cap is recorded with `ops-event.sh agent-run ... <turns used> ... turn-cap "briefed <N> of cap <M>; ..."`
   (docs/PROJECT-TEAM.md, "Turn caps"), then resumed or re-briefed. The four checkers (absence-check,

@@ -1,8 +1,14 @@
 """BK28 (unhobbling round 2): the prompt texts the work order settles stay settled.
 Standard library only: python3 -m unittest test_unhobbling_prompts"""
+import os
 import re
+import shlex
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
+
+from test_role_prompts import records_block
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 
@@ -48,7 +54,8 @@ class NoShownBudget(unittest.TestCase):
 
     def test_the_pm_skill_no_longer_puts_the_cap_in_the_brief(self):
         self.assertNotIn("put that cap, not a larger number, in the brief", flat("skills/pm/SKILL.md"))
-        self.assertIn("The brief shows the agent no turn or token budget", flat("skills/pm/SKILL.md"))
+        self.assertIn("The brief shows the agent no turn or token budget other than the stop line, which is a backstop",
+                      flat("skills/pm/SKILL.md"))
 
 
 class TurnCaps(unittest.TestCase):
@@ -201,6 +208,64 @@ class FixRound1Pointers(unittest.TestCase):
         step = " ".join(change[change.index("**Seals.**"):change.index("2. **The prediction check")].split())
         self.assertIn('`docs/PROJECT-TEAM.md`, "Two product branches that follow one branch"', step)
         self.assertIn("### Two product branches that follow one branch (`mainFollows`)", read("docs/PROJECT-TEAM.md"))
+
+
+class RecordsBlockRuns(unittest.TestCase):
+    """Fix round 2 (d20261213-9d6666), from the blind review: the PM skill's records block, run as written, reports a
+    refused commit (F2), reads each path as a name (F3) and makes no commit when it lists nothing (F4)."""
+
+    def run_block(self, setup):
+        with tempfile.TemporaryDirectory() as t:
+            rec = Path(t) / "records"
+            env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": t, "GIT_CONFIG_NOSYSTEM": "1",
+                   "GIT_CONFIG_GLOBAL": str(Path(t) / ".gitconfig"), "TMPDIR": t}
+
+            def git(*a):
+                return subprocess.run(["git", "-C", str(rec), *a], check=True, env=env, capture_output=True,
+                                      text=True).stdout
+
+            subprocess.run(["git", "init", "-q", str(rec)], check=True, env=env)
+            git("config", "user.email", "bob@example.com")
+            git("config", "user.name", "Bob")
+            for f in ("ops/events.jsonl", "runs/r1/x.md"):
+                (rec / f).parent.mkdir(parents=True, exist_ok=True)
+                (rec / f).write_text("{}\n")
+            git("add", "-A")
+            git("commit", "-q", "-m", "start")
+            setup(rec, git)
+            run = records_block(read("skills/pm/SKILL.md")).replace("<records>", shlex.quote(str(rec))).replace(
+                "<work order or 'records'>", "W")
+            p = subprocess.run(["bash", "-c", run], env=env, capture_output=True, text=True)
+            return (p.returncode, git("log", "--format=%s"), git("show", "--format=", "--name-only", "HEAD"),
+                    git("status", "--porcelain", "--untracked-files=all"))
+
+    def test_a_refused_commit_makes_the_block_fail(self):
+        def setup(rec, git):
+            hook = rec / ".git" / "hooks" / "pre-commit"
+            hook.write_text("#!/bin/sh\nexit 1\n")
+            hook.chmod(0o755)
+            (rec / "runs/r1/x.md").write_text("changed\n")
+        code, log, _, _ = self.run_block(setup)
+        self.assertNotEqual(code, 0)
+        self.assertEqual(log.split(), ["start"])
+
+    def test_a_name_like_a_pattern_never_takes_the_ops_ledger(self):
+        def setup(rec, git):
+            (rec / "ops/events.jsonl").write_text("{}\n{}\n")
+            (rec / "o*").write_text("{}\n")
+        code, _, committed, left = self.run_block(setup)
+        self.assertEqual(code, 0)
+        self.assertEqual(committed.split(), ["o*"])
+        self.assertEqual(left.splitlines(), [" M ops/events.jsonl"])
+
+    def test_nothing_listed_makes_no_commit_even_with_the_ops_ledger_staged(self):
+        def setup(rec, git):
+            (rec / "ops/events.jsonl").write_text("{}\n{}\n")
+            git("add", "--", "ops/events.jsonl")
+        code, log, _, left = self.run_block(setup)
+        self.assertEqual(code, 0)
+        self.assertEqual(log.split(), ["start"])
+        self.assertEqual(left.splitlines(), ["M  ops/events.jsonl"])
 
 
 if __name__ == "__main__":
