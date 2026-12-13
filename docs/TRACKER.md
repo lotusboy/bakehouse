@@ -568,14 +568,41 @@ done: BK29 done, 2026-12-13; merged by pull request #10 (cc1d403); closed with t
 id: BK33
 need: a close's commit of the ops ledger never carries another work order's sealed, revised or retired line that no commit holds, so every such line reaches HEAD only with its Sealed-line trailer.
 evidence: BK32's first review, F3 (P1, 2026-12-13, runs/2026-12-13-BK32-step1-review/findings.md): commit_close_line (runtime/predict-gate.py:2036-2049) goes through ops_ledger.anchor, which stages the whole writer file (runtime/ops_ledger.py:146); a sealed line whose anchor failed then enters HEAD under a Closed-line trailer. Read, not run. `bakehouse record ops` (BK32) refuses the same case.
-layer: to be found by an architect check first: two places own the rule (predict-gate's close commit and ops_ledger.anchor).
-gates: to be set after the architect check.
-expected: to be set after the architect check, with the owner.
-mustNotMove: to be set after the architect check, with the owner.
+layer: runtime/ops_ledger.py `anchor`, with `loose_sealed` moved into ops_ledger from runtime/bakehouse_record.py, which imports it from there (architect check, runs/2026-12-13-BK33-step1-review/architect.md: one rule, two owners; restructure, option B).
+gates: unit, test-moves, suite, home-scan.
+expected: (1) a close after a failed seal anchor commits with its Closed-line trailer plus a Sealed-line trailer for that seal, and the sealed work order's close accepts the seal as committed; (2) a seal, revise, retire or seal-code after a failed anchor commits with one Sealed-line trailer per sealed, revised or retired line HEAD did not hold, in records formats 1 and 2; (3) `bakehouse record ops` still refuses a loose sealed line, through the shared function; (4) new tests for (1) to (3).
+mustNotMove: commit_own's decision and spend commits (no trailer); a commit with no loose line (one trailer, as now); the unstage-on-failure and index-lock retry in anchor; close in records format 1 (commits nothing); the existing keys of test_failed_anchor_unstages, test_failed_commit_leaves_nothing_staged, test_records_commit_race, test_records_sync, test_sealed_close and the record ledgers and record ops tests.
 decided: owner, 2026-12-13 (d20261213-5eb9fc).
 serves: every close in every project that uses bakehouse (3 of 3).
-ground: "runtime/predict-gate.py" "runtime/ops_ledger.py" "runtime/tests/"
-route: look-around first (an architect check of about 30,000 tokens).
+ground: "runtime/ops_ledger.py" "runtime/bakehouse_record.py" "runtime/predict-gate.py" "runtime/tests/"
+route: normal (bakehouse door --task BK33, 2026-12-13: 190 files in the paths; reset by BK33's architect look; the architect check agrees: one function changes a commit's content).
+mode: fast, bakehouse's profile (d20261210-bbda92).
+branch: fix/BK33-loose-seal-trailers
+BASE: d5bef1d
+record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-13-BK33-step1-review
+go: the owner's go, 2026-12-13 18:51 (d20261213-9d8c02, option B at normal; raise d20261213-0e367c); spend wave BK33, ceiling 300,000 tokens (70,558 spent on the architect check); stop lines engineer 150,000, reviewer 100,000.
+result: expected lines built 4 of 4, none already met, none not built. (1) a close (records format 2) after a failed seal anchor commits with its Closed-line plus that seal's Sealed-line, sealed_trailers returns it, and the sealed work order's sealed_state counts it as committed (no refusal); (2) a seal (formats 1 and 2) and a seal-code after a failed anchor commit with one Sealed-line per loose line, in one last paragraph, the given line first; (3) `bakehouse record ops` refuses a loose sealed line through ops_ledger.loose_sealed, the anchor's own function (moved from bakehouse_record.py, no copy left); (4) new tests for each. mustNotMove held: a seal with no loose line carries one trailer; commit_own's spend commit carries no trailer; close in format 1 commits nothing; lock, index-lock retry and unstage on failure untouched; every existing key passes.
+result built by: an engineer agent.
+result record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-13-BK33-step1-review
+result gates: unit pass (new: test_loose_seal_trailers 9; its 5 behaviour keys fail against the old anchor and its 4 mustNotMove keys pass on both; and every test file named in the brief or that reads a changed file by name: test_sealed_close, test_failed_anchor_unstages, test_failed_commit_leaves_nothing_staged, test_records_commit_race, test_records_sync, test_record_register_ops, test_record_ledgers, test_rules_register, test_doc_links, test_python_check, test_ops_ledger, test_seal, test_records_self_commit, test_no_home_paths, test_setup, test_status, test_writer_files, test_record_trailer, test_newcomer_docs, test_turn_caps_docs, through tools/run-tests.sh -j 4); test-moves not run (fast mode: no prediction or measure); suite not run (the PM runs it at merge); home-scan pass; ops_ledger.py and bakehouse_record.py import under Python 3.9.
+result commits: 5e562e5 (move loose_sealed), 239a0ee (anchor's trailers, docstrings, PREDICT-GATE, PROJECT-TEAM, TOOLS), 45afa7d (tests), and this tracker commit.
+result found-not-fixed: record ops' refusal text (bakehouse_record.py ops_list) still says "Only its seal's anchor commits such a line", now any anchor of that file does (left as worded: expected (1) keeps the refusal unchanged); .team/binding.json's mutation map names no tests for runtime/ops_ledger.py, so a reviewer's mutants there need test_loose_seal_trailers and test_failed_anchor_unstages named by hand; setup's printed hand step (bakehouse_setup.py:510, :518) not checked, as in the architect check.
+result fix rounds: fix1 by the PM (d20261213-0a682b), the first review (ANDON 0, P0 0, P1 0, P2 2, P3 1; 5 of 6 mutants killed): F1 a seal after a failed revise and after a failed retire carries that line's Sealed-line, two new keys; the surviving mutant M2 (loose_sealed keeps kind sealed only) now fails both, restored from a saved copy (9206d4c); F2 record ops' refusal and the change and refactor close steps say any anchor of the file commits a loose sealed line (1b56d8d). F3, earlier code outside the layer (setup's migration hand step), is BK35.
+result fix rounds 2: fix2 by the PM (d20261213-77952d), the owner's blind review NOTE (no high, medium or low findings): docs/PREDICT-GATE.md's anchor paragraph no longer offers committing the ledger by hand, and says why (no Sealed-line trailer, so a later removal goes unseen; record ops refuses that case).
+
+
+## BK35: setup's migration hand step never commits a loose sealed line without its trailer
+
+id: BK35
+need: the records migration's hand step (bakehouse setup, when the records worktree has uncommitted tracked files) never has the owner commit an ops ledger file that holds a sealed, revised or retired line HEAD's file does not hold, so no such line reaches HEAD without its Sealed-line trailer.
+evidence: BK33's first review, F3 (P2, 2026-12-13, runs/2026-12-13-BK33-step1-review/findings.md): runtime/bakehouse_setup.py:510 prints `git add -- <file> && git commit -- <file>` for every dirty tracked file; in records format 1 that can be ops/events.jsonl holding a failed anchor's line, which then enters HEAD with no trailer, and loose_sealed never sees it again. Read, not run. Reach: 0 known.
+layer: runtime/bakehouse_setup.py (the printed advice); the rule is owned by ops_ledger.anchor and loose_sealed (BK33).
+gates: to be set when the work order is written in full.
+expected: to be set with the owner.
+mustNotMove: to be set with the owner.
+decided: owner, 2026-12-13 (d20261213-0a682b).
+serves: every project that migrates its records to format 2 while a seal's anchor has failed (0 known).
+ground: "runtime/bakehouse_setup.py" "runtime/tests/"
 
 ## BK30: spend.sh orders: fix rounds from every ask, measured rows only, a --since that is a date
 

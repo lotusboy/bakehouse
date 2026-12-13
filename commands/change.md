@@ -546,8 +546,8 @@ After the pull request that carries the job's branch **has merged**:
 - Commit the ops ledger with `bakehouse record ops -m "<id>: ops ledger"`. No other tool commits its door,
   agent-run and gate-refused rows, and close commits its own line only in records format 2. It commits this
   writer's ops ledger file by its path, and says so when nothing changed. It stops, naming the line, when the
-  file holds a sealed line no commit holds yet: only that seal's anchor commits such a line, so seal that file
-  again first.
+  file holds a sealed line no commit holds yet: only an anchor commits such a line, with its trailer (a seal,
+  revise, retire or seal-code of that file, or a close in records format 2), so seal that file again first.
 
 ## The predicted-moves gate
 

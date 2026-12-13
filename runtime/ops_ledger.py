@@ -8,7 +8,9 @@ touches an ignored file. No part of its path comes from the environment, so ever
 ledger takes one lock, through a symlinked path too.
 
 The anchor: `anchor` commits the ledger file, by path, into the git repository
-that holds it, with a `Sealed-line: <sha256 of the line>` trailer. `committed` reads the ledger as the
+that holds it, with a `Sealed-line: <sha256 of the line>` trailer, and one more `Sealed-line` trailer for each
+sealed, revised or retired line of the file that HEAD's file does not hold (a failed anchor's, `loose_sealed`;
+BK33), so no such line reaches HEAD without its trailer. `committed` reads the ledger as the
 repository's HEAD holds it; close judges only the sealed events in it.
 
 The ledger is read as bytes, so a line that is not UTF-8 never stops a write (the old ops-event.sh
@@ -128,17 +130,22 @@ def anchor(path: Path, line: bytes | None, subject: str, trailer: str | None = "
            config: tuple = ()) -> str | None:
     """Commit the ledger file, by path only, with the line's trailer (Sealed-line; a close's own commit gives
     Closed-line, which sealed_trailers does not read; None, no trailer: records_sync.commit_own's decision and
-    spend files). config: `git -c` arguments for the commit (commit_own's records_sync.LOCAL; a seal gives none).
-    None when committed; else why not. git's index lock held by another git command is retried, then reported.
-    A failed commit puts the file's index entry back as it was (none, HEAD's, a hand-staged change or a merge's
-    stages), so no commit of other files carries the line without its trailer. When putting the entry back fails
-    too (the index lock still held), the answer says the file may still be staged and how to unstage it."""
+    spend files). The whole file is committed, so every other sealed, revised or retired line in it that HEAD's file
+    does not hold (loose_sealed: a failed anchor's) gets its own Sealed-line trailer too, in the same last paragraph
+    (BK33); the given line is not named twice. config: `git -c` arguments for the commit (commit_own's
+    records_sync.LOCAL; a seal gives none). None when committed; else why not. git's index lock held by another git
+    command is retried, then reported. A failed commit puts the file's index entry back as it was (none, HEAD's, a
+    hand-staged change or a merge's stages), so no commit of other files carries the line without its trailer. When
+    putting the entry back fails too (the index lock still held), the answer says the file may still be staged and
+    how to unstage it."""
     top = _top(path)
     if top is None:
         return f"{path.parent} is not inside a git repository"
     rel = path.resolve().relative_to(top.resolve()).as_posix()
     saved = subprocess.run(["git", "-C", str(top), "ls-files", "-s", "-z", "--", rel],
                            capture_output=True, check=False).stdout  # the index entry (or stages) before the add
+    trailers = ([f"{trailer}: {line_sha(line)}"] if trailer else []) + [
+        f"Sealed-line: {line_sha(x)}" for x in loose_sealed(path) if not (trailer == "Sealed-line" and x == line)]
     why = ""
     added = False
     for i in range(ANCHOR_TRIES):
@@ -160,7 +167,7 @@ def anchor(path: Path, line: bytes | None, subject: str, trailer: str | None = "
                     "-q",
                     "-m",
                     subject,
-                    *(["-m", f"{trailer}: {line_sha(line)}"] if trailer else []),
+                    *(["-m", "\n".join(trailers)] if trailers else []),
                     "--",
                     rel,
                 ],
@@ -201,6 +208,14 @@ def committed(path: Path, commit: str = "HEAD") -> bytes | None:
         check=False,
     )
     return p.stdout if p.returncode == 0 else None
+
+
+def loose_sealed(path: Path) -> list:
+    """The sealed, revised and retired lines of the ops ledger file that HEAD's file does not hold (a failed anchor's)."""
+    held = set(lines_of(committed(path) or b""))
+    raw = path.read_bytes() if path.is_file() else b""
+    return [x for x in lines_of(raw)
+            if x not in held and (parse(x) or {}).get("kind") in SEALED_KINDS]
 
 
 def sealed_trailers(path: Path) -> list:

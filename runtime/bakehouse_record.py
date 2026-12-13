@@ -67,8 +67,8 @@ only that file on a refusal, the sync after; nothing to commit is exit 0):
 - ops: this writer's ops ledger file (locator.writer_file: in records format 2 ops/events/<writer id>.jsonl, in format
   1 ops/events.jsonl). ops-event.sh appends the door, agent-run and gate-refused rows and commits none, and close
   commits its own line only in records format 2 and only when its commit works, so change.md's and refactor.md's
-  close steps run it. A sealed, revised or retired line goes into git only through its seal's anchor, with its
-  Sealed-line trailer (ops_ledger.anchor): under the lock, a file holding such a line that HEAD's file does not hold
+  close steps run it. A sealed, revised or retired line goes into git only through an anchor of its file (its seal's,
+  a later seal's, or a close's), with its Sealed-line trailer (ops_ledger.anchor, BK33): under the lock, a file holding such a line that HEAD's file does not hold
   (an anchor that failed) is refused, exit 1, naming the line, and nothing is committed: seal again, and the anchor
   commits it. The lock is the one every seal's append holds, so no sealed line is written between the check and the
   commit.
@@ -293,14 +293,6 @@ def register_list(project):
     return lambda x: x in files
 
 
-def loose_sealed(path: Path) -> list:
-    """The sealed, revised and retired lines of the ops ledger file that HEAD's file does not hold (a failed anchor's)."""
-    held = set(ops_ledger.lines_of(ops_ledger.committed(path) or b""))
-    raw = path.read_bytes() if path.is_file() else b""
-    return [x for x in ops_ledger.lines_of(raw)
-            if x not in held and (ops_ledger.parse(x) or {}).get("kind") in ops_ledger.SEALED_KINDS]
-
-
 def ops_list(project):
     """record ops' list: this writer's ops ledger file alone. Refused when it changes or removes a line its last commit
     holds (the ledger only grows), or holds a sealed line no commit holds."""
@@ -312,12 +304,13 @@ def ops_list(project):
     if not (path.read_bytes() if path.is_file() else b"").startswith(head):
         raise Refused(f"{path} changes or removes lines its last commit holds, and the ops ledger only grows: put "
                       "those lines back as they were committed, then run this again")
-    loose = loose_sealed(path)
+    loose = ops_ledger.loose_sealed(path)
     if loose:
         ev = ops_ledger.parse(loose[0])
         raise Refused(f"{path} holds {len(loose)} sealed line(s) that no commit holds yet (the first: {ev.get('kind')} "
-                      f"{ev.get('task')} round {ev.get('round')}, {ev.get('path')}). Only its seal's anchor commits "
-                      "such a line, with its Sealed-line trailer, so close can check it: seal that file again once "
+                      f"{ev.get('task')} round {ev.get('round')}, {ev.get('path')}). Only an anchor of this file "
+                      "(a seal, revise, retire or seal-code, or a close in records format 2) commits such a line, "
+                      "with its Sealed-line trailer, so close can check it: seal that file again once "
                       "the anchor's cause is gone, then run this again")
     files = in_records(project, [path])
     return lambda x: x in files
