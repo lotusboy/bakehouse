@@ -608,8 +608,9 @@ by these events ("Closing a sealed work order", below).
    with the trailer `Sealed-line: <sha256 of the line>`. git's index lock, held by another git command,
    is retried 5 times; then the command refuses loudly (exit 1, gate `predict-gate:anchor`): the line is
    written but not in a commit, and close refuses the work order until a new seal anchors: seal again
-   once the cause is gone (committing the ledger by hand also counts: `git add` it, then commit it by path; but
-   sealing again is the route that leaves its trailer). The ledger file's index entry is put back as it was
+   once the cause is gone. Never commit the ledger by hand: a hand commit leaves the line with no `Sealed-line`
+   trailer, so close counts it as committed but cannot see it removed later; for that reason `bakehouse record ops`
+   refuses a file that holds such a line. The ledger file's index entry is put back as it was
    before the anchor (unstaged, or a merge's or a hand-staged entry), so no commit of other files carries the
    line; the next anchor of that file does (a seal's, or a close's in records format 2), with one more
    `Sealed-line: <sha256>` trailer for each sealed, revised or retired line of the file that `HEAD`'s file does not
