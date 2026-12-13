@@ -122,6 +122,51 @@ class LooseSealTrailers(twf.Base):
         self.assertEqual(self.trailers("Sealed-line"), [given, loose])
         self.assertEqual(self.refusals("W-1"), "")
 
+    def test_a_seal_after_a_failed_revise_carries_the_revised_line(self):
+        # BK33 fix1 (review F1): a revised line, not only a sealed one, is loose after a failed anchor
+        ops = "ops/events.jsonl"
+        self.commit("W-1: prediction", {self.r("moves.prediction.json"): tsc.GOOD_P,
+                                        self.r("moves.baseline.json"): tsc.BASE_M})
+        self.assertEqual(self.seal("first", "moves.prediction.json"), 0)
+        self.put("moves.prediction.json", tsc.FIX_P)
+        self.decide("d20261101-bbbbb1")
+        head = self.rgit("rev-parse", "HEAD")
+        self.failing_signer()
+        p = self.gate("revise", "W-1", "first", str(self.repo / self.r("moves.prediction.json")),
+                      "--decision", "d20261101-bbbbb1")
+        self.failing_signer(False)
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+        self.assertEqual(self.rgit("rev-parse", "HEAD"), head)
+        revised = self.sha_of(ops, kind="revised")
+        self.assertIn(revised, [ops_ledger.line_sha(x) for x in ops_ledger.loose_sealed(self.records / ops)])
+        self.assertEqual(self.seal("first", "moves.baseline.json"), 0)
+        given = self.sha_of(ops, kind="sealed", fileKind="baseline")
+        self.assertEqual(self.trailers("Sealed-line"), [given, revised])
+        self.assertEqual(ops_ledger.loose_sealed(self.records / ops), [])
+
+    def test_a_seal_after_a_failed_retire_carries_the_retired_line(self):
+        # BK33 fix1 (review F1): a retired line is loose after a failed anchor, and the next seal takes it
+        ops = "ops/events.jsonl"
+        self.commit("W-1: prediction", {self.r("moves.prediction.json"): tsc.GOOD_P,
+                                        self.r("moves.baseline.json"): tsc.BASE_M})
+        self.assertEqual(self.seal("first", "moves.prediction.json"), 0)
+        self.commit("W-1: to history", mv=[(self.r("moves.prediction.json"), self.r("history/moves.prediction.json"))])
+        self.decide("d20261101-bbbbb2", approves="retire", choice="retire", options=("keep", "retire"))
+        head = self.rgit("rev-parse", "HEAD")
+        self.failing_signer()
+        p = self.gate("retire", "W-1", "first", str(self.repo / self.r("history/moves.prediction.json")),
+                      "--decision", "d20261101-bbbbb2")
+        self.failing_signer(False)
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+        self.assertEqual(self.rgit("rev-parse", "HEAD"), head)
+        self.assertEqual(self.rgit("diff", "--cached", "--name-only"), "")
+        retired = self.sha_of(ops, kind="retired")
+        self.commit("W-1: a fresh prediction", {self.r("moves.prediction.json"): tsc.WIDE_P})
+        self.assertEqual(self.seal("first", "moves.prediction.json"), 0)
+        given = ops_ledger.line_sha(ops_ledger.lines_of((self.records / ops).read_bytes())[-1])  # the fresh seal
+        self.assertEqual(self.trailers("Sealed-line"), [given, retired])
+        self.assertEqual(ops_ledger.loose_sealed(self.records / ops), [])
+
     def test_a_seal_with_no_loose_line_carries_one_trailer_as_before(self):
         self.migrate("--writer", "alpha")
         self.commit("W-1: prediction", {self.r("moves.prediction.json"): tsc.GOOD_P})
