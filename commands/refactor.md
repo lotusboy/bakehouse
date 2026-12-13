@@ -83,7 +83,8 @@ stated.
   line and the `Co-Authored-By` line) go together in the last `-m`, each on its own line; `git mv` into `history/` runs in `{records}`. In tree mode a
   record file is committed with git, by path, as this file says.
 - **Commit trailer.** Every commit this job makes or asks for ends with the session's own
-  `Co-Authored-By` line, taken from its attribution instructions. Never hardcode a model.
+  `Co-Authored-By` line, taken from its attribution instructions. Never hardcode a model: the
+  agent-roles hook sets each dispatch's model from the role table.
 
 ## The steps
 
@@ -126,7 +127,8 @@ Read `binding.owned`.
     offered as its own proposal, never run under this approval;
   - an `accept` decision consumes the approval (step 5);
   - the only output is a pull request. The repo's tracker, hooks and other branches are never
-    written. The ops ledger refuses this repo; do not work around it.
+    written. The ops ledger's writer
+    (`ops-event.sh`) refuses this repo; do not work around it.
 
 ### 3. Re-entry (PM)
 
@@ -263,7 +265,8 @@ Owned repos only. Run `git fetch`.
    owner's go, tell the engineer to continue (SendMessage).
 3. **An andon** from the engineer — an unpredicted move, a gate that cannot pass, a meaning nobody
    defined — goes to the owner as one decision. The step waits.
-4. The engineer cannot start agents. Never ask it to start the reviewer.
+4. The engineer cannot start agents. Never ask it to start the reviewer: agents/engineer.md gives it
+   no Agent tool.
 5. Record the run (owned repos only), with `{id}` as the task.
 
 ### 8. Review (PM, then `role:refactor:reviewer`)
@@ -511,11 +514,13 @@ Write findings.md as you go, so a stop leaves a usable record.
 ## Guardrails
 
 - **The owner decides.** The job never restructures, accepts, or changes a meaning without the
-  owner's answer, and never runs a meaning change the approved plan does not name.
+  owner's answer, and never runs a meaning change the approved plan does not name (the predicted-moves gate's
+  `bakehouse run predict-gate.sh check` refuses a move the prediction does not name).
 - **One step, one branch, one pull request.** A step starts only after the one before it is merged.
 - **Behaviour is preserved unless the plan names the change.** Any output move not predicted stops
   the step.
-- **The reviewer did not do the work.** The PM dispatches it; the engineer never does; the session
+- **The reviewer did not do the work.** The PM dispatches it (the agent-roles hook never lets the
+  reviewer role fall to the session); the engineer never does (it has no Agent tool); the session
   that built the step never reviews it.
 - **Commit by path.** In the records folder, commit the run folder with `bakehouse record commit <the run
   folder>`, then the ledgers with `bakehouse record ledgers`, as the PM skill's records rule says: each commits its

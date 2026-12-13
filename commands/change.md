@@ -82,7 +82,7 @@ the job's re-entry state.
   sidecar folder: `bakehouse run locator.py binding` prints its path.
 - **The default branch**: run `git fetch` first. Then `git rev-parse --abbrev-ref origin/HEAD` gives
   `origin/<default>`. Every "merged" and every "on the default branch" below means on
-  `origin/<default>`, never a local branch. If `origin/HEAD` is not set, ask the owner which branch
+  `origin/<default>`, never a local branch, as `bakehouse run predict-gate.sh close --merged` reads it from `origin/HEAD`. If `origin/HEAD` is not set, ask the owner which branch
   pull requests go into. In a repository with no remote there is no `origin/<default>`: the default
   branch is the local one the owner names (for example `main`), and `bakehouse run predict-gate.sh close --merged`
   reads only `HEAD`, so it runs on that branch after the local merge.
@@ -150,7 +150,8 @@ the job's re-entry state.
   line and the `Co-Authored-By` line) go together in the last `-m`, each on its own line; `git mv` into `history/` runs in `{records}`. In tree mode a
   record file is committed with git, by path, as this file says.
 - **Commit trailer.** Every commit this job makes or asks for ends with the session's own
-  `Co-Authored-By` line, taken from its attribution instructions. Never hardcode a model.
+  `Co-Authored-By` line, taken from its attribution instructions. Never hardcode a model: the
+  agent-roles hook sets each dispatch's model from the role table.
 
 ## Dry run
 
@@ -204,8 +205,8 @@ Read `binding.owned`.
     and in another party's repo it may write only a pull request. So it runs no further than this
     step until Q8 is decided and the binding says where the work order lives;
   - when it does run, the approval covers this work order only, the only output is a pull request,
-    and the repo's tracker, hooks and other branches are never written. The ops ledger refuses this
-    repo; do not work around it.
+    and the repo's tracker, hooks and other branches are never written. The ops ledger's writer
+    (`ops-event.sh`) refuses this repo; do not work around it.
 
 ### 3. Re-entry (PM)
 
@@ -273,7 +274,8 @@ Find where this work order stands before doing anything else. Run `git fetch` fi
    **The door.** Beside the `ground` lines, the message gives the route and its reasons that
    `bakehouse door --task {id}` prints (it reads the item's own `ground:` line, and stops when there is none): fast, normal or look-around (bakehouse
    `docs/PROJECT-TEAM.md`, "The door"). The PM may raise the route (fast to normal, normal to
-   look-around), saying why in one line; it never lowers it. A change to a contract, a ruling file or
+   look-around), saying why in one line; it never lowers it, and the door keeps a work order's latest route
+   (a `door: kept` line). A change to a contract, a ruling file or
    a pinned output is at least normal. The door records its own route: `bakehouse door --task {id}`
    appends one door event (the route and its reasons) to the ops ledger. It never records a route lower
    than the work order's latest door event: a second run (a resume that redoes this step) that gives a
@@ -407,7 +409,8 @@ PM-built work orders can be compared with engineer-built ones before this become
    --change --layer in|out --owners N --area <name> --architect-option <the architect-check option>`,
    so the altitude trigger fires there too (the PM
    skill, "Name the trigger that fired").
-5. The engineer cannot start agents. Never ask it to start the reviewer.
+5. The engineer cannot start agents. Never ask it to start the reviewer: agents/engineer.md gives it
+   no Agent tool.
 6. Record each run (owned repos only), with `{id}` as the task:
    `bakehouse run ops-event.sh agent-run - "engineer: <id>" <model> - - <tokens> <seconds> <outcome>`.
 
@@ -492,7 +495,8 @@ round N saves its filled brief first, as step 6.1 does, as `brief.engineer.fix<N
    check passes and every top-level measured file belongs to a pair, and then writes one
    `work-order-closed` line to the ops ledger with each file's sha256 and each prediction's commits.
    A non-zero exit stops the job here: no pull request. Every refusal reason is listed in bakehouse
-   `docs/PREDICT-GATE.md`, "Closing a work order". The pass is the command's exit 0, never a reading.
+   `docs/PREDICT-GATE.md`, "Closing a work order". The pass is the command's exit 0, never a
+   reading: close writes its `work-order-closed` line only on exit 0.
    The owner's exception only:
    `PREDICT_GATE_CLOSE_OVERRIDE="<reason> | covers: R-xxxxxx,..." bakehouse run predict-gate.sh close <id>`,
    naming every refusal id the close lists (each refusal is listed as `R-xxxxxx: <text>`), which is
@@ -669,7 +673,8 @@ command, pass and when]. The gates that prove the need: [work order: gates].
   Before your first edit, write the prediction (shadow run with calls per site and the unreached
   sites; static scan of every stated value, data rows included) to the record folder as
   [the file name in binding.gates.predictedMoves.prediction]: every expected move with its case and its value before
-  and after, and every must-not-move output as unchanged.
+  and after, and every must-not-move output as unchanged (close refuses a code commit that no prediction
+  commit comes before).
   A shadow measured as a flat before/after pair can go through `bakehouse run shadow-predict.sh`,
   which writes the prediction from it and an expect file you write first. The tool is optional: values
   you derive by reasoning stay hand-written. A round that moves nothing writes
@@ -787,11 +792,13 @@ Every other part of the review is unchanged: severity, Site:, Origin:, the findi
 - **The owner decides.** The job never starts without the owner's go on the work order, never
   switches a site before the owner's go on the prediction (the one exception: in unattended mode, the
   PM's own go on a routine seal, recorded as an assumed yes, as the PM skill's "When the owner is away"
-  section allows), and never runs a move the work order and the approved prediction do not name.
+  section allows), and never runs a move the work order and the approved prediction do not name
+  (`bakehouse run predict-gate.sh check` refuses a move the prediction does not name).
 - **One work order, one branch.** The branch is the item's `branch:` line; the job never opens a
   second one and never copies a work order between branches.
 - **Behaviour changes only as predicted.** Any output move not predicted stops the job.
-- **The reviewer did not do the work.** The PM dispatches it; the engineer never does; the session
+- **The reviewer did not do the work.** The PM dispatches it (the agent-roles hook never lets the
+  reviewer role fall to the session); the engineer never does (it has no Agent tool); the session
   that built the change never reviews it.
 - **Commit by path.** In the records folder, commit the run folder with `bakehouse record commit <the run
   folder>`, then the ledgers with `bakehouse record ledgers`, as the PM skill's records rule says: each commits its
