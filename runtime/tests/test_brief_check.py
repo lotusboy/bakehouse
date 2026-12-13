@@ -24,6 +24,8 @@ CLEAN = "Work order W-1: the need.\nWhat must not change: the outputs.\n"
 
 
 class BriefCheck(ttr.Fixture):
+    # a named brief sits in the test's HOME and is named in ~/ form, as real briefs are: on CI the temp folder is
+    # under the runner's home folder, and a full path there is a home path the check rightly reports
     def raw(self, prompt, st="role:change:engineer", cwd=None):
         d = {"hook_event_name": "PreToolUse", "tool_name": "Agent", "cwd": str(cwd or self.repo),
              "tool_input": {"subagent_type": st, "description": "x", "prompt": prompt}}
@@ -55,36 +57,32 @@ class BriefCheck(ttr.Fixture):
         self.assertIn("WARN bakehouse agent-roles: the brief holds", self.log())
 
     def test_the_brief_file_the_prompt_names_is_read(self):
-        brief = self.repo / "brief.md"
-        brief.write_text("Goal: {goal}\nTools: " + PLUGIN + "\n")
-        msg = self.note(f"Your brief is the file below.\nBrief: {brief}\n")
-        self.assertIn(f"{brief}: unfilled {{goal}} (line 1); a versioned plugin path on line 2", msg)
+        (self.home / "brief.md").write_text("Goal: {goal}\nTools: " + PLUGIN + "\n")
+        msg = self.note("Your brief is the file below.\nBrief: ~/brief.md\n")
+        self.assertIn("~/brief.md: unfilled {goal} (line 1); a versioned plugin path on line 2", msg)
         self.assertIn("no must-not line", msg)
         self.assertNotIn("the prompt:", msg)
 
     def test_a_must_not_line_in_the_named_brief_counts(self):
-        brief = self.repo / "brief.md"
-        brief.write_text("Must not move: every key.\n")
-        self.quiet(f"Brief: `{brief}`\nWork order W-1: x.\n")
+        (self.home / "brief.md").write_text("Must not move: every key.\n")
+        self.quiet("Brief: `~/brief.md`\nWork order W-1: x.\n")
 
     def test_a_clean_brief_adds_nothing(self):
         self.quiet(CLEAN + "Shell ${CLAUDE_PLUGIN_ROOT}, JSON {\"noMoves\": true}, ~/x, mustNotMove.\n")
 
     def test_an_unreadable_named_brief_is_read_as_empty(self):
-        msg = self.note(f"Brief: {self.repo}/no-such-brief.md\n")
+        msg = self.note("Brief: ~/no-such-brief.md\n")
         self.assertIn("no must-not line", msg)
 
     def test_a_named_brief_that_is_not_a_regular_file_is_read_as_empty_without_waiting(self):  # fix round 1, F8
-        fifo = self.repo / "brief.fifo"
-        os.mkfifo(fifo)
-        msg = self.note(f"Brief: {fifo}\n")  # a read of the pipe would wait past raw()'s timeout
+        os.mkfifo(self.home / "brief.fifo")
+        msg = self.note("Brief: ~/brief.fifo\n")  # a read of the pipe would wait past raw()'s timeout
         self.assertIn("no must-not line", msg)
         self.assertIn("not a regular file", self.log())
 
     def test_only_the_first_brief_bytes_of_a_named_brief_are_read(self):
-        brief = self.repo / "brief.md"
-        brief.write_text("x" * BRIEF_BYTES + "\nMust not move: every key.\n")
-        self.assertIn("no must-not line", self.note(f"Brief: {brief}\n"))
+        (self.home / "brief.md").write_text("x" * BRIEF_BYTES + "\nMust not move: every key.\n")
+        self.assertIn("no must-not line", self.note("Brief: ~/brief.md\n"))
 
     def test_a_mustnotmove_line_counts_as_a_must_not_line(self):  # fix round 1, mutant M12
         self.quiet("Work order W-1: the need.\nmustNotMove: every key.\n")
@@ -93,9 +91,8 @@ class BriefCheck(ttr.Fixture):
         self.assertIn("unfilled {id}", self.note("Record folder: ~/records/runs/x\nFix {id}.\n", st="role:blast-radius"))
 
     def test_a_named_brief_that_is_not_utf_8_is_still_read(self):  # fix round 1, mutant M15
-        brief = self.repo / "brief.md"
-        brief.write_bytes(b"\xff\xfe Goal: {goal}\n")
-        self.assertIn("unfilled {goal} (line 1)", self.note(f"Brief: {brief}\n"))
+        (self.home / "brief.md").write_bytes(b"\xff\xfe Goal: {goal}\n")
+        self.assertIn("unfilled {goal} (line 1)", self.note("Brief: ~/brief.md\n"))
 
     def test_no_binding_or_no_brief_adds_nothing(self):
         self.quiet("Work order W-1: {id}.\n", cwd=self.other)
