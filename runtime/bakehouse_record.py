@@ -308,8 +308,9 @@ def ops_list(project):
     if loose:
         ev = ops_ledger.parse(loose[0])
         raise Refused(f"{path} holds {len(loose)} sealed line(s) that no commit holds yet (the first: {ev.get('kind')} "
-                      f"{ev.get('task')} round {ev.get('round')}, {ev.get('path')}). Only its seal's anchor commits "
-                      "such a line, with its Sealed-line trailer, so close can check it: seal that file again once "
+                      f"{ev.get('task')} round {ev.get('round')}, {ev.get('path')}). Only an anchor of this file "
+                      "(a seal, revise, retire or seal-code, or a close in records format 2) commits such a line, "
+                      "with its Sealed-line trailer, so close can check it: seal that file again once "
                       "the anchor's cause is gone, then run this again")
     files = in_records(project, [path])
     return lambda x: x in files
