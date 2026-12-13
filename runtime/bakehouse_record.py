@@ -33,20 +33,23 @@ what a work order writes in the records worktree, by name, and nothing else:
    else locator.find), as `record commit` finds it: no path is typed. No project, or no usable records worktree (no
    pointer, or one that is not a records worktree): exit 2, with the locator's reason.
 2. The fixed list: the lane, decisions, spend and ratify ledgers' files (locator.ledger_files: the legacy file, and in
-   records format 2 every writer file), TOOLS.md (locator `tool_lessons`), registers/drivers.json (locator
-   `driver_register`) and every file under modes/. The ops ledger is never on it: the seal anchors and close lines
+   records format 2 every writer file), TOOLS.md (locator `tool_lessons`), the driver register (the binding's
+   `drivers.register`, resolved as driver-signal.py resolves it; registers/drivers.json by default) and every file
+   under modes/. The ops ledger is never on it: the seal anchors and close lines
    commit it by path, each with its line's trailer, and no commit of other files may carry a line without its
    trailer (ops_ledger.anchor). A run folder is never on it: `record commit` gates and commits one run folder, and
    another session's may be half written.
 3. `git status` names the changed paths (staged, unstaged, untracked, deleted; a rename as its two paths). The
    listed ones are staged (those with a change in the worktree: git add finds no path that is gone from both the
    worktree and the index, as a `git mv`'s old path is) and committed by name (`--literal-pathspecs`, so a name like `o*` is read as that name,
-   never as a pattern) with `commit --only`, so nothing another session staged goes into the commit. Every other
+   never as a pattern) with `commit --only`, so nothing another session staged goes into the commit. A listed path
+   staged as new and then deleted (AD) is only added, which clears it: it has nothing to commit. Every other
    changed path is named in one line and left as it was.
 4. Nothing listed changed: exit 0, one line (naming what it left), no commit. git refuses the add or the commit (a
-   project's own pre-commit hook, say): exit 1, git's message shown, and the listed paths unstaged again. A held
+   project's own pre-commit hook, say): exit 1, git's message shown, and the listed paths unstaged again (a reset that fails too is named in that
+   message). A held
    index.lock is retried as `record commit` retries it (retried, below).
-5. The add and the commit hold this writer's ops ledger lock (records_sync.writer_lock), as the seal anchors, close
+5. The status, the add and the commit hold this writer's ops ledger lock (records_sync.writer_lock), as the seal anchors, close
    commits and decision and spend commits do, so they never run between another tool's line and its commit. After a
    commit it syncs (records_sync.quiet), outside that lock, since the sync's merge takes it: in records format 2 the
    records go to the other machines; a sync that fails is its one line, and the commit stays local.
@@ -201,11 +204,29 @@ def project_at(folder: Path):
     return project
 
 
+def driver_register(project) -> Path:
+    """The driver register driver-signal.py writes: the binding's drivers.register, resolved as driver-signal.py
+    resolves it (beside registers/drivers.json, unless absolute), else registers/drivers.json (BK29 fix round 1, F2).
+    A binding that cannot be read gives the default: driver-signal.py stops on that binding itself."""
+    try:
+        name = json.loads(Path(project.binding).read_text(encoding="utf-8")).get("drivers", {}).get("register")
+    except (OSError, ValueError, AttributeError):
+        name = None
+    return project.driver_register.parent / name if isinstance(name, str) and name.strip() else project.driver_register
+
+
 def listed(project) -> set:
-    """record ledgers' fixed list but modes/, as paths in the records worktree (the module's header, point 2)."""
+    """record ledgers' fixed list but modes/, as paths in the records worktree (the module's header, point 2). A
+    driver register outside the records worktree is not on it."""
     rec = project.records
     files = [p for f in locator.LEDGERS if f != "ops_ledger" for p in locator.ledger_files(rec, f)]
-    return {Path(p).relative_to(rec).as_posix() for p in files + [project.tool_lessons, project.driver_register]}
+    out = set()
+    for p in files + [project.tool_lessons, driver_register(project)]:
+        try:
+            out.add(Path(p).resolve().relative_to(rec.resolve()).as_posix())
+        except ValueError:
+            pass
+    return out
 
 
 def ledgers(argv) -> int:
@@ -218,32 +239,42 @@ def ledgers(argv) -> int:
     if project is None:
         return 2
     rec = project.records
-    files = listed(project)
-    p = git(rec, "status", "--porcelain", "-z", "--no-renames", "--untracked-files=all")
-    if p.returncode:
-        say(f"nothing committed: git status failed in {rec}: {(p.stderr or p.stdout).strip()}")
-        return 1
-    changed = [(e[:2], e[3:]) for e in p.stdout.split("\0") if e]  # (git's XY status, the path)
-    mine = [x for _, x in changed if x in files or x.startswith(MODES)]
-    left = [x for _, x in changed if x not in mine]
-    # staged only, with no change in the worktree (a `git mv`'s old path, say): git add finds no such path, and
-    # `commit --only` commits it from HEAD and the worktree without an add
-    add = [x for xy, x in changed if x in mine and xy[1] != " "]
-    leftline = f"left uncommitted, not on the list: {', '.join(left)}"
-    if not mine:
-        say("nothing to commit: no file on the list changed" + (f"; {leftline}" if left else ""))
-        return 0
     m = [x for msg in msgs for x in ("-m", msg)]
+    # the list (in records format 2 it globs the writer files) and git status are read under the lock, so no seal
+    # anchor or ledger commit moves the files or the index between the read and the commit (BK29 fix round 1, F5)
     with records_sync.writer_lock(rec):
+        files = listed(project)
+        p = git(rec, "status", "--porcelain", "-z", "--no-renames", "--untracked-files=all")
+        if p.returncode:
+            say(f"nothing committed: git status failed in {rec}: {(p.stderr or p.stdout).strip()}")
+            return 1
+        changed = [(e[:2], e[3:]) for e in p.stdout.split("\0") if e]  # (git's XY status, the path)
+        mine = [x for _, x in changed if x in files or x.startswith(MODES)]
+        left = [x for _, x in changed if x not in mine]
+        # staged only, with no change in the worktree (a `git mv`'s old path, say): git add finds no such path, and
+        # `commit --only` commits it from HEAD and the worktree without an add
+        add = [x for xy, x in changed if x in mine and xy[1] != " "]
+        # staged as new, then deleted (AD): the add clears its index entry, and it is in neither HEAD nor the
+        # worktree, so `commit --only` would refuse it (BK29 fix round 1, F1)
+        mine = [x for xy, x in changed if x in mine and xy != "AD"]
+        leftline = f"left uncommitted, not on the list: {', '.join(left)}"
         why = retried(rec, [("--literal-pathspecs", "add", "-A", "--", *add)] * bool(add) +
-                      [(*records_sync.LOCAL, "--literal-pathspecs", "commit", "-q", "--only", *m, "--", *mine)])
+                      [(*records_sync.LOCAL, "--literal-pathspecs", "commit", "-q", "--only", *m, "--", *mine)]
+                      * bool(mine))
         if why:
             # shortcut: a listed file another session had staged is unstaged too, its change kept in the worktree;
             # upgrade to ops_ledger.anchor's saved index entries if a refusal must keep such a file staged
-            git(rec, "--literal-pathspecs", "reset", "-q", "--", *mine)
+            # (never a bare `git reset --`, which would unstage everything)
+            r = git(rec, "--literal-pathspecs", "reset", "-q", "--", *mine) if mine else None
+            if r is not None and r.returncode:  # BK29 fix round 1, F6
+                why += (f"; the reset that unstages them failed too, so these may still be staged: "
+                        f"{', '.join(mine)}: {(r.stderr or r.stdout).strip()}")
     if why:
         say(f"nothing committed: git did not commit in {rec}: {why}")
         return 1
+    if not mine:
+        say("nothing to commit: no file on the list changed" + (f"; {leftline}" if left else ""))
+        return 0
     say(f"committed {', '.join(mine)} on the {locator.RECORDS_BRANCH} branch: "
         f"{git(rec, 'rev-parse', '--short', 'HEAD').stdout.strip()} in {rec}")
     if left:

@@ -90,6 +90,39 @@ class Ledgers(Base):
                          "modes/new.json\nops/events.jsonl")
         self.assertEqual(self.status(), [])
 
+    def test_a_listed_file_staged_then_deleted_does_not_fail_the_run(self):
+        # fix round 1 F1 (d20261213-5a3430): an AD path is cleared by the add and has nothing to commit
+        self.write(self.records, {"decisions/ledger.jsonl": "{}\n", "spend/ledger.jsonl": "{}\n"})
+        self.git(self.records, "add", "--", "decisions/ledger.jsonl")
+        (self.records / "decisions" / "ledger.jsonl").unlink()
+        rc, out = self.ledgers()
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.committed(), ["spend/ledger.jsonl"])
+        self.assertEqual(self.status(), [])
+
+    def test_only_a_listed_file_staged_then_deleted_is_nothing_to_commit(self):
+        self.write(self.records, {"decisions/ledger.jsonl": "{}\n"})
+        self.git(self.records, "add", "--", "decisions/ledger.jsonl")
+        (self.records / "decisions" / "ledger.jsonl").unlink()
+        rc, out = self.ledgers()
+        self.assertEqual(rc, 0, out)
+        self.assertIn("nothing to commit", out)
+        self.assertEqual(self.git(self.records, "rev-parse", "HEAD"), self.head)
+        self.assertEqual(self.status(), [])
+
+    def test_the_driver_register_is_the_one_the_binding_names(self):
+        # fix round 1 F2 (d20261213-5a3430): driver-signal.py writes the binding's drivers.register, beside
+        # registers/drivers.json; that file is the one on the list
+        binding = self.repo / ".team" / "binding.json"
+        b = json.loads(binding.read_text())
+        b["drivers"] = {"register": "signals.json"}
+        binding.write_text(json.dumps(b))
+        self.write(self.records, {"registers/signals.json": "{}\n", "registers/drivers.json": "{}\n"})
+        rc, out = self.ledgers()
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.committed(), ["registers/signals.json"])
+        self.assertEqual(self.status(), ["?? registers/drivers.json"])
+
     def test_a_name_like_a_pattern_is_read_as_a_name(self):
         self.write(self.records, {"ops/events.jsonl": "{}\n{}\n", "o*": "{}\n", "modes/o*": "{}\n",
                                   "modes/a b.json": "{}\n", "modes/café.json": "{}\n"})
@@ -228,6 +261,25 @@ class FormatTwo(Base):
         self.assertEqual(rc, 0, out)
         self.assertEqual(self.committed(), ["ops/lanes/alpha.jsonl"])
         self.assertEqual(self.status(), [])
+
+    def test_it_waits_for_the_writer_lock(self):
+        # fix round 1 F3 and F5 (d20261213-5a3430): while another tool holds this writer's ops ledger lock, the run neither
+        # reads nor commits; it commits once the lock is free
+        import records_sync
+        self.write(self.records, {"spend/ledger/alpha.jsonl": "{}\n"})
+        with records_sync.writer_lock(self.records):
+            run = subprocess.Popen(["python3", str(rf.BAKEHOUSE), "record", "ledgers", "-m", "W-1: records"],
+                                   cwd=self.repo, env=self.env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                   text=True)
+            time.sleep(1.5)
+            waiting = run.poll() is None
+            self.assertEqual(self.log()[0], "records format 2")
+            # F5: written after the run started and before the lock is free: read under the lock, it is committed
+            self.write(self.records, {"decisions/ledger/alpha.jsonl": "{}\n"})
+        out = run.communicate(timeout=60)[0]
+        self.assertTrue(waiting, out)
+        self.assertEqual(run.returncode, 0, out)
+        self.assertEqual(self.committed(), ["decisions/ledger/alpha.jsonl", "spend/ledger/alpha.jsonl"])
 
     def test_a_commit_is_synced_to_the_upstream(self):
         origin = self.t / "origin.git"
