@@ -563,6 +563,20 @@ result fix rounds: fix1 by the PM (d20261213-5a3430), 69f2d09: F1 a listed path 
 pull request: https://github.com/lotusboy/bakehouse/pull/10
 done: BK29 done, 2026-12-13; merged by pull request #10 (cc1d403); closed with the owner's override of its one refusal, R-978ec2, no prediction in fast mode (d20261213-aed4f7, citing d20261210-bbda92). Reviewed once (0 ANDON, P0 or P1; 3 P2, 3 P3), fix round 1 by the PM, the owner's blind review found nothing; CI 4 of 4. Spend wave BK29 closed at 401,614 of 450,000 (architect, engineer, reviewer). Release 0.18.51.
 
+## BK33: close's own commit carries no sealed line without its trailer
+
+id: BK33
+need: a close's commit of the ops ledger never carries another work order's sealed, revised or retired line that no commit holds, so every such line reaches HEAD only with its Sealed-line trailer.
+evidence: BK32's first review, F3 (P1, 2026-12-13, runs/2026-12-13-BK32-step1-review/findings.md): commit_close_line (runtime/predict-gate.py:2036-2049) goes through ops_ledger.anchor, which stages the whole writer file (runtime/ops_ledger.py:146); a sealed line whose anchor failed then enters HEAD under a Closed-line trailer. Read, not run. `bakehouse record ops` (BK32) refuses the same case.
+layer: to be found by an architect check first: two places own the rule (predict-gate's close commit and ops_ledger.anchor).
+gates: to be set after the architect check.
+expected: to be set after the architect check, with the owner.
+mustNotMove: to be set after the architect check, with the owner.
+decided: owner, 2026-12-13 (d20261213-5eb9fc).
+serves: every close in every project that uses bakehouse (3 of 3).
+ground: "runtime/predict-gate.py" "runtime/ops_ledger.py" "runtime/tests/"
+route: look-around first (an architect check of about 30,000 tokens).
+
 ## BK30: spend.sh orders: fix rounds from every ask, measured rows only, a --since that is a date
 
 id: BK30
@@ -614,3 +628,5 @@ result record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-13-B
 result gates: unit pass (new: test_record_register_ops 15, test_brief_check 9, test_run_tests_parallel 7; and every test file that reads a changed file: test_team_roles, test_gate_events, test_hook_time_under_load, test_item_branch, test_records_lookup_not_run, test_stop_line_message, test_agent_roles_door, test_writer_files, test_setup, test_python_check, test_record_ledgers, test_bakehouse_run_paths, test_record_trailer, test_cli_entry_points, test_rules_register, test_doc_links, test_role_prompts, test_unhobbling_prompts, test_bare_script_names, test_candidate_files, test_release_check, test_records_check, test_team_preflight, test_measure_failure_text, test_mutation_entry_timeout and 20 more prompt readers, the last 38 through the new -j 4 runner under heavy-run.sh); test-moves not run (fast mode: no prediction or measure); suite not run (the PM runs it at merge); home-scan pass; bakehouse_record.py and agent-roles.py import under Python 3.9.
 result commits: b92794b, a943bc0 (1a, 2), c262946 (3), 12ee7a6 (4), 38217f6 (5), 71a0c1e (6), and this tracker commit.
 result found-not-fixed: .team/binding.json's mutation map does not name the new test files (test_record_register_ops for bakehouse_record.py, test_brief_check for agent-roles.py), so a reviewer's mutants there run without them; health.md step 9 still commits registers/records.json by hand in records format 1 (now stated in full, as step 7 no longer is a hand commit); close's own commit (commit_close_line) stages the whole writer file, so it can carry another work order's unanchored sealed line without its trailer, the case record ops refuses; on macOS tools/run-tests.sh's `mktemp -d` ignores TMPDIR, so each file's folders are made under the system temp folder; the inventory's class A for refactor-04, change-25, refactor-23 and refactor-28 does not hold on reading.
+result review: first review (findings.md in the record folder): ANDON 0, P0 0, P1 3, P2 6, P3 2; mutants: bakehouse_record.py 9 of 9 killed, tools/run-tests.sh 5 of 6 by hand (R3, the print lock, survived: F11), agent-roles.py 8 written and left to the PM.
+result fix rounds: fix1 by the PM (d20261213-5eb9fc): F1 run-tests.sh -j fails when xargs stops or fewer files ran than named (fe08266); F11 a test holds the print lock to its job with a slow print, R3 now killed 5 of 5 (fe08266); F2 the commit-trailer sentence and change-14, refactor-07 back as they were, so (4) is 19 of 25 (0e37350); F5 five notes say the sentence's pointer covers another part of it, pm-21's note once (0e37350); F10 two pointers name bakehouse run (0e37350); F6 record ops refuses an ops ledger that changes or removes committed lines (9483b18); F8 the brief check reads a regular file only, at most 1,000,000 bytes (f545ca2); F4 record register also commits registers/records.json in records format 1, health.md step 9 runs it (8e4b8c3); F7 the PM skill names record ops, PROJECT-TEAM and TOOLS.md name both commands as sync points (17af623); the mutation routes name the new test files (4eb6af2). F9 skipped as cosmetic. F3, earlier code with two owners, is BK33. Each fix's planted mutant was killed, restored from a saved copy; one F4 mutant is equivalent (records.json is git-ignored in format 2).
