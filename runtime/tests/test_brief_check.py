@@ -86,6 +86,17 @@ class BriefCheck(ttr.Fixture):
         brief.write_text("x" * BRIEF_BYTES + "\nMust not move: every key.\n")
         self.assertIn("no must-not line", self.note(f"Brief: {brief}\n"))
 
+    def test_a_mustnotmove_line_counts_as_a_must_not_line(self):  # fix round 1, mutant M12
+        self.quiet("Work order W-1: the need.\nmustNotMove: every key.\n")
+
+    def test_a_record_folder_line_alone_marks_a_brief(self):  # fix round 1, mutant M17
+        self.assertIn("unfilled {id}", self.note("Record folder: ~/records/runs/x\nFix {id}.\n", st="role:blast-radius"))
+
+    def test_a_named_brief_that_is_not_utf_8_is_still_read(self):  # fix round 1, mutant M15
+        brief = self.repo / "brief.md"
+        brief.write_bytes(b"\xff\xfe Goal: {goal}\n")
+        self.assertIn("unfilled {goal} (line 1)", self.note(f"Brief: {brief}\n"))
+
     def test_no_binding_or_no_brief_adds_nothing(self):
         self.quiet("Work order W-1: {id}.\n", cwd=self.other)
         self.quiet("Find {id} in /Users/Bob/x.\n")
