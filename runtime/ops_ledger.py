@@ -203,6 +203,14 @@ def committed(path: Path, commit: str = "HEAD") -> bytes | None:
     return p.stdout if p.returncode == 0 else None
 
 
+def loose_sealed(path: Path) -> list:
+    """The sealed, revised and retired lines of the ops ledger file that HEAD's file does not hold (a failed anchor's)."""
+    held = set(lines_of(committed(path) or b""))
+    raw = path.read_bytes() if path.is_file() else b""
+    return [x for x in lines_of(raw)
+            if x not in held and (parse(x) or {}).get("kind") in SEALED_KINDS]
+
+
 def sealed_trailers(path: Path) -> list:
     """[(commit, sha256 of the line, the ledger's path in that commit)] for every Sealed-line trailer in the
     git history of the ledger, oldest first: the anchor's record of every line it committed, which no edit
