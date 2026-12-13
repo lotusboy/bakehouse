@@ -144,7 +144,11 @@ RECORD_LABEL = re.compile(r"^[ \t>]*(?:(?:[-*+]|\d+[.)])[ \t]+)?[*_`]*(?:your[ \
 # BK32 brief check: a brief's own file, an unfilled placeholder, a must-not line
 BRIEF_FILE = re.compile(r"^[ \t>]*(?:[-*+][ \t]+)?[*_`]*brief[*_`]*:[*_`]*[ \t]*[`'\"]?([~/][^\s`'\"]*)",
                         re.MULTILINE | re.IGNORECASE)
-PLACEHOLDER = re.compile(r"(?<![$\w])\{[^{}\s\"'][^{}\n\"']{0,40}\}|\[(?:PM|work order):[^\]\n]*\]")
+# the templates' own placeholder names (commands/*.md, "Placeholders"), never a brace a brief quotes from code
+# (fix round 2: a quoted f-string's {path} or {n} is not a hole)
+PLACEHOLDER = re.compile(r"(?<![$\w])\{(?:id|n|records|root|name|date|part|register|route|reviews)\}"
+                         r"|\[(?:PM|work order):[^\]\n]*\]")
+FSTRING = re.compile(r"""\b[rRbB]?[fF][rR]?(["'])(?:\\.|(?!\1).)*\1""")
 MUST_NOT = re.compile(r"must not|mustNotMove", re.IGNORECASE)
 RUN_BUDGET_S = 30  # the whole hook run; hooks.json gives the hook 60 s (Claude Code's own default is 600 s)
 EVENT_S = 2  # the end of the run kept for a refusal event
@@ -1685,7 +1689,7 @@ def brief_note(d):
     for where, text in texts:
         holes, home, pinned = [], [], []
         for n, ln in enumerate(text.splitlines(), 1):
-            holes += [f"{m.group(0)} (line {n})" for m in PLACEHOLDER.finditer(ln)]
+            holes += [f"{m.group(0)} (line {n})" for m in PLACEHOLDER.finditer(FSTRING.sub(" ", ln))]
             home += [str(n)] * (locator.scrub(ln) != ln)
             pinned += [str(n)] * bool(bakehouse_record.PINNED.search(ln))
         found = ([f"unfilled {', '.join(holes)}"] * bool(holes)

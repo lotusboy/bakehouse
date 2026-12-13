@@ -57,9 +57,9 @@ class BriefCheck(ttr.Fixture):
         self.assertIn("WARN bakehouse agent-roles: the brief holds", self.log())
 
     def test_the_brief_file_the_prompt_names_is_read(self):
-        (self.home / "brief.md").write_text("Goal: {goal}\nTools: " + PLUGIN + "\n")
+        (self.home / "brief.md").write_text("Goal: {records}\nTools: " + PLUGIN + "\n")
         msg = self.note("Your brief is the file below.\nBrief: ~/brief.md\n")
-        self.assertIn("~/brief.md: unfilled {goal} (line 1); a versioned plugin path on line 2", msg)
+        self.assertIn("~/brief.md: unfilled {records} (line 1); a versioned plugin path on line 2", msg)
         self.assertIn("no must-not line", msg)
         self.assertNotIn("the prompt:", msg)
 
@@ -84,6 +84,11 @@ class BriefCheck(ttr.Fixture):
         (self.home / "brief.md").write_text("x" * BRIEF_BYTES + "\nMust not move: every key.\n")
         self.assertIn("no must-not line", self.note("Brief: ~/brief.md\n"))
 
+    def test_quoted_code_and_names_outside_the_templates_are_not_holes(self):  # fix round 2, the blind review's F1
+        self.quiet(CLEAN + 'Quoted: `raise SystemExit(f"{path} is not a folder")` and `say(f"committed {n} files")`.\n'
+                   "Also {goal} and {\"id\": 1}.\n")
+        self.assertIn("unfilled {id} (line 3)", self.note(CLEAN + 'Quoted: `say(f"{n}")`, then fix {id}.\n'))
+
     def test_a_mustnotmove_line_counts_as_a_must_not_line(self):  # fix round 1, mutant M12
         self.quiet("Work order W-1: the need.\nmustNotMove: every key.\n")
 
@@ -91,8 +96,8 @@ class BriefCheck(ttr.Fixture):
         self.assertIn("unfilled {id}", self.note("Record folder: ~/records/runs/x\nFix {id}.\n", st="role:blast-radius"))
 
     def test_a_named_brief_that_is_not_utf_8_is_still_read(self):  # fix round 1, mutant M15
-        (self.home / "brief.md").write_bytes(b"\xff\xfe Goal: {goal}\n")
-        self.assertIn("unfilled {goal} (line 1)", self.note("Brief: ~/brief.md\n"))
+        (self.home / "brief.md").write_bytes(b"\xff\xfe Goal: {records}\n")
+        self.assertIn("unfilled {records} (line 1)", self.note("Brief: ~/brief.md\n"))
 
     def test_no_binding_or_no_brief_adds_nothing(self):
         self.quiet("Work order W-1: {id}.\n", cwd=self.other)
