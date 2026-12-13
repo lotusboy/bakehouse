@@ -786,7 +786,7 @@ def main():
     t.set_defaults(fn=cmd_report)
 
     o = sub.add_parser("orders", help="per work order: tokens, agents by kind, highest fix round, asks")
-    o.add_argument("--since", help="YYYY-MM-DD, inclusive: work orders whose first agent row or ask is on or after it")
+    o.add_argument("--since", help="YYYY-MM-DD, inclusive: work orders whose earliest dated row (each agent's latest row, or an ask) is on or after it")
     o.add_argument("--json", action="store_true")
     o.add_argument("--repo", help="the project's repository folder; default: the current folder")
     o.set_defaults(fn=cmd_orders)

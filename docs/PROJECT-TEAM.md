@@ -1419,8 +1419,8 @@ the PM estimated for the brief (`-` for none) and its agent type's `maxTurns` (`
 keeps both as `turnsBriefed` and `turnCap`, and refuses a turn-cap event without them. A cap hit means the brief
 asked for more work than fits the agent type, so before each dispatch the PM states a turn estimate against
 the cap beside the token estimate, to the owner, and splits or cuts a brief that does not fit. The brief itself
-shows the agent no turn or token budget: the cap and the stop line are backstops the harness and the stop-line
-hook enforce.
+shows the agent no turn or token budget other than the stop line, which is a backstop: the harness enforces the
+cap, and the stop-line hook the stop line.
 
 Agent types with no `maxTurns`: `absence-check`, `blast-radius`, `count-check`, `human-expert`.
 Bakehouse sets no turn cap for these checkers, so a turn-cap event, which needs `of cap <M>`, does not
