@@ -1650,6 +1650,9 @@ def stop_room_note(d):
             "goes ahead.")
 
 
+BRIEF_BYTES = 1_000_000  # the most of a named brief file the brief check reads (fix round 1, F8)
+
+
 def brief_note(d):
     """BK32: one warning line naming what a team brief still holds (the module's header, "the brief check"); else
     None. It never refuses or changes the dispatch."""
@@ -1669,8 +1672,11 @@ def brief_note(d):
     texts = [("the prompt", prompt)]
     if named:
         path = Path(os.path.expanduser(named.group(1)))
-        try:
-            texts.append((shown(path), path.read_text(encoding="utf-8", errors="replace")))
+        try:  # a regular file only (a pipe or a device would hold the hook), and at most BRIEF_BYTES of it
+            if not path.is_file():
+                raise OSError("not a regular file")
+            with path.open("rb") as f:
+                texts.append((shown(path), f.read(BRIEF_BYTES).decode("utf-8", errors="replace")))
         except OSError as e:
             texts.append((shown(path), ""))
             log(f"WARN brief check: cannot read {path}: {e}")

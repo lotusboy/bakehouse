@@ -9,6 +9,7 @@ python3 -m unittest runtime/tests/test_brief_check.py
 """
 
 import json
+import os
 import subprocess
 import sys
 import unittest
@@ -18,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_team_roles as ttr  # noqa: E402
 
 PLUGIN = "/plugins/cache/mk/bakehouse/0.18.51/bin/bakehouse"
+BRIEF_BYTES = 1_000_000  # agent-roles.py BRIEF_BYTES
 CLEAN = "Work order W-1: the need.\nWhat must not change: the outputs.\n"
 
 
@@ -26,7 +28,7 @@ class BriefCheck(ttr.Fixture):
         d = {"hook_event_name": "PreToolUse", "tool_name": "Agent", "cwd": str(cwd or self.repo),
              "tool_input": {"subagent_type": st, "description": "x", "prompt": prompt}}
         p = subprocess.run(["python3", str(self.hook)], input=json.dumps(d), capture_output=True, text=True,
-                           env=self.env())
+                           env=self.env(), timeout=30)
         self.assertEqual(p.stderr, "")
         return json.loads(p.stdout) if p.stdout.strip() else None
 
@@ -71,6 +73,18 @@ class BriefCheck(ttr.Fixture):
     def test_an_unreadable_named_brief_is_read_as_empty(self):
         msg = self.note(f"Brief: {self.repo}/no-such-brief.md\n")
         self.assertIn("no must-not line", msg)
+
+    def test_a_named_brief_that_is_not_a_regular_file_is_read_as_empty_without_waiting(self):  # fix round 1, F8
+        fifo = self.repo / "brief.fifo"
+        os.mkfifo(fifo)
+        msg = self.note(f"Brief: {fifo}\n")  # a read of the pipe would wait past raw()'s timeout
+        self.assertIn("no must-not line", msg)
+        self.assertIn("not a regular file", self.log())
+
+    def test_only_the_first_brief_bytes_of_a_named_brief_are_read(self):
+        brief = self.repo / "brief.md"
+        brief.write_text("x" * BRIEF_BYTES + "\nMust not move: every key.\n")
+        self.assertIn("no must-not line", self.note(f"Brief: {brief}\n"))
 
     def test_no_binding_or_no_brief_adds_nothing(self):
         self.quiet("Work order W-1: {id}.\n", cwd=self.other)
