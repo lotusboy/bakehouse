@@ -157,7 +157,7 @@
    "id": "pm-17",
    "file": "skills/pm/SKILL.md",
    "sentences": [
-    "The tool refuses a question that is not grounded (written in after a rushed heuristic was put to the owner as fact): `--read <file>` names a source the PM opened itself — raw document, product data or code, never an agent's report — with `--read-what` saying which rows or lines; a guess word (probably, should, infer, works it out…) must be labelled `guess:` in the question; the ask that opens fix round N gives `--task` and `--fix-round N`, and round 2 or later needs `--rechecked`, what the PM re-checked at the source first, because a second round means the design may be wrong; and a fix round gives `--upstream`, what feeds the failing step and what the PM saw when it looked there (Seesaw, written into the tool after the PM patched a symptom twice)."
+    "The tool refuses a question that is not grounded, so a rushed heuristic does not reach the owner as fact: `--read <file>` names a source the PM opened itself — raw document, product data or code, never an agent's report — with `--read-what` saying which rows or lines; a guess word (probably, should, infer, works it out…) must be labelled `guess:` in the question; the ask that opens fix round N gives `--task` and `--fix-round N`, and round 2 or later needs `--rechecked`, what the PM re-checked at the source first, because a second round means the design may be wrong; and a fix round gives `--upstream`, what feeds the failing step and what the PM saw when it looked there (Seesaw: a symptom patched downstream comes back)."
    ],
    "enforcer": "code",
    "proof": "test_decision_ledger.Ledger.test_a_question_must_rest_on_a_source_the_asker_opened",
@@ -167,7 +167,7 @@
    "id": "pm-18",
    "file": "skills/pm/SKILL.md",
    "sentences": [
-    "From fix round 3 of a task — or a second fix round asked after two earlier ones — the tool refuses without `--stepped-back`, a one-line summary of the step-back done first (the `step-back` skill's helicopter view); `spend.sh record --kind architect` refuses a second architect run for the same task without it (written in after a change found its edge cases one review round at a time)."
+    "From fix round 3 of a task — or a second fix round asked after two earlier ones — the tool refuses without `--stepped-back`, a one-line summary of the step-back done first (the `step-back` skill's helicopter view); `spend.sh record --kind architect` refuses a second architect run for the same task without it, so a change does not find its edge cases one review round at a time."
    ],
    "enforcer": "code",
    "proof": "test_decision_ledger.Ledger.test_a_third_fix_round_needs_a_recorded_step_back",
@@ -177,7 +177,7 @@
    "id": "pm-19",
    "file": "skills/pm/SKILL.md",
    "sentences": [
-    "From fix round 3 of a task — or a second fix round asked after two earlier ones — the tool refuses without `--stepped-back`, a one-line summary of the step-back done first (the `step-back` skill's helicopter view); `spend.sh record --kind architect` refuses a second architect run for the same task without it (written in after a change found its edge cases one review round at a time)."
+    "From fix round 3 of a task — or a second fix round asked after two earlier ones — the tool refuses without `--stepped-back`, a one-line summary of the step-back done first (the `step-back` skill's helicopter view); `spend.sh record --kind architect` refuses a second architect run for the same task without it, so a change does not find its edge cases one review round at a time."
    ],
    "enforcer": "code",
    "proof": "test_spend_and_save_report.Spend.test_a_second_architect_run_for_a_task_needs_a_step_back",
@@ -228,11 +228,11 @@
    "id": "pm-24",
    "file": "skills/pm/SKILL.md",
    "sentences": [
-    "- **The records folder is always committed: after each close, and before the session ends.** The tools write the records but commit only the ops ledger's seal anchors and close lines, and, in records format 2, the decision and spend lines (each tool commits its own writer file and syncs), so the PM commits the records worktree (`bakehouse status` names it), as the session committed its notes folder before, leaving the ops ledger to the seal anchors, and committing only when something is staged (the tools may have committed everything already): `git -C <records> add -A -- ."
+    "- **The records folder is always committed: after each close, and before the session ends.** The tools write the records but commit only the ops ledger's seal anchors and close lines, and, in records format 2, the decision and spend lines (each tool commits its own writer file and syncs), so the PM commits the rest of the records worktree (`bakehouse status` names it) by path, leaving the ops ledger (`ops/events.jsonl`, `ops/events/`) to the seal anchors."
    ],
    "enforcer": "prompt",
    "proof": "prompt only: no tool, hook or review brief checks it",
-   "note": "S16 M6: only seal anchors commit in the records worktree; 0.12.0: decision and spend lines commit themselves in records format 2; S16 fix2 P2-2: the PM's add leaves out the ops ledger, which the anchors commit by path (the census ends this sentence at the pathspec `.`)"
+   "note": "S16 M6: only seal anchors commit in the records worktree; 0.12.0: decision and spend lines commit themselves in records format 2; S16 fix2 P2-2: the PM's add leaves out the ops ledger, which the anchors commit by path (the census ends this sentence at the pathspec `.`); BK28 (d20261212-289d91): the PM commits by path, the run folder through bakehouse record commit, then each file git status lists outside the ops ledger; fix round 1 (d20261212-b03ab8): the lane ledger included, paths from --porcelain -z, committed with --pathspec-from-file"
   },
   {
    "id": "pm-25",
@@ -1470,7 +1470,7 @@
    "id": "human-expert-01",
    "file": "agents/human-expert.md",
    "sentences": [
-    "NEVER hand it your own recommendation: it reads blind."
+    "Never hand it your own recommendation: it reads blind."
    ],
    "enforcer": "prompt",
    "proof": "prompt only: no tool, hook or review brief checks it",
@@ -1609,41 +1609,31 @@
    "id": "engineer-07",
    "file": "agents/engineer.md",
    "sentences": [
-    "In a change job you must seal what you commit, as your brief says: the prediction at the commit that adds it and the baseline at the commit that adds it (`bakehouse run predict-gate.sh seal`), the baseline before its measured file; each measured file as you write it, with `--report <measure report>`; and the round's first code, committed through `bakehouse run predict-gate.sh seal-code`."
+    "In a change job you must seal what you commit, as your brief says: its Gate line writes out each seal."
    ],
    "enforcer": "code",
    "proof": "test_team_roles.TestPredictionRecord.test_step2b_a_moves_file_with_no_seal_sends_the_engineer_back_once",
-   "note": "0.17.5: the prediction, baseline and measured seals: the stop hook sends the engineer back once for a moves file whose bytes no seal names"
+   "note": "0.17.5: the prediction, baseline and measured seals: the stop hook sends the engineer back once for a moves file whose bytes no seal names; BK28: the mechanics are written once, in the engineer brief template"
   },
   {
    "id": "engineer-08",
    "file": "agents/engineer.md",
    "sentences": [
-    "In a change job you must seal what you commit, as your brief says: the prediction at the commit that adds it and the baseline at the commit that adds it (`bakehouse run predict-gate.sh seal`), the baseline before its measured file; each measured file as you write it, with `--report <measure report>`; and the round's first code, committed through `bakehouse run predict-gate.sh seal-code`."
+    "In a change job you must seal what you commit, as your brief says: its Gate line writes out each seal."
    ],
    "enforcer": "code",
    "proof": "test_chained_paired_close.Paired.test_5_a_round_with_no_code_seal_whose_span_matches_no_sealed_round_is_still_refused",
-   "note": "0.17.5: the first code's seal: close refuses a round whose code no seal-code commit covers"
+   "note": "0.17.5: the first code's seal: close refuses a round whose code no seal-code commit covers; BK28: the mechanics are written once, in the engineer brief template"
   },
   {
    "id": "engineer-09",
    "file": "agents/engineer.md",
    "sentences": [
-    "In a change job you must seal what you commit, as your brief says: the prediction at the commit that adds it and the baseline at the commit that adds it (`bakehouse run predict-gate.sh seal`), the baseline before its measured file; each measured file as you write it, with `--report <measure report>`; and the round's first code, committed through `bakehouse run predict-gate.sh seal-code`."
+    "In a change job you must seal what you commit, as your brief says: its Gate line writes out each seal."
    ],
    "enforcer": "code",
    "proof": "test_seal.SealTest.test_measured_seal_reads_a_named_report_and_refuses_when_there_is_none",
-   "note": "0.17.5 fix1 F4: the measured seal's report: a measured seal with no report is refused"
-  },
-  {
-   "id": "engineer-10",
-   "file": "agents/engineer.md",
-   "sentences": [
-    "With the binding's `mainFollows` set, the first round's baseline seals only when the main clone's `<branch>` is merged into this branch; if the seal refuses for that reason, stop and report it to the PM."
-   ],
-   "enforcer": "code",
-   "proof": "test_main_follows.MainFollows.test_1_an_unmerged_main_refuses_the_first_baseline_naming_the_merge",
-   "note": "0.17.5 fix1 F2: the seal refuses a first baseline while the main clone's mainFollows branch is not merged"
+   "note": "0.17.5 fix1 F4: the measured seal's report: a measured seal with no report is refused; BK28: the mechanics are written once, in the engineer brief template"
   },
   {
    "id": "reviewer-01",
@@ -1864,24 +1854,6 @@
    "note": "0.18.11, from the first project's A1528 (gate dispatch:record-name); run as TreeMode and RecordsMode"
   },
   {
-   "id": "bakehouse-change-62",
-   "file": "commands/change.md",
-   "sentences": [
-    "A clone of the project runs `bakehouse setup --pointer <the main clone>` first; without it the seal refuses (or give `--repo <the main clone>`)."
-   ],
-   "enforcer": "code",
-   "proof": "test_seal.SealTest.test_refuses_when_no_project_is_found_and_takes_repo"
-  },
-  {
-   "id": "bakehouse-change-63",
-   "file": "commands/change.md",
-   "sentences": [
-    "Never set `OPS_TS` or `OPS_COMMIT` for a seal: it refuses them."
-   ],
-   "enforcer": "code",
-   "proof": "test_seal.SealTest.test_refuses_ops_ts_and_ops_commit_and_its_refusal_is_not_backdated"
-  },
-  {
    "id": "bakehouse-change-77",
    "file": "commands/change.md",
    "sentences": [
@@ -1889,7 +1861,7 @@
    ],
    "enforcer": "code",
    "proof": "test_main_follows.MainFollows.test_1_an_unmerged_main_refuses_the_first_baseline_naming_the_merge",
-   "note": "0.17.5 fix1 F2: the engineer brief template's copy of step 6.1's mainFollows rule"
+   "note": "0.17.5 fix1 F2: the engineer brief template's copy of step 6.1's mainFollows rule; BK28: now the only copy, step 6.1 points to the brief"
   },
   {
    "id": "bakehouse-change-79",
@@ -1909,7 +1881,7 @@
    ],
    "enforcer": "code",
    "proof": "test_seal.SealTest.test_refuses_ops_ts_and_ops_commit_and_its_refusal_is_not_backdated",
-   "note": "0.17.5 fix1 F3: the engineer brief template's copy of step 6.1's rule"
+   "note": "0.17.5 fix1 F3: the engineer brief template's copy of step 6.1's rule; BK28: now the only copy, step 6.1 points to the brief"
   },
   {
    "id": "bakehouse-change-64",
@@ -2144,6 +2116,16 @@
    "note": "BK2 (built in BK25): the PM's own routines become code that stops on failure; test_pm_routines states it"
   },
   {
+   "id": "pm-37",
+   "file": "skills/pm/SKILL.md",
+   "sentences": [
+    "Never `git add -A`: other sessions may have writes in flight."
+   ],
+   "enforcer": "prompt",
+   "proof": "prompt only: no tool, hook or review brief checks it",
+   "note": "BK28 (d20261212-289d91): the PM's records commit keeps the rule change.md, refactor.md and health.md state"
+  },
+  {
    "id": "bakehouse-change-85",
    "file": "commands/change.md",
    "sentences": [
@@ -2160,6 +2142,16 @@
    ],
    "enforcer": "code",
    "proof": "test_trailer_cutoff.TrailerCutoff.test_a_later_backfilled_no_stops_an_earlier_yes"
+  },
+  {
+   "id": "bakehouse-change-87",
+   "file": "commands/change.md",
+   "sentences": [
+    "The reviewer (step 7) is always dispatched."
+   ],
+   "enforcer": "prompt",
+   "proof": "prompt only: no tool, hook or review brief checks it",
+   "note": "BK28 (d20261212-10c0f7): the PM may build a fast, small change itself; the reviewer stays"
   }
  ],
  "notRules": [

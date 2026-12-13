@@ -38,7 +38,7 @@
 #     outcome   done | refused | partial | stopped | pending | turn-cap | -
 #               turn-cap: agent-run only; the agent stopped at its turn cap. `count` = turns used, as the
 #               harness reported them (tool uses), and `note` starts "briefed <N|-> of cap <M>": the turns
-#               the brief gave it and the agent type's maxTurns. Both are kept as turnsBriefed / turnCap.
+#               the PM estimated for the brief and the agent type's maxTurns. Both are kept as turnsBriefed / turnCap.
 #     note      free text, kept short
 #     gate      gate-refused only: the refusing gate's id, <tool>:<check> (docs/PROJECT-TEAM.md, "Gate
 #               refusals"). Written as the last field, and only when given: every other event keeps its shape.

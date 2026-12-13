@@ -538,11 +538,14 @@ class ThreeFiles(Base):
 
 
 def pm_commit(case, rec):
-    """The PM's records commit, exactly as skills/pm/SKILL.md documents it, with <records> filled in."""
+    """The PM's records commit, exactly as skills/pm/SKILL.md documents it, with <records> filled in: its block lists
+    what is left outside the ops ledger and commits each file by its own path (BK28, d20261212-289d91; fix round 1,
+    d20261212-b03ab8). These tests leave no run folder uncommitted, so the run folder's own commit has no work."""
     pm = (RUNTIME.parent / "skills" / "pm" / "SKILL.md").read_text()
-    cmd = re.search(r"`(git -C <records> add -A -- [^`]*)`", pm).group(1)
-    p = subprocess.run(cmd.replace("<records>", shlex.quote(str(rec))).replace("<work order or 'records'>", "W"),
-                       shell=True, capture_output=True, text=True, env=case.env)
+    m = re.search(r"\n  ```sh\n(  R=<records>;.*?)\n  ```\n", pm, re.DOTALL)
+    block = "\n".join(line[2:] for line in m.group(1).split("\n"))
+    run = block.replace("<records>", shlex.quote(str(rec))).replace("<work order or 'records'>", "W")
+    p = subprocess.run(["bash", "-c", run], capture_output=True, text=True, env=case.env)
     case.assertEqual(p.returncode, 0, p.stdout + p.stderr)
 
 

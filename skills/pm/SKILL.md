@@ -37,17 +37,22 @@ is recorded.
 **The PM may hand work to subagents** when a piece of work is independent of the conversation and bulky
 enough that reading it all in the main session would crowd out the thread.
 
-**Before spending on it, say what it will cost and get a yes:**
+**Before spending on it, say what it will cost:**
 
-- **One agent** for a bounded task: say so and go, unless the owner has asked to approve every one.
-- **More than one agent, or any fan-out:** name the agents, the rough cost, and the alternative, and wait
-  for the owner's yes. A yes to the work is not a yes to the fan-out.
+- Inside an approved work order and within its wave's ceiling, the PM dispatches the agents the route calls
+  for, stating each cost in one line.
+- The owner's go is needed for more than one agent at once, for a dispatch that could pass the ceiling, and for
+  agents outside an approved work order beyond one bounded task. For those, name the agents, the rough cost,
+  and the alternative, and wait for the owner's yes. A yes to the work is not a yes to the fan-out.
+- **One agent** for a bounded task outside a work order: say so and go, unless the owner has asked to approve
+  every one.
 - **Never retry a failed fan-out automatically.** A failed batch retried one by one is how one run turns
   into double the spend with nothing to show for it. Stop, report what failed and why, and let the owner
   choose.
 
-**The PM keeps the thread.** A subagent's report is input to the PM, not a finding in its own right — the
-PM checks it before it reaches the owner.
+**The PM keeps the thread.** A subagent's report is input to the PM. The PM checks at its source each claim the
+owner will act on (a finding behind a decision, a number in a reply, a pass or fail behind a merge or release) and
+passes the rest on as the agent's words, labelled so.
 
 **While an agent runs:**
 
@@ -149,9 +154,8 @@ model for that one dispatch, and only with the owner's yes.
 - **Turn a repeated routine into code that stops on failure.** A routine the PM has done by hand twice,
   or a step that slipped once, is never left to memory: propose to the owner a script or hook that runs it
   and stops at the first failure, with its cost and why it is safe to run. The same holds for routing
-  events: who is told, and when. (BK2: on 2026-12-05 a history scan printed a hit and the push after it
-  went on, and a commit without its attribution line was caught only by hand; both steps were retyped
-  from the PM's memory. One script the same day refused all 4 planted faults.)
+  events: who is told, and when. (A step retyped from memory slips: a push
+  can go on after a scan's hit, and a commit can lose its attribution line.)
 - **Triage every review finding.** An ANDON or P1 finding is fixed before the pull request. P2 and P3
   findings are fixed when they are real; a cosmetic one is named and skipped. A defect declared as a
   known issue is still a defect. A finding in a new feature is judged by its reach once the feature is
@@ -283,11 +287,26 @@ them, and each tool's header comment is its full reference.
 
 - **The records folder is always committed: after each close, and before the session ends.** The tools
   write the records but commit only the ops ledger's seal anchors and close lines, and, in records format 2, the
-  decision and spend lines (each tool commits its own writer file and syncs), so the PM commits the records worktree
-  (`bakehouse status` names it), as the session committed its notes folder before, leaving the ops ledger to
-  the seal anchors, and committing only when something is staged (the tools may have committed everything already):
-  `git -C <records> add -A -- . ':!ops/events.jsonl' ':!ops/events' && { git -C <records> diff --cached --quiet ||
-  git -C <records> commit -m "<work order or 'records'>: records"; }`. Then run `bakehouse sync`: in records format 2 it pushes the records to the
+  decision and spend lines (each tool commits its own writer file and syncs), so the PM commits the rest of the
+  records worktree (`bakehouse status` names it) by path, leaving the ops ledger (`ops/events.jsonl`,
+  `ops/events/`) to the seal anchors. First the work
+  order's run folder: `bakehouse record commit <the run folder> -m "<work order>: records"` in records mode (in tree
+  mode, git by path: `git add -- <the run folder>`, then `git commit -m "<work order>: records" -- <the run folder>`).
+  Then commit what is left, each file by its own path, with this block, `<records>` and the message filled in:
+
+  ```sh
+  R=<records>; st() { git -C "$R" status --porcelain -z --no-renames --untracked-files=all -- . ':!ops/events.jsonl' ':!ops/events'; };
+  add=$(mktemp); all=$(mktemp);
+  st | perl -0ne 'print substr($_, 3) if substr($_, 1, 1) ne " "' > "$add"; st | perl -0ne 'print substr($_, 3)' > "$all";
+  [ ! -s "$all" ] || { { [ ! -s "$add" ] || git -C "$R" --literal-pathspecs add --pathspec-from-file="$add" --pathspec-file-nul; } && git -C "$R" --literal-pathspecs commit -m "<work order or 'records'>: records" --pathspec-from-file="$all" --pathspec-file-nul; }; rc=$?; rm -f "$add" "$all"; [ $rc -eq 0 ]
+  ```
+
+  It lists every changed file outside the ops ledger, the lane ledger included, one path per entry with no quoting
+  and a rename as its two paths, so no path is retyped by hand. Each path is read as a name, not as a pattern. When
+  it lists nothing, the tools have committed everything already: make no commit. When git turns down the add or the
+  commit, the block exits non-zero: read git's message, mend the cause and run it again. Never `git add -A`: other
+  sessions may have writes in flight. Then run
+  `bakehouse sync`: in records format 2 it pushes the records to the
   other machines and pulls theirs; a line starting `bakehouse sync:` says why it could not, and the commit stays
   local. A record left uncommitted is lost to a `git clean` or a move.
 - **A lane's commands carry its lane and its work order.** Where work runs in lanes, set
@@ -299,19 +318,19 @@ them, and each tool's header comment is its full reference.
   question, record it with `bakehouse run decision.sh ask` (the question as sent, the options, the
   recommendation, a confidence between 0 and 1, and a one-line pointer to the evidence), with
   `--confidence-why` and `--proper-fix` for the two lines under the recommendation (§6, "A short core"). The tool refuses
-  a question that is not grounded (written in after a rushed heuristic was put to the owner as fact):
+  a question that is not grounded, so a rushed heuristic does not reach the owner as fact:
   `--read <file>` names a source the PM opened itself — raw document, product data or code, never an
   agent's report — with `--read-what` saying which rows or lines; a guess word (probably, should,
   infer, works it out…) must be labelled `guess:` in the question; the ask that opens fix round N
   gives `--task` and `--fix-round N`, and round 2 or later needs `--rechecked`, what the PM re-checked at the source
   first, because a second round means the design may be wrong; and a fix round gives `--upstream`,
-  what feeds the failing step and what the PM saw when it looked there (Seesaw,
-  written into the tool after the PM patched a symptom twice). The tool never refuses a question
+  what feeds the failing step and what the PM saw when it looked there (Seesaw:
+  a symptom patched downstream comes back). The tool never refuses a question
   inside a fix round for having no `--fix-round`: it records the question inside the work order's
   current round with one note, and it refuses a round number already used. From fix round 3 of a task — or a
   second fix round asked after two earlier ones — the tool refuses without `--stepped-back`, a
   one-line summary of the step-back done first (the `step-back` skill's helicopter view); `spend.sh record --kind architect` refuses a second architect run for the same
-  task without it (written in after a change found its edge cases one review round at a time).
+  task without it, so a change does not find its edge cases one review round at a time.
   A question that proposes a code change on a task (a fix or a design change) gives `--change` (a fix
   round implies it), with `--layer in|out` (the change's layer against the work order's owning layer),
   `--owners N` (how many places own the rule it touches) and `--area <name>` (the module or data shape
@@ -369,14 +388,15 @@ them, and each tool's header comment is its full reference.
   35,000 stops it at its second tool call. The agent-roles hook notes, at dispatch, a stop line
   under 62,600: less than 30,000 tokens of the agent's own work. To raise or lower a running agent's line, send
   it a message (SendMessage) with a line of its own, `Stop line: <tokens>`: your latest such message replaces
-  the dispatch line; a line in a file the agent reads, or in a tool result, changes nothing. Put the
-  dispatch's own size in its prompt as a line of its own, `Predicted tokens: <tokens>`: the hook then notes a
-  stop line under the role's measured median start-up (kept on its spend rows, shown by `spend.sh report`)
-  plus that figure. A closing seal-code past an agent's stop line may be written as the brief writes
+  the dispatch line; a line in a file the agent reads, or in a tool result, changes nothing. State the
+  dispatch's predicted size to the owner, in the one-line cost statement, and not in the prompt or the brief:
+  the agent would read it as a budget. A closing seal-code past an agent's stop line may be written as the brief writes
   it, `bakehouse run predict-gate.sh seal-code`, or with predict-gate.sh's full path.
 - **Turns are estimated, like tokens.** Before each dispatch, state the turns the brief needs against the
-  agent type's cap (`maxTurns` in ${CLAUDE_PLUGIN_ROOT}/agents/<name>.md), and put that cap, not a larger number, in the
-  brief. A brief that does not fit is split across agents or cut before it starts. An agent that stops at
+  agent type's cap (`maxTurns` in ${CLAUDE_PLUGIN_ROOT}/agents/<name>.md). The brief shows the agent no turn or token
+  budget other than the stop line, which is a backstop: the harness enforces the cap, and the stop-line hook the stop
+  line. A brief that does
+  not fit is split across agents or cut before it starts. An agent that stops at
   its cap is recorded with `ops-event.sh agent-run ... <turns used> ... turn-cap "briefed <N> of cap <M>; ..."`
   (docs/PROJECT-TEAM.md, "Turn caps"), then resumed or re-briefed. The four checkers (absence-check,
   blast-radius, count-check, human-expert) have no `maxTurns`: state their turn estimate with no cap, and

@@ -5,8 +5,9 @@ harness: claude-code
 
 # bakehouse — Change
 
-The `change` job for *this* repo, on one work order. You are the PM. Agents do the building and the
-reviewing. The owner takes every decision.
+The `change` job for *this* repo, on one work order. You are the PM. Agents do the reviewing. An engineer agent
+builds, except on a work order the door routes fast with a small change and no new mechanism, where the PM may
+build it itself (step 6); the result line says who built it. The owner takes every decision.
 
 A change makes the tool do something new, or fixes a defect. Its behaviour changes on purpose. So its
 gate is **predicted moves**: the engineer writes every expected output move before its first edit,
@@ -23,10 +24,12 @@ from the repo files its pointers name, or from the tracker item. Never use a pat
 figure from anywhere else. A copied fact would bind every repo to the one it came from. If a step
 needs a fact that none of these gives, stop and name the missing field.
 
-**No dispatch without the owner's go on the spend.** Before each agent dispatch, state the estimated
-tokens and wait for the owner's go. On a fast or normal route, the owner's go on the work order (step 4.3)
-is that go for the engineer and the reviewer of the first round. The other exception is unattended mode: while it is on, the PM skill's
-"When the owner is away" section governs, with a headroom check before each dispatch.
+**Dispatch and the owner's go.** Inside an approved work order and within its wave's ceiling, the PM
+dispatches the agents the route calls for, stating each cost in one line. The owner's go is needed for more
+than one agent at once, for a dispatch that could pass the ceiling, and for agents outside an approved work
+order beyond one bounded task. A work order is approved by the owner's go on it at step 4.3, on every route.
+In unattended mode, the PM skill's "When the owner is away" section governs, with a headroom check before each
+dispatch.
 
 ## The work order
 
@@ -294,13 +297,15 @@ Find where this work order stands before doing anything else. Run `git fetch` fi
      the owner; dispatch a new check only when the report does not cover this change, saying why. The
      door counts trouble only from the latest architect look (`trouble counted from <time>`): this
      look-around comes from trouble since that look (the visits reasons say `since <time>`). A `reset`
-     reason says the look's reset changed the route: without it the route would be higher.
+     reason says the look's reset changed the route: without it the route would be higher. The owner's go
+     here, given with the architect's report, covers the engineer's and the reviewer's spend (steps 6.1 and
+     7); the prediction is its own ask (step 6.2).
    - **fast**: the owner's go here covers the engineer's and the reviewer's spend (steps 6.1 and 7) and
      the prediction (step 6.2). The review is the fast form (the [reviewer brief](#reviewer-brief)).
    - **normal**: the owner's go here covers the engineer's and the reviewer's spend (steps 6.1 and 7).
      The prediction is its own ask (step 6.2).
-   - On every route, two asks stay: the merge (step 9), and on look-around the spend waits in steps 6.1
-     and 7. The review, the prediction and its seal, and the close checks run on every route.
+   - On every route, the merge (step 9) stays an ask. The review, the prediction and its seal, and the close
+     checks run on every route.
 4. **A dry run stops here** and fills the briefs.
 
 ### 5. The branch (PM)
@@ -318,13 +323,19 @@ Then commit the job lines into the item on the branch: the `branch:` line (when 
 branch), `BASE` and the record folder. Commit by path, with the trailer. Fill the
 [engineer brief](#engineer-brief) from the work order and the binding. Go to step 6.
 
-### 6. Engineer (PM, then `role:change:engineer`)
+### 6. Engineer (PM, then `role:change:engineer`, or the PM itself on a fast, small change)
+
+An engineer agent builds the change. On a work order the door routes fast, with a small change and no new
+mechanism, the PM may build it itself instead of dispatching: it follows the [engineer brief](#engineer-brief)
+as the engineer would, in place of item 1's dispatch. The reviewer (step 7) is always dispatched. The work
+order's result line says who built it (`built by: the PM` or `built by: an engineer agent`), so the next 3
+PM-built work orders can be compared with engineer-built ones before this becomes the rule.
 
 1. **Dispatch.** Check that no `{…}` and no `[…]` field is left in the brief. Save the filled brief in
    the record folder it names, as `brief.engineer.first.md`; it is committed with the round's other
-   records (the PM skill, "The records the PM keeps"). State the token
-   estimate. On fast and normal, the owner's go at step 4.3 covers it: dispatch without a second wait. On
-   look-around, wait for the owner's go. Dispatch it with `subagent_type: "role:change:engineer"`,
+   records (the PM skill, "The records the PM keeps"). State its cost in
+   one line. The owner's go at step 4.3 covers it on every route: dispatch without a second wait, unless it
+   could pass the wave's ceiling. Dispatch it with `subagent_type: "role:change:engineer"`,
    on the branch. The engineer writes the prediction file and commits it by its path before its
    first code edit, then stops and reports. Close refuses a code commit of the work order that no
    round's prediction commit comes before (by commit time; bakehouse `docs/PREDICT-GATE.md`). The role hook sends it back once if the record folder its brief names holds no
@@ -338,24 +349,11 @@ branch), `BASE` and the record folder. Commit by path, with the trailer. Fill th
    `bakehouse door --task {id}` (step 4.3), then dispatch again. A fix round's engineer finds the event
    already there.
 
-   **Seals (bakehouse `docs/PREDICT-GATE.md`, "Sealing").** Whoever commits a prediction or a
-   baseline seals it at that commit: `bakehouse run predict-gate.sh seal {id} <round> <file>`, `<round>` being
-   `first` or the round label. When the PM commits it in the main checkout, the project is found
-   from the file's repository. The engineer seals each measured file the moment it writes it, with the measure
-   report: `bakehouse run predict-gate.sh seal {id} <round> <measured file> --report <measure report>`. Seal the
-   round's baseline before its measured file: a measured seal is refused while the baseline its check
-   uses has no seal (a chained round's baseline that holds an earlier round's sealed measured file is
-   already covered). With the binding's `mainFollows` set, the first round's baseline seals only when the main
-   clone's `<branch>` is merged into this branch: engine changes merge into `<branch>` when each work order
-   closes, and `<branch>` merges into a product branch only between work orders, before the next baseline. A measured seal with no report, or a report with no `head.sha`, is refused. A clone of
-   the project runs `bakehouse setup --pointer <the main clone>` first; without it the seal refuses (or give
-   `--repo <the main clone>`). Never set `OPS_TS` or `OPS_COMMIT` for a seal: it refuses them.
-   The engineer commits each round's first code through `bakehouse run predict-gate.sh seal-code {id} <round> --
-   <git commit args>`, which commits the staged code and seals that commit in one step; close compares
-   that seal with the round's prediction seal. That commit is not amended or rebased afterwards; a later
-   change goes in a new commit. A commit that changes nothing under the code roots (tests only) is a plain
-   git commit, before or after the sealed one. The role hook also sends the engineer back once for a
-   moves file whose bytes no seal names.
+   **Seals.** The seal mechanics are written once, in the [engineer brief](#engineer-brief)'s Gate line;
+   the rules behind them are in bakehouse `docs/PREDICT-GATE.md`, "Sealing". Whoever commits a prediction or
+   a baseline seals it at that commit, the PM too, with the commands that brief writes. With the binding's
+   `mainFollows` set, the order in which the shared branch merges into the product branches is in bakehouse
+   `docs/PROJECT-TEAM.md`, "Two product branches that follow one branch".
 2. **The prediction check (PM → owner).** Compare the prediction with the work order:
    - every move in `expected` appears in the prediction;
    - every move in the prediction appears in `expected`;
@@ -418,14 +416,17 @@ branch), `BASE` and the record folder. Commit by path, with the trailer. Fill th
 Dispatch the reviewer from this session as soon as the engineer reports. A reviewer started inside
 another agent dies when that agent hands back. Fill the [reviewer brief](#reviewer-brief). Save it
 in the record folder it names, as `brief.reviewer.first.md`, as step 6.1 does. On fast, fill its fast
-form. State the token estimate. On fast and normal, the owner's go at step 4.3 covers it: dispatch without
-a second wait. On look-around, wait for the owner's go. Dispatch it with
+form. State its cost in one line. The owner's go at step 4.3 covers it on every route: dispatch without a
+second wait, unless it could pass the wave's ceiling. Dispatch it with
 `subagent_type: "role:change:reviewer"`. Record the run (owned repos only).
 
 Before you treat any agent's work as lost, check its record folder for `findings.md`, its branch and
 the ops ledger. An empty folder alone is not proof.
 
-### 8. Fix round (PM, then an engineer)
+### 8. Fix round (PM, then an engineer, or the PM itself as in step 6)
+
+A fix round is built as step 6 says: by an engineer agent, or by the PM itself while the work order is routed
+fast and the fix is small with no new mechanism. The result line says who built each round.
 
 Send the findings to the same engineer with SendMessage, if it is still running. Otherwise dispatch a
 fresh `role:change:engineer` with the findings, the branch and the brief. Each fresh dispatch of fix
@@ -586,8 +587,10 @@ approved prediction file, and nothing else.
 
 - One decision at a time, each with a concrete example: one real input, the output today, the output
   after.
-- State spend in tokens before each dispatch, and wait for the owner's go. If the owner tracks usage,
-  ask for a reading at each stop point. A usage reading never goes into the repo: not into a branch,
+- State each dispatch's cost in tokens, in one line. The owner's go is needed for more than one agent at once,
+  for a dispatch that could pass the ceiling, and for agents outside an approved work order beyond one bounded
+  task. If the owner tracks usage, ask for a reading at each stop point. A usage reading never goes into the
+  repo: not into a branch,
   a commit, a review record or the tracker.
 - Recommend the proper fix. Never offer a stopgap as an equal option.
 - Open every report to the owner with two lines: what the change reaches, in scope against out of
@@ -606,7 +609,7 @@ approved prediction file, and nothing else.
   still move an output that only a run shows.
 - The reviewer re-runs the work order's `evidence` on the new code. A change that passes its gates
   and leaves the evidence unchanged has not met the need.
-- The reviewer writes its record early and keeps within its turn budget. A reviewer that hits its cap
+- The reviewer writes its record early and as it goes. A reviewer that hits its cap or its stop line
   keeps only what is already on disk.
 - Dispatch the reviewer from this session. A reviewer started inside the engineer dies when the
   engineer hands back.
@@ -681,9 +684,13 @@ command, pass and when]. The gates that prove the need: [work order: gates].
   report it to the PM. In a clone, run `bakehouse setup --pointer` first, as this brief's clone line says;
   without it, give each seal `--repo <the main clone>`. If it still refuses with `--repo`, stop and report it to
   the PM. Never set `OPS_TS` or `OPS_COMMIT` for a seal. Commit the round's first code through `bakehouse run predict-gate.sh seal-code {id} <round> --
-  <git commit args>`, which commits the staged code and seals that commit; that commit is not amended or
-  rebased afterwards. A commit that changes nothing under the code roots (tests only) is a plain git commit. Seal each measured file as you write it, after its baseline is sealed:
-  `bakehouse run predict-gate.sh seal {id} <round> <measured file> --report <measure report>`. Afterwards read it back exactly; stop on any unpredicted move. Never edit a
+  <git commit args>`, which commits the staged code and seals that commit; close compares that seal with the
+  round's prediction seal. That commit is not amended or rebased afterwards; a later change goes in a new
+  commit. A commit that changes nothing under the code roots (tests only) is a plain git commit, before or
+  after the sealed one. Seal each measured file as you write it, after its baseline is sealed:
+  `bakehouse run predict-gate.sh seal {id} <round> <measured file> --report <measure report>` (the report
+  holds `base.sha` and `head.sha`). The role hook sends you back once for a moves file whose bytes no seal
+  names. Afterwards read it back exactly; stop on any unpredicted move. Never edit a
   test or an output to make a gate pass.
   The record folder holds, before close: the prediction, moves.baseline.json, moves.measured.json
   (one of each per round) and result.md. For each predicted move that did not happen (section 2 of
@@ -712,11 +719,12 @@ the repo, named by the work order id, never by the user's name].
   lane's lock and lane-event.sh labels its events with them. The older lane variable names are not read.
 Leave alone: [binding.leaveAlone, or "none named"].
 Tracker (only when the binding says owned is true): in your last commit, write your result entry in
-the item {id} in [binding.tracker.file]: the record folder, the prediction file, each gate's result,
+the item {id} in [binding.tracker.file]: who built it (`built by: the PM` or `built by: an engineer agent`),
+the record folder, the prediction file, each gate's result,
 the moves measured against the prediction, the commits, found-not-fixed, and the done-mark.
 Commits: one job each; end each with this trailer: [PM: the session's own Co-Authored-By line].
 Report: result line, what moved against the prediction, each gate's result, tests, commits,
-found-not-fixed. Andon: stop and report. Budget: [PM: tokens].
+found-not-fixed. Andon: stop and report. Write your record as you go, so a stop leaves a usable record.
 ```
 
 ### Reviewer brief
@@ -758,11 +766,11 @@ perform in the round's mutations file: {id, mutation, site,
 gate, verdict, disposition}, a survivor's disposition `open: <finding id>` until someone decides,
 `test-added <test file>` or `accepted: <reason>` with its reach as a count. If Write is refused, use a
 shell heredoc.
-Turn budget: [PM: turns] of your cap. Leave 15 turns to write findings.md.
+Write findings.md as you go, so a stop leaves a usable record.
 ```
 
 **The fast form** (a work order whose route is fast). One reviewer. Add these lines after the `Diff:`
-line, and give the budget stated at step 4.3, about half of normal's:
+line:
 
 ```text
 Scope: the diff ([tracker: BASE]..[git: the branch head]) and the lines it touches, not the whole area.

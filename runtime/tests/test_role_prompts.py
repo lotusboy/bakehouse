@@ -16,6 +16,12 @@ from pathlib import Path
 RUNTIME = Path(__file__).resolve().parent.parent
 
 
+def records_block(text):
+    """The PM skill's records-commit block, the fenced sh block in the records bullet, without its indent."""
+    m = re.search(r"\n  ```sh\n(  R=<records>;.*?)\n  ```\n", text, re.DOTALL)
+    return "\n".join(line[2:] for line in m.group(1).split("\n")) if m else ""
+
+
 def bullet(text, head):
     """The list item that starts with **head**, up to the next top-level item or heading."""
     m = re.search(
@@ -69,28 +75,62 @@ class TestRecordsAndLanes(unittest.TestCase):
         self.refactor = (RUNTIME.parent / "commands" / "refactor.md").read_text()
 
     def test_m6_the_pm_commits_the_records_after_each_close_and_before_the_session_ends(self):
+        # BK28 (d20261212-289d91, d20261212-f9a4e6): the PM commits by path, as every other file says; fix round 1
+        # (d20261212-b03ab8): the paths come from --porcelain -z and go to git through --pathspec-from-file
         b = bullet(self.pm, "The records folder is always committed: after each close, and before the session ends.")
-        self.assertIn("`git -C <records> add -A -- . ':!ops/events.jsonl' ':!ops/events' && { git -C <records> diff "
-                      "--cached --quiet || git -C <records> commit -m \"<work order or 'records'>: records\"; }`", b)
-        self.assertEqual(self.pm.count("git -C <records> add -A"), 1)
+        self.assertIn("`bakehouse record commit <the run folder> -m \"<work order>: records\"` in records mode", b)
+        block = records_block(self.pm)
+        self.assertIn("status --porcelain -z --no-renames --untracked-files=all -- . ':!ops/events.jsonl' "
+                      "':!ops/events'", block)
+        self.assertIn("--literal-pathspecs add --pathspec-from-file=\"$add\" --pathspec-file-nul", block)
+        self.assertIn("--literal-pathspecs commit -m \"<work order or 'records'>: records\" "
+                      "--pathspec-from-file=\"$all\" --pathspec-file-nul", block)
+        # fix round 2 (d20261213-9d6666): the block keeps git's exit status past its clean-up
+        self.assertTrue(block.endswith('rc=$?; rm -f "$add" "$all"; [ $rc -eq 0 ]'), block)
+        self.assertIn("Never `git add -A`: other sessions may have writes in flight.", b)
+        self.assertEqual(self.pm.count("add -A"), 1)
 
     def test_p2_2_the_records_commit_stages_everything_but_the_ops_ledger(self):
-        # S16 fix2 P2-2: the seal anchors commit the ops ledger themselves, by path; the PM's add leaves it alone
-        b = bullet(self.pm, "The records folder is always committed: after each close, and before the session ends.")
-        add = b.split("`git -C <records> add", 1)[1].split(" && ", 1)[0]
+        # S16 fix2 P2-2: the seal anchors commit the ops ledger themselves, by path; the PM's commit leaves it alone.
+        # BK28 fix round 1 (d20261212-b03ab8): the PM's block, run as written, commits every other change by its own
+        # path: the lane ledger, a rename, a deletion, a name with a space and one with an accent
+        block = records_block(self.pm)
         with tempfile.TemporaryDirectory() as t:
-            rec = Path(t)
+            rec = Path(t) / "records"
             env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": t, "GIT_CONFIG_NOSYSTEM": "1",
-                   "GIT_CONFIG_GLOBAL": str(rec / ".gitconfig")}
+                   "GIT_CONFIG_GLOBAL": str(Path(t) / ".gitconfig"), "TMPDIR": t}
+
+            def git(*a):
+                return subprocess.run(["git", "-C", str(rec), *a], check=True, env=env, capture_output=True,
+                                      text=True).stdout
+
             subprocess.run(["git", "init", "-q", str(rec)], check=True, env=env)
-            for f in ("ops/events.jsonl", "ops/events/alpha.jsonl", "decisions/ledger.jsonl", "spend/ledger.jsonl",
-                      "spend/ledger/alpha.jsonl"):
+            git("config", "user.email", "bob@example.com")
+            git("config", "user.name", "Bob")
+            for f in ("ops/events.jsonl", "ops/lanes.jsonl", "runs/r1/old.md", "gone.md"):
                 (rec / f).parent.mkdir(parents=True, exist_ok=True)
                 (rec / f).write_text("{}\n")
-            subprocess.run(f"git -C {shlex.quote(t)} add{add}", shell=True, check=True, env=env)
-            staged = subprocess.run(["git", "-C", t, "diff", "--cached", "--name-only"], capture_output=True,
-                                    text=True, check=True, env=env).stdout.split()
-        self.assertEqual(staged, ["decisions/ledger.jsonl", "spend/ledger.jsonl", "spend/ledger/alpha.jsonl"])
+            git("add", "-A")
+            git("commit", "-q", "-m", "start")
+            git("mv", "runs/r1/old.md", "runs/r1/new.md")
+            (rec / "gone.md").unlink()
+            for f in ("ops/events.jsonl", "ops/lanes.jsonl"):
+                (rec / f).write_text("{}\n{}\n")
+            for f in ("ops/events/alpha.jsonl", "ops/lanes/alpha.jsonl", "decisions/ledger.jsonl",
+                      "spend/ledger/alpha.jsonl", "runs/r1/a b.md", "runs/r1/caf\u00e9.md"):
+                (rec / f).parent.mkdir(parents=True, exist_ok=True)
+                (rec / f).write_text("{}\n")
+            run = block.replace("<records>", shlex.quote(str(rec))).replace("<work order or 'records'>", "W")
+            p = subprocess.run(["bash", "-c", run], env=env, capture_output=True, text=True)
+            self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+            committed = git("-c", "core.quotepath=false", "show", "--format=", "--name-only", "--no-renames",
+                            "HEAD").split("\n")
+            left = git("-c", "core.quotepath=false", "status", "--porcelain", "--untracked-files=all").splitlines()
+        self.assertEqual(sorted(x for x in committed if x),
+                         ["decisions/ledger.jsonl", "gone.md", "ops/lanes.jsonl", "ops/lanes/alpha.jsonl",
+                          "runs/r1/a b.md", "runs/r1/caf\u00e9.md", "runs/r1/new.md", "runs/r1/old.md",
+                          "spend/ledger/alpha.jsonl"])
+        self.assertEqual(sorted(left), [" M ops/events.jsonl", "?? ops/events/alpha.jsonl"])
 
     def test_m7_the_lane_variables_are_named_where_lanes_are_set(self):
         for text in (self.pm, self.change, self.refactor):
@@ -166,18 +206,13 @@ class TestEngineerSeals(unittest.TestCase):
         self.assertIn("Never set `OPS_TS` or `OPS_COMMIT` for a seal.", brief)
 
     def test_the_engineer_prompt_states_the_seal_rule(self):
+        # BK28 (d20261212-f9a4e6): the mechanics are written once, in the engineer brief template; the engineer's
+        # prompt keeps the rule sentence and points to the brief
         text = " ".join((RUNTIME.parent / "agents" / "engineer.md").read_text().split())
-        self.assertIn("In a change job you must seal what you commit", text)
-        for word in ("`bakehouse run predict-gate.sh seal`", "`--report <measure report>`",
-                     "`bakehouse run predict-gate.sh seal-code`"):
-            self.assertIn(word, text)
-        # fix1 F1, F2
-        self.assertNotIn("the baseline and then the prediction", text)
-        self.assertIn("the prediction at the commit that adds it and the baseline at the commit that adds it", text)
-        self.assertIn("the baseline before its measured file", text)
-        self.assertIn("With the binding's `mainFollows` set, the first round's baseline seals only when the main "
-                      "clone's `<branch>` is merged into this branch; if the seal refuses for that reason, stop and "
-                      "report it to the PM.", text)
+        self.assertIn("In a change job you must seal what you commit, as your brief says: its Gate line writes out "
+                      "each seal.", text)
+        for word in ("predict-gate.sh seal", "--report", "seal-code", "mainFollows"):
+            self.assertNotIn(word, text)
 
 
 class TestFixRoundChain(unittest.TestCase):

@@ -1415,10 +1415,12 @@ byte-for-byte.
 
 An agent that stops at its turn cap is recorded as an `agent-run` with outcome `turn-cap`: `count` is
 the turns it used, as the harness reported them, and the note starts `briefed <N|-> of cap <M>`, the turns
-its brief gave it and its agent type's `maxTurns` (`agents/<name>.md`). ops-event.sh keeps both as
-`turnsBriefed` and `turnCap`, and refuses a turn-cap event without them. A cap hit means the brief asked
-for more work than fits the agent type, so before each dispatch the PM states a turn estimate against
-the cap beside the token estimate, and splits or cuts a brief that does not fit.
+the PM estimated for the brief (`-` for none) and its agent type's `maxTurns` (`agents/<name>.md`). ops-event.sh
+keeps both as `turnsBriefed` and `turnCap`, and refuses a turn-cap event without them. A cap hit means the brief
+asked for more work than fits the agent type, so before each dispatch the PM states a turn estimate against
+the cap beside the token estimate, to the owner, and splits or cuts a brief that does not fit. The brief itself
+shows the agent no turn or token budget other than the stop line, which is a backstop: the harness enforces the
+cap, and the stop-line hook the stop line.
 
 Agent types with no `maxTurns`: `absence-check`, `blast-radius`, `count-check`, `human-expert`.
 Bakehouse sets no turn cap for these checkers, so a turn-cap event, which needs `of cap <M>`, does not
@@ -1495,7 +1497,8 @@ with a higher stop line, and asks the agent to name in its report what is left u
   before (a `SPEND_TS` backfill does not print it). At a dispatch, when the role has a measured median, or
   the prompt has a line of its own `Predicted tokens: <tokens>`, the note compares the stop line with that
   median (else 32,600) plus the predicted tokens (else 30,000) and names both figures. With neither, the note
-  is the one above.
+  is the one above. The PM's prompts carry no `Predicted tokens:` line: an agent reads a figure in its
+  prompt as a budget, so the PM states its prediction to the owner instead.
 
 ### Why the confidence, and whether it is the proper fix
 

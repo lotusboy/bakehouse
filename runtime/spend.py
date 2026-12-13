@@ -671,6 +671,66 @@ def cmd_report(a):
             print(f"  {name}: {n} agent{'s' if n != 1 else ''}, median {m:,}, highest {top:,}")
 
 
+def work_orders(events, asks):
+    """One entry per work order (an agent row's or an ask's task), in the order each first appears by time: its total
+    tokens (each agent's latest row, agents(), so a continued agent's total counts once), its agents by kind (count
+    and tokens), its highest fix round and its asks, from the spend ledger's events and the decision ledger's ask rows
+    (BK28: the figures the audit's before-and-after plan compares). An ask the PM decided itself (`autonomous`) is not
+    the owner's and is not counted. A task is matched without regard to case, as decision.sh matches it. A work
+    order's first time is its earliest stamp that reads as a time (decision.stamp_time); one with none sorts last."""
+    import decision
+    out = {}
+
+    def order(task, ts):
+        o = out.setdefault(task.lower(), {"task": task, "first": None, "tokens": 0, "kinds": {}, "fixRound": 0,
+                                          "asks": 0})
+        t = decision.stamp_time(ts)
+        if t is not None and (o["first"] is None or t < o["first"]):
+            o["first"] = t
+        return o
+
+    for r in agents(events):
+        if not r.get("task"):
+            continue
+        n = r["tokens"] if isinstance(r.get("tokens"), int) and not isinstance(r["tokens"], bool) else 0
+        o = order(str(r["task"]), r.get("ts"))
+        k = o["kinds"].setdefault(str(r.get("kind")), {"agents": 0, "tokens": 0})
+        o["tokens"] += n
+        k["agents"] += 1
+        k["tokens"] += n
+    for d in asks:
+        if not d.get("task") or d.get("autonomous"):
+            continue
+        o = order(str(d["task"]), d.get("ts"))
+        o["asks"] += 1
+        fr = d.get("fixRound")
+        if isinstance(fr, int) and not isinstance(fr, bool) and fr > o["fixRound"]:
+            o["fixRound"] = fr
+    return sorted(out.values(), key=lambda o: (o["first"] is None, o["first"].timestamp() if o["first"] else 0))
+
+
+def cmd_orders(a):
+    project = resolve_project(a.repo)
+    label = name_of(project)
+    import decision
+    asks = [d["ask"] for d in decision.decisions(project)[0].values()]
+    # an order with no stamp that reads as a time cannot be dated, so --since keeps it
+    rows = [o for o in work_orders(read_events(project), asks)
+            if not a.since or o["first"] is None or o["first"].date().isoformat() >= a.since]
+    if a.json:
+        print(json.dumps({"stream": label, "since": a.since,
+                          "orders": [{k: v for k, v in o.items() if k != "first"} for o in rows]},
+                         indent=2, ensure_ascii=False))
+        return
+    if not rows:
+        print(f"{label}: no work order has an agent row or an ask" + (f" since {a.since}" if a.since else ""))
+        return
+    for o in rows:
+        kinds = ", ".join(f"{k} {v['agents']} ({v['tokens']:,})" for k, v in sorted(o["kinds"].items())) or "no agents"
+        print(f"{o['task']}: {o['tokens']:,} tokens; {kinds}; fix round {o['fixRound']}; "
+              f"{o['asks']} ask{'s' if o['asks'] != 1 else ''}")
+
+
 def main():
     p = argparse.ArgumentParser(prog="spend.sh", description=__doc__.split("\n\n")[0])
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -724,6 +784,12 @@ def main():
     t.add_argument("--json", action="store_true")
     t.add_argument("--repo", help="the project's repository folder; default: the current folder")
     t.set_defaults(fn=cmd_report)
+
+    o = sub.add_parser("orders", help="per work order: tokens, agents by kind, highest fix round, asks")
+    o.add_argument("--since", help="YYYY-MM-DD, inclusive: work orders whose earliest dated row (each agent's latest row, or an ask) is on or after it")
+    o.add_argument("--json", action="store_true")
+    o.add_argument("--repo", help="the project's repository folder; default: the current folder")
+    o.set_defaults(fn=cmd_orders)
 
     a = p.parse_args()
     global _TASK
