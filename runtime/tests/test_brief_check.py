@@ -1,0 +1,96 @@
+"""BK32: the agent-roles hook's brief check. At a dispatch from a repo with a binding whose prompt is a brief (a
+`Work order <id>:` line, a record folder line, or a `Brief: <path>` line) that is bakehouse's own (a role: dispatch,
+or an agent a role table lists), one warning line names each unfilled
+`{...}`, `[PM: ...]` or `[work order: ...]`, each home path or user name (a line locator.scrub would rewrite), each
+versioned plugin path, and a missing must-not line, in the prompt or the brief file it names. It never refuses and
+never changes the dispatch; a refused dispatch is refused as before, with no such line. Standard library only;
+every test builds a scratch project (test_team_roles' Fixture).
+python3 -m unittest runtime/tests/test_brief_check.py
+"""
+
+import json
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import test_team_roles as ttr  # noqa: E402
+
+PLUGIN = "/plugins/cache/mk/bakehouse/0.18.51/bin/bakehouse"
+CLEAN = "Work order W-1: the need.\nWhat must not change: the outputs.\n"
+
+
+class BriefCheck(ttr.Fixture):
+    def raw(self, prompt, st="role:change:engineer", cwd=None):
+        d = {"hook_event_name": "PreToolUse", "tool_name": "Agent", "cwd": str(cwd or self.repo),
+             "tool_input": {"subagent_type": st, "description": "x", "prompt": prompt}}
+        p = subprocess.run(["python3", str(self.hook)], input=json.dumps(d), capture_output=True, text=True,
+                           env=self.env())
+        self.assertEqual(p.stderr, "")
+        return json.loads(p.stdout) if p.stdout.strip() else None
+
+    def note(self, prompt, **kw):
+        out = self.raw(prompt, **kw)
+        hook = out["hookSpecificOutput"]
+        self.assertEqual(hook["permissionDecision"], "allow")
+        self.assertTrue(hook["updatedInput"]["prompt"].startswith(prompt))  # the hook's own rewrite, as before
+        lines = [x for x in out["systemMessage"].splitlines() if "the brief holds" in x]
+        self.assertEqual(len(lines), 1, out)
+        return lines[0]
+
+    def quiet(self, prompt, **kw):
+        self.assertNotIn("the brief holds", json.dumps(self.raw(prompt, **kw)))
+
+    def test_each_kind_is_named_in_one_line_and_the_dispatch_goes_ahead_unchanged(self):
+        prompt = ("Work order W-1: fix {id} for [PM: the scratch dir].\nUse [work order: expected].\n"
+                  f"Run {self.home}/x and /Users/Bob/y.\nRun {PLUGIN} record.\n")
+        msg = self.note(prompt)
+        for part in ("unfilled {id} (line 1), [PM: the scratch dir] (line 1), [work order: expected] (line 2)",
+                     "a home path or user name on line 3", "a versioned plugin path on line 4",
+                     "bakehouse run <script>", "no must-not line", "The dispatch goes ahead unchanged."):
+            self.assertIn(part, msg)
+        self.assertIn("WARN bakehouse agent-roles: the brief holds", self.log())
+
+    def test_the_brief_file_the_prompt_names_is_read(self):
+        brief = self.repo / "brief.md"
+        brief.write_text("Goal: {goal}\nTools: " + PLUGIN + "\n")
+        msg = self.note(f"Your brief is the file below.\nBrief: {brief}\n")
+        self.assertIn(f"{brief}: unfilled {{goal}} (line 1); a versioned plugin path on line 2", msg)
+        self.assertIn("no must-not line", msg)
+        self.assertNotIn("the prompt:", msg)
+
+    def test_a_must_not_line_in_the_named_brief_counts(self):
+        brief = self.repo / "brief.md"
+        brief.write_text("Must not move: every key.\n")
+        self.quiet(f"Brief: `{brief}`\nWork order W-1: x.\n")
+
+    def test_a_clean_brief_adds_nothing(self):
+        self.quiet(CLEAN + "Shell ${CLAUDE_PLUGIN_ROOT}, JSON {\"noMoves\": true}, ~/x, mustNotMove.\n")
+
+    def test_an_unreadable_named_brief_is_read_as_empty(self):
+        msg = self.note(f"Brief: {self.repo}/no-such-brief.md\n")
+        self.assertIn("no must-not line", msg)
+
+    def test_no_binding_or_no_brief_adds_nothing(self):
+        self.quiet("Work order W-1: {id}.\n", cwd=self.other)
+        self.quiet("Find {id} in /Users/Bob/x.\n")
+
+    def test_the_users_own_agent_of_a_bakehouse_name_gets_no_line(self):
+        (self.home / ".claude" / "agents" / "engineer.md").write_text("---\nname: engineer\n---\n")
+        self.quiet("Work order W-1: {id}.\n", st="engineer")
+
+    def test_a_refused_dispatch_is_refused_as_before_with_no_warning(self):
+        out = self.raw("Work order W-1: {id}.\nRecord folder: relative/path\n")
+        self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "deny")
+        self.assertNotIn("systemMessage", out)
+        self.assertNotIn("the brief holds", json.dumps(out))
+
+    def test_a_rewritten_dispatch_keeps_its_rewrite_and_gains_the_line(self):
+        out = self.raw("Work order W-1: {id}.\n", st="role:review:reviewer")
+        self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "allow")
+        self.assertIn("unfilled {id} (line 1)", out["systemMessage"])
+
+
+if __name__ == "__main__":
+    unittest.main()
