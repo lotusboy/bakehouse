@@ -294,11 +294,16 @@ def loose_sealed(path: Path) -> list:
 
 
 def ops_list(project):
-    """record ops' list: this writer's ops ledger file alone. Refused when it holds a sealed line no commit holds."""
+    """record ops' list: this writer's ops ledger file alone. Refused when it changes or removes a line its last commit
+    holds (the ledger only grows), or holds a sealed line no commit holds."""
     try:
         path = locator.writer_file(project.records, "ops_ledger")
     except locator.SetupNeeded as e:
         raise Refused(str(e))
+    head = ops_ledger.committed(path) or b""
+    if not (path.read_bytes() if path.is_file() else b"").startswith(head):
+        raise Refused(f"{path} changes or removes lines its last commit holds, and the ops ledger only grows: put "
+                      "those lines back as they were committed, then run this again")
     loose = loose_sealed(path)
     if loose:
         ev = ops_ledger.parse(loose[0])

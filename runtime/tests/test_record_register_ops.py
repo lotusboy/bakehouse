@@ -132,6 +132,24 @@ class OpsFormatOne(Cmd):
         self.assertEqual(rc, 0, out)
         self.assertEqual(self.committed(), ["ops/events.jsonl"])
 
+    def test_an_edit_or_removal_of_committed_lines_is_refused(self):  # fix round 1, F6
+        door = row("door", purpose="door")
+        self.write(self.records, {"ops/events.jsonl": "{}\n" + door})
+        self._commit(self.records, "door", {})
+        head = self.git(self.records, "rev-parse", "HEAD")
+        for case, text in (("edited", "{}\n" + door.replace("door", "doors", 1) + row("agent-run")),
+                           ("removed", "{}\n" + row("agent-run"))):
+            with self.subTest(case=case):
+                self.write(self.records, {"ops/events.jsonl": text})
+                rc, out = self.run_cmd("ops")
+                self.assertEqual(rc, 1, out)
+                self.assertIn("the ops ledger only grows", out)
+                self.assertEqual(self.git(self.records, "rev-parse", "HEAD"), head)
+                self.assertEqual(self.status(), [" M ops/events.jsonl"])
+        self.write(self.records, {"ops/events.jsonl": "{}\n" + door + row("agent-run")})
+        rc, out = self.run_cmd("ops")
+        self.assertEqual(rc, 0, out)
+
     def test_a_committed_ops_ledger_is_nothing_to_commit(self):
         rc, out = self.run_cmd("ops")
         self.assertEqual(rc, 0, out)
