@@ -218,9 +218,11 @@ points. One function does it for every caller: `runtime/records_sync.py` `sync`.
      writes no ask line, so it commits nothing (its `gate-refused` line is in the ops files, left to the
      anchors). `DECISIONS.md` is never committed: setup's `.gitignore` names it.
    - At session start (`runtime/session-start.py`). The session always starts, whatever the sync does.
+   - After `bakehouse record ledgers` commits (the PM skill's records commit, `skills/pm/SKILL.md`): it commits
+     the ledgers' files, `modes/`, `TOOLS.md` and `registers/drivers.json` by name, then syncs.
    - `bakehouse sync [--repo <folder>]`, run by hand. It moves commits only: anything else in the records
-     worktree (a run folder, say) is committed first, with `bakehouse record commit`, as before. The PM
-     skill's records commit (`skills/pm/SKILL.md`) also runs `bakehouse sync` after it.
+     worktree is committed first, a run folder with `bakehouse record commit` and the rest with
+     `bakehouse record ledgers`.
 2. **The steps.** In the records worktree, the sync:
    1. takes the sync lock, the file `bakehouse-sync.lock` in the records worktree's git folder. When
       another sync holds it, this sync skips. Only `bakehouse sync` says so. Lanes on one machine share

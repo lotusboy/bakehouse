@@ -5,8 +5,8 @@ Standard library only. docs/PROJECT-TEAM.md, "Records sync", is the reference.
 
 sync(records) is the one sync step every caller shares: after a seal, revise or retire (predict-gate.py, after the
 anchor commit), after a close (which commits its own line first), after each decision.sh and spend.sh line (commit_own
-commits that writer's file first), at session start (session-start.py), and `bakehouse sync`. In the records
-worktree it:
+commits that writer's file first), after `bakehouse record ledgers` commits (bakehouse_record.py), at session start
+(session-start.py), and `bakehouse sync`. In the records worktree it:
 
 1. takes the sync lock, a file in the records worktree's git folder; when another sync holds it, it skips. Lanes on
    one machine share the records worktree, so they share the lock;
