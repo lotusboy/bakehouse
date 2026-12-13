@@ -199,7 +199,8 @@ points. One function does it for every caller: `runtime/records_sync.py` `sync`.
 1. **The fixed points.**
    - After each seal, revise, retire and seal-code, once the anchor commit is made.
    - After each close. The close first commits its own line, by path, as an anchor does (the commit
-     carries a `Closed-line: <sha256 of the line>` trailer). Then it syncs.
+     carries a `Closed-line: <sha256 of the line>` trailer, and a `Sealed-line: <sha256>` trailer for each sealed,
+     revised or retired line of the file that `HEAD`'s file does not hold: a seal whose anchor failed). Then it syncs.
    - After each line `decision.sh` writes (an ask, an answer, an outcome, an unattended start or stop,
      a backfilled line) and each line `spend.sh` writes (a record, a wave open, close or raise), from bakehouse
      0.12.0. The tool first commits this writer's file, alone and by path: `decisions/ledger/<writer>.jsonl`

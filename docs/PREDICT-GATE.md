@@ -611,7 +611,9 @@ by these events ("Closing a sealed work order", below).
    once the cause is gone (committing the ledger by hand also counts: `git add` it, then commit it by path; but
    sealing again is the route that leaves its trailer). The ledger file's index entry is put back as it was
    before the anchor (unstaged, or a merge's or a hand-staged entry), so no commit of other files carries the
-   line; the next anchor of that file does.
+   line; the next anchor of that file does (a seal's, or a close's in records format 2), with one more
+   `Sealed-line: <sha256>` trailer for each sealed, revised or retired line of the file that `HEAD`'s file does not
+   hold, so close counts it as committed (BK33).
    So a seal made
    while a commit or a merge is open in the records worktree (an editor waiting on a commit message
    holds the index lock; a merge in progress refuses a commit by path) is refused: seal again after it.

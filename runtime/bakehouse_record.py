@@ -67,8 +67,8 @@ only that file on a refusal, the sync after; nothing to commit is exit 0):
 - ops: this writer's ops ledger file (locator.writer_file: in records format 2 ops/events/<writer id>.jsonl, in format
   1 ops/events.jsonl). ops-event.sh appends the door, agent-run and gate-refused rows and commits none, and close
   commits its own line only in records format 2 and only when its commit works, so change.md's and refactor.md's
-  close steps run it. A sealed, revised or retired line goes into git only through its seal's anchor, with its
-  Sealed-line trailer (ops_ledger.anchor): under the lock, a file holding such a line that HEAD's file does not hold
+  close steps run it. A sealed, revised or retired line goes into git only through an anchor of its file (its seal's,
+  a later seal's, or a close's), with its Sealed-line trailer (ops_ledger.anchor, BK33): under the lock, a file holding such a line that HEAD's file does not hold
   (an anchor that failed) is refused, exit 1, naming the line, and nothing is committed: seal again, and the anchor
   commits it. The lock is the one every seal's append holds, so no sealed line is written between the check and the
   commit.
