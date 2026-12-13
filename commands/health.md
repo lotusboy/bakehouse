@@ -136,9 +136,8 @@ command that is the same for every repo, and asks you to read its output. A copi
         count of work orders.
    - The flags are their owner's to act on: the PM, for its own runs. This step never acts on one:
      it closes no work order, writes no artefact and records no override.
-   - Commit `records.json` by its path (`git -C {records} add -- registers/records.json`, then
-     `git -C {records} commit -m "<message>" -- registers/records.json`): `records(<repo>): as of <today>, <repo>
-     at <head>`, where `<head>` is the short commit the printed block's first line names: the
+   - Commit `records.json` with `bakehouse record register -m "records(<repo>): as of <today>, <repo> at
+     <head>"`, which commits it by its path beside the health register, where `<head>` is the short commit the printed block's first line names: the
      product-repo commit the register describes. The register holds no date or head, so it changes
      only when the findings do. Nothing changed: say
      so; make no empty commit.

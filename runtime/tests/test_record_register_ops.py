@@ -59,6 +59,12 @@ class Register(Cmd):
         self.assertEqual(rc, 0, out)
         self.assertEqual(self.committed(), ["registers/health.json"])
 
+    def test_records_json_is_committed_in_format_1(self):  # fix round 1, F4
+        self.write(self.records, {"registers/records.json": '{"runs": {}}\n'})
+        rc, out = self.run_cmd("register", "records(repo): as of 2026-12-13")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.committed(), ["registers/records.json"])
+
     def test_an_unchanged_register_is_nothing_to_commit_exit_0(self):
         self.set_binding(register="health.json")
         self.write(self.records, {"registers/health.json": "{}\n"})
@@ -168,6 +174,12 @@ class OpsFormatTwo(Cmd):
         self._commit(self.records, "records format 2", {})
         self.git(self.records, "config", locator.WRITER_KEY, "alpha")
         self.head = self.git(self.records, "rev-parse", "HEAD")
+
+    def test_record_register_leaves_records_json_in_format_2(self):  # fix round 1, F4: it is ignored there
+        self.write(self.records, {"registers/health.json": "{}\n", "registers/records.json": '{"runs": {}}\n'})
+        rc, out = self.run_cmd("register")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.committed(), ["registers/health.json"])
 
     def test_this_writers_file_alone_is_committed(self):
         self.write(self.records, {"ops/events/alpha.jsonl": row("door") + row("agent-run"),

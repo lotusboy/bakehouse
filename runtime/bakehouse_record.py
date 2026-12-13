@@ -61,7 +61,8 @@ Each -m passes to git as `record commit` passes it.
 committed the same way (points 1 and 3 to 5: the locator, the lock, the add and `commit --only` by name, the reset of
 only that file on a refusal, the sync after; nothing to commit is exit 0):
 - register: the health register, the binding's `register` resolved as commands/health.md resolves it,
-  `{records}/registers/<register>` (registers/health.json when the binding names none). health.md step 7 and
+  `{records}/registers/<register>` (registers/health.json when the binding names none), and in records format 1
+  registers/records.json, which health.md step 9 writes (in format 2 it is ignored). health.md steps 7 and 9 and
   refactor.md's register commits run it.
 - ops: this writer's ops ledger file (locator.writer_file: in records format 2 ops/events/<writer id>.jsonl, in format
   1 ops/events.jsonl). ops-event.sh appends the door, agent-run and gate-refused rows and commits none, and close
@@ -280,8 +281,15 @@ def health_register(project) -> Path:
 
 
 def register_list(project):
-    """record register's list: the health register alone."""
-    files = in_records(project, [health_register(project)])
+    """record register's list: the health register, and in records format 1 registers/records.json."""
+    regs = [health_register(project)]
+    try:
+        fmt = locator.records_format(project.records)
+    except locator.BadFormat as e:
+        raise Refused(str(e))
+    if fmt == 1:  # in format 2 records.json is ignored: each machine rewrites its own
+        regs.append(Path(project.records) / "registers" / "records.json")
+    files = in_records(project, regs)
     return lambda x: x in files
 
 
