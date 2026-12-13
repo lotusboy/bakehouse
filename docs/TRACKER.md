@@ -604,3 +604,7 @@ serves: the PM's close and health steps in every project that uses bakehouse (3 
 ground: "runtime/bakehouse_record.py" "runtime/agent-roles.py" "commands/change.md" "commands/refactor.md" "commands/health.md" "skills/pm/SKILL.md" "agents/human-expert.md" "agents/reviewer.md" "runtime/rules.json" "docs/TOOLS.md" "runtime/tests/" "tools/run-tests.sh" ".team/gates.json"
 mode: fast, bakehouse's profile (d20261210-bbda92).
 branch: fix/BK32-codify-hand-steps
+route: normal (bakehouse door --task BK32, 2026-12-13: 196 files in the paths; reset by BK29's architect look); no architect step.
+BASE: eb6140e
+record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-13-BK32-step1-review
+go: the owner's go, 2026-12-13 (d20261213-a6ef4a); spend wave BK32, ceiling 500,000 tokens; stop lines engineer 320,000, reviewer 200,000.
