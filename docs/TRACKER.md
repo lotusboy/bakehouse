@@ -548,7 +548,7 @@ serves: the PM's records commit in every project that uses bakehouse (3 of 3).
 ground: "runtime/bakehouse_record.py" "bin/bakehouse" "skills/pm/SKILL.md" "commands/change.md" "commands/refactor.md" "docs/TOOLS.md" "docs/PROJECT-TEAM.md" "runtime/rules.json" "runtime/tests/"
 branch: fix/BK29-records-ledgers-command
 mode: fast, bakehouse's profile (d20261210-bbda92), as BK25 to BK28.
-route: look-around, done: the architect's check (architect.md in the record folder, 2026-12-13, its option B).
+route: normal (bakehouse door --task BK29, 2026-12-13: 191 files in the paths; reset by the architect look of BK29); the architect's check is done (architect.md in the record folder, its option B).
 BASE: cf7a5b9
 record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-13-BK29-step1-review
 go: the owner's go, 2026-12-13 (d20261213-3a3227); spend wave BK29, ceiling 450,000 tokens; stop lines engineer 240,000, reviewer 180,000.
