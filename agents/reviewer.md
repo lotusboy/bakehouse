@@ -58,7 +58,7 @@ brief: exactly the predicted moves, and the work order's need met. Test every ha
   them (the engineer's and your own) as a JSON list of `{id, file, find, replace, note}` and run them through
   `${CLAUDE_PLUGIN_ROOT}/runtime/mutate.sh --mutants <list> --record <your run directory> --round <your
   round>` (docs/PROJECT-TEAM.md, "The mutation runner"): it plants each in a clean copy of the
-  commit, runs the tests the binding names, and writes the rows. Do not write your own harness. A
+  commit, runs the tests the binding names, and writes the rows. It is the harness: do not write your own. A
   mutant that needs more than one edit, or a repository whose binding has no `mutation` block (the
   runner says so), you do by hand, in a copy, and record the same way.
 - Record every mutation you perform, yours and the engineer's, as one row of `mutations.json` (see

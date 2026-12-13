@@ -1,6 +1,8 @@
 """`bakehouse record commit <record folder> -m <message> [-m <message> ...]`: commit one run folder on the records
 branch. `bakehouse record ledgers -m <message> [-m <message> ...]`: commit the ledgers and the other records files a
-work order writes outside its run folder (below). Standard library only. Run through bin/bakehouse.
+work order writes outside its run folder (below). `bakehouse record register -m ...` and `bakehouse record ops -m ...`
+(BK32): commit the health register, or this writer's ops ledger file, the same way (below). Standard library only.
+Run through bin/bakehouse.
 
 In records mode (locator.runs_location) a project's run folders sit under `runs/` in its records worktree. That
 worktree shares the main clone's git hooks, and bakehouse's hook launcher exits early on the records branch, so
@@ -54,6 +56,22 @@ what a work order writes in the records worktree, by name, and nothing else:
    commit it syncs (records_sync.quiet), outside that lock, since the sync's merge takes it: in records format 2 the
    records go to the other machines; a sync that fails is its one line, and the commit stays local.
 Each -m passes to git as `record commit` passes it.
+
+`bakehouse record register` and `bakehouse record ops` (BK32) are `record ledgers` with a list of one file, found and
+committed the same way (points 1 and 3 to 5: the locator, the lock, the add and `commit --only` by name, the reset of
+only that file on a refusal, the sync after; nothing to commit is exit 0):
+- register: the health register, the binding's `register` resolved as commands/health.md resolves it,
+  `{records}/registers/<register>` (registers/health.json when the binding names none), and in records format 1
+  registers/records.json, which health.md step 9 writes (in format 2 it is ignored). health.md steps 7 and 9 and
+  refactor.md's register commits run it.
+- ops: this writer's ops ledger file (locator.writer_file: in records format 2 ops/events/<writer id>.jsonl, in format
+  1 ops/events.jsonl). ops-event.sh appends the door, agent-run and gate-refused rows and commits none, and close
+  commits its own line only in records format 2 and only when its commit works, so change.md's and refactor.md's
+  close steps run it. A sealed, revised or retired line goes into git only through its seal's anchor, with its
+  Sealed-line trailer (ops_ledger.anchor): under the lock, a file holding such a line that HEAD's file does not hold
+  (an anchor that failed) is refused, exit 1, naming the line, and nothing is committed: seal again, and the anchor
+  commits it. The lock is the one every seal's append holds, so no sealed line is written between the check and the
+  commit.
 """
 
 from __future__ import annotations
@@ -74,7 +92,9 @@ import ops_ledger
 import records_sync
 
 USAGE = ("usage: bakehouse record commit <record folder> -m <message> [-m <message> ...]\n"
-         "       bakehouse record ledgers -m <message> [-m <message> ...]")
+         "       bakehouse record ledgers -m <message> [-m <message> ...]\n"
+         "       bakehouse record register -m <message> [-m <message> ...]\n"
+         "       bakehouse record ops -m <message> [-m <message> ...]")
 MODES = "modes/"  # record ledgers commits every file under it; no locator field names it
 PINNED = re.compile(r"/plugins/cache/[^/\s\"'`]+/[^/\s\"'`]+/\d+(?:\.\d+)+(?:[-+][0-9A-Za-z.]+)?(?![0-9A-Za-z.])")  # a versioned plugin folder (BK7)
 
@@ -229,8 +249,83 @@ def listed(project) -> set:
     return out
 
 
-def ledgers(argv) -> int:
-    """`bakehouse record ledgers -m <message> [-m ...]` (the module's header)."""
+class Refused(Exception):
+    """A list's reason to commit nothing (record ops: a sealed line no commit holds yet)."""
+
+
+def in_records(project, paths) -> set:
+    """The paths that are in the records worktree, as paths in it."""
+    out = set()
+    for p in paths:
+        try:
+            out.add(Path(p).resolve().relative_to(project.records.resolve()).as_posix())
+        except ValueError:
+            pass
+    return out
+
+
+def ledgers_list(project):
+    """record ledgers' list (the module's header, point 2), as a test of a changed path."""
+    files = listed(project)
+    return lambda x: x in files or x.startswith(MODES)
+
+
+def health_register(project) -> Path:
+    """The health register, as commands/health.md step 2 resolves it: `{records}/registers/<the binding's register>`;
+    registers/health.json when the binding names none or cannot be read."""
+    try:
+        name = json.loads(Path(project.binding).read_text(encoding="utf-8")).get("register")
+    except (OSError, ValueError, AttributeError):
+        name = None
+    return project.health_register.parent / name if isinstance(name, str) and name.strip() else project.health_register
+
+
+def register_list(project):
+    """record register's list: the health register, and in records format 1 registers/records.json."""
+    regs = [health_register(project)]
+    try:
+        fmt = locator.records_format(project.records)
+    except locator.BadFormat as e:
+        raise Refused(str(e))
+    if fmt == 1:  # in format 2 records.json is ignored: each machine rewrites its own
+        regs.append(Path(project.records) / "registers" / "records.json")
+    files = in_records(project, regs)
+    return lambda x: x in files
+
+
+def loose_sealed(path: Path) -> list:
+    """The sealed, revised and retired lines of the ops ledger file that HEAD's file does not hold (a failed anchor's)."""
+    held = set(ops_ledger.lines_of(ops_ledger.committed(path) or b""))
+    raw = path.read_bytes() if path.is_file() else b""
+    return [x for x in ops_ledger.lines_of(raw)
+            if x not in held and (ops_ledger.parse(x) or {}).get("kind") in ops_ledger.SEALED_KINDS]
+
+
+def ops_list(project):
+    """record ops' list: this writer's ops ledger file alone. Refused when it changes or removes a line its last commit
+    holds (the ledger only grows), or holds a sealed line no commit holds."""
+    try:
+        path = locator.writer_file(project.records, "ops_ledger")
+    except locator.SetupNeeded as e:
+        raise Refused(str(e))
+    head = ops_ledger.committed(path) or b""
+    if not (path.read_bytes() if path.is_file() else b"").startswith(head):
+        raise Refused(f"{path} changes or removes lines its last commit holds, and the ops ledger only grows: put "
+                      "those lines back as they were committed, then run this again")
+    loose = loose_sealed(path)
+    if loose:
+        ev = ops_ledger.parse(loose[0])
+        raise Refused(f"{path} holds {len(loose)} sealed line(s) that no commit holds yet (the first: {ev.get('kind')} "
+                      f"{ev.get('task')} round {ev.get('round')}, {ev.get('path')}). Only its seal's anchor commits "
+                      "such a line, with its Sealed-line trailer, so close can check it: seal that file again once "
+                      "the anchor's cause is gone, then run this again")
+    files = in_records(project, [path])
+    return lambda x: x in files
+
+
+def ledgers(argv, listing=ledgers_list) -> int:
+    """`bakehouse record ledgers -m <message> [-m ...]` (the module's header); with listing, record register and record
+    ops: listing(project), under the lock, gives the test of a changed path that puts it on the list."""
     msgs = messages(argv)
     if not msgs:
         print(USAGE, file=sys.stderr)
@@ -243,13 +338,17 @@ def ledgers(argv) -> int:
     # the list (in records format 2 it globs the writer files) and git status are read under the lock, so no seal
     # anchor or ledger commit moves the files or the index between the read and the commit (BK29 fix round 1, F5)
     with records_sync.writer_lock(rec):
-        files = listed(project)
+        try:
+            on_list = listing(project)
+        except Refused as e:
+            say(f"nothing committed: {e}")
+            return 1
         p = git(rec, "status", "--porcelain", "-z", "--no-renames", "--untracked-files=all")
         if p.returncode:
             say(f"nothing committed: git status failed in {rec}: {(p.stderr or p.stdout).strip()}")
             return 1
         changed = [(e[:2], e[3:]) for e in p.stdout.split("\0") if e]  # (git's XY status, the path)
-        mine = [x for _, x in changed if x in files or x.startswith(MODES)]
+        mine = [x for _, x in changed if on_list(x)]
         left = [x for _, x in changed if x not in mine]
         # staged only, with no change in the worktree (a `git mv`'s old path, say): git add finds no such path, and
         # `commit --only` commits it from HEAD and the worktree without an add
@@ -288,6 +387,10 @@ def ledgers(argv) -> int:
 def main(argv, root) -> int:
     if argv[:1] == ["ledgers"]:
         return ledgers(argv[1:])
+    if argv[:1] == ["register"]:
+        return ledgers(argv[1:], register_list)
+    if argv[:1] == ["ops"]:
+        return ledgers(argv[1:], ops_list)
     got = parse(argv)
     if got is None:
         print(USAGE, file=sys.stderr)

@@ -29,8 +29,8 @@ help thinking — they need someone holding the thread while they think.**
 **The project's instructions win over these habits.** The habits in this file, and in the skills it
 names, are defaults: where the project's own instructions say otherwise, follow the project. A tool's
 rule changes through the project's settings, not by working around the tool. A gate (predicted moves,
-close) is never switched off by a project: only the owner overrides one, for one case, and the override
-is recorded.
+close) is never switched off by a project: only the owner overrides one, for one case, and
+`bakehouse run predict-gate.sh` records the override in the ops ledger.
 
 ## 2. Delegation, with a spend limit
 
@@ -293,10 +293,13 @@ them, and each tool's header comment is its full reference.
   `git add -- <the run folder>`, then `git commit -m "<work order>: records" -- <the run folder>`). Then the rest:
   `bakehouse record ledgers -m "<work order or 'records'>: records"`. It commits, each by name, only the lane,
   decisions, spend and ratify ledgers' files, `modes/`, `TOOLS.md` and `registers/drivers.json`, and never the ops
-  ledger, a run folder or any other file, staged or not. It finds the records worktree itself, names each changed
+  ledger, a run folder or any other file, staged or not. Its driver register is the binding's
+  `drivers.register` (`registers/drivers.json` by default). It finds the records worktree itself, names each changed
   file it left, makes no commit when nothing on its list changed, and exits non-zero with git's message when git
   turns down the commit: mend the cause and run it again. After its commit it syncs the records with the other
   machines (records format 2); a line starting `bakehouse sync:` says why it could not, and the commit stays local.
+  The ops ledger's door and agent-run rows are committed by `bakehouse record ops -m "<work order>: ops ledger"`:
+  a close runs it, and the PM runs it before a session ends outside a close.
   Never `git add -A`: other sessions may have writes in flight. A record left uncommitted is lost to a `git clean`
   or a move.
 - **A lane's commands carry its lane and its work order.** Where work runs in lanes, set
@@ -347,13 +350,13 @@ them, and each tool's header comment is its full reference.
   worse, failed or stopped, or whose tokens are off by more than half, gets a lesson stub in `TOOLS.md`. Write the
   lesson before the next dispatch. A lesson that says a tool keeps failing the same way is a signal to
   build or adopt a different tool — bring it to the owner.
-- **Spend is measured, not estimated.** When an agent finishes, record the token count the harness
-  reported with `bakehouse run spend.sh record` — the harness's figure, never the agent's own estimate. Open a
+- **Spend is measured, not estimated.** When an agent finishes, `bakehouse run spend.sh record` records
+  the token count you give it: give it the harness's figure, never the agent's own estimate. Open a
   wave with its ceiling before a batch starts (`spend.sh wave open`). At 80% of the ceiling, say so in the
   next update. At 100%, dispatch nothing more in that wave until the owner raises the ceiling or the wave
   closes. A raise keeps the wave: `spend.sh wave raise <wave> --ceiling <tokens> --decision <the owner's decision id>`; ask that decision with `--approves <the option that raises it>`, since a plain ask approves no raise. `--tokens` is that agent's total so far: when an agent is continued, record its new total with
-  `spend.sh record --correct`; its wave gets only what it added. A ceiling, an estimate and a
-  `--predicted-tokens` are always for this wave alone, never a running total, also when shown to the owner.
+  `spend.sh record --correct`; its wave gets only what it added. `bakehouse run spend.sh` keeps a ceiling, an estimate
+  and a `--predicted-tokens` for one wave; give and show them for this wave alone, never as a running total.
 - **Watch a running agent's spend by its output file's size (a stopgap).** An agent dispatched
   without a stop line in its prompt cannot see its own token use, so a stop line in its brief file is a
   guess on its side. The PM can see it. At dispatch the
@@ -391,8 +394,8 @@ them, and each tool's header comment is its full reference.
   (docs/PROJECT-TEAM.md, "Turn caps"), then resumed or re-briefed. The four checkers (absence-check,
   blast-radius, count-check, human-expert) have no `maxTurns`: state their turn estimate with no cap, and
   record an early stop as outcome `stopped`, not `turn-cap`.
-- **Reports are saved, never re-typed.** When an agent's report must live in a file, pipe its text
-  exactly as returned into `bakehouse run save-report.sh`. A re-typed report is a paraphrase.
+- **Reports are saved, never re-typed.** When an agent's report must live in a file,
+  `bakehouse run save-report.sh` saves its text exactly as returned, piped in, and refuses to overwrite a saved one. A re-typed report is a paraphrase.
 - **Each filled brief is saved before its dispatch.** Before each dispatch, the PM saves the filled brief,
   as sent, in the record folder the brief names, as `brief.<role>.<round>.md` (for example
   `brief.engineer.first.md`, `brief.reviewer.fix1.md`). The architect's brief, which names no record folder,
@@ -403,7 +406,7 @@ them, and each tool's header comment is its full reference.
   the prediction is written before the first edit. Nobody edits the prediction, a test or an output to
   make the gate pass. Only the owner overrides it, and the override is recorded.
 - **Closed vocabularies are ratified, not eyeballed.** When a system maps patterns to classes (a rule
-  table, a mapping, a controlled list), do not ask the owner to judge the list by eye. `bakehouse run ratify.sh`
+  table, a mapping, a controlled list), `bakehouse run ratify.sh` judges the list, never the owner's eye. `bakehouse run ratify.sh`
   samples it for two readers who each work without seeing the other's answers; only entries both mark
   right are ratified.
 - Before asking the owner to judge items read from a source, use the `blind-readers` skill; only items

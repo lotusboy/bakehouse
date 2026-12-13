@@ -92,6 +92,14 @@ left of it less EVENT_S, the refusal event the rest less EXIT_S; each path's bin
 change it makes is logged to logs/agent-roles.log in the machine folder (locator.machine_dir()). At an agent
 dispatch it also tells the user, once per session, when this session runs an older bakehouse than the one
 installed for the project (stale_note; 0.18.23): a session keeps the hooks it started with.
+
+BK32, the brief check (brief_note): at bakehouse's own dispatch (a role: dispatch, or an agent a role table lists, never
+the user's own agent of that name) from a repo with a binding, whose prompt is a brief (a `Work order <id>:` line, a
+line labelled as a record folder, or a `Brief: <path>` line naming the brief's file), it adds one
+warning line, naming each of: an unfilled `{...}`, `[PM: ...]` or `[work order: ...]`; a home path or user name (a line
+locator.scrub would rewrite); a versioned plugin path (bakehouse_record.PINNED, BK7); and no must-not line (a line
+holding "must not" or "mustNotMove") in the prompt or the named brief. It reads the prompt as the PM wrote it, and the
+named file. It never refuses and never changes the dispatch, and a refused dispatch gets no such line.
 """
 import time
 
@@ -133,6 +141,15 @@ RECORD_FOLDER = re.compile(r"^[ \t]*(?:[-*][ \t]+)?(\*\*|__)?Record folder(?:\1)
 # any line labelled as a record folder, in any form, so that no form is dropped at dispatch
 RECORD_LABEL = re.compile(r"^[ \t>]*(?:(?:[-*+]|\d+[.)])[ \t]+)?[*_`]*(?:your[ \t]+)?record[ \t]+folder[^\w\n]{0,4}:",
                           re.MULTILINE | re.IGNORECASE)
+# BK32 brief check: a brief's own file, an unfilled placeholder, a must-not line
+BRIEF_FILE = re.compile(r"^[ \t>]*(?:[-*+][ \t]+)?[*_`]*brief[*_`]*:[*_`]*[ \t]*[`'\"]?([~/][^\s`'\"]*)",
+                        re.MULTILINE | re.IGNORECASE)
+# the templates' own placeholder names (commands/*.md, "Placeholders"), never a brace a brief quotes from code
+# (fix round 2: a quoted f-string's {path} or {n} is not a hole)
+PLACEHOLDER = re.compile(r"(?<![$\w])\{(?:id|n|records|root|name|date|part|register|route|reviews)\}"
+                         r"|\[(?:PM|work order):[^\]\n]*\]")
+FSTRING = re.compile(r"""\b[rRbB]?[fF][rR]?(["'])(?:\\.|(?!\1).)*\1""")
+MUST_NOT = re.compile(r"must not|mustNotMove", re.IGNORECASE)
 RUN_BUDGET_S = 30  # the whole hook run; hooks.json gives the hook 60 s (Claude Code's own default is 600 s)
 EVENT_S = 2  # the end of the run kept for a refusal event
 EXIT_S = 0.25  # the last of it kept for the hook to answer and exit
@@ -1637,6 +1654,59 @@ def stop_room_note(d):
             "goes ahead.")
 
 
+BRIEF_BYTES = 1_000_000  # the most of a named brief file the brief check reads (fix round 1, F8)
+
+
+def brief_note(d):
+    """BK32: one warning line naming what a team brief still holds (the module's header, "the brief check"); else
+    None. It never refuses or changes the dispatch."""
+    if d.get("hook_event_name") != "PreToolUse" or d.get("tool_name") != "Agent":
+        return None
+    prompt = (d.get("tool_input") or {}).get("prompt")
+    if not isinstance(prompt, str):
+        return None
+    named = BRIEF_FILE.search(prompt)
+    if not (named or WORK_ORDER.search(prompt) or RECORD_LABEL.search(prompt)):
+        return None
+    st, cwd = (d.get("tool_input") or {}).get("subagent_type") or "general-purpose", d.get("cwd") or os.getcwd()
+    # bakehouse's own dispatch only: a role: dispatch, or an agent a role table lists (never the user's own agent of
+    # that name, R0.1 S6 #2), from a repo with a binding
+    if not (st.startswith("role:") or team_roles.role_of(st, tables(), users_at(cwd))[0]) or not bound(cwd):
+        return None
+    texts = [("the prompt", prompt)]
+    if named:
+        path = Path(os.path.expanduser(named.group(1)))
+        try:  # a regular file only (a pipe or a device would hold the hook), and at most BRIEF_BYTES of it
+            if not path.is_file():
+                raise OSError("not a regular file")
+            with path.open("rb") as f:
+                texts.append((shown(path), f.read(BRIEF_BYTES).decode("utf-8", errors="replace")))
+        except OSError as e:
+            texts.append((shown(path), ""))
+            log(f"WARN brief check: cannot read {path}: {e}")
+    import bakehouse_record  # lazy: only a brief's dispatch reads it (PINNED, the BK7 form)
+    said = []
+    for where, text in texts:
+        holes, home, pinned = [], [], []
+        for n, ln in enumerate(text.splitlines(), 1):
+            holes += [f"{m.group(0)} (line {n})" for m in PLACEHOLDER.finditer(FSTRING.sub(" ", ln))]
+            home += [str(n)] * (locator.scrub(ln) != ln)
+            pinned += [str(n)] * bool(bakehouse_record.PINNED.search(ln))
+        found = ([f"unfilled {', '.join(holes)}"] * bool(holes)
+                 + [f"a home path or user name on line {', '.join(home)}"] * bool(home)
+                 + [f"a versioned plugin path on line {', '.join(pinned)} (name the script as `bakehouse run "
+                    "<script>`)"] * bool(pinned))
+        if found:
+            said.append(f"{where}: {'; '.join(found)}")
+    if not any(MUST_NOT.search(t) for _, t in texts):
+        said.append("no must-not line (what must not change, and what the agent must not do)")
+    if not said:
+        return None
+    note = f"bakehouse agent-roles: the brief holds {' | '.join(said)}. The dispatch goes ahead unchanged."
+    log(f"WARN {note}")
+    return note
+
+
 def main():
     if team_roles is None:
         return
@@ -1671,6 +1741,11 @@ def main():
             out = with_note(out, stop_room_note(d))
     except Exception as e:  # nor does this note
         log(f"ERROR stop-room: {e!r}")
+    try:  # BK32: nor does the brief check, which only warns
+        if ((out or {}).get("hookSpecificOutput") or {}).get("permissionDecision") != "deny":
+            out = with_note(out, brief_note(d))
+    except Exception as e:
+        log(f"ERROR brief check: {e!r}")
     if out:
         print(json.dumps(out))
 
