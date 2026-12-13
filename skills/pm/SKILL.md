@@ -293,7 +293,8 @@ them, and each tool's header comment is its full reference.
   `git add -- <the run folder>`, then `git commit -m "<work order>: records" -- <the run folder>`). Then the rest:
   `bakehouse record ledgers -m "<work order or 'records'>: records"`. It commits, each by name, only the lane,
   decisions, spend and ratify ledgers' files, `modes/`, `TOOLS.md` and `registers/drivers.json`, and never the ops
-  ledger, a run folder or any other file, staged or not. It finds the records worktree itself, names each changed
+  ledger, a run folder or any other file, staged or not. Its driver register is the binding's
+  `drivers.register` (`registers/drivers.json` by default). It finds the records worktree itself, names each changed
   file it left, makes no commit when nothing on its list changed, and exits non-zero with git's message when git
   turns down the commit: mend the cause and run it again. After its commit it syncs the records with the other
   machines (records format 2); a line starting `bakehouse sync:` says why it could not, and the commit stays local.
