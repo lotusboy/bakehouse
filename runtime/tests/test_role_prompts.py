@@ -5,21 +5,11 @@ one-line run-start notice, the short session-start hand-back, and §8 ("none is 
 shape is a three-point core; the exceptions and the ledger-only decision id still hold. Review B4:
 the refactor reviewer was told both "at least 5" mutations and "`[]` when you performed none"."""
 
-import os
 import re
-import shlex
-import subprocess
-import tempfile
 import unittest
 from pathlib import Path
 
 RUNTIME = Path(__file__).resolve().parent.parent
-
-
-def records_block(text):
-    """The PM skill's records-commit block, the fenced sh block in the records bullet, without its indent."""
-    m = re.search(r"\n  ```sh\n(  R=<records>;.*?)\n  ```\n", text, re.DOTALL)
-    return "\n".join(line[2:] for line in m.group(1).split("\n")) if m else ""
 
 
 def bullet(text, head):
@@ -75,62 +65,27 @@ class TestRecordsAndLanes(unittest.TestCase):
         self.refactor = (RUNTIME.parent / "commands" / "refactor.md").read_text()
 
     def test_m6_the_pm_commits_the_records_after_each_close_and_before_the_session_ends(self):
-        # BK28 (d20261212-289d91, d20261212-f9a4e6): the PM commits by path, as every other file says; fix round 1
-        # (d20261212-b03ab8): the paths come from --porcelain -z and go to git through --pathspec-from-file
+        # BK29 (d20261213-3a3227): the PM's records commit is two commands, the run folder's, then the ledgers'; the
+        # shell block is gone. Their behaviour is tested in test_record_ledgers and test_run_folders.
         b = bullet(self.pm, "The records folder is always committed: after each close, and before the session ends.")
-        self.assertIn("`bakehouse record commit <the run folder> -m \"<work order>: records\"` in records mode", b)
-        block = records_block(self.pm)
-        self.assertIn("status --porcelain -z --no-renames --untracked-files=all -- . ':!ops/events.jsonl' "
-                      "':!ops/events'", block)
-        self.assertIn("--literal-pathspecs add --pathspec-from-file=\"$add\" --pathspec-file-nul", block)
-        self.assertIn("--literal-pathspecs commit -m \"<work order or 'records'>: records\" "
-                      "--pathspec-from-file=\"$all\" --pathspec-file-nul", block)
-        # fix round 2 (d20261213-9d6666): the block keeps git's exit status past its clean-up
-        self.assertTrue(block.endswith('rc=$?; rm -f "$add" "$all"; [ $rc -eq 0 ]'), block)
+        run = "`bakehouse record commit <the run folder> -m \"<work order>: records\"` in records mode"
+        rest = "`bakehouse record ledgers -m \"<work order or 'records'>: records\"`"
+        self.assertIn(run, b)
+        self.assertIn(rest, b)
+        self.assertLess(b.index(run), b.index(rest))
+        self.assertNotIn("```", b)
+        self.assertNotIn("R=<records>", self.pm)
         self.assertIn("Never `git add -A`: other sessions may have writes in flight.", b)
         self.assertEqual(self.pm.count("add -A"), 1)
 
-    def test_p2_2_the_records_commit_stages_everything_but_the_ops_ledger(self):
+    def test_p2_2_the_records_commit_leaves_the_ops_ledger_to_the_seal_anchors(self):
         # S16 fix2 P2-2: the seal anchors commit the ops ledger themselves, by path; the PM's commit leaves it alone.
-        # BK28 fix round 1 (d20261212-b03ab8): the PM's block, run as written, commits every other change by its own
-        # path: the lane ledger, a rename, a deletion, a name with a space and one with an accent
-        block = records_block(self.pm)
-        with tempfile.TemporaryDirectory() as t:
-            rec = Path(t) / "records"
-            env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": t, "GIT_CONFIG_NOSYSTEM": "1",
-                   "GIT_CONFIG_GLOBAL": str(Path(t) / ".gitconfig"), "TMPDIR": t}
-
-            def git(*a):
-                return subprocess.run(["git", "-C", str(rec), *a], check=True, env=env, capture_output=True,
-                                      text=True).stdout
-
-            subprocess.run(["git", "init", "-q", str(rec)], check=True, env=env)
-            git("config", "user.email", "bob@example.com")
-            git("config", "user.name", "Bob")
-            for f in ("ops/events.jsonl", "ops/lanes.jsonl", "runs/r1/old.md", "gone.md"):
-                (rec / f).parent.mkdir(parents=True, exist_ok=True)
-                (rec / f).write_text("{}\n")
-            git("add", "-A")
-            git("commit", "-q", "-m", "start")
-            git("mv", "runs/r1/old.md", "runs/r1/new.md")
-            (rec / "gone.md").unlink()
-            for f in ("ops/events.jsonl", "ops/lanes.jsonl"):
-                (rec / f).write_text("{}\n{}\n")
-            for f in ("ops/events/alpha.jsonl", "ops/lanes/alpha.jsonl", "decisions/ledger.jsonl",
-                      "spend/ledger/alpha.jsonl", "runs/r1/a b.md", "runs/r1/caf\u00e9.md"):
-                (rec / f).parent.mkdir(parents=True, exist_ok=True)
-                (rec / f).write_text("{}\n")
-            run = block.replace("<records>", shlex.quote(str(rec))).replace("<work order or 'records'>", "W")
-            p = subprocess.run(["bash", "-c", run], env=env, capture_output=True, text=True)
-            self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
-            committed = git("-c", "core.quotepath=false", "show", "--format=", "--name-only", "--no-renames",
-                            "HEAD").split("\n")
-            left = git("-c", "core.quotepath=false", "status", "--porcelain", "--untracked-files=all").splitlines()
-        self.assertEqual(sorted(x for x in committed if x),
-                         ["decisions/ledger.jsonl", "gone.md", "ops/lanes.jsonl", "ops/lanes/alpha.jsonl",
-                          "runs/r1/a b.md", "runs/r1/caf\u00e9.md", "runs/r1/new.md", "runs/r1/old.md",
-                          "spend/ledger/alpha.jsonl"])
-        self.assertEqual(sorted(left), [" M ops/events.jsonl", "?? ops/events/alpha.jsonl"])
+        # BK29 (d20261213-3a3227): the bullet states the ledgers command's scope in one sentence; the command itself
+        # is tested in test_record_ledgers
+        b = bullet(self.pm, "The records folder is always committed: after each close, and before the session ends.")
+        self.assertIn("It commits, each by name, only the lane, decisions, spend and ratify ledgers' files, `modes/`, "
+                      "`TOOLS.md` and `registers/drivers.json`, and never the ops ledger, a run folder or any other "
+                      "file, staged or not.", b)
 
     def test_m7_the_lane_variables_are_named_where_lanes_are_set(self):
         for text in (self.pm, self.change, self.refactor):

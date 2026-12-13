@@ -514,8 +514,9 @@ Write findings.md as you go, so a stop leaves a usable record.
   the step.
 - **The reviewer did not do the work.** The PM dispatches it; the engineer never does; the session
   that built the step never reviews it.
-- **Commit by path.** In the records folder, add only the files this job changed, each by its path,
-  with `git -C {records}`. Never `git add -A`: other sessions may have writes in flight.
+- **Commit by path.** In the records folder, commit the run folder with `bakehouse record commit <the run
+  folder>`, then the ledgers with `bakehouse record ledgers`, as the PM skill's records rule says: each commits its
+  own files by name and leaves every other change. Never `git add -A`: other sessions may have writes in flight.
 - **Plain report.** Counts, not adjectives. Say what holds, what is next, and why.
 
 If this repo has no team (no binding), or the locator says setup is needed, say so plainly rather than
