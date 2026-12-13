@@ -540,7 +540,11 @@ After the pull request that carries the job's branch **has merged**:
   stops it). With no code
   roots in the binding it passes, and says the merge of the code was not checked. It writes a `note` line, not a second close. The work
   order is not done until it exits 0.
-- Commit the ops ledger when it changed, by its path, with `git -C {records}`.
+- Commit the ops ledger with `bakehouse record ops -m "<id>: ops ledger"`. No other tool commits its door,
+  agent-run and gate-refused rows, and close commits its own line only in records format 2. It commits this
+  writer's ops ledger file by its path, and says so when nothing changed. It stops, naming the line, when the
+  file holds a sealed line no commit holds yet: only that seal's anchor commits such a line, so seal that file
+  again first.
 
 ## The predicted-moves gate
 

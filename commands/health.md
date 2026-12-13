@@ -75,10 +75,10 @@ command that is the same for every repo, and asks you to read its output. A copi
      `{"part": "<part id>"}`. Show it in chat, under a short proposal id: an approval later cites that id. Nothing is
      started. Nothing is written to the repo, its tracker or its branches.
 
-7. **Commit the register.** In `{records}`, if the register changed, `git add` that one file by
-   its path and commit it: `health(<repo>): register as of <computed.asOf>`, where `<repo>` is the
-   repo folder's name. Never `git add -A`:
-   other sessions may have writes in flight. Nothing changed: say so; make no empty commit. Never
+7. **Commit the register.** Run `bakehouse record register -m "health(<repo>): register as of
+   <computed.asOf>"`, where `<repo>` is the repo folder's name. It finds `{records}` and the binding's
+   register itself, commits that one file by its path, and makes no commit when it did not change. Never `git add -A`:
+   other sessions may have writes in flight. Nothing changed: say so. Never
    push.
 
 8. **List the shortcut markers.** A shortcut taken on purpose is marked in the code with a comment,
@@ -136,7 +136,8 @@ command that is the same for every repo, and asks you to read its output. A copi
         count of work orders.
    - The flags are their owner's to act on: the PM, for its own runs. This step never acts on one:
      it closes no work order, writes no artefact and records no override.
-   - Commit `records.json` as in step 7, by its path: `records(<repo>): as of <today>, <repo>
+   - Commit `records.json` by its path (`git -C {records} add -- registers/records.json`, then
+     `git -C {records} commit -m "<message>" -- registers/records.json`): `records(<repo>): as of <today>, <repo>
      at <head>`, where `<head>` is the short commit the printed block's first line names: the
      product-repo commit the register describes. The register holds no date or head, so it changes
      only when the findings do. Nothing changed: say

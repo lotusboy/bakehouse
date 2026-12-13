@@ -171,9 +171,8 @@ Find where this part's job stands before doing anything else. Run `git fetch` fi
 
 1. **Signal.** Refresh the register exactly as `/bakehouse:health` steps 3 and 4 do: get the command
    from `binding.signal`, fill it, run it once from the repo root, and show its output. Commit the
-   register: `git -C {records} add <register path>`, then
-   `git -C {records} commit -m "health(<repo>): register as of <computed.asOf>" -- <register path>`,
-   where `<repo>` is the repo folder's name.
+   register with `bakehouse record register -m "health(<repo>): register as of <computed.asOf>"`,
+   where `<repo>` is the repo folder's name. It commits the binding's register alone, by its path.
    Never `git add -A`. If the part is now `settled`, say so and ask the owner whether to go on.
 2. **Architect.** Fill the [architect brief](#architect-brief). Check that no `{…}` and no `[…]`
    field is left. Name the mode in the brief: `RESTRUCTURE` when the part was flagged by fix
@@ -213,8 +212,8 @@ When the owner answers, record it:
 
 - **Register.** Write `parts.<part>.decision` as
   `{date: <today>, decision: restructure | redesign | accept, reason: "<the owner's own words>", backlogId: <id>}`.
-  Leave `signalAtDecision` to the signal script. Commit the register by its path, with `git -C
-  {records}`.
+  Leave `signalAtDecision` to the signal script. Commit the register with
+  `bakehouse record register -m "<part>: decision recorded"`.
 - **`accept`**: `backlogId` is empty unless the owner names an item. When `owned` is false, write
   `"accepted <today>"` into the approval's `consumed` field and commit `approvals.json` by its path.
   Stop here, and say what was recorded.
@@ -321,7 +320,11 @@ After the last step's pull request **has merged**:
   a job again.
 - **The owner's repo**: the last step's entry, written by the engineer, marks the whole tracker item
   done. Check that it is there on `origin/<default>`.
-- Commit the ops ledger when it changed, by its path, with `git -C {records}`.
+- Commit the ops ledger with `bakehouse record ops -m "<id>: ops ledger"`. No other tool commits its door,
+  agent-run and gate-refused rows, and close commits its own line only in records format 2. It commits this
+  writer's ops ledger file by its path, and says so when nothing changed. It stops, naming the line, when the
+  file holds a sealed line no commit holds yet: only that seal's anchor commits such a line, so seal that file
+  again first.
 
 ## The two gate types
 
