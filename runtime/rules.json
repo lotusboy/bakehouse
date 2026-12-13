@@ -198,11 +198,11 @@
    "file": "skills/pm/SKILL.md",
    "sentences": [
     "- **Spend is measured, not estimated.** When an agent finishes, `bakehouse run spend.sh record` records the token count you give it: give it the harness's figure, never the agent's own estimate.",
-    "`spend.sh` keeps a ceiling, an estimate and a `--predicted-tokens` for one wave; give and show them for this wave alone, never as a running total."
+    "`bakehouse run spend.sh` keeps a ceiling, an estimate and a `--predicted-tokens` for one wave; give and show them for this wave alone, never as a running total."
    ],
    "enforcer": "prompt",
    "proof": "code exists, no proof test: runtime/spend.py records the figure it is given; it cannot tell the harness's figure from an estimate",
-   "note": "spend.sh records whatever figure it is given; it cannot tell the harness's figure from an estimate, nor a wave's size from a running total; BK32: points to the tool that does it; BK32: points to the tool that does it"
+   "note": "spend.sh records whatever figure it is given; it cannot tell the harness's figure from an estimate, nor a wave's size from a running total; BK32: points to the tool that does it"
   },
   {
    "id": "pm-22",
@@ -387,11 +387,10 @@
    "id": "bakehouse-change-14",
    "file": "commands/change.md",
    "sentences": [
-    "Never hardcode a model: the agent-roles hook sets each dispatch's model from the role table."
+    "Never hardcode a model."
    ],
-   "enforcer": "code",
-   "proof": "test_team_roles.TestReview.test_binding_table_form_entry_sets_the_model",
-   "note": "BK32: points to the tool that does it"
+   "enforcer": "prompt",
+   "proof": "prompt only: no tool, hook or review brief checks it"
   },
   {
    "id": "bakehouse-change-15",
@@ -754,7 +753,7 @@
    ],
    "enforcer": "prompt",
    "proof": "prompt only: no tool, hook or review brief checks it",
-   "note": "'never starts without the owner's go on the work order': in a repo another party owns, preflight check 6 refuses without an approval (test_team_preflight.TestApproval.test_no_matching_record_fails); in an owned repo nothing checks the go; BK32: points to the tool that does it"
+   "note": "'never starts without the owner's go on the work order': in a repo another party owns, preflight check 6 refuses without an approval (test_team_preflight.TestApproval.test_no_matching_record_fails); in an owned repo nothing checks the go; BK32: the pointer in its sentence covers another part of the sentence; this part stays prompt only"
   },
   {
    "id": "bakehouse-change-46",
@@ -774,7 +773,7 @@
    ],
    "enforcer": "prompt",
    "proof": "prompt only: no tool, hook or review brief checks it",
-   "note": "'never switches a site before the owner's go on the prediction': the stop hook holds the engineer until a prediction exists (test_team_roles.TestPredictionRecord.test_prediction_record_stop_blocks_a_prose_only_folder), but nothing checks the owner's go before a site is switched; BK32: points to the tool that does it"
+   "note": "'never switches a site before the owner's go on the prediction': the stop hook holds the engineer until a prediction exists (test_team_roles.TestPredictionRecord.test_prediction_record_stop_blocks_a_prose_only_folder), but nothing checks the owner's go before a site is switched; BK32: the pointer in its sentence covers another part of the sentence; this part stays prompt only"
   },
   {
    "id": "bakehouse-change-47",
@@ -793,7 +792,7 @@
    ],
    "enforcer": "prompt",
    "proof": "prompt only: no tool, hook or review brief checks it",
-   "note": "code covers only role resolution (test_team_roles.TestGate.test_reviewer_falls_back_to_general_purpose); nothing stops the session reviewing its own work; BK32: points to the tool that does it"
+   "note": "code covers only role resolution (test_team_roles.TestGate.test_reviewer_falls_back_to_general_purpose); nothing stops the session reviewing its own work; BK32: the pointer in its sentence covers another part of the sentence; this part stays prompt only"
   },
   {
    "id": "bakehouse-change-50",
@@ -999,11 +998,10 @@
    "id": "bakehouse-refactor-07",
    "file": "commands/refactor.md",
    "sentences": [
-    "Never hardcode a model: the agent-roles hook sets each dispatch's model from the role table."
+    "Never hardcode a model."
    ],
-   "enforcer": "code",
-   "proof": "test_team_roles.TestReview.test_binding_table_form_entry_sets_the_model",
-   "note": "BK32: points to the tool that does it"
+   "enforcer": "prompt",
+   "proof": "prompt only: no tool, hook or review brief checks it"
   },
   {
    "id": "bakehouse-refactor-08",
@@ -1280,7 +1278,7 @@
    ],
    "enforcer": "prompt",
    "proof": "prompt only: no tool, hook or review brief checks it",
-   "note": "code covers only role resolution (test_team_roles.TestGate.test_reviewer_falls_back_to_general_purpose); nothing stops the session reviewing its own work; BK32: points to the tool that does it"
+   "note": "code covers only role resolution (test_team_roles.TestGate.test_reviewer_falls_back_to_general_purpose); nothing stops the session reviewing its own work; BK32: the pointer in its sentence covers another part of the sentence; this part stays prompt only"
   },
   {
    "id": "bakehouse-refactor-38",
@@ -1538,7 +1536,7 @@
    ],
    "enforcer": "prompt",
    "proof": "code exists, no proof test: agents/human-expert.md (its tools: line names no agent tool; the harness, not bakehouse, enforces it)",
-   "note": "covers 'start another agent' only; Bash can still edit, commit and push; BK32: points to the tool that does it"
+   "note": "covers 'start another agent' only; Bash can still edit, commit and push; BK32: the pointer in its sentence covers another part of the sentence; this part stays prompt only"
   },
   {
    "id": "human-expert-08",
@@ -2031,7 +2029,7 @@
    "id": "pm-27",
    "file": "skills/pm/SKILL.md",
    "sentences": [
-    "A gate (predicted moves, close) is never switched off by a project: only the owner overrides one, for one case, and `predict-gate.sh` records the override in the ops ledger."
+    "A gate (predicted moves, close) is never switched off by a project: only the owner overrides one, for one case, and `bakehouse run predict-gate.sh` records the override in the ops ledger."
    ],
    "enforcer": "code",
    "proof": "test_predict_gate.Ledger.test_override_is_recorded_in_the_ops_ledger",

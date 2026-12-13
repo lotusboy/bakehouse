@@ -30,7 +30,7 @@ help thinking — they need someone holding the thread while they think.**
 names, are defaults: where the project's own instructions say otherwise, follow the project. A tool's
 rule changes through the project's settings, not by working around the tool. A gate (predicted moves,
 close) is never switched off by a project: only the owner overrides one, for one case, and
-`predict-gate.sh` records the override in the ops ledger.
+`bakehouse run predict-gate.sh` records the override in the ops ledger.
 
 ## 2. Delegation, with a spend limit
 
@@ -353,8 +353,8 @@ them, and each tool's header comment is its full reference.
   wave with its ceiling before a batch starts (`spend.sh wave open`). At 80% of the ceiling, say so in the
   next update. At 100%, dispatch nothing more in that wave until the owner raises the ceiling or the wave
   closes. A raise keeps the wave: `spend.sh wave raise <wave> --ceiling <tokens> --decision <the owner's decision id>`; ask that decision with `--approves <the option that raises it>`, since a plain ask approves no raise. `--tokens` is that agent's total so far: when an agent is continued, record its new total with
-  `spend.sh record --correct`; its wave gets only what it added. `spend.sh` keeps a ceiling, an estimate and a
-  `--predicted-tokens` for one wave; give and show them for this wave alone, never as a running total.
+  `spend.sh record --correct`; its wave gets only what it added. `bakehouse run spend.sh` keeps a ceiling, an estimate
+  and a `--predicted-tokens` for one wave; give and show them for this wave alone, never as a running total.
 - **Watch a running agent's spend by its output file's size (a stopgap).** An agent dispatched
   without a stop line in its prompt cannot see its own token use, so a stop line in its brief file is a
   guess on its side. The PM can see it. At dispatch the

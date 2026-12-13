@@ -150,8 +150,7 @@ the job's re-entry state.
   line and the `Co-Authored-By` line) go together in the last `-m`, each on its own line; `git mv` into `history/` runs in `{records}`. In tree mode a
   record file is committed with git, by path, as this file says.
 - **Commit trailer.** Every commit this job makes or asks for ends with the session's own
-  `Co-Authored-By` line, taken from its attribution instructions. Never hardcode a model: the
-  agent-roles hook sets each dispatch's model from the role table.
+  `Co-Authored-By` line, taken from its attribution instructions. Never hardcode a model.
 
 ## Dry run
 
