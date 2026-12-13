@@ -43,17 +43,27 @@ kept() {  # -j: one file; its output kept, then printed whole under the print lo
   local log rc=0
   log="$(mktemp "$out/log.XXXXXX")"
   one "$1" > "$log" 2>&1 || rc=1
+  # shortcut: a worker killed while it holds the lock (one cat and two echoes) leaves the others waiting; upgrade to
+  # a lock with a stale check if that is ever seen
   until mkdir "$out/print.lock" 2>/dev/null; do sleep 0.1; done
   cat "$log"
   if [ "$rc" = 0 ]; then echo "run-tests: ok $1"; else echo "run-tests: FAILED $1"; echo "$1" >> "$out/failed"; fi
+  echo "$1" >> "$out/ran"
   rmdir "$out/print.lock"
-  return "$rc"
+  return 0  # the result is in $out/failed; xargs exits non-zero only when a worker was stopped
 }
 out="$(mktemp -d)"
 trap 'rm -rf "${out:?}"' EXIT
 export top verbose out
 export -f one kept
-printf '%s\0' "$@" | xargs -0 -n 1 -P "$jobs" bash -c 'kept "$1"' _
+touch "$out/ran" "$out/failed"
+xrc=0
+printf '%s\0' "$@" | xargs -0 -n 1 -P "$jobs" bash -c 'kept "$1"' _ || xrc=$?
+ran="$(wc -l < "$out/ran" | tr -d ' ')"
+if [ "$xrc" != 0 ] || [ "$ran" != "$#" ]; then  # a worker was killed or xargs stopped: files may not have run
+  echo "run-tests: only $ran of $# files ran to the end (xargs exit $xrc): the run fails"
+  exit 1
+fi
 if [ -s "$out/failed" ]; then
   echo "run-tests: $(wc -l < "$out/failed" | tr -d ' ') of $# files failed: $(tr '\n' ' ' < "$out/failed")"
   exit 1

@@ -39,6 +39,33 @@ TOGETHER = ("import os\nimport time\nimport unittest\nfrom pathlib import Path\n
             "            time.sleep(0.05)\n"
             "        self.assertEqual(len(list(shared.iterdir())), int(os.environ['COUNT']))\n")
 FAILS = "import unittest\n\n\nclass T(unittest.TestCase):\n    def test_fails(self):\n        self.fail('planted')\n"
+# a file that kills the worker running it (its bash ancestors below xargs), so xargs stops (fix round 1, F1)
+KILLS_WORKER = ("import os\nimport signal\nimport subprocess\nimport unittest\n\n\nclass T(unittest.TestCase):\n"
+                "    def test_kill_worker(self):\n"
+                "        pid, chain = os.getppid(), []\n"
+                "        for _ in range(4):\n"
+                "            out = subprocess.run(['ps', '-o', 'ppid=,comm=', '-p', str(pid)], capture_output=True,\n"
+                "                                 text=True).stdout.split()\n"
+                "            if not out or 'xargs' in out[1]:\n"
+                "                break\n"
+                "            chain.append(pid)\n"
+                "            pid = int(out[0])\n"
+                "        for p in chain:\n"
+                "            os.kill(p, signal.SIGKILL)\n")
+# a file that waits for every file of the run, then prints 20 lines labelled with its name, so all the files reach
+# the print step together (F11)
+TOGETHER_LINES = ("import os\nimport sys\nimport time\nimport unittest\nfrom pathlib import Path\n\n\n"
+                  "class T(unittest.TestCase):\n"
+                  "    def test_lines(self):\n"
+                  "        shared = Path(os.environ['SHARED'])\n"
+                  "        (shared / __name__).write_text('')\n"
+                  "        end = time.monotonic() + 20\n"
+                  "        while len(list(shared.iterdir())) < int(os.environ['COUNT']) and time.monotonic() < end:\n"
+                  "            time.sleep(0.01)\n"
+                  "        for i in range(20):\n"
+                  "            print(f'{__name__} line {i}', file=sys.stderr)\n")
+# a cat that prints one line at a time, slowly, so prints that are not under the print lock interleave (F11)
+SLOW_CAT = '#!/bin/bash\nwhile IFS= read -r line; do printf "%s\\n" "$line"; sleep 0.01; done < "$1"\n'
 PASSES = "import unittest\n\n\nclass T(unittest.TestCase):\n    def test_passes(self):\n        pass\n"
 
 
@@ -101,6 +128,29 @@ class RunTests(unittest.TestCase):
         self.assertIn("run-tests: ok runtime/tests/test_c_passes.py", out)
         self.assertIn("run-tests: 1 of 3 files failed: runtime/tests/test_b_fails.py", out)
         self.assertEqual(out.count("AssertionError: planted"), 1, out)  # run once: never retried
+
+    def test_a_killed_worker_fails_the_run_and_says_how_many_ran(self):
+        files = self.plant({"test_a_passes": PASSES, "test_b_kills": KILLS_WORKER, "test_c_passes": PASSES,
+                            "test_d_passes": PASSES})
+        rc, out = self.run_tests("-j", "1", *files)
+        self.assertEqual(rc, 1, out)
+        self.assertRegex(out, r"run-tests: only [0-3] of 4 files ran to the end \(xargs exit [1-9][0-9]*\): the run fails")
+
+    def test_slow_prints_are_still_whole(self):
+        shared = self.t / "shared"
+        shared.mkdir()
+        bin_ = self.t / "bin"
+        bin_.mkdir()
+        (bin_ / "cat").write_text(SLOW_CAT)
+        (bin_ / "cat").chmod(0o755)
+        files = self.plant({f"test_together_lines_{i}": TOGETHER_LINES for i in range(4)})
+        rc, out = self.run_tests("-j", "4", *files, env={"SHARED": str(shared), "COUNT": "4",
+                                                          "PATH": f"{bin_}:{os.environ['PATH']}"})
+        self.assertEqual(rc, 0, out)
+        names = [x.split()[0] for x in out.splitlines() if x.startswith("test_together_lines_")]
+        self.assertEqual(len(names), 80, out)
+        runs = [names[0]] + [b for a, b in zip(names, names[1:]) if a != b]  # one run of lines per file
+        self.assertEqual(sorted(runs), sorted(f"test_together_lines_{i}" for i in range(4)), out)
 
     def test_with_no_j_files_run_one_at_a_time_in_order_with_no_added_lines(self):
         files = self.plant({"test_noisy_b": NOISY, "test_noisy_a": NOISY, "test_z_fails": FAILS})
