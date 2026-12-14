@@ -689,3 +689,16 @@ result fix rounds: fix1 by the PM (d20261213-5eb9fc): F1 run-tests.sh -j fails w
 result fix rounds 2: fix2 by the PM (d20261213-3160d3), the owner's blind review F1 (LOW), 8190cab: the brief check's placeholder pattern names only the templates' own placeholders ({id}, {n}, {records}, {root}, {name}, {date}, {part}, {register}, {route}, {reviews}) and [PM: ...], [work order: ...], and skips a brace inside a quoted f-string; a test for quoted code and non-template names; mutants: the 8 hook mutants and 2 new ones (the f-string skip removed, the old pattern back) all killed. Also ed05ee8: test_brief_check names its briefs in ~/ form (CI's temp folder is under the runner's home).
 pull request: https://github.com/lotusboy/bakehouse/pull/11
 done: BK32 done, 2026-12-13; merged by pull request #11 (1d120b7); closed with the owner's override of its one refusal, R-3e54a2, no prediction in fast mode (d20261213-aca6b3, citing d20261210-bbda92). Reviewed once (0 ANDON or P0; 3 P1, 6 P2, 2 P3), fix round 1 by the PM fixed 9 (F9 skipped as cosmetic; F3, earlier code, is BK33); the owner's blind review found 1 LOW, fixed in fix round 2; CI 4 of 4. Merge suite through the new -j 4 gate: 148 files, 2,325 tests, 0 failed, 22 minutes. Spend wave BK32 closed at 452,103 of 500,000 (engineer, reviewer).
+
+## BK36: the brief check counts a must-not line however it is worded
+
+id: BK36
+need: the agent-roles brief check (BK32) counts a brief's must-not line when it is written as a list of what the agent must not do (for example "No push, merge, agents or AI calls", "Do not commit", "Must not: push"), so a brief that has one is not told it has none.
+evidence: a sibling project's PM, 2026-12-14, on 0.18.52: every brief there carries "No push, merge, agents or AI calls", and runtime/agent-roles.py's MUST_NOT (line 152) matches only "must not" or "mustNotMove", so the warning "no must-not line" would show on every dispatch (checked by the PM: that line does not match). The warning never refuses.
+layer: runtime/agent-roles.py (brief_note, MUST_NOT).
+gates: to be set when the work order is written in full.
+expected: to be set with the owner.
+mustNotMove: to be set with the owner.
+decided: owner, 2026-12-14 (d20261214-25ec22).
+serves: every dispatch from a project whose briefs word the must-not line another way (one known project, every dispatch).
+ground: "runtime/agent-roles.py" "runtime/tests/"
