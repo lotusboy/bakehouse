@@ -621,6 +621,7 @@ mode: fast, bakehouse's profile (d20261210-bbda92).
 branch: fix/BK34-release-on-merge
 BASE: dbb7b38
 record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-14-BK34-step1-review
+go: the owner's go, 2026-12-14 08:51 (d20261214-9c534f); spend wave BK34, ceiling 400,000 tokens (71,890 spent on the architect check); stop lines engineer 240,000, reviewer 140,000.
 
 ## BK30: spend.sh orders: fix rounds from every ask, measured rows only, a --since that is a date
 
