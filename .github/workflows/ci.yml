@@ -72,6 +72,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2  # the release-notes step reads the first parent's version
       - name: Syntax-check every shell script
         run: |
           set -e
@@ -87,6 +89,29 @@ jobs:
         run: |
           set -e
           git ls-files -z '*.json' | xargs -0 -n1 python3 -m json.tool --no-ensure-ascii > /dev/null
+      - name: A version change carries its CHANGELOG.md section
+        # BK34 fix2 (the owner's blind review F1): a commit that changes .claude-plugin/plugin.json's version (a pull
+        # request against its base, or main against its previous commit) needs CHANGELOG.md's "## [X.Y.Z] — <title>"
+        # section with notes under it. Lint is a required check, so a release pull request without its notes cannot
+        # merge, and Tag Release always finds the section it publishes from.
+        shell: bash
+        run: |
+          set -euo pipefail
+          git rev-parse -q --verify HEAD^1 > /dev/null || { echo "::error::the first parent is not fetched: the version change cannot be checked"; exit 1; }
+          VERSION="$(python3 -c "import json; print(json.load(open('.claude-plugin/plugin.json'))['version'])")"
+          PREV="$(git show HEAD^1:.claude-plugin/plugin.json 2> /dev/null | python3 -c "import json, sys; print(json.load(sys.stdin)['version'])" 2> /dev/null || true)"
+          if [ "$PREV" = "$VERSION" ]; then
+            echo "the version is $VERSION, as in the first parent: no release notes to check"
+            exit 0
+          fi
+          HEAD="## [$VERSION] — "
+          TITLE="$(awk -v h="$HEAD" 'index($0, h) == 1 { print substr($0, length(h) + 1); exit }' CHANGELOG.md 2> /dev/null || true)"
+          SECTION="$(awk -v h="$HEAD" 'index($0, h) == 1 { f = 1; next } f && /^## \[/ { exit } f' CHANGELOG.md 2> /dev/null || true)"
+          if [ -z "$TITLE" ] || ! printf '%s' "$SECTION" | grep -q '[^[:space:]]'; then
+            echo "::error::the version changes from ${PREV:-none} to $VERSION, and CHANGELOG.md has no section for it (a heading \"$HEAD<title>\" and its notes): add it to this pull request."
+            exit 1
+          fi
+          echo "the version changes from ${PREV:-none} to $VERSION, and CHANGELOG.md has its section: $TITLE"
 
   redaction-scan:
     name: Redaction Scan
@@ -162,7 +187,7 @@ jobs:
           awk -v h="$HEAD" 'index($0, h) == 1 { f = 1; next } f && /^## \[/ { exit } f' CHANGELOG.md \
             > "$RUNNER_TEMP/section.md" 2> /dev/null || true
           if [ -z "$TITLE" ] || ! grep -q '[^[:space:]]' "$RUNNER_TEMP/section.md"; then
-            echo "::error::CHANGELOG.md has no section for $VERSION (a heading \"$HEAD<title>\" and its notes): refusing to tag or publish $TAG. Add the section in a pull request; this job runs again on its merge."
+            echo "::error::CHANGELOG.md has no section for $VERSION (a heading \"$HEAD<title>\" and its notes): refusing to tag or publish $TAG. Lint refuses a version change without its section, so the section was removed or renamed after the release merged. To publish $TAG: put the section back in a pull request, then tag the commit that changed the version and publish by hand (git tag -a $TAG <commit>; git push origin $TAG; gh release create $TAG --verify-tag --latest --title \"bakehouse $VERSION\" --notes-file <notes>)."
             exit 1
           fi
           if [ "$HAS_TAG" = 0 ]; then

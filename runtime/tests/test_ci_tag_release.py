@@ -50,10 +50,13 @@ def under(block, key, indent):
     return out
 
 
-def script():
-    """The job's `run: |` script, dedented, as the runner gets it."""
-    block = jobs()[JOB]
-    i = block.index("        run: |")
+NOTES_STEP = "      - name: A version change carries its CHANGELOG.md section"
+
+
+def script(job=JOB, step=None):
+    """A `run: |` script, dedented, as the runner gets it: the Tag Release job's, or the named step's of another job."""
+    block = jobs()[job]
+    i = block.index("        run: |", block.index(step) if step else 0)
     body = []
     for ln in block[i + 1:]:
         if ln.strip() and not ln.startswith(" " * 10):
@@ -100,6 +103,21 @@ class TheJob(unittest.TestCase):
     def test_gh_has_the_runs_token(self):
         # BK34 fix1 (F5): gh reads GH_TOKEN; without it `gh release` cannot publish
         self.assertIn("          GH_TOKEN: ${{ github.token }}", jobs()[JOB])
+
+    def test_lint_checks_a_version_change_for_its_release_notes(self):
+        # BK34 fix2 (the owner's blind review F1): Lint, a required check, refuses a release without its section
+        lint = jobs()["lint"]
+        self.assertIn(NOTES_STEP, lint)
+        i = next(k for k, ln in enumerate(lint) if ln.strip().startswith("- uses: actions/checkout@"))
+        self.assertEqual(lint[i + 1:i + 3], ["        with:", "          fetch-depth: 2  # the release-notes step reads the first parent's version"])
+        self.assertEqual(script("lint", NOTES_STEP).splitlines()[0], "set -euo pipefail")
+
+    def test_the_refusal_names_the_real_recovery(self):
+        # BK34 fix2: a later pull request cannot tag a version it did not change, so the refusal says so
+        s = script()
+        self.assertNotIn("this job runs again on its merge", s)
+        self.assertIn("Lint refuses a version change without its section", s)
+        self.assertIn("gh release create $TAG --verify-tag --latest", s)
 
     def test_the_script_stops_on_any_failure(self):
         # BK34 fix1 (F5): without it a failed tag push or a failed release still ends the job green
@@ -152,10 +170,13 @@ class TheScript(unittest.TestCase):
         self.git("commit", "-q", "-m", version + ": version")
         self.git("push", "-q", "origin", "HEAD:main")
 
-    def run_job(self):
+    def run_job(self, body=None):
         env = dict(os.environ, PATH=f"{self.tmp / 'bin'}{os.pathsep}{os.environ['PATH']}", GH_STATE=str(self.state),
                    RUNNER_TEMP=str(self.runner))
-        return subprocess.run(["bash", "-c", script()], cwd=self.work, env=env, capture_output=True, text=True)
+        return subprocess.run(["bash", "-c", body or script()], cwd=self.work, env=env, capture_output=True, text=True)
+
+    def run_lint_notes(self):
+        return self.run_job(script("lint", NOTES_STEP))
 
     def origin_tags(self):
         return self.git("for-each-ref", "--format=%(refname:short)", "refs/tags", cwd=self.origin).split()
@@ -231,6 +252,45 @@ class TheScript(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual(self.origin_tags(), ["v1.2.3"])
         self.assertEqual(self.git("rev-parse", "v1.2.3^{commit}", cwd=self.origin), self.git("rev-parse", "HEAD"))
+
+    # ---- BK34 fix2: Lint's release-notes step, run as written ----
+
+    def test_lint_passes_a_commit_that_keeps_the_version(self):
+        self.commit("1.2.3", self.LOG)
+        (self.work / "other.txt").write_text("a later change\n")
+        self.commit("1.2.3", None)
+        r = self.run_lint_notes()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("the version is 1.2.3, as in the first parent", r.stdout)
+
+    def test_lint_passes_a_version_change_with_its_section(self):
+        self.commit("1.2.2", self.LOG)
+        self.commit("1.2.3", self.LOG)
+        r = self.run_lint_notes()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("changes from 1.2.2 to 1.2.3, and CHANGELOG.md has its section: the new one", r.stdout)
+
+    def lint_refuses(self, log):
+        self.commit("1.2.3", self.LOG)
+        self.commit("1.2.4", log)
+        r = self.run_lint_notes()
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("the version changes from 1.2.3 to 1.2.4, and CHANGELOG.md has no section for it", r.stdout)
+
+    def test_lint_refuses_a_version_change_with_no_section(self):
+        self.lint_refuses(self.LOG)
+
+    def test_lint_refuses_a_version_change_whose_heading_has_no_title(self):
+        self.lint_refuses("# Changelog\n\n## [1.2.4] — \n\nnotes\n")
+
+    def test_lint_refuses_a_version_change_whose_heading_has_no_notes(self):
+        self.lint_refuses("# Changelog\n\n## [1.2.4] — a title\n")
+
+    def test_lint_refuses_when_the_first_parent_is_not_fetched(self):
+        self.commit("1.2.3", self.LOG)
+        r = self.run_lint_notes()
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("the first parent is not fetched", r.stdout)
 
     def test_it_does_nothing_when_the_tag_and_the_release_exist(self):
         self.commit("1.2.3", self.LOG)
