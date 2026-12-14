@@ -5,9 +5,14 @@
 # The rule: the suite is skipped only when the read succeeded, the list is not empty, and every changed path is
 # exactly docs/TRACKER.md, CHANGELOG.md or .claude-plugin/plugin.json (a path, never a file name: the example
 # project's examples/notes-app/docs/TRACKER.md runs the suite). Anything else runs it.
+# .claude-plugin/plugin.json counts only when its version is the one key that changed (fix1 F7: it also holds the
+# name, the description and the author, and a plugin manifest can hold more); read with python3, and a failed read
+# runs the suite.
 # One rule, two readers: ci.yml's tests job runs it on its checkout (fetch-depth 2; on a pull request HEAD is GitHub's
 # merge commit and HEAD^1 the base tip, on a push to main HEAD^1 is the first parent, as Lint's release-notes step
-# reads it), and the release script's finish runs the copy in the merge commit on each commit it walks back over.
+# reads it), and the release script's finish runs it on each commit it walks back over. Both run the copy held in the
+# commit's first parent, never the commit's own (fix1 F1): a change that edits this rule is judged by the rule before
+# it, so it cannot skip its own suite.
 # --no-renames: a file renamed to one of the three would otherwise be listed under its new name only, and the file it
 # came from would not count as changed.
 set -u
@@ -24,7 +29,23 @@ if [ -z "$files" ]; then
 fi
 while IFS= read -r f; do
   case "$f" in
-    docs/TRACKER.md | CHANGELOG.md | .claude-plugin/plugin.json) ;;
+    docs/TRACKER.md | CHANGELOG.md) ;;
+    .claude-plugin/plugin.json)
+      if ! python3 - "$c" 2> /dev/null <<'PY'
+import json, subprocess, sys
+def manifest(rev):
+    out = subprocess.run(["git", "show", rev + ":.claude-plugin/plugin.json"], capture_output=True, check=True)
+    d = json.loads(out.stdout)
+    d.pop("version")
+    return d
+sys.exit(0 if manifest(sys.argv[1] + "^1") == manifest(sys.argv[1]) else 1)
+PY
+      then
+        echo "suite=run"
+        echo "$c changes .claude-plugin/plugin.json beyond its version (or it could not be read): the suite runs" >&2
+        exit 0
+      fi
+      ;;
     *)
       echo "suite=run"
       echo "$c changes $f: the suite runs" >&2

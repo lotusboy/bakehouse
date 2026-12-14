@@ -20,7 +20,8 @@ class TheRule(unittest.TestCase):
         self.work = self.tmp / "work"
         self.work.mkdir()
         self.git("init", "-q")
-        self.change({"README.md": "a project\n"}, "the first commit")
+        self.change({"README.md": "a project\n",
+                     ".claude-plugin/plugin.json": '{"name": "p", "version": "0.9.0"}\n'}, "the first commit")
 
     def tearDown(self):
         subprocess.run(["rm", "-rf", str(self.tmp)], check=True)
@@ -60,8 +61,33 @@ class TheRule(unittest.TestCase):
 
     def test_only_the_three_release_files_skip_the_suite(self):
         self.change({"docs/TRACKER.md": "## T1\n", "CHANGELOG.md": "## [1.0.0] — x\n",
-                     ".claude-plugin/plugin.json": '{"version": "1.0.0"}\n'})
+                     ".claude-plugin/plugin.json": '{"name": "p", "version": "1.0.0"}\n'})
         self.assert_skips()
+
+    def test_a_plugin_json_change_beyond_its_version_runs_the_suite(self):
+        # fix1 F7: the manifest holds more than the version
+        self.change({".claude-plugin/plugin.json": '{"name": "q", "version": "0.9.0"}\n'})
+        self.assert_runs("changes .claude-plugin/plugin.json beyond its version")
+        self.change({".claude-plugin/plugin.json": '{"name": "q", "version": "1.0.0", "hooks": "x"}\n'})
+        self.assert_runs("changes .claude-plugin/plugin.json beyond its version")
+
+    def test_a_plugin_json_that_does_not_parse_or_is_new_runs_the_suite(self):
+        self.change({".claude-plugin/plugin.json": "not json\n"})
+        self.assert_runs("could not be read")
+        self.git("rm", "-q", ".claude-plugin/plugin.json")
+        self.git("commit", "-q", "-m", "no manifest")
+        self.change({".claude-plugin/plugin.json": '{"name": "p", "version": "1.0.0"}\n'})
+        self.assert_runs("could not be read")
+
+    def test_a_version_change_beside_another_file_still_reads_the_other_file(self):
+        # the manifest's check reads its own input, not the list the loop reads
+        self.change({".claude-plugin/plugin.json": '{"name": "p", "version": "1.0.0"}\n', "runtime/z.py": "z = 1\n"})
+        self.assert_runs("changes runtime/z.py")
+
+    def test_the_marketplace_file_runs_the_suite(self):
+        # fix1 F6 (mutant M9): only plugin.json of .claude-plugin/ is a release file
+        self.change({".claude-plugin/marketplace.json": "{}\n"})
+        self.assert_runs("changes .claude-plugin/marketplace.json")
 
     def test_one_other_file_runs_the_suite(self):
         self.change({"docs/TRACKER.md": "## T1\n", "runtime/a.py": "x = 1\n"})
@@ -164,7 +190,13 @@ class TheWorkflow(unittest.TestCase):
         s = step(tests_job(), DECIDE_STEP)
         self.assertIn("        id: changed", s)
         self.assertIn("        shell: bash", s)
-        self.assertIn('        run: bash tools/ci-changed-only.sh >> "$GITHUB_OUTPUT"', s)
+        self.assertIn("        run: |", s)
+        # fix1 F1: the rule as the base holds it, never as this change holds it; no rule at the base runs the suite
+        self.assertIn("          if git show 'HEAD^1:tools/ci-changed-only.sh' > \"$RUNNER_TEMP/ci-changed-only.sh\""
+                      " 2> /dev/null; then", s)
+        self.assertIn('            bash "$RUNNER_TEMP/ci-changed-only.sh" >> "$GITHUB_OUTPUT"', s)
+        self.assertIn('            echo "suite=run" >> "$GITHUB_OUTPUT"', s)
+        self.assertFalse([ln for ln in s if "bash tools/ci-changed-only.sh" in ln])
 
     def test_the_decision_comes_after_the_checkout_and_before_the_suite(self):
         job = tests_job()
@@ -194,34 +226,53 @@ class TheWorkflow(unittest.TestCase):
         self.assertNotIn("release.sh runs the whole suite on macOS", comment)
         self.assertIn("The release script no longer runs the suite itself.", comment)
 
-    def test_the_decision_step_as_written_writes_suite_skip_for_a_tracker_change(self):
-        # the step's run line, run in a scratch checkout that holds the rule, as the runner runs it
-        (run,) = [ln.strip()[len("run: "):] for ln in step(tests_job(), DECIDE_STEP) if ln.strip().startswith("run: ")]
+    def run_step(self, base_rule, change):
+        """The step's run block, run as the runner runs it, in a scratch checkout whose base commit holds
+        `base_rule` (None: no rule) and whose HEAD makes `change` ({path: text}). What it wrote to GITHUB_OUTPUT."""
+        job = step(tests_job(), DECIDE_STEP)
+        i = job.index("        run: |")
+        run = "\n".join(ln[len("          "):] for ln in job[i + 1:] if ln.startswith("          "))
         tmp = Path(tempfile.mkdtemp())
         try:
             work = tmp / "work"
-            (work / "tools").mkdir(parents=True)
-            (work / "tools" / RULE.name).write_bytes(RULE.read_bytes())
-            out = tmp / "github_output"
+            work.mkdir()
+            (work / "README.md").write_text("x\n")
+            if base_rule is not None:
+                (work / "tools").mkdir()
+                (work / "tools" / RULE.name).write_text(base_rule)
+            out, runner = tmp / "github_output", tmp / "runner"
             out.write_text("earlier=1\n")
+            runner.mkdir()
 
             def git(*a):
                 subprocess.run(["git", *a], cwd=work, check=True, capture_output=True)
 
             git("init", "-q")
             git("add", "-A")
-            git("commit", "-q", "-m", "first")
-            (work / "docs").mkdir()
-            (work / "docs" / "TRACKER.md").write_text("## T1\n")
+            git("commit", "-q", "-m", "base")
+            for name, text in change.items():
+                (work / name).parent.mkdir(parents=True, exist_ok=True)
+                (work / name).write_text(text)
             git("add", "-A")
-            git("commit", "-q", "-m", "tracker")
+            git("commit", "-q", "-m", "change")
             r = subprocess.run(["bash", "-e", "-o", "pipefail", "-c", run], cwd=work, capture_output=True, text=True,
-                               env=dict(os.environ, GITHUB_OUTPUT=str(out)))
+                               env=dict(os.environ, GITHUB_OUTPUT=str(out), RUNNER_TEMP=str(runner)))
             self.assertEqual(r.returncode, 0, r.stderr)
-            self.assertEqual(out.read_text(), "earlier=1\nsuite=skip\n")
+            return out.read_text()
         finally:
             subprocess.run(["rm", "-rf", str(tmp)], check=True)
 
+    def test_the_decision_step_as_written_writes_suite_skip_for_a_tracker_change(self):
+        self.assertEqual(self.run_step(RULE.read_text(), {"docs/TRACKER.md": "## T1\n"}), "earlier=1\nsuite=skip\n")
+
+    def test_a_change_that_edits_the_rule_is_judged_by_the_bases_rule(self):
+        # fix1 F1: a change whose own rule would say skip, and that adds code, still runs the suite
+        own = "#!/usr/bin/env bash\necho suite=skip\n"
+        self.assertEqual(self.run_step(RULE.read_text(), {"tools/ci-changed-only.sh": own, "runtime/a.py": "x\n"}),
+                         "earlier=1\nsuite=run\n")
+
+    def test_with_no_rule_at_the_base_the_suite_runs(self):
+        self.assertEqual(self.run_step(None, {"docs/TRACKER.md": "## T1\n"}), "earlier=1\nsuite=run\n")
 
 if __name__ == "__main__":
     unittest.main()

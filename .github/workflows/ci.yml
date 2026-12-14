@@ -38,10 +38,17 @@ jobs:
         # BK37: a pull request or push that changes only docs/TRACKER.md, CHANGELOG.md and .claude-plugin/plugin.json
         # skips the next step, and the job still passes, so "Tests (ubuntu-latest)" reports a pass. The job itself
         # always runs: a job skipped by its own `if:` may report under another name and leave a required check waiting.
-        # A failed read, an empty list or any other path runs the suite (the rule: tools/ci-changed-only.sh).
+        # A failed read, an empty list or any other path runs the suite (the rule: tools/ci-changed-only.sh). The rule
+        # runs as the base holds it (HEAD^1), never as this change holds it (fix1 F1): a change that edits the rule
+        # cannot skip its own suite; with no rule at the base, the suite runs.
         id: changed
         shell: bash
-        run: bash tools/ci-changed-only.sh >> "$GITHUB_OUTPUT"
+        run: |
+          if git show 'HEAD^1:tools/ci-changed-only.sh' > "$RUNNER_TEMP/ci-changed-only.sh" 2> /dev/null; then
+            bash "$RUNNER_TEMP/ci-changed-only.sh" >> "$GITHUB_OUTPUT"
+          else
+            echo "suite=run" >> "$GITHUB_OUTPUT"
+          fi
       - name: Run runtime/tests with the standard library's own runner, one process per file
         # BK37: the release script's finish reads this step, by this name, in each Tests job: "success" means the suite
         # ran and passed; "skipped" means it did not run. Renaming it makes finish refuse every release.
