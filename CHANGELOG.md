@@ -29,10 +29,11 @@ reviews; the whole suite at merge.
 6. `tools/run-tests.sh -j N` runs N test files at once, each with its own HOME, git config, temp folder and machine
    folder, and prints each file's output whole. The suite gate runs `-j 4` under the heavy-run lock: the merge suite
    took 22 minutes, where one file at a time took 56. With no `-j` it runs one file at a time, as before.
-7. A commit of the ops ledger never carries a sealed, revised or retired line without its Sealed-line trailer (BK33).
-   After a failed seal anchor, the next close, seal, revise, retire or seal-code commit adds one Sealed-line trailer
-   per such line, and the sealed work order's close counts the seal as committed. `bakehouse record ops` refuses a
-   loose line through the same function.
+7. bakehouse's own commits of the ops ledger no longer carry a sealed, revised or retired line without its
+   Sealed-line trailer (BK33). After a failed seal anchor, the next close, seal, revise, retire or seal-code commit
+   adds one Sealed-line trailer per such line, and the sealed work order's close counts the seal as committed.
+   `bakehouse record ops` refuses a loose line through the same function. A commit of the ledger made by hand still
+   carries none, so PREDICT-GATE.md now says never to make one; the records migration's printed hand step is BK35.
 8. A release is published by the owner's merge of its release pull request (BK34): once every check on main passes,
    CI tags the merge commit and publishes the GitHub Release from this file. Nothing pushes main.
 
