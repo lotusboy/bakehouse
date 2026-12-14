@@ -6,18 +6,22 @@ runtime/tests names one of the three in this repository.
 How it tells this repository's file from a fixture: it reads each test file's syntax tree and, without running it,
 works out every path built from the test file's own location (`__file__`) and string literals: Path(...), `/`, `+`,
 .parent, .parents[n], .resolve(), .absolute(), .joinpath(...), str(...), os.path.join, dirname, abspath and
-realpath, and names assigned such paths. A path that comes out as one of the three files of this repository is a hit.
+realpath, and names assigned such paths, and names a test imports from a sibling test file (`from test_status import
+ROOT`: fix1 F2), worked out in that file. A path that comes out as one of the three files of this repository is a hit.
 A fixture is built on a temporary folder (tempfile.mkdtemp(), self.tmp, self.work), never on `__file__`, so it is
 never worked out and never a hit; a path in this repository that is not one of the three (the example project's
 examples/notes-app/docs/TRACKER.md) comes out as itself, not as the repository's tracker. A text search would not do:
 the three names appear in fixtures, bindings and messages throughout the suite.
 shortcut: a test that reads one of the three through a shell or git command run in this repository (cat CHANGELOG.md,
-git show HEAD:CHANGELOG.md), or through a path built in a way not listed above (an f-string, a loop variable), is not
-caught; upgrade when a test needs to read this repository's files in such a way.
+git show HEAD:CHANGELOG.md), or through a path built in a way not listed above (an f-string, a loop variable, an
+attribute such as self.repo, a module's attribute such as test_status.ROOT, a glob over a folder), is not caught;
+upgrade when a test needs to read this repository's files in such a way. Production code a test runs on this
+repository (a hook given CLAUDE_PLUGIN_ROOT) is not a test file and is not read here.
 Standard library only."""
 
 import ast
 import os
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path, PurePath
@@ -81,14 +85,14 @@ def value(node, env, here):
     raise Unknown
 
 
-def names(tree, here):
-    """{name: its value} for every name assigned a value built from `__file__` and literals. A name assigned two
-    different such values is left out, as is one assigned anything else as well."""
+def names(tree, here, start=None):
+    """{name: its value} for every name assigned a value built from `__file__` and literals (and the names in
+    `start`). A name assigned two different such values is left out, as is one assigned anything else as well."""
     assigns = [(n.targets[0].id, n.value) for n in ast.walk(tree)
                if isinstance(n, ast.Assign) and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name)]
     assigns += [(n.target.id, n.value) for n in ast.walk(tree)
                 if isinstance(n, ast.AnnAssign) and isinstance(n.target, ast.Name) and n.value is not None]
-    env, changed = {}, True
+    env, changed = dict(start or {}), True
     while changed:
         changed = False
         for name in {k for k, _ in assigns}:
@@ -107,10 +111,29 @@ def names(tree, here):
     return env
 
 
+def imported(tree, here, seen=()):
+    """{name: its value} for each name `tree` imports from a sibling test file (`from test_status import ROOT`),
+    worked out in that file, itself with its own imports (fix1 F2: most of the suite names the repository this way)."""
+    out, folder = {}, Path(here).parent
+    for n in ast.walk(tree):
+        if not (isinstance(n, ast.ImportFrom) and n.level == 0 and n.module):
+            continue
+        sib = folder / (n.module + ".py")
+        if str(sib) in seen or not sib.is_file():
+            continue
+        try:
+            stree = ast.parse(sib.read_text(encoding="utf-8"))
+        except (OSError, SyntaxError, ValueError):
+            continue
+        senv = names(stree, str(sib), imported(stree, str(sib), seen + (str(here),)))
+        out.update({a.asname or a.name: senv[a.name] for a in n.names if a.name in senv})
+    return out
+
+
 def paths(source, here):
     """[(line, the absolute path)] for every expression in `source` that is a path built from `__file__`."""
     tree = ast.parse(source)
-    env = names(tree, here)
+    env = names(tree, here, imported(tree, here))
     out = []
     for n in ast.walk(tree):
         if not isinstance(n, (ast.BinOp, ast.Call, ast.Attribute, ast.Subscript)):
@@ -185,6 +208,22 @@ class TheCheck(unittest.TestCase):
         self.assertEqual(self.hits('B = {"tracker": {"file": "docs/TRACKER.md"}}\nM = "CHANGELOG.md has no section"\n'),
                          [])
 
+    def test_a_name_imported_from_a_sibling_test_file_is_followed(self):
+        # fix1 F2: `from test_status import ROOT`, the suite's commonest way of naming the repository
+        tests = self.root / "runtime" / "tests"
+        tests.mkdir(parents=True)
+        try:
+            (tests / "test_status.py").write_text("from pathlib import Path\nROOT = Path(__file__).resolve().parents[2]\n")
+            (tests / "test_alias.py").write_text("from test_status import ROOT as R\n")
+            body = "from test_status import ROOT\nX = ROOT / 'CHANGELOG.md'\n"
+            self.assertEqual([rel for _, rel in hits(body, self.here, self.root)], ["CHANGELOG.md"])
+            body = "from test_alias import R\nX = R / 'docs' / 'TRACKER.md'\n"
+            self.assertEqual([rel for _, rel in hits(body, self.here, self.root)], ["docs/TRACKER.md"])
+            body = "from test_status import ROOT\nX = ROOT / 'examples' / 'notes-app' / 'docs' / 'TRACKER.md'\n"
+            self.assertEqual(hits(body, self.here, self.root), [])
+        finally:
+            subprocess.run(["rm", "-rf", str(self.root / "runtime")], check=True)
+
     def test_a_name_with_two_values_is_not_followed(self):
         self.assertEqual(self.hits('D = ROOT\nD = Path(tempfile.mkdtemp())\nX = D / "CHANGELOG.md"\n'), [])
 
@@ -208,6 +247,10 @@ class TheSuite(unittest.TestCase):
         self.assertIn(ROOT / ".github" / "workflows" / "ci.yml", [p for _, p in paths(f.read_text(), str(f))])
         f = TESTS / "test_example_project.py"
         self.assertIn(ROOT / "examples" / "notes-app", [p for _, p in paths(f.read_text(), str(f))])
+        # fix1 F2: a path built on a ROOT imported from a sibling test file is worked out
+        f = TESTS / "test_door.py"
+        self.assertIn("from test_status import", f.read_text())
+        self.assertTrue([p for _, p in paths(f.read_text(), str(f)) if ROOT in p.parents])
 
 
 if __name__ == "__main__":
