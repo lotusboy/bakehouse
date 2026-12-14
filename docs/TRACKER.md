@@ -716,4 +716,8 @@ decided: owner, 2026-12-14 (d20261214-f899fa: all three; d20261214-28e38c: the a
 serves: every bakehouse release (0.18.52 took 3 h 12 min, about 65 min of it the local suite), and every work order's done line and tracker entry (4 pull requests in two days, each ran the whole suite).
 ground: ".github/workflows/ci.yml" "runtime/tests/"
 route: look-around (bakehouse door --task BK37, 2026-12-14: BK34 reached fix round 2 in this area; an architect look comes first).
+mode: fast, bakehouse's profile (d20261210-bbda92).
 branch: fix/BK37-fast-release
+BASE: 48ab08e
+record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-14-BK37-step1-review
+go: the owner's go, 2026-12-14 18:55 (d20261214-33e15b) and 20:42 (d20261214-28e38c); spend wave BK37, ceiling 430,000 tokens (85,361 spent on the architect check); stop lines engineer 260,000, reviewer 130,000.
