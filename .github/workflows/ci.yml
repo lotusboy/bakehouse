@@ -148,6 +148,14 @@ jobs:
             echo "$TAG is tagged and has its Release: nothing to do."
             exit 0
           fi
+          # Only the commit that changed the version is tagged (BK34 fix1, F3): a push to main close behind the release's
+          # merge has the same version, and must not take its tag. If the release commit's own run failed, re-run its
+          # failed jobs: this job then runs again on that commit.
+          PREV="$(git show HEAD^1:.claude-plugin/plugin.json 2> /dev/null | python3 -c "import json, sys; print(json.load(sys.stdin)['version'])" 2> /dev/null || true)"
+          if [ "$HAS_TAG" = 0 ] && [ "$PREV" = "$VERSION" ]; then
+            echo "$TAG is not tagged, and this commit did not change the version (its first parent has $VERSION too): only the commit that changed it is tagged. Nothing to do here."
+            exit 0
+          fi
           # The heading this reads: "## [X.Y.Z] — <title>"; the section is every line after it up to the next "## [".
           HEAD="## [$VERSION] — "
           TITLE="$(awk -v h="$HEAD" 'index($0, h) == 1 { print substr($0, length(h) + 1); exit }' CHANGELOG.md 2> /dev/null || true)"

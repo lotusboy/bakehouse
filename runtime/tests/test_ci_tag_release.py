@@ -91,6 +91,20 @@ class TheJob(unittest.TestCase):
     def test_no_expression_is_written_into_the_script(self):
         self.assertNotIn("${{", script())
 
+    def test_its_checkout_fetches_every_tag(self):
+        # BK34 fix1 (F1): with a shallow checkout no tag is seen, and every push after a release would tag again
+        block = jobs()[JOB]
+        i = next(k for k, ln in enumerate(block) if ln.strip().startswith("- uses: actions/checkout@"))
+        self.assertEqual(block[i + 1:i + 3], ["        with:", "          fetch-depth: 0"])
+
+    def test_gh_has_the_runs_token(self):
+        # BK34 fix1 (F5): gh reads GH_TOKEN; without it `gh release` cannot publish
+        self.assertIn("          GH_TOKEN: ${{ github.token }}", jobs()[JOB])
+
+    def test_the_script_stops_on_any_failure(self):
+        # BK34 fix1 (F5): without it a failed tag push or a failed release still ends the job green
+        self.assertEqual(script().splitlines()[0], "set -euo pipefail")
+
 
 class TheScript(unittest.TestCase):
     """The job's script, run in a clone of a scratch origin with a stand-in `gh` that keeps its Releases in a folder."""
@@ -177,16 +191,46 @@ class TheScript(unittest.TestCase):
         self.assertEqual(self.origin_tags(), [])
         self.assertFalse([c for c in self.calls() if c.startswith("release create")])
 
-    def test_it_refuses_with_no_changelog_or_a_heading_with_no_notes(self):
-        for log in (None, "# Changelog\n\n## [1.2.3] — a title\n\n## [1.2.2] — older\n\nnotes\n"):
-            with self.subTest(changelog=log):
-                if log is None:
-                    (self.work / "CHANGELOG.md").unlink(missing_ok=True)
-                self.commit("1.2.3", log)
-                r = self.run_job()
-                self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
-                self.assertIn("CHANGELOG.md has no section for 1.2.3", r.stdout)
-                self.assertEqual(self.origin_tags(), [])
+    def refuses(self):
+        r = self.run_job()
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("CHANGELOG.md has no section for 1.2.3", r.stdout)
+        self.assertEqual(self.origin_tags(), [])
+
+    def test_it_refuses_with_no_changelog(self):
+        self.commit("1.2.3", None)
+        self.refuses()
+
+    def test_it_refuses_a_heading_with_no_notes(self):
+        self.commit("1.2.3", "# Changelog\n\n## [1.2.3] — a title\n\n## [1.2.2] — older\n\nnotes\n")
+        self.refuses()
+
+    def test_it_refuses_a_heading_with_an_empty_title(self):
+        # BK34 fix1 (F5): notes under a heading with no title still refuse
+        self.commit("1.2.3", "# Changelog\n\n## [1.2.3] — \n\nWhat changed.\n")
+        self.refuses()
+
+    def test_a_later_push_with_the_same_version_never_takes_the_tag(self):
+        # BK34 fix1 (F3): only the commit that changed the version is tagged
+        self.commit("1.2.3", self.LOG)
+        (self.work / "other.txt").write_text("a later change\n")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "a later pull request")
+        self.git("push", "-q", "origin", "HEAD:main")
+        r = self.run_job()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("v1.2.3 is not tagged, and this commit did not change the version", r.stdout)
+        self.assertEqual(self.origin_tags(), [])
+        self.assertFalse([c for c in self.calls() if c.startswith("release create")])
+
+    def test_the_commit_that_changed_the_version_is_tagged(self):
+        # BK34 fix1 (F3): the version's change is read against the first parent
+        self.commit("1.2.2", self.LOG)
+        self.commit("1.2.3", self.LOG)
+        r = self.run_job()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(self.origin_tags(), ["v1.2.3"])
+        self.assertEqual(self.git("rev-parse", "v1.2.3^{commit}", cwd=self.origin), self.git("rev-parse", "HEAD"))
 
     def test_it_does_nothing_when_the_tag_and_the_release_exist(self):
         self.commit("1.2.3", self.LOG)
