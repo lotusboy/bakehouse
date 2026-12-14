@@ -183,6 +183,17 @@ class TheWorkflow(unittest.TestCase):
     def test_the_suite_step_keeps_the_name_the_release_script_reads(self):
         self.assertEqual(tests_job().count(SUITE_STEP), 1)
 
+    def test_the_matrix_comment_names_what_covers_macos(self):
+        # expected (2): each code pull request's macOS run, on a main kept pull-request-only and up to date (strict)
+        job = tests_job()
+        i = job.index("      matrix:")
+        comment = " ".join(ln.strip().lstrip("# ") for ln in job[i + 1:] if ln.strip().startswith("#"))
+        self.assertIn("What covers macOS (BK37): each code pull request's macOS run.", comment)
+        self.assertIn("takes a pull request only", comment)
+        self.assertIn("requires the branch to be up to date (strict)", comment)
+        self.assertNotIn("release.sh runs the whole suite on macOS", comment)
+        self.assertIn("The release script no longer runs the suite itself.", comment)
+
     def test_the_decision_step_as_written_writes_suite_skip_for_a_tracker_change(self):
         # the step's run line, run in a scratch checkout that holds the rule, as the runner runs it
         (run,) = [ln.strip()[len("run: "):] for ln in step(tests_job(), DECIDE_STEP) if ln.strip().startswith("run: ")]

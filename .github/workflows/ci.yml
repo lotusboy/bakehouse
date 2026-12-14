@@ -18,8 +18,12 @@ jobs:
       matrix:
         # Backlog 26 (BK25): a push to main runs Ubuntu only; a pull request runs both systems, and it already tests
         # the merge result. GitHub's macOS capacity left a main run cancelled ("not acquired") 4 times since 8 Dec.
-        # The gap, chosen by the owner (2026-12-11): a commit put straight on main, or a pull request merged after
-        # main moved on, gets no macOS run here; release.sh runs the whole suite on macOS before every release.
+        # What covers macOS (BK37): each code pull request's macOS run. Since 2026-12-13 main's ruleset takes a pull
+        # request only, with no bypass, and requires the branch to be up to date (strict), so every code change reaches
+        # main through a pull request that runs here on both systems against main's latest tip. macOS is not a
+        # required check, so the release script's finish proves it from CI's check runs: the last commit on main whose
+        # Tests ran the suite on both systems passed, and every commit since changes only release files. The release
+        # script no longer runs the suite itself.
         os: ${{ github.event_name == 'pull_request' && fromJSON('["ubuntu-latest", "macos-latest"]') || fromJSON('["ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
