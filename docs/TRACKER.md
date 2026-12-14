@@ -604,6 +604,24 @@ decided: owner, 2026-12-13 (d20261213-0a682b).
 serves: every project that migrates its records to format 2 while a seal's anchor has failed (0 known).
 ground: "runtime/bakehouse_setup.py" "runtime/tests/"
 
+## BK34: a release is published by the owner's merge of its release pull request
+
+id: BK34
+need: a bakehouse release ships through a release pull request the owner merges: once every check on main passes, CI tags the merge commit and publishes the GitHub Release from the repository's changelog, and a local finish step then updates the marketplace and the installs and proves the installed cache matches the tag; nothing pushes main.
+evidence: since 2026-12-13 18:10, main's ruleset 29423504 requires a pull request with no bypass (`gh api repos/lotusboy/bakehouse/rulesets/29423504`: bypass_actors []); the release script (private, kept outside the repository) pushes main directly, so no release can ship; BK32 and BK33 are merged and unreleased. The architect check (2026-12-14, 71,890 tokens) found the push, the tag on HEAD and the comparison with a local main that never fetches origin; the owner chose to publish on merge, as a sibling project already does (d20261214-abd482).
+layer: .github/workflows/ci.yml (a tag-and-release job on a push to main) and CHANGELOG.md (new: each release's notes); the private release script (two commands around the owner's merge; a suite stamp that names the tree).
+gates: unit, suite, home-scan; the release script: bash -n and shellcheck --severity=warning, a dry run, and a local rehearsal; live proof: the first real release, which stops on any failure.
+expected: (1) ci.yml gains a job, on a push to main only, that needs every other job of that run; when the version in .claude-plugin/plugin.json has no tag v<version>, it tags the commit (annotated, the message from the changelog heading) and publishes the GitHub Release titled "bakehouse <version>" with that version's changelog section as notes; it refuses, naming why, when the changelog has no section for the version; when the tag or the release already exists it does nothing; it has contents: write and every other job keeps read; (2) CHANGELOG.md starts with the next release's section, in a fixed heading form the job reads; (3) a test reads ci.yml and pins (1)'s conditions; (4) the release script's ship runs check unchanged, adds "local main equals origin/main", pushes the release branch, opens a pull request titled "X.Y.Z: version" with the note as body, and stops; (5) its finish runs after the owner's merge: proves the pull request merged, main fast-forwarded from origin, the tag v<version> exists on main's merge commit, that commit's tree equals the stamped tree, and the GitHub Release exists; then the marketplace update, the installs, the cache diff against git archive of the tag, cleanup; it stops before any install when a proof fails, naming it; (6) the suite stamp names the tree; (7) no push of main remains; the usage text names both commands.
+mustNotMove: every other job of ci.yml and its triggers; the release script's check steps, the suite run itself, the marketplace update, the installs, the cache diff and cleanup; the ruleset.
+decided: owner, 2026-12-14 (d20261214-abd482: "yes, do it the permanence way").
+serves: every bakehouse release (2 merged work orders, BK32 and BK33, wait on it today).
+ground: ".github/workflows/ci.yml" "CHANGELOG.md" "runtime/tests/"
+route: normal (bakehouse door --task BK34, 2026-12-14: 190 files in the paths, 2 outside the code roots; reset by BK34's architect look).
+mode: fast, bakehouse's profile (d20261210-bbda92).
+branch: fix/BK34-release-on-merge
+BASE: dbb7b38
+record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-14-BK34-step1-review
+
 ## BK30: spend.sh orders: fix rounds from every ask, measured rows only, a --since that is a date
 
 id: BK30
