@@ -113,3 +113,60 @@ jobs:
           fi
           [ "$FAIL" -eq 0 ] && echo "Redaction scan passed"
           exit $FAIL
+
+  tag-release:
+    name: Tag Release
+    # BK34: a release is published by the owner's merge of its release pull request, as a sibling project does.
+    # Only on a push to main, and only after every other job of this run has passed: a job-level `if:` with no status
+    # function also requires success of every job in `needs`, so a commit that fails a check is never tagged, and
+    # re-running the failed jobs runs this again. It tags the pushed commit v<version> (.claude-plugin/plugin.json)
+    # and publishes the Release "bakehouse <version>" from CHANGELOG.md's section for it; when the tag and the Release
+    # both exist (every push that is not a release) it does nothing. The only job that may write.
+    needs: [tests, lint, redaction-scan]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      # Pinned by commit id, the release it is in as a comment, so a moved tag cannot change what runs with write.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Tag v<version> and publish its Release, from CHANGELOG.md, if either is missing
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          VERSION="$(python3 -c "import json; print(json.load(open('.claude-plugin/plugin.json'))['version'])")"
+          TAG="v$VERSION"
+          HAS_TAG=0; git rev-parse -q --verify "refs/tags/$TAG" > /dev/null && HAS_TAG=1
+          HAS_RELEASE=0; gh release view "$TAG" > /dev/null 2>&1 && HAS_RELEASE=1
+          if [ "$HAS_TAG" = 1 ] && [ "$HAS_RELEASE" = 1 ]; then
+            echo "$TAG is tagged and has its Release: nothing to do."
+            exit 0
+          fi
+          # The heading this reads: "## [X.Y.Z] — <title>"; the section is every line after it up to the next "## [".
+          HEAD="## [$VERSION] — "
+          TITLE="$(awk -v h="$HEAD" 'index($0, h) == 1 { print substr($0, length(h) + 1); exit }' CHANGELOG.md 2> /dev/null || true)"
+          awk -v h="$HEAD" 'index($0, h) == 1 { f = 1; next } f && /^## \[/ { exit } f' CHANGELOG.md \
+            > "$RUNNER_TEMP/section.md" 2> /dev/null || true
+          if [ -z "$TITLE" ] || ! grep -q '[^[:space:]]' "$RUNNER_TEMP/section.md"; then
+            echo "::error::CHANGELOG.md has no section for $VERSION (a heading \"$HEAD<title>\" and its notes): refusing to tag or publish $TAG. Add the section in a pull request; this job runs again on its merge."
+            exit 1
+          fi
+          if [ "$HAS_TAG" = 0 ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a "$TAG" -m "$TAG — $TITLE"
+            git push origin "$TAG"
+            echo "tagged $(git rev-parse HEAD) $TAG — $TITLE"
+          fi
+          if [ "$HAS_RELEASE" = 0 ]; then
+            # The notes open as every bakehouse release's do, "bakehouse X.Y.Z: <title>", then the section.
+            { printf 'bakehouse %s: %s\n' "$VERSION" "$TITLE"; cat "$RUNNER_TEMP/section.md"; } > "$RUNNER_TEMP/notes.md"
+            gh release create "$TAG" --verify-tag --latest --title "bakehouse $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+            echo "published the Release bakehouse $VERSION"
+          fi
