@@ -124,5 +124,93 @@ class TheRule(unittest.TestCase):
         self.assert_skips()
 
 
+CI = ROOT / ".github" / "workflows" / "ci.yml"
+SUITE_STEP = "      - name: Run runtime/tests with the standard library's own runner, one process per file"
+DECIDE_STEP = "      - name: Whether the suite runs, from the changed files"
+
+
+def tests_job():
+    """The lines of ci.yml's `tests:` job, up to the next job."""
+    ls = CI.read_text(encoding="utf-8").splitlines()
+    i = ls.index("  tests:")
+    out = []
+    for ln in ls[i + 1:]:
+        if ln.startswith("  ") and not ln.startswith("   ") and ln.strip():
+            break
+        out.append(ln)
+    return out
+
+
+def step(job, name):
+    """The lines of one step: its `- name:` line up to the next step."""
+    i = job.index(name)
+    out = [job[i]]
+    for ln in job[i + 1:]:
+        if ln.startswith("      - "):
+            break
+        out.append(ln)
+    return out
+
+
+class TheWorkflow(unittest.TestCase):
+    def test_the_checkout_fetches_the_first_parent(self):
+        job = tests_job()
+        i = job.index("      - uses: actions/checkout@v7")
+        self.assertEqual(job[i + 1:i + 3], [
+            "        with:",
+            "          fetch-depth: 2  # the changed-files read compares HEAD with HEAD^1, as Lint's release-notes step does"])
+
+    def test_the_decision_step_calls_the_rule_and_writes_the_steps_output(self):
+        s = step(tests_job(), DECIDE_STEP)
+        self.assertIn("        id: changed", s)
+        self.assertIn("        shell: bash", s)
+        self.assertIn('        run: bash tools/ci-changed-only.sh >> "$GITHUB_OUTPUT"', s)
+
+    def test_the_decision_comes_after_the_checkout_and_before_the_suite(self):
+        job = tests_job()
+        self.assertLess(job.index("      - uses: actions/checkout@v7"), job.index(DECIDE_STEP))
+        self.assertLess(job.index(DECIDE_STEP), job.index(SUITE_STEP))
+
+    def test_the_suite_step_is_skipped_by_its_own_step_level_condition_only(self):
+        # the default is to run: anything but the exact word "skip" (a missing output too) runs the suite
+        self.assertIn("        if: steps.changed.outputs.suite != 'skip'", step(tests_job(), SUITE_STEP))
+        self.assertEqual(sum(1 for ln in tests_job() if ln.strip().startswith("if:")), 1)
+
+    def test_the_job_has_no_job_level_condition(self):
+        # a job skipped by its own `if:` may report under another name and leave the required check waiting
+        self.assertFalse([ln for ln in tests_job() if ln.startswith("    if:")])
+
+    def test_the_suite_step_keeps_the_name_the_release_script_reads(self):
+        self.assertEqual(tests_job().count(SUITE_STEP), 1)
+
+    def test_the_decision_step_as_written_writes_suite_skip_for_a_tracker_change(self):
+        # the step's run line, run in a scratch checkout that holds the rule, as the runner runs it
+        (run,) = [ln.strip()[len("run: "):] for ln in step(tests_job(), DECIDE_STEP) if ln.strip().startswith("run: ")]
+        tmp = Path(tempfile.mkdtemp())
+        try:
+            work = tmp / "work"
+            (work / "tools").mkdir(parents=True)
+            (work / "tools" / RULE.name).write_bytes(RULE.read_bytes())
+            out = tmp / "github_output"
+            out.write_text("earlier=1\n")
+
+            def git(*a):
+                subprocess.run(["git", *a], cwd=work, check=True, capture_output=True)
+
+            git("init", "-q")
+            git("add", "-A")
+            git("commit", "-q", "-m", "first")
+            (work / "docs").mkdir()
+            (work / "docs" / "TRACKER.md").write_text("## T1\n")
+            git("add", "-A")
+            git("commit", "-q", "-m", "tracker")
+            r = subprocess.run(["bash", "-e", "-o", "pipefail", "-c", run], cwd=work, capture_output=True, text=True,
+                               env=dict(os.environ, GITHUB_OUTPUT=str(out)))
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(out.read_text(), "earlier=1\nsuite=skip\n")
+        finally:
+            subprocess.run(["rm", "-rf", str(tmp)], check=True)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -25,10 +25,23 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2  # the changed-files read compares HEAD with HEAD^1, as Lint's release-notes step does
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
+      - name: Whether the suite runs, from the changed files
+        # BK37: a pull request or push that changes only docs/TRACKER.md, CHANGELOG.md and .claude-plugin/plugin.json
+        # skips the next step, and the job still passes, so "Tests (ubuntu-latest)" reports a pass. The job itself
+        # always runs: a job skipped by its own `if:` may report under another name and leave a required check waiting.
+        # A failed read, an empty list or any other path runs the suite (the rule: tools/ci-changed-only.sh).
+        id: changed
+        shell: bash
+        run: bash tools/ci-changed-only.sh >> "$GITHUB_OUTPUT"
       - name: Run runtime/tests with the standard library's own runner, one process per file
+        # BK37: the release script's finish reads this step, by this name, in each Tests job: "success" means the suite
+        # ran and passed; "skipped" means it did not run. Renaming it makes finish refuse every release.
+        if: steps.changed.outputs.suite != 'skip'
         shell: bash
         env:
           # Every sentence the rule register quotes must still match its source word for word.
