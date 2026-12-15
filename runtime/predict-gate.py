@@ -2326,7 +2326,9 @@ def mode_refusal(project) -> str | None:
     if not off:
         return None
     return (f"predictions are off by the running mode {run_mode.named(off)}: write no prediction and seal nothing; "
-            "close records the skip. The owner changes the mode with `bakehouse mode set`")
+            "close records the skip for a record folder with no prediction. A work order whose prediction is already "
+            "sealed finishes either with the owner setting a mode with predictions on (`bakehouse mode set`), or with "
+            "its prediction moved to history/ and retired (`predict-gate.sh retire`)")
 
 
 def run_seal(cmd: str, wo: str, rnd: str, file: str, repo_arg: str | None, report: str | None = None,

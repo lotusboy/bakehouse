@@ -738,7 +738,8 @@ def latest_answer(answers, at=None):
 
 def architect_run(task, events):
     """(when the work order opened, an architect run recorded for it since). The work order opened at its first
-    door or sealed event in the ops ledger (every writer's file; the door, because fast mode writes no seal: BK41); the run is the spend ledger's (spend.sh record --kind
+    sealed event in the ops ledger (every writer's file), or, when it has none (fast mode writes no seal: BK41), at
+    its first door event, so a look-around's opening architect run does not count once the work order is sealed; the run is the spend ledger's (spend.sh record --kind
     architect --task), its latest row per agent id. One run lets one altitude ask through: it counts only when
     recorded after the task's latest earlier ask that recorded the altitude trigger."""
     import ops_ledger
@@ -749,8 +750,9 @@ def architect_run(task, events):
             for line in ops_ledger.lines_of(p.read_bytes()):
                 ev = ops_ledger.parse(line)
                 if ev and ev.get("kind") in ("door", "sealed") and str(ev.get("task") or "").lower() == task.lower():
-                    opens.append(when(ev.get("ts")))
-    opens = [t for t in opens if t is not None]
+                    opens.append((ev["kind"], when(ev.get("ts"))))
+    seals = [t for k, t in opens if k == "sealed" and t is not None]
+    opens = seals or [t for k, t in opens if k == "door" and t is not None]
     if not opens:
         return None, None
     opened = min(opens)

@@ -78,6 +78,8 @@ if gate and kind != "gate-refused":
 if gate and not re.fullmatch(r"[a-z][a-z0-9-]*:[a-z0-9][a-z0-9-]*", gate):
     sys.exit(f"ops-event: gate {gate!r} is not <tool>:<check> in lower case")
 if kind == "door":
+    if os.environ.get("OPS_TS"):  # it can date a work order's opening (decision.py architect_run, BK41)
+        sys.exit("ops-event: a door event is stamped now: OPS_TS cannot back-date one")
     if task == "-" or purpose != "door":
         sys.exit("ops-event: a door event names its work order as task, and its purpose is door")
     if outcome not in ("fast", "normal", "look-around"):
