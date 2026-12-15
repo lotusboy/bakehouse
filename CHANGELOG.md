@@ -7,6 +7,34 @@ CI's Tag Release job tags the merge commit `vX.Y.Z` (message `vX.Y.Z — <title>
 "bakehouse X.Y.Z", whose notes are the line "bakehouse X.Y.Z: <title>" and then the section. With no section for the
 version, the job refuses and tags nothing. Releases before 0.18.52 have their notes on their tags and GitHub Releases.
 
+## [0.18.55] — bakehouse reads the project's running mode itself
+
+Work order BK39. Built in the owner's fast running mode: an engineer agent, a two-pass review by an agent, two fix
+rounds by the PM, a blind review by the owner, the whole suite at merge.
+
+1. `bakehouse mode set <fast|normal|full> --decision <id>` and `bakehouse mode show`. The mode lives in the records
+   folder's modes/. It counts only when its decision was asked with `--approves`, its approving option names that
+   mode and no other, the owner's latest answer chose it, and it was not reversed. This is checked on every read, so
+   a hand-written mode file lowers nothing; a mode that cannot be read is not in force, and every gate keeps its
+   level.
+2. Under a mode with predictions off, `predict-gate.sh close` passes a record with no prediction without the owner's
+   override. Its work-order-closed event records the skip (the mode and its decision) and hashes the record's
+   top-level files, so `close --merged` passes too. Every other refusal stands. A top-level record file with a space
+   in its name is refused at close, because --merged cannot read it back.
+3. The engineer is given one rule: under predictions off, agent-roles adds no prediction rule to the dispatch and its
+   stop check asks for none.
+4. Each door event names the running mode and its decision. records-check does not flag a record closed under the
+   mode, and still checks its hashes. Session start prints the mode in one line.
+5. The floor is never a dial: the door, the decision ledger, spend waves, stop lines, a reviewer before merge, the
+   whole suite at merge, no push. A project's own profile (.team/run-modes.json) may lower fast only, never normal or
+   full below the stock profile.
+
+Unchanged: with no mode set, or with predictions on, every close refusal, every --merged refusal and every
+agent-roles check behave as in 0.18.54.
+
+Not in this release: refusing a seal under predictions off (BK40); `spend.sh orders` choices (BK30); the checks an
+engineer's dispatch runs when the PM builds a change itself (BK31); the records migration's hand step (BK35).
+
 ## [0.18.54] — the brief check counts common must-not wordings; the parallel test runner's print lock holds on Linux
 
 Work orders BK36 and BK38, on one branch and one pull request. Built in the owner's fast running mode by the PM: a
