@@ -231,7 +231,8 @@ running mode, which the owner sets with a decision and bakehouse records; no mod
 predictions dial is off, close does not refuse a record folder for holding no prediction: the work-order-closed event
 records the skip (it starts "predictions off by the running mode <mode> (decision <id>)") with the sha256 of each
 top-level file of that folder, and close --merged compares those. Every other refusal stands. With no mode set,
-predictions on, or a mode not in force (close notes why), close is as before.
+predictions on, or a mode not in force (close notes why), close is as before. Under that mode, seal and seal-code are refused (BK40):
+there is nothing to seal, so each names the mode and its decision, and writes no event and makes no commit.
 
 **Closing a work order.** `predict-gate.sh close <work-order> [--repo DIR] [--binding FILE]`, run
 from the repository, is the gate a team job's close step runs (`/bakehouse:change`, step 9). It is the

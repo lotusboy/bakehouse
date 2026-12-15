@@ -2316,6 +2316,19 @@ def in_read_order(project, ledger: Path, make):
     return lambda own: make(before + own + after)
 
 
+def mode_refusal(project) -> str | None:
+    """Why a seal is refused under the running mode (BK40): a mode in force turns predictions off, so there is nothing
+    to seal (runtime/run_mode.py; a mode not in force lowers nothing). None otherwise. Written before any event."""
+    if project is None:
+        return None
+    import run_mode  # project_of put runtime/ on the path
+    off, _ = run_mode.predictions_off(project)
+    if not off:
+        return None
+    return (f"predictions are off by the running mode {run_mode.named(off)}: write no prediction and seal nothing; "
+            "close records the skip. The owner changes the mode with `bakehouse mode set`")
+
+
 def run_seal(cmd: str, wo: str, rnd: str, file: str, repo_arg: str | None, report: str | None = None,
              decision_id: str | None = None) -> int:
     """seal: one sealed event for a prediction, baseline or measured file. revise: a prediction changed
@@ -2323,6 +2336,9 @@ def run_seal(cmd: str, wo: str, rnd: str, file: str, repo_arg: str | None, repor
     the ledger lock; the checks that read the ledger run under the lock too."""
     path = Path(file).absolute()
     repo, rel, project, binding, code = seal_target(path, repo_arg, wo)
+    if cmd == "seal" and (why := mode_refusal(project)):
+        print(f"predict-gate: refused: {why}", file=sys.stderr)
+        return 1
     if cmd == "seal" and (why := off_branch_refusal(binding, code, wo)):
         print(f"predict-gate: {why}", file=sys.stderr)
         refusal_event("predict-gate:seal-off-branch", f"predict-gate {cmd}: off the work order's branch", why, wo,
@@ -2485,6 +2501,9 @@ def run_seal_code(wo: str, rnd: str, repo_arg: str | None, commit_args: list) ->
     if top.returncode != 0:
         raise BadInput(f"{os.getcwd()} is not inside a git repository")
     repo, _, project, binding, _ = seal_target(Path(top.stdout.strip()), repo_arg, wo, folder=True)
+    if why := mode_refusal(project):
+        print(f"predict-gate: refused: {why}; nothing is committed", file=sys.stderr)
+        return 1
     ledger = write_ledger(project)
     roots = code_roots(binding)
     if not roots:
