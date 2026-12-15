@@ -1695,7 +1695,9 @@ of these holds:
 2. An architect run is recorded for the task in the spend ledger (`spend.sh record --kind architect
    --task <id>`) at or after the work order opened. The work order opened at its first `sealed` event
    in the ops ledger, or, when it has none (fast mode writes no seal: BK41), at its first `door` event, which
-   ops-event.sh will not back-date. A work order with neither has no recorded run that counts. One run lets one
+   ops-event.sh and `bakehouse door` will not back-date (a line added to the ledger file by hand can carry any
+   time). Opened at the door, a run counts only after an earlier altitude ask on the task, so the route's own
+   opening architect check does not pass the first one. A work order with neither has no recorded run that counts. One run lets one
    altitude ask through: the run counts only when it is recorded after the task's latest earlier ask
    whose `triggers` holds `altitude`. A second defect on the task needs a new run, or the option.
 
@@ -1860,6 +1862,7 @@ refusals can be counted per tool and per check. The event is ops-event.sh's, wit
 | `predict-gate:hook` | predict-gate.sh hook (pre-commit) | a staged measurement the gate refuses: one event per stopped commit (an override writes its own, per folder) |
 | `predict-gate:close` | predict-gate.sh close | the work order does not close (also the owner's override, purpose "work order close overridden") |
 | `predict-gate:input` | predict-gate.sh check, close | bad input, exit 2: a prediction that does not parse, a missing file, a work order id of the wrong form |
+| `predict-gate:seal-mode-off` | predict-gate.sh seal, seal-code | the running mode in force turns predictions off (runtime/run_mode.py), so there is nothing to seal; exit 1, nothing is sealed, and seal-code runs no `git commit` (BK40). The refusal names the mode, its decision and the ways out of a work order already sealed |
 | `predict-gate:seal-off-branch` | predict-gate.sh seal, seal-code | the work order's tracker item names a branch (`branch:`) and the code checkout is not on it (seal also takes a checkout at its tip; seal-code does not, as `git commit` moves the branch checked out); exit 1, nothing is sealed, and seal-code runs no `git commit` (BK18). An item with no `branch:` line is sealed as before |
 | `predict-gate:anchor` | predict-gate.sh seal, revise, retire | the line is written to the ledger, and its commit (the anchor) failed: git's index lock still held after 5 tries, or no git repository. Exit 1; close refuses the work order until a new seal anchors: seal again once the cause is gone. The ledger file's index entry is put back as it was before the anchor (unstaged, or a merge's or a hand-staged entry), so no commit of other files carries the line; the next anchor of that file does |
 | `records-check:binding-records` | records-check.py | the binding's `records` object removes or replaces a contract artefact |

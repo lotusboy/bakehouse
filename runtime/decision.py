@@ -739,7 +739,8 @@ def latest_answer(answers, at=None):
 def architect_run(task, events):
     """(when the work order opened, an architect run recorded for it since). The work order opened at its first
     sealed event in the ops ledger (every writer's file), or, when it has none (fast mode writes no seal: BK41), at
-    its first door event, so a look-around's opening architect run does not count once the work order is sealed; the run is the spend ledger's (spend.sh record --kind
+    its first door event, so a look-around's opening architect run does not count once the work order is sealed (and,
+    opened at the door, a run counts only after an earlier altitude ask on the task); the run is the spend ledger's (spend.sh record --kind
     architect --task), its latest row per agent id. One run lets one altitude ask through: it counts only when
     recorded after the task's latest earlier ask that recorded the altitude trigger."""
     import ops_ledger
@@ -759,6 +760,8 @@ def architect_run(task, events):
     since = [opened] + [when(e.get("ts")) for e in by_time(events) if "altitude" in (e.get("triggers") or [])
                         and str(e.get("task") or "").lower() == task.lower() and when(e.get("ts"))]
     used = max(since[1:]) if len(since) > 1 else None
+    if not seals and used is None:  # opened at the door (fast mode): the route's own opening architect check is not
+        return opened, None         # the altitude run; one counts after an earlier altitude ask (the owner's review)
     runs = [r for r in spend.agents(spend.read_events(_PROJECT)) if r.get("kind") == "architect"
             and str(r.get("task") or "").lower() == task.lower() and when(r.get("ts"))
             and when(r.get("ts")) >= opened and (used is None or when(r.get("ts")) > used)]

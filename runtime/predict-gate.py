@@ -2318,7 +2318,8 @@ def in_read_order(project, ledger: Path, make):
 
 def mode_refusal(project) -> str | None:
     """Why a seal is refused under the running mode (BK40): a mode in force turns predictions off, so there is nothing
-    to seal (runtime/run_mode.py; a mode not in force lowers nothing). None otherwise. Written before any event."""
+    to seal (runtime/run_mode.py; a mode not in force lowers nothing). None otherwise. Read before any seal is written;
+    the refusal is recorded as one gate-refused event, predict-gate:seal-mode-off."""
     if project is None:
         return None
     import run_mode  # project_of put runtime/ on the path
@@ -2340,6 +2341,8 @@ def run_seal(cmd: str, wo: str, rnd: str, file: str, repo_arg: str | None, repor
     repo, rel, project, binding, code = seal_target(path, repo_arg, wo)
     if cmd == "seal" and (why := mode_refusal(project)):
         print(f"predict-gate: refused: {why}", file=sys.stderr)
+        refusal_event("predict-gate:seal-mode-off", f"predict-gate {cmd}: predictions off by the running mode", why,
+                      wo, None, code)
         return 1
     if cmd == "seal" and (why := off_branch_refusal(binding, code, wo)):
         print(f"predict-gate: {why}", file=sys.stderr)
@@ -2505,6 +2508,8 @@ def run_seal_code(wo: str, rnd: str, repo_arg: str | None, commit_args: list) ->
     repo, _, project, binding, _ = seal_target(Path(top.stdout.strip()), repo_arg, wo, folder=True)
     if why := mode_refusal(project):
         print(f"predict-gate: refused: {why}; nothing is committed", file=sys.stderr)
+        refusal_event("predict-gate:seal-mode-off", "predict-gate seal-code: predictions off by the running mode", why,
+                      wo, None, repo)
         return 1
     ledger = write_ledger(project)
     roots = code_roots(binding)
