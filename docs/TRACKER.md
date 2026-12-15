@@ -696,12 +696,16 @@ id: BK36
 need: the agent-roles brief check (BK32) counts a brief's must-not line when it is written as a list of what the agent must not do (for example "No push, merge, agents or AI calls", "Do not commit", "Must not: push"), so a brief that has one is not told it has none.
 evidence: a sibling project's PM, 2026-12-14, on 0.18.52: every brief there carries "No push, merge, agents or AI calls", and runtime/agent-roles.py's MUST_NOT (line 152) matches only "must not" or "mustNotMove", so the warning "no must-not line" would show on every dispatch (checked by the PM: that line does not match). The warning never refuses.
 layer: runtime/agent-roles.py (brief_note, MUST_NOT).
-gates: to be set when the work order is written in full.
-expected: to be set with the owner.
-mustNotMove: to be set with the owner.
-decided: owner, 2026-12-14 (d20261214-25ec22).
+gates: unit, suite, home-scan
+expected: (1) agent-roles.py's MUST_NOT also counts a line that opens (after list marks, quote marks or emphasis) with No, Do not, Don't or Never followed by an action the agent must not take: push, merge, commit, amend, install, network, edit, agent(s), subagent(s) or AI; "must not" and mustNotMove anywhere still count. (2) A line that opens with No but names no such action ("No changes needed.", "Do not worry about the docs.") is not a must-not line, and the warning still shows. (3) New tests in test_brief_check.py for both, failing on the old pattern first.
+mustNotMove: every other part of the brief check (placeholders, home paths, versioned plugin paths, the named brief file); the hook never refuses or changes a dispatch for the brief check; every existing key of test_brief_check.py and every other test file.
+decided: owner, 2026-12-14 (d20261214-25ec22); written in full 2026-12-15, built by the PM with one reviewer agent (the owner's yes, 2026-12-15 09:51).
 serves: every dispatch from a project whose briefs word the must-not line another way (one known project, every dispatch).
 ground: "runtime/agent-roles.py" "runtime/tests/"
+mode: fast, bakehouse's profile (d20261210-bbda92).
+branch: fix/BK36-BK38-small-fixes (shared with BK38: one pull request, one release; the owner's yes, 2026-12-15 09:51)
+BASE: 7f6de25
+go: the owner's go, 2026-12-15 09:51 (d20261215-d293dd): the PM builds BK36 and BK38, one reviewer agent; spend wave BK36-BK38, ceiling 100,000 tokens.
 
 ## BK37: a release takes its proof from the release pull request's CI; a tracker-only pull request skips the suite; done lines ride in the release
 
