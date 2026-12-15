@@ -27,6 +27,8 @@ hook must never stop a session from starting.
    touching the code roots) that this checkout's HEAD does not have; nothing when it has none.
 4. With a team in records format 2: the records sync (runtime/records_sync.py), within its bound; one line when it
    fails, naming why. It never stops the session.
+5. With a team whose records hold a running mode (runtime/run_mode.py, BK39): one line, the mode, its decision and its
+   dials, or why the mode written is not in force; nothing when none is set.
 
 The role choice is the file `role` in the machine folder: `pm` or `none`. A missing file means `pm`; any
 other content is read as `pm`, and one line says so.
@@ -202,6 +204,13 @@ def main(env=os.environ, stream=sys.stdin):
         line = f"bakehouse sync: failed: {e!r}"
     if line:
         print(line)
+    try:  # BK39: the running mode in one line, after the sync (which may bring a newer one); none set: nothing
+        import run_mode
+        line = run_mode.line(project)
+    except Exception as e:  # noqa: BLE001 - a notice never stops a session
+        line = f"Running mode: unreadable ({e!r})"
+    if line:
+        print(f"bakehouse: {line}")
 
 
 if __name__ == "__main__":
