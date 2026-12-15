@@ -97,8 +97,9 @@ BK32, the brief check (brief_note): at bakehouse's own dispatch (a role: dispatc
 the user's own agent of that name) from a repo with a binding, whose prompt is a brief (a `Work order <id>:` line, a
 line labelled as a record folder, or a `Brief: <path>` line naming the brief's file), it adds one
 warning line, naming each of: an unfilled `{...}`, `[PM: ...]` or `[work order: ...]`; a home path or user name (a line
-locator.scrub would rewrite); a versioned plugin path (bakehouse_record.PINNED, BK7); and no must-not line (a line
-holding "must not" or "mustNotMove") in the prompt or the named brief. It reads the prompt as the PM wrote it, and the
+locator.scrub would rewrite); a versioned plugin path (bakehouse_record.PINNED, BK7); and no must-not line (MUST_NOT:
+"must not" or "mustNotMove" anywhere, or a rule line opening with No, Do not, Don't or Never and an action, BK36) in
+the prompt or the named brief. It reads the prompt as the PM wrote it, and the
 named file. It never refuses and never changes the dispatch, and a refused dispatch gets no such line.
 """
 import time
@@ -149,10 +150,20 @@ BRIEF_FILE = re.compile(r"^[ \t>]*(?:[-*+][ \t]+)?[*_`]*brief[*_`]*:[*_`]*[ \t]*
 PLACEHOLDER = re.compile(r"(?<![$\w])\{(?:id|n|records|root|name|date|part|register|route|reviews)\}"
                          r"|\[(?:PM|work order):[^\]\n]*\]")
 FSTRING = re.compile(r"""\b[rRbB]?[fF][rR]?(["'])(?:\\.|(?!\1).)*\1""")
-# a must-not line: "must not" or mustNotMove anywhere, or a line that opens with No, Do not, Don't or Never and an action
-# the agent must not take (BK36: "No push, merge, agents or AI calls"); a line such as "No changes needed" is not one
-MUST_NOT = re.compile(r"must not|mustNotMove|^[^\w\n]*(?:no|do not|don't|never)[ \t]+(?:push|merge|commit|amend|"
-                      r"install|network|edit|agents?|sub-?agents?|AI)\b", re.IGNORECASE | re.MULTILINE)
+# a must-not line (BK36): "must not" or mustNotMove anywhere; or a line that opens (after quote marks, list marks,
+# numbers and emphasis) with Do not, Don't or Never and an action the agent must not take ("Do not start agents.");
+# or with No and such an action written as a rule: followed by the line's end, punctuation, or a joining word ("No
+# push, merge, agents or AI calls", "No edits to code"), so a sentence whose subject it is ("No agent reviewed it.")
+# is not one. An action ends at a letter or digit, not at "_" (emphasis). shortcut: a sentence such as "No AI
+# calls were made" still counts; upgrade if a brief is seen relying on it
+_LEAD = r"^[ \t>]*(?:(?:[-*+]|\d+[.)])[ \t]+)*[*_`]*"
+_ACT = r"(?:push(?:es)?|merges?|commits?|amends?|installs?|network|edits?|sub-?agents?|agents?|AI)"
+MUST_NOT = re.compile(r"must not|mustNotMove"
+                      r"|" + _LEAD + r"(?:do[ \t]+not|don['\u2019]t|never)[*_`]*[ \t]+[*_`]*"
+                      r"(?:(?:start|spawn|dispatch|run|use|call)[ \t]+(?:any[ \t]+)?)?" + _ACT + r"(?![^\W_])"
+                      r"|" + _LEAD + r"no[*_`]*[ \t]+[*_`]*" + _ACT + r"(?![^\W_])[*_`]*"
+                      r"(?=[ \t]*(?:$|[,.;:!)/]|(?:or|and|to|on|in|into|with|from|of|calls?)\b))",
+                      re.IGNORECASE | re.MULTILINE)
 RUN_BUDGET_S = 30  # the whole hook run; hooks.json gives the hook 60 s (Claude Code's own default is 600 s)
 EVENT_S = 2  # the end of the run kept for a refusal event
 EXIT_S = 0.25  # the last of it kept for the hook to answer and exit
