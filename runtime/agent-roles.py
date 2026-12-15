@@ -149,7 +149,10 @@ BRIEF_FILE = re.compile(r"^[ \t>]*(?:[-*+][ \t]+)?[*_`]*brief[*_`]*:[*_`]*[ \t]*
 PLACEHOLDER = re.compile(r"(?<![$\w])\{(?:id|n|records|root|name|date|part|register|route|reviews)\}"
                          r"|\[(?:PM|work order):[^\]\n]*\]")
 FSTRING = re.compile(r"""\b[rRbB]?[fF][rR]?(["'])(?:\\.|(?!\1).)*\1""")
-MUST_NOT = re.compile(r"must not|mustNotMove", re.IGNORECASE)
+# a must-not line: "must not" or mustNotMove anywhere, or a line that opens with No, Do not, Don't or Never and an action
+# the agent must not take (BK36: "No push, merge, agents or AI calls"); a line such as "No changes needed" is not one
+MUST_NOT = re.compile(r"must not|mustNotMove|^[^\w\n]*(?:no|do not|don't|never)[ \t]+(?:push|merge|commit|amend|"
+                      r"install|network|edit|agents?|sub-?agents?|AI)\b", re.IGNORECASE | re.MULTILINE)
 RUN_BUDGET_S = 30  # the whole hook run; hooks.json gives the hook 60 s (Claude Code's own default is 600 s)
 EVENT_S = 2  # the end of the run kept for a refusal event
 EXIT_S = 0.25  # the last of it kept for the hook to answer and exit
