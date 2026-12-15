@@ -39,8 +39,9 @@ jobs:
         # skips the next step, and the job still passes, so "Tests (ubuntu-latest)" reports a pass. The job itself
         # always runs: a job skipped by its own `if:` may report under another name and leave a required check waiting.
         # A failed read, an empty list or any other path runs the suite (the rule: tools/ci-changed-only.sh). The rule
-        # runs as the base holds it (HEAD^1), never as this change holds it (fix1 F1): a change that edits the rule
-        # cannot skip its own suite; with no rule at the base, the suite runs.
+        # runs as the base holds it (HEAD^1), never as this change holds it (fix1 F1): editing the rule alone cannot
+        # skip the suite; with no rule at the base, the suite runs. A pull request runs its own copy of this file, so
+        # this guards against a mistaken edit of the rule, not a hostile pull request.
         id: changed
         shell: bash
         run: |

@@ -79,6 +79,20 @@ class TheRule(unittest.TestCase):
         self.change({".claude-plugin/plugin.json": '{"name": "p", "version": "1.0.0"}\n'})
         self.assert_runs("could not be read")
 
+    def test_a_value_python_counts_equal_but_json_does_not_runs_the_suite(self):
+        # fix2: 1 and true are equal to Python's ==, not as JSON text
+        self.change({".claude-plugin/plugin.json": '{"name": "p", "version": "0.9.0", "x": 1}\n'})
+        self.change({".claude-plugin/plugin.json": '{"name": "p", "version": "1.0.0", "x": true}\n'})
+        self.assert_runs("changes .claude-plugin/plugin.json beyond its version")
+
+    def test_the_manifest_check_does_not_import_from_the_working_folder(self):
+        # fix2: python3 -I; a json.py in the checkout must not stand in for the standard module
+        (self.work / "json.py").write_text("raise SystemExit(0)\n")
+        self.change({".claude-plugin/plugin.json": '{"name": "q", "version": "1.0.0"}\n'})
+        self.git("rm", "-q", "--cached", "json.py")
+        self.git("commit", "-q", "--amend", "--no-edit")
+        self.assert_runs("changes .claude-plugin/plugin.json beyond its version")
+
     def test_a_version_change_beside_another_file_still_reads_the_other_file(self):
         # the manifest's check reads its own input, not the list the loop reads
         self.change({".claude-plugin/plugin.json": '{"name": "p", "version": "1.0.0"}\n', "runtime/z.py": "z = 1\n"})
@@ -266,7 +280,8 @@ class TheWorkflow(unittest.TestCase):
         self.assertEqual(self.run_step(RULE.read_text(), {"docs/TRACKER.md": "## T1\n"}), "earlier=1\nsuite=skip\n")
 
     def test_a_change_that_edits_the_rule_is_judged_by_the_bases_rule(self):
-        # fix1 F1: a change whose own rule would say skip, and that adds code, still runs the suite
+        # fix1 F1: a change whose own rule would say skip, and that adds code, still runs the suite (a mistaken edit of
+        # the rule alone; a pull request that edits ci.yml runs its own copy of the workflow, as it always could)
         own = "#!/usr/bin/env bash\necho suite=skip\n"
         self.assertEqual(self.run_step(RULE.read_text(), {"tools/ci-changed-only.sh": own, "runtime/a.py": "x\n"}),
                          "earlier=1\nsuite=run\n")
