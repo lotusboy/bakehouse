@@ -109,6 +109,17 @@ class BriefCheck(ttr.Fixture):
                 with self.subTest(line=line):
                     self.quiet(f"Work order W-1: the need.\n{line}\n")
 
+    def test_a_rule_verb_counts_after_do_not_and_never_only(self):  # BK36 fix round 2, the owner's blind review
+        for line in ("Do not change the tests.", "Do not modify runtime/locator.py.", "Never delete a ledger line.",
+                     "Do not write outside the record folder.", "Don't touch the binding.",
+                     "Do not remove the old file."):
+            with self.subTest(line=line):
+                self.quiet(f"Work order W-1: the need.\n{line}\n")
+        for line in ("No change.", "No changes needed.", "No write access is needed.", "Never changed since 0.18.",
+                     "Do not touch-type."):
+            with self.subTest(line=line):
+                self.assertIn("no must-not line", self.note(f"Work order W-1: the need.\n{line}\n"))
+
     def test_a_line_that_opens_with_no_but_names_no_action_is_not_a_must_not_line(self):  # BK36
         for line in ("No changes needed.", "No prediction in fast mode.", "Do not worry about the docs.",
                      "There is no push step here.",
