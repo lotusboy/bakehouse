@@ -92,6 +92,44 @@ class BriefCheck(ttr.Fixture):
     def test_a_mustnotmove_line_counts_as_a_must_not_line(self):  # fix round 1, mutant M12
         self.quiet("Work order W-1: the need.\nmustNotMove: every key.\n")
 
+    def test_a_must_not_line_worded_as_a_list_of_what_the_agent_must_not_do_counts(self):  # BK36
+        for line in ("No push, merge, agents or AI calls.", "- **No push**, no merge.", "Do not commit.",
+                     "Don't amend main.", "Never push.", "Must not: push", "> no agents, no network",
+                     # fix round 1, F1: numbered rules, underscore emphasis, emphasis closed before the action, a
+                     # curly apostrophe, plural actions, and a verb before agents
+                     "1. Do not commit.", "2) Never push to main.", "> - _No merge_", "**Do not** commit.",
+                     "No commits.", "No edits to code.", "Don\u2019t amend main.", "Do not start agents."):
+            with self.subTest(line=line):
+                self.quiet(f"Work order W-1: the need.\n{line}\n")
+
+    def test_each_action_counts_after_no_and_after_do_not(self):  # BK36 fix round 1, F2
+        for act in ("push", "merge", "commit", "amend", "install", "network", "edit", "agents", "subagents",
+                    "sub-agents", "AI"):
+            for line in (f"No {act}.", f"Do not {act}."):
+                with self.subTest(line=line):
+                    self.quiet(f"Work order W-1: the need.\n{line}\n")
+
+    def test_a_rule_verb_counts_after_do_not_and_never_only(self):  # BK36 fix round 2, the owner's blind review
+        for line in ("Do not change the tests.", "Do not modify runtime/locator.py.", "Never delete a ledger line.",
+                     "Do not write outside the record folder.", "Don't touch the binding.",
+                     "Do not remove the old file."):
+            with self.subTest(line=line):
+                self.quiet(f"Work order W-1: the need.\n{line}\n")
+        for line in ("No change.", "No changes needed.", "No write access is needed.", "Never changed since 0.18.",
+                     "Do not touch-type."):
+            with self.subTest(line=line):
+                self.assertIn("no must-not line", self.note(f"Work order W-1: the need.\n{line}\n"))
+
+    def test_a_line_that_opens_with_no_but_names_no_action_is_not_a_must_not_line(self):  # BK36
+        for line in ("No changes needed.", "No prediction in fast mode.", "Do not worry about the docs.",
+                     "There is no push step here.",
+                     # fix round 1, F2: an action word must end where the word ends
+                     "No pushover.", "No editorial changes.", "Never committed.", "No push_count.",
+                     # fix round 1, F4: after No, an action must read as a rule, not as the subject of a sentence
+                     "No merge conflicts expected.", "No agent reviewed it.", "No push happened yesterday."):
+            with self.subTest(line=line):
+                self.assertIn("no must-not line", self.note(f"Work order W-1: the need.\n{line}\n"))
+
     def test_a_record_folder_line_alone_marks_a_brief(self):  # fix round 1, mutant M17
         self.assertIn("unfilled {id}", self.note("Record folder: ~/records/runs/x\nFix {id}.\n", st="role:blast-radius"))
 

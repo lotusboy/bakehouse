@@ -39,17 +39,20 @@ if [ -z "$jobs" ]; then
   done
   exit "$fail"
 fi
-kept() {  # -j: one file; its output kept, then printed whole under the print lock (a folder: mkdir is atomic)
+kept() {  # -j: one file; its output kept, then printed whole under the print lock
   local log rc=0
   log="$(mktemp "$out/log.XXXXXX")"
   one "$1" > "$log" 2>&1 || rc=1
   # shortcut: a worker killed while it holds the lock (one cat and two echoes) leaves the others waiting; upgrade to
   # a lock with a stale check if that is ever seen
-  until mkdir "$out/print.lock" 2>/dev/null; do sleep 0.1; done
+  # BK38: the lock is a file bash itself creates with noclobber (an exclusive create, which the kernel makes atomic).
+  # It was a folder made by the mkdir command, and on Linux CI runners several mkdir calls at the same instant all
+  # succeeded, so two files' output was printed interleaved.
+  until (set -o noclobber; : > "$out/print.lock") 2>/dev/null; do sleep 0.1; done
   cat "$log"
   if [ "$rc" = 0 ]; then echo "run-tests: ok $1"; else echo "run-tests: FAILED $1"; echo "$1" >> "$out/failed"; fi
   echo "$1" >> "$out/ran"
-  rmdir "$out/print.lock"
+  rm "$out/print.lock"
   return 0  # the result is in $out/failed; xargs exits non-zero only when a worker was stopped
 }
 out="$(mktemp -d)"

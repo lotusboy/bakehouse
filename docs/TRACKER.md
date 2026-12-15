@@ -696,12 +696,23 @@ id: BK36
 need: the agent-roles brief check (BK32) counts a brief's must-not line when it is written as a list of what the agent must not do (for example "No push, merge, agents or AI calls", "Do not commit", "Must not: push"), so a brief that has one is not told it has none.
 evidence: a sibling project's PM, 2026-12-14, on 0.18.52: every brief there carries "No push, merge, agents or AI calls", and runtime/agent-roles.py's MUST_NOT (line 152) matches only "must not" or "mustNotMove", so the warning "no must-not line" would show on every dispatch (checked by the PM: that line does not match). The warning never refuses.
 layer: runtime/agent-roles.py (brief_note, MUST_NOT).
-gates: to be set when the work order is written in full.
-expected: to be set with the owner.
-mustNotMove: to be set with the owner.
-decided: owner, 2026-12-14 (d20261214-25ec22).
+gates: unit, suite, home-scan
+expected: (1) agent-roles.py's MUST_NOT also counts a line that opens (after list marks, quote marks or emphasis) with No, Do not, Don't or Never followed by an action the agent must not take: push, merge, commit, amend, install, network, edit, agent(s), subagent(s) or AI; "must not" and mustNotMove anywhere still count. (2) A line that opens with No but names no such action ("No changes needed.", "Do not worry about the docs.") is not a must-not line, and the warning still shows. (3) New tests in test_brief_check.py for both, failing on the old pattern first.
+mustNotMove: every other part of the brief check (placeholders, home paths, versioned plugin paths, the named brief file); the hook never refuses or changes a dispatch for the brief check; every existing key of test_brief_check.py and every other test file.
+decided: owner, 2026-12-14 (d20261214-25ec22); written in full 2026-12-15, built by the PM with one reviewer agent (the owner's yes, 2026-12-15 09:51).
 serves: every dispatch from a project whose briefs word the must-not line another way (one known project, every dispatch).
 ground: "runtime/agent-roles.py" "runtime/tests/"
+route: fast, the owner's override of the door (d20261215-a63913): bakehouse door --task BK36, 2026-12-15, gave look-around (BK37 reached fix round 2 in runtime/tests/, the folder BK36's ground names); BK36 changes one pattern and one test file BK37 did not touch. The PM built before running the door.
+mode: fast, bakehouse's profile (d20261210-bbda92).
+branch: fix/BK36-BK38-small-fixes (shared with BK38: one pull request, one release; the owner's yes, 2026-12-15 09:51)
+BASE: 7f6de25
+go: the owner's go, 2026-12-15 09:51 (d20261215-d293dd): the PM builds BK36 and BK38, one reviewer agent; spend wave BK36-BK38, ceiling 100,000 tokens.
+built by: the PM, 2026-12-15 (no engineer agent; the owner's yes d20261215-d293dd).
+record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-15-BK36-step1-review (one review for BK36 and BK38).
+result: 3 of 3 expected lines built. MUST_NOT counts a line opening with No, Do not, Don't or Never and an action; test_brief_check 17 of 17, its 2 new keys failing on the old pattern in 6 of 7 cases. Commits 937145d (tests), 8e72e7b (code).
+result review: one reviewer agent for BK36 and BK38 (65,897 tokens): ANDON 0, P0 0, P1 0; BK36 P2 3, P3 1 (F1 numbered and underscore-marked rules, a curly apostrophe and plural actions missed; F2 the tests named 4 of 11 actions, 7 of 16 mutants survived; F3 the header named the old rule; F4 a sentence whose subject is an action, such as "No agent reviewed it.", counted); BK38 none.
+result fix rounds: fix1 by the PM (d20261215-193bca), all four: F1 the lead takes quote marks, list marks, numbers and emphasis, Don’t, plurals and a verb before the action; F2 a key per action word after No and after Do not, and the word's end; F3 the header names the rule; F4 after No an action must be followed by the line's end, punctuation or a joining word (marked shortcut: "No AI calls were made" still counts). 0c67873 (tests), d680621 (code). test_brief_check 18 of 18 (the new lines failed 8 and errored 3 on the first round's pattern); 15 hand mutants of the pattern, each killed by the test lines, among them each of the 7 that survived the review.
+result fix rounds 2: fix2 by the PM (d20261215-b63dc1), from the owner's blind review of pull request #22 at bf0e3671 (no high, medium or low finding; one note): common rule wordings such as "Do not change the tests." still got the warning. Six rule verbs (change, modify, delete, remove, write, touch) now count after Do not, Don't and Never, never after No ("No changes needed." still warns); an action ends at a hyphen too ("Do not touch-type."). e921381 (tests), a9c1a49 (code). test_brief_check 19 of 19 (the new key failed 6 cases on the fix1 pattern); 8 hand mutants of the fix, each killed. Fix round 1's outcome: refined.
 
 ## BK37: a release takes its proof from the release pull request's CI; a tracker-only pull request skips the suite; done lines ride in the release
 
@@ -736,9 +747,19 @@ id: BK38
 need: tools/run-tests.sh -j never prints two test files' output interleaved, so test_run_tests_parallel's test_slow_prints_are_still_whole passes on every run.
 evidence: CI run 49366041360 (2026-12-14, pull request #18, Tests ubuntu-latest): test_slow_prints_are_still_whole failed with test_together_lines_0 and _1 alternating line by line; the re-run passed, macOS passed, and #18 changed only the tracker. Each worker prints under a mkdir lock (tools/run-tests.sh, kept()); either the lock does not hold on Linux under some timing, or the test lets output escape the kept log.
 layer: tools/run-tests.sh (kept() and its print lock), or the test's stand-ins (runtime/tests/test_run_tests_parallel.py): which one is the first finding.
-gates: to be set when the work order is written in full.
-expected: to be set with the owner.
-mustNotMove: to be set with the owner.
-decided: the PM logged it as a defect, 2026-12-15; the owner decides whether and when it is worked.
+cause: found 2026-12-15 by a probe on Linux CI (branch probe/BK38-lock, run 49519032585, never merged): test_run_tests_parallel run 200 times with every print-lock step traced failed 35 times (17, 11, 4, 3 on 4 runners); in each failure the four workers of test_slow_prints_are_still_whole all "got" the lock folder with the same inode and no "File exists" error, so the runners' mkdir command let every simultaneous caller in. The lock, not the test, is at fault: it rested on the mkdir command being atomic. A second probe (run 49520582220) named the runners' mkdir: uutils coreutils 0.10.0 (/usr/bin/mkdir links to /usr/lib/cargo/bin/coreutils/mkdir). In a race of 6 callers, mkdir let more than one in on 191 of 1,200 rounds; bash's noclobber create on 0 of 1,200; with the noclobber lock, test_run_tests_parallel failed 0 of 200 runs (35 of 200 before). Upstream: the mkdir command not being atomic is uutils'; a report to it is the owner's call.
+gates: unit, suite, home-scan
+expected: (1) kept()'s print lock is a file bash creates with noclobber (an exclusive create), released with rm; it no longer rests on the mkdir command. (2) A new test puts a mkdir that always succeeds on PATH beside the slow cat; with the old lock it fails on any system, with the new one each file's output is whole. (3) test_slow_prints_are_still_whole and every other test in test_run_tests_parallel.py pass unchanged.
+mustNotMove: run-tests.sh with no -j (one file at a time, its output as it runs); every -j behaviour other than the lock (own HOME, git config, TMPDIR and machine folder per file, the ok/FAILED line, the killed-worker and the fewer-files-ran failures, no retry); every existing key of test_run_tests_parallel.py.
+decided: the PM logged it as a defect, 2026-12-15; the owner's yes to work it, 2026-12-15 09:51 (d20261215-d293dd), and to find its cause on Linux CI first, 10:28 (d20261215-9d8d44).
 serves: every CI run of bakehouse's own suite (one spurious failure seen in about 20 runs).
 ground: "tools/run-tests.sh" "runtime/tests/test_run_tests_parallel.py"
+route: fast, the owner's override of the door (d20261215-6b4718): bakehouse door --task BK38, 2026-12-15, gave look-around (BK32 reached fix round 2 in tools/run-tests.sh). The PM built before running the door.
+mode: fast, bakehouse's profile (d20261210-bbda92).
+branch: fix/BK36-BK38-small-fixes (shared with BK36: one pull request, one release; the owner's yes, 2026-12-15 09:51)
+BASE: 7f6de25
+go: the owner's go, 2026-12-15 09:51 (d20261215-d293dd): the PM builds BK36 and BK38, one reviewer agent; spend wave BK36-BK38, ceiling 100,000 tokens.
+built by: the PM, 2026-12-15 (no engineer agent).
+record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-15-BK36-step1-review (one review for BK36 and BK38; BK38's own folder points there).
+result: 3 of 3 expected lines built. 3465394 (test: a mkdir that lets every caller in, failing on the old lock on macOS), 7dbc656 (the noclobber lock). test_run_tests_parallel 10 of 10; on Linux CI the probe's noclobber lock failed 0 of 200 runs.
+result review: in BK36's review: no finding for BK38; the reviewer measured the noclobber lock at 0 of 400 six-way races on macOS bash 3.2 and read 0 of 1,200 on Linux bash 5.3.
