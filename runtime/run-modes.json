@@ -1,0 +1,24 @@
+{
+  "_about": "The stock running-mode profile for runtime/run_mode.py: each dial's levels, low to high, and the level each mode gives each dial. A project overrides any key with .team/run-modes.json (same shape; nested keys merge). The floor (the door, the decision ledger, spend waves, stop lines, a reviewer before merge, the whole suite at merge, no push) is never a dial: run_mode.py refuses a profile that makes one a dial.",
+  "dials": {
+    "predictions": {"levels": ["off", "shadow", "sealed"]},
+    "engineer_tests": {"levels": ["touched", "modules", "whole"]},
+    "whole_suite": {"levels": ["merge", "every_round"]},
+    "reviewer": {"levels": ["diff_scoped", "two_pass", "two_pass_checkers"]},
+    "mutants": {"levels": ["reviewer_picked", "reviewer_and_engineer", "mutate_all"]},
+    "architect": {"levels": ["on_trigger", "look_around_always"]},
+    "checkers": {"levels": ["off", "on"]},
+    "trial_cuts": {"levels": ["owner_asked", "every_work_order"]}
+  },
+  "modes": {
+    "fast": {"levels": {"predictions": "off", "engineer_tests": "touched", "whole_suite": "merge",
+                        "reviewer": "two_pass", "mutants": "reviewer_picked", "architect": "on_trigger",
+                        "checkers": "off", "trial_cuts": "owner_asked"}},
+    "normal": {"levels": {"predictions": "sealed", "engineer_tests": "whole", "whole_suite": "every_round",
+                          "reviewer": "two_pass", "mutants": "reviewer_and_engineer", "architect": "on_trigger",
+                          "checkers": "off", "trial_cuts": "owner_asked"}},
+    "full": {"levels": {"predictions": "sealed", "engineer_tests": "whole", "whole_suite": "every_round",
+                        "reviewer": "two_pass_checkers", "mutants": "mutate_all", "architect": "look_around_always",
+                        "checkers": "on", "trial_cuts": "every_work_order"}}
+  }
+}
