@@ -126,6 +126,9 @@ PAIR = re.compile(r"(\S+) sha256:([0-9a-f]{64})")
 BASE_PAIR = re.compile(r"baseline (\S+) \(sha256 ([0-9a-f]{64})\)")
 DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
+sys.path.insert(0, str(HERE))
+import run_mode  # noqa: E402 - SKIP, the close's record of a skip under predictions off (BK39)
+
 _spec = importlib.util.spec_from_file_location("predict_gate", HERE / "predict-gate.py")
 pg = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(pg)
@@ -687,7 +690,8 @@ def mutations_file(n, files, rid, kind, read, gates, rows, record_at, roots, ope
 
 
 def check_folder(files, job, read: Reader, gates: set = frozenset(), rows: dict | None = None,
-                 record_at=None, roots=(), open_ok: bool = False, changed=None, added=None, also=None) -> list:
+                 record_at=None, roots=(), open_ok: bool = False, changed=None, added=None, also=None,
+                 skipped: bool = False) -> list:
     """[(artefact id, check kind, what is wrong)] for one record folder against one job's contract.
     A mutations check puts the rows it read into `rows`, by file name (an unreadable file holds []).
     record_at(file name) -> (Reader, gate ids) at the commit that last changed that file: a mutation
@@ -713,6 +717,8 @@ def check_folder(files, job, read: Reader, gates: set = frozenset(), rows: dict 
         if req.get("active") is False:
             continue
         kind, rid = req["check"], req["id"]
+        if skipped and not preds and kind in ("prediction", "baseline", "measured"):
+            continue  # closed under predictions off (BK39): the close recorded that no prediction was asked
         if kind == "prediction":
             if not preds:
                 out.append((rid, kind, "no moves.prediction*.json: a prose prediction is not checked by a machine"))
@@ -826,6 +832,13 @@ def gate_fails(pairs, read: Reader) -> list:
     return out
 
 
+def skipped_close(events) -> bool:
+    """True when the latest work-order-closed event of these events records a skip under predictions off: a part of
+    its note starts with run_mode.SKIP (BK39)."""
+    at = [e for e in events or [] if e.get("kind") == CLOSED_KIND]
+    return bool(at) and any(p.startswith(run_mode.SKIP) for p in (at[-1].get("note") or "").split("; "))
+
+
 def close_state(events, read: Reader, own: list, need: set, last: datetime | None,
                 measured_at: datetime | None = None, sealed: tuple = (False, None)) -> tuple[str, str | None]:
     """(closed | overridden | not-closed | hash-mismatch | not-its-record | stale, what is wrong). The
@@ -858,10 +871,10 @@ def close_state(events, read: Reader, own: list, need: set, last: datetime | Non
     if bad:
         return "hash-mismatch", f"the latest work-order-closed event's sha256 does not match {', '.join(bad)}"
     missing = sorted(need - {p for p, _ in pairs})
-    if not overridden and not need:
+    if not overridden and not need and not skipped_close(events):
         return "not-its-record", ("the record holds no prediction in a step folder `predict-gate.sh close` reads, "
                                   "so a close of it cannot be clean")
-    if not overridden and len(missing) == len(need):
+    if not overridden and need and len(missing) == len(need):
         return "not-its-record", ("the latest work-order-closed event carries none of the files `predict-gate.sh "
                                   f"close` hashes in this record: {', '.join(missing)}")
     if not overridden and missing:
@@ -1038,6 +1051,7 @@ def build(binding: dict, ledger: Path | None, repo: Path, a, contracts: dict, pr
                 marks.add(name)
                 rows = {}
                 for rid, kind, what in check_folder(files, job, read, rows=rows, roots=test_dirs,
+                                                    skipped=owned and skipped_close(closed.get(wo)),
                                                     record_at=lambda n, w=where: record_at(f"{reviews}/{w}/{n}"),
                                                     changed=changed_at(where),
                                                     added=lambda n, w=where: added(f"{reviews}/{w}/{n}"),
