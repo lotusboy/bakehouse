@@ -1,5 +1,6 @@
 """BK40: under a running mode in force with predictions off, `predict-gate.py seal` and `seal-code` refuse, naming the
-mode and its decision, and write nothing (no ops event, no commit). With predictions on, or a mode not in force, both
+mode and its decision; each writes one gate-refused event (predict-gate:seal-mode-off) and nothing else (no sealed
+event, no commit). With predictions on, or a mode not in force, both
 behave as in 0.18.55.
 Standard library only; every test builds scratch repositories in a temporary folder.
 """
@@ -24,6 +25,10 @@ class SealUnderMode(ModeProject):
     def sealed(self):
         return [e for e in self.events() if e.get("kind") == "sealed"]
 
+    def only_the_refusal_since(self, before):
+        new = self.events()[len(before):]
+        self.assertEqual([(e.get("kind"), e.get("gate")) for e in new], [("gate-refused", "predict-gate:seal-mode-off")])
+
     def test_under_predictions_off_seal_refuses_and_writes_nothing(self):
         self.set_mode("fast")
         self.prediction()
@@ -31,7 +36,7 @@ class SealUnderMode(ModeProject):
         rc, out = self.seal("first", "moves.prediction.json")
         self.assertEqual(rc, 1, out)
         self.assertIn(OFF, out)
-        self.assertEqual(self.events(), before)
+        self.only_the_refusal_since(before)
 
     def test_under_predictions_off_seal_code_refuses_and_commits_nothing(self):
         self.set_mode("fast")
@@ -43,7 +48,7 @@ class SealUnderMode(ModeProject):
         self.assertEqual(self.git(self.repo, "rev-parse", "HEAD"), head)
         for way in ("bakehouse mode set", "predict-gate.sh retire"):  # review F3: the ways out of a sealed work order
             self.assertIn(way, out)
-        self.assertEqual(self.events(), before)
+        self.only_the_refusal_since(before)
 
     def test_with_predictions_on_seal_and_seal_code_work_as_before(self):
         self.set_mode("normal")

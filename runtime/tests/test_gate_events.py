@@ -1467,8 +1467,10 @@ SITE_GATES = [
     ("predict-gate.py", "run_hook", "run_check", "predict-gate:hook"),
     ("predict-gate.py", "run_seal", "predict-gate {}: line not anchored", "predict-gate:anchor"),
     ("predict-gate.py", "run_seal", "predict-gate {}: off the work order's br", "predict-gate:seal-off-branch"),  # BK23 (BK18): new (owner's yes 8 Dec, d20261208-9536b9)
+    ("predict-gate.py", "run_seal", "predict-gate {}: predictions off by the ", "predict-gate:seal-mode-off"),  # BK40: new (owner's yes 15 Dec, d20261215-2598bf)
     ("predict-gate.py", "run_seal_code", "predict-gate seal-code: line not anchore", "predict-gate:anchor"),
     ("predict-gate.py", "run_seal_code", "predict-gate seal-code: off the work ord", "predict-gate:seal-off-branch"),  # BK23 (BK18): new (owner's yes 8 Dec, d20261208-9536b9)
+    ("predict-gate.py", "run_seal_code", "predict-gate seal-code: predictions off ", "predict-gate:seal-mode-off"),  # BK40: new (owner's yes 15 Dec, d20261215-2598bf)
     ("records-check.py", "__init__", "default", "records-check:input"),
     (
         "records-check.py",
@@ -1643,7 +1645,8 @@ class TestGateIds(unittest.TestCase):
         # 0.18.40: was 83, now 84 with spend:over-ceiling (owner's yes 4 Dec 20:11)
         # BK8: was 84, now 85 with decision:stamp-not-a-time (owner's yes 6 Dec, d20261206-963ddc)
         # BK23: was 85, now 87 with spend:stamp-not-a-time and predict-gate:seal-off-branch (owner's yes 8 Dec, d20261208-9536b9)
-        self.assertEqual(len(code), 87)  # 0.17.0: was 75, now 76 with dispatch:door (owner's yes 13:42). 51, plus V12b's new id, V12c's predict-gate:anchor and stop:seal, less decision:questions-ref (R0), plus dispatch:role-table (R0.1 S6), plus R1's 12 (unattended mode, assumed answers, spend:headroom), plus R1 fix1's 4 (unattended-on, unattended-config, assumed-agreed, assumed-blind), plus 0.7.2's assumed-category and categories-config
+        # BK40: was 87, now 88 with predict-gate:seal-mode-off (owner's yes 15 Dec, d20261215-2598bf)
+        self.assertEqual(len(code), 88)  # 0.17.0: was 75, now 76 with dispatch:door (owner's yes 13:42). 51, plus V12b's new id, V12c's predict-gate:anchor and stop:seal, less decision:questions-ref (R0), plus dispatch:role-table (R0.1 S6), plus R1's 12 (unattended mode, assumed answers, spend:headroom), plus R1 fix1's 4 (unattended-on, unattended-config, assumed-agreed, assumed-blind), plus 0.7.2's assumed-category and categories-config
 
     def test_no_refusal_in_decision_or_spend_is_without_a_gate(self):
         """Every fail() outside resolve_project passes a gate id, so a refusal added without one fails here."""

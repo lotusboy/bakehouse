@@ -1,6 +1,7 @@
 """BK41: a work order opens at its first sealed event, or, when it has none (fast mode writes no seal), at its first
-door event, so an architect run recorded for it in fast mode counts for the altitude trigger. With neither, it has no
-opening, as before. A door event cannot be back-dated by hand (ops-event.sh refuses OPS_TS on one).
+door event, so an architect run recorded for it in fast mode counts for the altitude trigger; with the door as its
+opening, a run counts only after an earlier altitude ask on the task, so the route's own opening architect check does
+not pass the first one (fast is no lighter than normal). With neither, it has no opening, as before. A door event cannot be back-dated by hand (ops-event.sh refuses OPS_TS on one).
 Standard library only; every test builds scratch repositories in a temporary folder.
 """
 
@@ -24,6 +25,7 @@ class DoorOpens(Ask):
         self.door("T1", "2000-01-01T00:00:00+00:00")
         p = self.change("out", 1, "reader", ok=False)
         self.assertEqual(p.returncode, 1, "no architect run yet")
+        self.change("out", 1, "reader", options=("go on", "architect check first"), declare=True)  # the first ask
         self.architect("ar1", "T1")
         p = self.change("out", 1, "reader")
         self.assertEqual(self.lines(p), ["decision: altitude trigger: layer out"])
@@ -33,6 +35,12 @@ class DoorOpens(Ask):
         self.architect("ar2", "T2")
         self.door("T2", "2099-01-01T00:00:00+00:00")
         p = self.change("out", 1, "writer", task="T2", ok=False)
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+
+    def test_in_fast_mode_the_opening_run_does_not_pass_the_first_ask(self):  # the owner's blind review, NOTE 1
+        self.door("T7", "2000-01-01T00:00:00+00:00", route="look-around")
+        self.architect("ar7", "T7")
+        p = self.change("out", 1, "reader", task="T7", ok=False)
         self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
 
     def test_with_a_seal_the_seal_opens_it_whatever_the_door(self):
