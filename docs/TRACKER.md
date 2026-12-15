@@ -799,6 +799,25 @@ done: BK39 done, 2026-12-15; merged by pull request #24 (a88fc03); closed with t
 id: BK40
 need: under a running mode with predictions off, `predict-gate.sh seal` of a prediction is refused (or the dispatch that asks for one), so the first project can retire its own seal block.
 evidence: BK39's first review, finding F4 (runs/2026-12-15-BK39-step1-review/findings.md): nothing native refuses a seal under predictions off; the first project's guard is its only seal check under fast. Reach 0 in bakehouse.
-layer: runtime (predict-gate.py seal, or agent-roles.py's Bash check), to be confirmed at the door.
-decided: owner, 2026-12-15 (d20261215-ad2c95: log F4 as a new work order).
-status: logged, not started. gates, expected, mustNotMove, serves and ground are written with the owner before the door.
+layer: runtime/predict-gate.py, its seal and seal-code commands (every caller goes through them, by hand, through `bakehouse run` or a hook).
+gates: unit, test-moves, suite, home-scan
+expected: (1) under a running mode in force with predictions off, `predict-gate.sh seal` and `predict-gate.sh seal-code` refuse, naming the mode and its decision, and write nothing (no ops event, no commit); (2) with no mode set, predictions on, or a mode not in force, both behave as in 0.18.55; (3) docs/PREDICT-GATE.md says so; (4) tests for (1) and (2).
+mustNotMove: with no mode set or predictions on, every seal, seal-code, revise and retire outcome and every existing test key as in 0.18.55; close and close --merged unchanged.
+decided: owner, 2026-12-15 (d20261215-ad2c95: log F4 as a new work order; the owner's yes 16:03 to start it with BK41).
+serves: the seal block in the first project's guard and bakehouse's own seal hook (2 of 2 projects using fast mode), both retired once this ships.
+ground: "runtime/predict-gate.py" "runtime/tests/" "docs/PREDICT-GATE.md" "docs/TRACKER.md"
+branch: fix/BK40-BK41-seal-and-altitude (shared with BK41: one pull request, one release; the owner's yes, 2026-12-15 16:03)
+
+## BK41: the altitude trigger counts an architect run in fast mode, and an architect option must be one
+
+id: BK41
+need: decision.sh's altitude trigger counts an architect run recorded for the work order in fast mode, and refuses an --architect-option that does not name an architect check.
+evidence: decision.py architect_run dates a work order's opening from its first ops "sealed" event; fast mode writes no seal, so no recorded architect run counts (BK39, 2026-12-15 13:24: "BK39 has no sealed event in the ops ledger, so no recorded run counts yet"; the first project's PM saw the same the same day). --architect-option only has to be one of the --option values, so it can name the fix option itself (the first project's PM did once, by mistake).
+layer: runtime/decision.py (architect_run; the ask's --architect-option check).
+gates: unit, test-moves, suite, home-scan
+expected: (1) a work order opens at its first door event, or its first sealed event when that is earlier; an architect run recorded after that and after the task's latest earlier altitude ask lets the next altitude ask through; (2) a work order with neither has no opening, as now; (3) --architect-option whose text does not contain "architect" is refused, naming the rule; (4) docs/PROJECT-TEAM.md says so; (5) tests for each.
+mustNotMove: every other trigger (upstream, re-check, step-back, cluster), every other ask check, and every decision row's shape as in 0.18.55.
+decided: owner, 2026-12-15 (the owner's yes 16:03: "start BK40 and the altitude trigger together").
+serves: every altitude ask in fast mode in the 2 projects using bakehouse (2 seen on 2026-12-15, 1 each), which today cannot be passed by a real architect run.
+ground: "runtime/decision.py" "runtime/tests/" "docs/PROJECT-TEAM.md" "docs/TRACKER.md"
+branch: fix/BK40-BK41-seal-and-altitude (shared with BK40)
