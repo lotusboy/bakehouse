@@ -154,14 +154,17 @@ FSTRING = re.compile(r"""\b[rRbB]?[fF][rR]?(["'])(?:\\.|(?!\1).)*\1""")
 # numbers and emphasis) with Do not, Don't or Never and an action the agent must not take ("Do not start agents.");
 # or with No and such an action written as a rule: followed by the line's end, punctuation, or a joining word ("No
 # push, merge, agents or AI calls", "No edits to code"), so a sentence whose subject it is ("No agent reviewed it.")
-# is not one. An action ends at a letter or digit, not at "_" (emphasis). shortcut: a sentence such as "No AI
-# calls were made" still counts; upgrade if a brief is seen relying on it
+# is not one. After Do not, Don't or Never a rule verb counts too (change, modify, delete, remove, write, touch; fix
+# round 2); after No it does not ("No changes needed."). An action ends at a letter, digit or hyphen, not at "_"
+# (emphasis). shortcut: a sentence such as "No AI calls were made" still counts; upgrade if a brief relies on it
 _LEAD = r"^[ \t>]*(?:(?:[-*+]|\d+[.)])[ \t]+)*[*_`]*"
 _ACT = r"(?:push(?:es)?|merges?|commits?|amends?|installs?|network|edits?|sub-?agents?|agents?|AI)"
+_RULE = r"(?:change|modify|delete|remove|write|touch)"
 MUST_NOT = re.compile(r"must not|mustNotMove"
                       r"|" + _LEAD + r"(?:do[ \t]+not|don['\u2019]t|never)[*_`]*[ \t]+[*_`]*"
-                      r"(?:(?:start|spawn|dispatch|run|use|call)[ \t]+(?:any[ \t]+)?)?" + _ACT + r"(?![^\W_])"
-                      r"|" + _LEAD + r"no[*_`]*[ \t]+[*_`]*" + _ACT + r"(?![^\W_])[*_`]*"
+                      r"(?:(?:(?:start|spawn|dispatch|run|use|call)[ \t]+(?:any[ \t]+)?)?" + _ACT + "|" + _RULE
+                      + r")(?![^\W_]|-)"
+                      r"|" + _LEAD + r"no[*_`]*[ \t]+[*_`]*" + _ACT + r"(?![^\W_]|-)[*_`]*"
                       r"(?=[ \t]*(?:$|[,.;:!)/]|(?:or|and|to|on|in|into|with|from|of|calls?)\b))",
                       re.IGNORECASE | re.MULTILINE)
 RUN_BUDGET_S = 30  # the whole hook run; hooks.json gives the hook 60 s (Claude Code's own default is 600 s)
