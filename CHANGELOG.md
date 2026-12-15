@@ -7,6 +7,25 @@ CI's Tag Release job tags the merge commit `vX.Y.Z` (message `vX.Y.Z — <title>
 "bakehouse X.Y.Z", whose notes are the line "bakehouse X.Y.Z: <title>" and then the section. With no section for the
 version, the job refuses and tags nothing. Releases before 0.18.52 have their notes on their tags and GitHub Releases.
 
+## [0.18.56] — a seal is refused in fast mode; the altitude trigger counts an architect run in fast mode
+
+Work orders BK40 and BK41, on one branch and one pull request. Built in the owner's fast running mode by the PM: a
+two-pass review by an agent, two fix rounds by the PM, two blind reviews by the owner, the whole suite at merge. Both
+closed, and passed close --merged, under the running mode with no override: the first work orders to do so.
+
+1. Under a running mode with predictions off, `predict-gate.sh seal` and `seal-code` refuse before sealing or
+   committing anything (BK40). The refusal names the mode, its decision and the ways out of a work order whose
+   prediction is already sealed: the owner sets a mode with predictions on, or the prediction is retired. It is
+   recorded as one gate-refused event under the new gate id `predict-gate:seal-mode-off`. With predictions on, or a
+   mode not in force, both are as in 0.18.55. A project's own seal hook can now be retired.
+2. The altitude trigger counts an architect run recorded in fast mode (BK41). A work order opens at its first sealed
+   event, or, when it has none, at its first door event. Opened at the door, a run counts only after an earlier
+   altitude ask on the task, so the route's own opening architect check does not pass the first one. `ops-event.sh`
+   refuses `OPS_TS` on a door event. The trigger still does not judge an option by its words.
+
+Not in this release: `spend.sh orders` choices (BK30); the checks an engineer's dispatch runs when the PM builds a
+change itself (BK31); the records migration's hand step (BK35).
+
 ## [0.18.55] — bakehouse reads the project's running mode itself
 
 Work order BK39. Built in the owner's fast running mode: an engineer agent, a two-pass review by an agent, two fix
