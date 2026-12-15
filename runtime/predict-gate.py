@@ -60,6 +60,11 @@ prediction is first committed on or after ORDER_FROM. An uncommitted or untracke
 roots refuses any close, with no cut-off. Each refusal is listed with its id (refusal_id). The owner's
 override names every refusal it covers: PREDICT_GATE_CLOSE_OVERRIDE="<reason> | covers: R-xxxxxx,...",
 recorded as a `gate-refused` event first, with every refusal.
+Running mode (runtime/run_mode.py, BK39): under a mode in force whose predictions dial is off (the owner's answered
+decision), a record folder with no top-level prediction is not refused for that. The work-order-closed event records
+the skip, starting run_mode.SKIP and naming the mode and its decision, with the sha256 of each top-level file of that
+folder, which --merged compares. Every other refusal stands. No mode set, predictions on, or a mode not in force (a
+note says why): as before.
 
 close WORK-ORDER --merged (step 10): checks that the files the latest work-order-closed
 event of the work order hashed (an overridden close's too) hash the same at HEAD; refuses when
@@ -1749,6 +1754,12 @@ def run_close(wo: str, repo_arg: str | None, binding_arg: str | None, merged: bo
     earlier = closed_hashes(ledgers, wo)
     decided, decision_ledger = decisions(project)
     sealed, seal_events, seal_refused = (False, [], []) if merged else sealed_state(ledgers, wo)
+    # the running mode (runtime/run_mode.py): predictions off, by the owner's answered decision, lifts only the
+    # no-prediction refusal below; no mode, predictions on, or a mode not in force: every refusal as before
+    off, off_why = (None, None)
+    if project is not None and not merged:
+        import run_mode  # project_of put runtime/ on the path
+        off, off_why = run_mode.predictions_off(project)
     # the record is read in rec (the records worktree in records mode, else the repo); the code always in repo
     rec, reviews, mode = runs_where(project, b, repo)
     if mode == "records" and git(rec, "rev-parse", "--verify", "-q", "HEAD", check=False).returncode != 0:
@@ -1759,6 +1770,7 @@ def run_close(wo: str, repo_arg: str | None, binding_arg: str | None, merged: bo
     refused, passed, notes = [], [], []
     merge_only = False  # --merged: every refusal is the merge check's, which the owner's override may clear
     held = []  # the files of each round read and then refused: hashed, marked overridden, when an override closes it
+    skipped = []  # under predictions off: each record folder with no prediction, its top-level files hashed for --merged
     if not merged:  # every close, sealed or not: the ledger reads whole and matches its commit
         refused += ledger_refusals(ledgers, wo, project)
 
@@ -1853,7 +1865,10 @@ def run_close(wo: str, repo_arg: str | None, binding_arg: str | None, merged: bo
                                   capture_output=True, check=True).stdout
 
         preds = sorted(n for n in top_names if PREDICTION_RE.match(n))
-        if not preds:
+        if not preds and off and top_names:
+            skipped.append(f"{run_mode.SKIP} {run_mode.named(off)}: {r_folder} holds no prediction, none asked; "
+                           + ", ".join(f"{rel(folder / n)} sha256:{sha256(raw(n))}" for n in sorted(top_names)))
+        elif not preds:
             refused.append(f"{r_folder}: no moves.prediction*.json. A prose prediction is not checked by a machine.")
         named = {}
         for n in preds:
@@ -1953,8 +1968,12 @@ def run_close(wo: str, repo_arg: str | None, binding_arg: str | None, merged: bo
                                                   decided, wo, roots, form, notes, rec)
         if follows := main_follows_note(project, b, seal_events, roots):
             notes.append(follows)
+    if off_why:
+        notes.append(f"running mode not in force: {off_why}")
     print(f"\nWork order {wo}: record folder(s) {', '.join(rel(f) for f in folders) or '(none)'}. "
           f"Pairs passed: {len(passed)}. Ledger: {ledger or '(none)'}. Decisions: {decision_ledger or '(none)'}")
+    for s in skipped:
+        print(f"  {s}")
     for n in notes:
         print(f"  note: {n}")
     override = os.environ.get(CLOSE_OVERRIDE, "").strip()
@@ -1987,7 +2006,7 @@ def run_close(wo: str, repo_arg: str | None, binding_arg: str | None, merged: bo
                   "An override is never silent, so the close stays refused.")
             return 1
         print(f"OVERRIDDEN by the owner, recorded in the ops ledger: {reason}, covering {', '.join(covers)}")
-    note = "; ".join((["OVERRIDDEN, see the gate-refused line"] if refused else []) + (passed or ["no pair passed"])
+    note = "; ".join((["OVERRIDDEN, see the gate-refused line"] if refused else []) + skipped + (passed or ["no pair passed"])
                      + (held if refused else [])
                      + [f"note: {n}" for n in notes] + [f"ledger: {ledger}"])
     kind, purpose = (("note", "work order close confirmed on the default branch (--merged)") if merged else
