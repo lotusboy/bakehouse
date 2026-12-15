@@ -66,6 +66,9 @@ TOGETHER_LINES = ("import os\nimport sys\nimport time\nimport unittest\nfrom pat
                   "            print(f'{__name__} line {i}', file=sys.stderr)\n")
 # a cat that prints one line at a time, slowly, so prints that are not under the print lock interleave (F11)
 SLOW_CAT = '#!/bin/bash\nwhile IFS= read -r line; do printf "%s\\n" "$line"; sleep 0.01; done < "$1"\n'
+# BK38: a mkdir that succeeds even when the folder exists, as the mkdir on Linux CI runners did when several calls came at
+# the same instant; the print lock must not rest on the mkdir command
+LAX_MKDIR = '#!/bin/bash\n/bin/mkdir -p "$@" 2>/dev/null\nexit 0\n'
 PASSES = "import unittest\n\n\nclass T(unittest.TestCase):\n    def test_passes(self):\n        pass\n"
 
 
@@ -150,6 +153,23 @@ class RunTests(unittest.TestCase):
         names = [x.split()[0] for x in out.splitlines() if x.startswith("test_together_lines_")]
         self.assertEqual(len(names), 80, out)
         runs = [names[0]] + [b for a, b in zip(names, names[1:]) if a != b]  # one run of lines per file
+        self.assertEqual(sorted(runs), sorted(f"test_together_lines_{i}" for i in range(4)), out)
+
+    def test_the_print_lock_holds_when_mkdir_lets_every_caller_in(self):  # BK38
+        shared = self.t / "shared"
+        shared.mkdir()
+        bin_ = self.t / "bin"
+        bin_.mkdir()
+        for name, body in (("cat", SLOW_CAT), ("mkdir", LAX_MKDIR)):
+            (bin_ / name).write_text(body)
+            (bin_ / name).chmod(0o755)
+        files = self.plant({f"test_together_lines_{i}": TOGETHER_LINES for i in range(4)})
+        rc, out = self.run_tests("-j", "4", *files, env={"SHARED": str(shared), "COUNT": "4",
+                                                          "PATH": f"{bin_}:{os.environ['PATH']}"})
+        self.assertEqual(rc, 0, out)
+        names = [x.split()[0] for x in out.splitlines() if x.startswith("test_together_lines_")]
+        self.assertEqual(len(names), 80, out)
+        runs = [names[0]] + [b for a, b in zip(names, names[1:]) if a != b]
         self.assertEqual(sorted(runs), sorted(f"test_together_lines_{i}" for i in range(4)), out)
 
     def test_with_no_j_files_run_one_at_a_time_in_order_with_no_added_lines(self):
