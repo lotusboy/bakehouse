@@ -728,3 +728,16 @@ result commits: c0a8c15 (the rule and its test), ba1922a (ci.yml's tests job), 0
 found-not-fixed: finish's 4c refusal has no way forward of its own now that it reads no stamp (strict makes it unreachable on GitHub); .team/binding.json's mutation map has no entry for tools/ci-changed-only.sh.
 result fix rounds: fix1 by the PM (d20261214-369d72), the first review (ANDON 0, P0 0, P1 2, P2 3, P3 1; 18 of 20 mutants killed): F1 CI and finish run the rule as each commit's first parent holds it, so a change that edits the rule cannot skip its own suite (no rule at the base: the suite runs); F2 the guard test follows names imported from a sibling test file (from test_status import ROOT) and names what it still misses; F3 finish's walk refuses when the last tested merge's tree is not its tested head's; F4 a Tests job not yet finished, or Lint on the head, makes finish exit 3 (not yet), a cancelled one names its re-run, and 4c names a way forward; F6 marketplace.json runs the suite, pinned; F5 the rehearsal gains the running, jobs-API, no-runs, code-in-a-release, stale-merge and rule-edit paths (27 of 27); F7 (the PM's) plugin.json counts only when its version is the one key that changed. M17 accepted (reach 0). 6 hand mutants of the fixes, each killed (3 in the script by the rehearsal, 3 in the repo by the tests). Touched tests pass; home-scan pass.
 result fix rounds 2: fix2 by the PM (d20261215-501011), a blind review by an agent (0 HIGH, 1 MEDIUM, 2 LOW, 2 NOTE; read only): MEDIUM, a code pull request merged by squash or rebase leaves main no macOS run, so finish would refuse every later release: main's ruleset now allows merge commits only (the owner's yes, 2026-12-15; everything else in it unchanged); LOW, the rule's guard is worded as covering a mistaken edit of the rule alone, not a pull request that edits ci.yml (which runs its own copy, as it always could); LOW, the manifest check compares canonical JSON text, not Python's == (1 and true); NOTE, python3 -I. 2 new keys, 2 hand mutants killed; touched tests pass.
+
+## BK38: run-tests.sh -j prints each file's output whole, on Linux too
+
+id: BK38
+need: tools/run-tests.sh -j never prints two test files' output interleaved, so test_run_tests_parallel's test_slow_prints_are_still_whole passes on every run.
+evidence: CI run 49366041360 (2026-12-14, pull request #18, Tests ubuntu-latest): test_slow_prints_are_still_whole failed with test_together_lines_0 and _1 alternating line by line; the re-run passed, macOS passed, and #18 changed only the tracker. Each worker prints under a mkdir lock (tools/run-tests.sh, kept()); either the lock does not hold on Linux under some timing, or the test lets output escape the kept log.
+layer: tools/run-tests.sh (kept() and its print lock), or the test's stand-ins (runtime/tests/test_run_tests_parallel.py): which one is the first finding.
+gates: to be set when the work order is written in full.
+expected: to be set with the owner.
+mustNotMove: to be set with the owner.
+decided: the PM logged it as a defect, 2026-12-15; the owner decides whether and when it is worked.
+serves: every CI run of bakehouse's own suite (one spurious failure seen in about 20 runs).
+ground: "tools/run-tests.sh" "runtime/tests/test_run_tests_parallel.py"
