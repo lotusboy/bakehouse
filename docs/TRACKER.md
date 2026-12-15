@@ -811,11 +811,11 @@ branch: fix/BK40-BK41-seal-and-altitude (shared with BK41: one pull request, one
 ## BK41: the altitude trigger counts an architect run in fast mode, and an architect option must be one
 
 id: BK41
-need: decision.sh's altitude trigger counts an architect run recorded for the work order in fast mode, and refuses an --architect-option that does not name an architect check.
+need: decision.sh's altitude trigger counts an architect run recorded for the work order in fast mode.
 evidence: decision.py architect_run dates a work order's opening from its first ops "sealed" event; fast mode writes no seal, so no recorded architect run counts (BK39, 2026-12-15 13:24: "BK39 has no sealed event in the ops ledger, so no recorded run counts yet"; the first project's PM saw the same the same day). --architect-option only has to be one of the --option values, so it can name the fix option itself (the first project's PM did once, by mistake).
 layer: runtime/decision.py (architect_run; the ask's --architect-option check).
 gates: unit, test-moves, suite, home-scan
-expected: (1) a work order opens at its first door event, or its first sealed event when that is earlier; an architect run recorded after that and after the task's latest earlier altitude ask lets the next altitude ask through; (2) a work order with neither has no opening, as now; (3) --architect-option whose text does not contain "architect" is refused, naming the rule; (4) docs/PROJECT-TEAM.md says so; (5) tests for each.
+expected: (1) a work order opens at its first door event, or its first sealed event when that is earlier; an architect run recorded after that and after the task's latest earlier altitude ask lets the next altitude ask through; (2) a work order with neither has no opening, as now; (3) dropped by the owner, 2026-12-15 16:17 (d20261215-942da6): the trigger keeps not judging an option from its words (released test test_only_the_declared_option_counts_whatever_its_words); (4) docs/PROJECT-TEAM.md says so; (5) tests for each.
 mustNotMove: every other trigger (upstream, re-check, step-back, cluster), every other ask check, and every decision row's shape as in 0.18.55.
 decided: owner, 2026-12-15 (the owner's yes 16:03: "start BK40 and the altitude trigger together").
 serves: every altitude ask in fast mode in the 2 projects using bakehouse (2 seen on 2026-12-15, 1 each), which today cannot be passed by a real architect run.
