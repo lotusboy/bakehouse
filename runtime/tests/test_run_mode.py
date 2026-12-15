@@ -28,13 +28,13 @@ class ModeProject(rf.Project):
     """A records-mode project (test_run_folders.Project) with a decision ledger and the mode commands."""
 
     def decide(self, did=DID, answer="yes", assumed=False, autonomous=False, mode="fast", approves=True,
-               backfilled=False, later=None, reversed_=False):
+               backfilled=False, later=None, reversed_=False, option=None):
         """An ask of did whose approving option names mode and, unless answer is None, its answer ("yes": that
         option; else the choice as given), in the records worktree's decision ledger. later: a second answer, three
         minutes on; reversed_: a reversed outcome after them."""
         f = self.records / "decisions" / "ledger.jsonl"
         f.parent.mkdir(parents=True, exist_ok=True)
-        opt = f"{mode} mode"
+        opt = option or f"{mode} mode"
         rows = [{"kind": "ask", "id": did, "ts": "2026-12-10T18:13:00+00:00", "category": "process",
                  "question": f"{mode} mode?", "options": [opt, "stay as is"], "recommendation": opt,
                  "confidence": 0.9, "autonomous": autonomous, **({"approves": opt} if approves else {})}]
@@ -180,6 +180,24 @@ class Command(ModeProject):
                 self.assertEqual(rc, 1, out)
                 self.assertIn(f"mode {mode}: dial {dial}", out)
                 self.assertIn("below the stock", out)
+
+    def test_an_approving_option_that_names_another_mode_too_approves_neither(self):  # BK39 fix2 (blind NOTE)
+        self.decide(DID, option="B: stay normal, not fast")
+        for mode in ("fast", "normal"):
+            with self.subTest(mode=mode):
+                rc, out = self.mode("set", mode, "--decision", DID)
+                self.assertEqual(rc, 1, out)
+                self.assertIn("names more than one mode", out)
+        self.assertFalse(self.modes_dir().exists())
+
+    def test_a_projects_profile_cannot_lower_normal_by_reordering_a_dials_levels(self):  # BK39 fix2 (blind F1)
+        self.own_profile({"dials": {"predictions": {"levels": ["sealed", "shadow", "off"]}},
+                          "modes": {"normal": {"levels": {"predictions": "off"}},
+                                    "full": {"levels": {"predictions": "off"}}}})
+        self.decide(DID, mode="normal")
+        rc, out = self.mode("set", "normal", "--decision", DID)
+        self.assertEqual(rc, 1, out)
+        self.assertIn("mode normal: dial predictions is off, below the stock profile's sealed", out)
 
     def test_set_needs_a_decision(self):  # carried: test_set_needs_decision_and_why (--why is optional here)
         rc, out = self.mode("set", "fast")
