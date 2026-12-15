@@ -150,10 +150,16 @@ machines then never write the same file, so a plain `git pull` merges their reco
      id when it is unset. A refused migration changes nothing, the writer id included.
    - From then on the five legacy files are frozen: no tool appends to them again.
    - It is refused when the records worktree has uncommitted changes to tracked files. The ops ledger
-     is often one of them, because only the seal anchors and closes commit it. Commit it by
-     path first, then run the migration again.
+     is often one of them, because only the seal anchors and closes commit it.
+   - The refusal names how to commit each file. The ops ledger goes through `bakehouse record ops`.
+     The other legacy ledgers go through `bakehouse record ledgers`. Any other file gets a git line,
+     and that line never lists the ops ledger.
+   - A sealed, revised or retired line that no commit holds goes into git only through a seal's
+     anchor, with its Sealed-line trailer. So `bakehouse record ops` refuses such a line: seal again,
+     then run the migration again.
    - It is also refused when a legacy file exists but git does not hold it (untracked). Such a file
-     would be frozen on this machine only, and every other clone would then refuse. Commit it first.
+     would be frozen on this machine only, and every other clone would then refuse. Commit it first,
+     as the refusal names.
    - A second run changes nothing and says so.
    - Order: every machine moves to bakehouse 0.8.0 first (limit 2, below). Then one person migrates
      and pushes the records branch. Each other machine pulls it and runs `bakehouse setup` in its main
