@@ -597,12 +597,13 @@ id: BK35
 need: the records migration's hand step (bakehouse setup, when the records worktree has uncommitted tracked files) never has the owner commit an ops ledger file that holds a sealed, revised or retired line HEAD's file does not hold, so no such line reaches HEAD without its Sealed-line trailer.
 evidence: BK33's first review, F3 (P2, 2026-12-13, runs/2026-12-13-BK33-step1-review/findings.md): runtime/bakehouse_setup.py:510 prints `git add -- <file> && git commit -- <file>` for every dirty tracked file; in records format 1 that can be ops/events.jsonl holding a failed anchor's line, which then enters HEAD with no trailer, and loose_sealed never sees it again. Read, not run. Reach: 0 known.
 layer: runtime/bakehouse_setup.py (the printed advice); the rule is owned by ops_ledger.anchor and loose_sealed (BK33).
-gates: to be set when the work order is written in full.
-expected: to be set with the owner.
-mustNotMove: to be set with the owner.
-decided: owner, 2026-12-13 (d20261213-0a682b).
+gates: unit, test-moves, suite, home-scan
+expected: (1) when the dirty tracked files (bakehouse_setup.py, about :507-512) or the untracked legacy ledgers (about :514-520) include the ops ledger, the refusal names `bakehouse record ops` for it, and says a sealed line no commit holds goes in only through a seal's anchor. (2) other ledger files point to `bakehouse record ledgers`; any other file keeps the git line, and that line never lists the ops ledger. (3) a test: a format-1 records worktree whose ops file holds a sealed line HEAD lacks; migration refuses and names the command; following the advice puts no sealed line into HEAD without its trailer. A new test file is joined to the mutation routes (.team/binding.json).
+mustNotMove: every test_writer_files key; migration's exit codes and "nothing changed"; ops_ledger; bakehouse_record.
+decided: owner, 2026-12-13 (d20261213-0a682b); fields written from the architect's look, the owner's yes 2026-12-15 22:21 (d20261215-3ac3e9).
 serves: every project that migrates its records to format 2 while a seal's anchor has failed (0 known).
 ground: "runtime/bakehouse_setup.py" "runtime/tests/"
+branch: fix/BK30-BK31-BK35-batch (shared by BK30, BK31 and BK35, with BACKLOG item 33 as a docs commit: one pull request, one release; the owner's yes, 2026-12-15 22:21, d20261215-3ac3e9)
 
 ## BK34: a release is published by the owner's merge of its release pull request
 
@@ -639,26 +640,28 @@ id: BK30
 need: `spend.sh orders` counts a fix round the PM opened itself, keeps rows the harness did not measure out of its totals or marks them, and refuses a --since that is not YYYY-MM-DD.
 evidence: BK28's first blind review, F6 (2026-12-13): an autonomous ask's fixRound is ignored; an estimate row of 500 shows as "engineer 1 (500)"; `--since 2026-12-2` printed "no work order ... since 2026-12-2" (`report --since` has the same flaw).
 layer: runtime/spend.py
-gates: to be set when the work order is written in full.
-expected: to be set with the owner.
-mustNotMove: to be set with the owner.
-decided: owner, 2026-12-13 (d20261213-3a3227).
+gates: unit, test-moves, suite, home-scan
+expected: (1) an order's fixRound is the highest across all its asks, autonomous ones included; `asks` still counts the owner's asks only. (2) a row whose source is not harness adds nothing to `tokens` or `kinds`; when an order has at least one such row it gains `notMeasured: {agents, tokens}` in JSON and "; N not measured (T)" in text. (3) `orders --since` and `report --since` take only a real YYYY-MM-DD date (a pattern and date.fromisoformat, as an argparse type like tokens_arg); anything else exits 2 with a usage message naming the form. The released keys of runtime/tests/test_spend_orders.py that pin fix round 3 while their fixture holds an autonomous ask of fix round 9 (about :52-58 and :70-74) are edited to 9 (the owner's yes, d20261215-3ac3e9).
+mustNotMove: `report --json` keys (test_spend_orders test_report_json_keeps_its_keys, test_start_up); the asks count; the order sorting; `--since` on valid dates; spend_by_kind; status, record, wave and headroom.
+decided: owner, 2026-12-13 (d20261213-3a3227); fields written from the architect's look, the owner's yes 2026-12-15 22:21 (d20261215-3ac3e9).
 serves: the before-and-after figures of spend.sh orders, for bakehouse's own work orders.
 ground: "runtime/spend.py" "runtime/tests/"
+branch: fix/BK30-BK31-BK35-batch (shared by BK30, BK31 and BK35, with BACKLOG item 33 as a docs commit: one pull request, one release; the owner's yes, 2026-12-15 22:21, d20261215-3ac3e9)
 
 ## BK31: a round the PM builds itself runs the checks an engineer's dispatch runs
 
 id: BK31
 need: when the PM builds a fast, small change itself, the three checks the agent-roles hook makes at an engineer's dispatch (a door event, a missing prediction, an unsealed moves file) still run, or the PM skill names them as the PM's own job on that path.
 evidence: BK28's first blind review, observation 2 (2026-12-13): commands/change.md lets the PM build a fast, small change; the three checks fire only on an engineer dispatch; close's own refusals still apply.
-layer: to be found by a look-around: the agent-roles hook, or the PM skill's build rule.
-gates: to be set after the look-around.
-expected: to be set after the look-around, with the owner.
-mustNotMove: to be set after the look-around, with the owner.
-decided: owner, 2026-12-13 (d20261213-3a3227).
+layer: commands/change.md (step 6's PM path), skills/pm/SKILL.md, and runtime/bakehouse_door.py. Not runtime/agent-roles.py: it runs only on Agent calls (hooks/hooks.json), so it never sees a PM-built round (the architect's look, 2026-12-15; the owner's yes 22:21, d20261215-3ac3e9).
+gates: unit, suite, home-scan
+expected: (1) change.md step 6 and the PM skill say a PM-built round's first action is `bakehouse door --task {id}`, and a route other than fast means the PM does not build. (2) with predictions on, the prediction is committed and sealed before the first code edit. (3) `bakehouse door --task {id}` names, in its printout and its event's note, any commit naming the id that is on the branch and not on the default branch ("built before the door"); it refuses nothing. (4) runtime/rules.json gains or updates the entries for the new sentences (test_rules_register).
+mustNotMove: every refusal in runtime/agent-roles.py; the door's routes, reasons and settings; close.
+decided: owner, 2026-12-13 (d20261213-3a3227); layer and fields from the architect's look, the owner's yes 2026-12-15 22:21 (d20261215-3ac3e9).
 serves: every change the PM builds itself under the F17 trial, in bakehouse.
 ground: "runtime/agent-roles.py" "skills/pm/SKILL.md" "commands/change.md"
-route: look-around first.
+route: look-around first. Done: one architect look across BK30, BK31 and BK35 (2026-12-15, d20261215-e61d45); its layer adds runtime/bakehouse_door.py.
+branch: fix/BK30-BK31-BK35-batch (shared by BK30, BK31 and BK35, with BACKLOG item 33 as a docs commit: one pull request, one release; the owner's yes, 2026-12-15 22:21, d20261215-3ac3e9)
 
 ## BK32: the PM's remaining hand records commits become commands; briefs are checked at dispatch; prompts point to their tools
 
