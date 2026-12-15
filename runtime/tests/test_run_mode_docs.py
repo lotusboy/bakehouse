@@ -24,6 +24,15 @@ class Docs(unittest.TestCase):
                 self.assertIn("no mode lowers the floor", text.lower())
                 self.assertIn(", ".join(run_mode.FLOOR), text)
 
+    def test_no_doc_gives_the_prediction_rule_with_no_mode_exception(self):  # BK39 review F6
+        team = " ".join((ROOT / "docs/PROJECT-TEAM.md").read_text().split())
+        self.assertNotIn("the prediction and its seal, and the close checks are never dropped. ", team)
+        self.assertIn("approving option names the mode", team)
+        change = (ROOT / "commands/change.md").read_text()
+        gate = change[change.index("Gate (predicted moves): every gate in"):]
+        gate = " ".join(gate[:gate.index("Before your first edit")].split())
+        self.assertIn("predictions off", gate)
+
 
 if __name__ == "__main__":
     unittest.main()
