@@ -1943,7 +1943,7 @@ change every file; a revert counts for the work order it names.
 
 **The running mode** (BK39, `bakehouse mode`, runtime/run_mode.py) is per project, not per work order: the owner sets
 it with a decision (`bakehouse mode set <fast|normal|full> --decision <id>`, refused unless the decision was asked
-with `--approves`, its approving option names the mode, and the owner's latest answer chose it, not reversed;
+with `--approves`, its approving option names the mode and no other, and the owner's latest answer chose it, not reversed;
 checked again on every read), and it lives in the records worktree's `modes/`. A gate is lowered only through it, by the owner, recorded;
 lowering one by editing gate code stays forbidden. Under a mode with predictions off, close passes a record with no
 prediction and records the skip in its work-order-closed event, close --merged compares the files that event hashed,

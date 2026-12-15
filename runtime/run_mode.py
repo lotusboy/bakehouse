@@ -31,7 +31,7 @@ Constraints (each is why a line is where it is):
   1. The decision is checked on every read, not only by `set`: a current.json written by hand, or one whose decision
      does not approve its mode, lowers no gate (owner's ruling: a gate is lowered only by the owner, recorded).
      "Approves" is predict-gate's decision_refusal, the one rule for "the owner approved this" (BK39 review F1),
-     plus: asked with --approves, that option naming the mode, and not reversed.
+     plus: asked with --approves, that option naming the mode and no other mode, and not reversed.
   5. A project's profile may make fast lower, never normal or full below the stock profile (BK39 review F3): the
      owner who chose "normal" chose the stock's normal.
   2. Only predictions "off" changes a bakehouse step; every other dial is printed (show, session start) for the PM and
@@ -130,11 +130,12 @@ def validate(p) -> list:
 
 def below_stock(stock, p) -> list:
     """Each dial normal or full sets below the stock profile's level for it, as sentences (constraint 5). A level is
-    below when it comes earlier in the dial's levels (low to high), or is not one of them."""
+    below when it comes earlier in the stock dial's levels (low to high), or is not one of them: the order is the
+    stock's, so a project that reorders a dial's levels lowers nothing (BK39 fix2, the owner's blind review F1)."""
     bad = []
     for m in ("normal", "full"):
         for d, want in stock["modes"][m]["levels"].items():
-            lv, got = p["dials"][d]["levels"], p["modes"][m]["levels"].get(d)
+            lv, got = stock["dials"][d]["levels"], p["modes"][m]["levels"].get(d)
             if want not in lv or got not in lv or lv.index(got) < lv.index(want):
                 bad.append(f"mode {m}: dial {d} is {got}, below the stock profile's {want}; a project's profile may "
                            "lower fast only")
@@ -177,7 +178,7 @@ def gate():
 
 def owner_answer(project, did, mode) -> str | None:
     """Why decision did does not approve running mode `mode`, or None when it does (constraint 1): in the decision
-    ledger, not decided autonomously, asked with --approves and that option naming the mode, predict-gate's
+    ledger, not decided autonomously, asked with --approves and that option naming the mode and no other, predict-gate's
     decision_refusal passes (the latest answer chose the approving option; not assumed, not backfilled), and its
     latest outcome is not reversed."""
     import decision
@@ -194,8 +195,12 @@ def owner_answer(project, did, mode) -> str | None:
     if not ask.get("approves"):
         return (f"decision {did} was asked without --approves; a mode needs a decision asked with --approves <the "
                 f"option that sets {mode}>")
-    if not re.search(rf"\b{re.escape(mode)}\b", decision.norm(ask["approves"])):
+    named = [m for m in MODES if re.search(rf"\b{m}\b", decision.norm(ask["approves"]))]
+    if mode not in named:
         return f"decision {did}: its approving option {ask['approves']!r} does not name the mode {mode}"
+    if len(named) > 1:  # "stay normal, not fast" approves neither (BK39 fix2, the owner's blind review NOTE)
+        return (f"decision {did}: its approving option {ask['approves']!r} names more than one mode "
+                f"({', '.join(named)}); a mode needs an option that names it alone")
     why = gate().decision_refusal(decided, did, ask.get("task"), None, before="now")
     if why:
         return why
