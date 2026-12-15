@@ -702,6 +702,7 @@ mustNotMove: every other part of the brief check (placeholders, home paths, vers
 decided: owner, 2026-12-14 (d20261214-25ec22); written in full 2026-12-15, built by the PM with one reviewer agent (the owner's yes, 2026-12-15 09:51).
 serves: every dispatch from a project whose briefs word the must-not line another way (one known project, every dispatch).
 ground: "runtime/agent-roles.py" "runtime/tests/"
+route: fast, the owner's override of the door (d20261215-a63913): bakehouse door --task BK36, 2026-12-15, gave look-around (BK37 reached fix round 2 in runtime/tests/, the folder BK36's ground names); BK36 changes one pattern and one test file BK37 did not touch. The PM built before running the door.
 mode: fast, bakehouse's profile (d20261210-bbda92).
 branch: fix/BK36-BK38-small-fixes (shared with BK38: one pull request, one release; the owner's yes, 2026-12-15 09:51)
 BASE: 7f6de25
