@@ -778,6 +778,7 @@ mustNotMove: with no mode set, or with predictions on, every close refusal, ever
 decided: owner, 2026-12-15 (the review d20261215-7e18dc; option C over D d20261215-2fcb66, after the first project's PM's reply).
 serves: every fast-mode work order in bakehouse (11 in 5 days, each needing the owner's close override) and in the first project; it retires the first project's mode guard, its modes.py and its seal block, and the machine tool's hand-kept log.
 ground: "runtime/run_mode.py" "runtime/predict-gate.py" "runtime/agent-roles.py" "runtime/records-check.py" "runtime/bakehouse_door.py" "runtime/session-start.py" "bin/bakehouse" "skills/pm/SKILL.md" "commands/change.md" "docs/PROJECT-TEAM.md" "docs/PREDICT-GATE.md" "runtime/tests/"
+route: look-around (bakehouse door --task BK39, 2026-12-15: BK36 and BK37 reached fix round 2 in these paths). The architect look came first: the running-modes review, 2026-12-15 (d20261215-7e18dc; 92,160 tokens), whose option C this work order is.
 mode: fast, bakehouse's profile (d20261210-bbda92).
 reference: the machine tool (~/.local/state/bakehouse/exchange/tools/modes.py, 10 Dec) and the first project's two shared patches (the PM's private notes); neither is copied into this repository as is.
 branch: fix/BK39-native-running-modes
