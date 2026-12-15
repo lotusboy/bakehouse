@@ -110,6 +110,18 @@ changes neither the route printed nor the exit code: one stderr line says why an
 note shell-quoted, that records it by hand. JSON's "recorded" says whether it was written (false when nothing was to
 be recorded).
 
+Built before the door (BK31): with --task and without --as-of, the door names the work order's commits that were built
+before its first door event, so a round the PM built itself before running the door is seen. A commit counts when its
+subject's first tracker id is the work order (locator.names_wo, the rule close gives a commit to a work order by), it
+is on HEAD and not on the default branch (locator.base_branch in this checkout: mainFollows, else main, else master),
+it is not a merge, it changes a file other than the tracker file (binding tracker.file: the PM's job-lines commit is
+not a build), and its committer time is before the work order's first door event (every one when it has none). The
+text gains a line after the route's, `door: built before the door: <n> commit(s) naming <id> on this branch and not
+on <branch>: <commit> <subject>; ...`, and the event's note ends `; built before the door: <commit>, ...` (at most 5,
+then "and <n> more"), inside the cut, before the running mode. It refuses nothing: the route and the exit code are as
+without it. JSON keeps its keys (a released test pins them), so with --json only the note says it. No default branch,
+or git cannot read the commits: nothing is named.
+
 Exit codes as `bakehouse ground`: 0; 1 the ops ledger is broken (the rest is printed) or git failed; 2 bad usage, a
 binding without tracker.id or code roots, or a door setting that is not a whole number; 3 no team here; 4 setup
 needed.
@@ -442,12 +454,13 @@ def mode_named(project):
     return run_mode.named(m) if m else ("not in force" if why else None)
 
 
-def with_mode(note, mode):
+def with_mode(note, mode, built=""):
     """The door event's note, cut to gate_event.NOTE_CHARS; with a mode, "; running mode <mode>" ends it, inside the cut,
-    so a long note never loses it. No mode: the note as 0.18.54 wrote it."""
-    if not mode:
+    so a long note never loses it. built (BK31: "; built before the door: ...") goes before the mode, inside the cut
+    too. No mode and nothing built: the note as 0.18.54 wrote it."""
+    if not mode and not built:
         return note[:gate_event.NOTE_CHARS]
-    tail = f"; running mode {mode}"
+    tail = built + (f"; running mode {mode}" if mode else "")
     return note[:gate_event.NOTE_CHARS - len(tail)] + tail
 
 
@@ -468,6 +481,43 @@ def latest_route(project, wo):
     except (OSError, ValueError):
         return None
     return best[1] if best else None
+
+
+def first_door(project, wo):
+    """The time (seconds) of the work order's first door event in the ops ledger, or None: no door event with a time,
+    or a ledger that cannot be read. As latest_route reads the events."""
+    first = None
+    try:
+        for f in project.read_files("ops_ledger"):
+            for e in bakehouse_status.ops_rows(f):
+                if isinstance(e, dict) and e.get("kind") == "door" and isinstance(e.get("task"), str) \
+                        and e["task"].lower() == wo.lower() and decision.when(e.get("ts")) is not None:
+                    t = decision.when(e.get("ts")).timestamp()
+                    first = t if first is None else min(first, t)
+    except (OSError, ValueError):
+        return None
+    return first
+
+
+def built_before(project, binding, wo):
+    """(the default branch, [(commit, subject)] newest first) of the work order's commits built before its first door
+    event (the docstring's "Built before the door", BK31); (None, []) when there is no default branch. Reads only."""
+    try:
+        follows = locator.main_follows(binding)
+    except locator.BadMainFollows:
+        follows = None
+    base = locator.base_branch(project.root, follows)
+    if base is None:
+        return None, []
+    tracker = binding.get("tracker") if isinstance(binding.get("tracker"), dict) else {}
+    paths = [":(top)"] + ([f":(top,exclude,literal){tracker['file']}"] if isinstance(tracker.get("file"), str)
+                          and tracker["file"] else [])
+    out = locator._git(project.root, "log", "--no-merges", "--format=%h%x09%ct%x09%s", "HEAD", f"^refs/heads/{base}",
+                       "--", *paths)
+    first = first_door(project, wo)
+    rows = [x.split("\t", 2) for x in (out or "").splitlines() if x.count("\t") >= 2]
+    return base, [(h, subject) for h, ct, subject in rows if locator.names_wo(subject, wo, tracker.get("id"))
+                  and ct.isdigit() and (first is None or int(ct) < first)]
 
 
 def said(r, days, uncounted=(), since=None) -> str:
@@ -598,7 +648,10 @@ def main(argv, root) -> int:
     kept = last if last is not None and RANK[last] > RANK[way] else None  # never recorded lower than it started
     keeps = f"kept {kept}: the door now gives {way}; a work order keeps the route it started with" if kept else None
     logged = kept or way
-    note = with_mode(f"{keeps}; {text}" if kept else text, mode_named(project) if to_record else None)
+    base, built = built_before(project, binding, a.leave_out) if a.leave_out and until is None else (None, [])
+    hashes = ", ".join(h for h, _ in built[:5]) + (f" and {len(built) - 5} more" if len(built) > 5 else "")
+    note = with_mode(f"{keeps}; {text}" if kept else text, mode_named(project) if to_record else None,
+                     f"; built before the door: {hashes}" if built else "")
     unrecorded = record(project.root, a.leave_out, logged, note) if to_record and a.json else None
     out = {"format": 1, "team": True, "project": str(project.root), "route": way, "reasons": reasons,
            "settings": cfg, "asOf": a.as_of, "task": a.leave_out, "bindingDrift": drift,
@@ -607,6 +660,9 @@ def main(argv, root) -> int:
     print(json.dumps(out, indent=2) if a.json else f"door: {way}: " + text)
     if keeps and not a.json:
         print(f"door: {keeps}")
+    if built and not a.json:  # BK31: named, never refused
+        print(f"door: built before the door: {len(built)} commit{'s' if len(built) != 1 else ''} naming {a.leave_out} "
+              f"on this branch and not on {base}: " + "; ".join(f"{h} {subject}" for h, subject in built))
     if drift["keys"] and not a.json:
         print(f"door: warning: the binding here differs from main's ({drift['against']['clone']} "
               f"{drift['against']['branch']}) in: {', '.join(drift['keys'])}")
