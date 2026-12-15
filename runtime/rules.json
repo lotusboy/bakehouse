@@ -2144,6 +2144,16 @@
    "note": "BK29 (d20261213-3a3227): bakehouse record ledgers (runtime/bakehouse_record.py) commits the fixed list only"
   },
   {
+   "id": "pm-39",
+   "file": "skills/pm/SKILL.md",
+   "sentences": [
+    "On a round the PM builds itself, the dispatch checks are the PM's own job: its first action is always `bakehouse door --task <id>`, it never builds a route other than fast, and with predictions on it seals the prediction before its first code edit (commands/change.md, step 6)."
+   ],
+   "enforcer": "prompt",
+   "proof": "prompt only: no tool, hook or review brief checks it",
+   "note": "BK31 (d20261215-3ac3e9): the role hook runs only on Agent calls, so a PM-built round's checks are the PM's own; `bakehouse door --task <id>` names commits built before the door (test_door_built_before) but refuses nothing"
+  },
+  {
    "id": "bakehouse-change-85",
    "file": "commands/change.md",
    "sentences": [
@@ -2170,6 +2180,36 @@
    "enforcer": "prompt",
    "proof": "prompt only: no tool, hook or review brief checks it",
    "note": "BK28 (d20261212-10c0f7): the PM may build a fast, small change itself; the reviewer stays"
+  },
+  {
+   "id": "bakehouse-change-88",
+   "file": "commands/change.md",
+   "sentences": [
+    "The PM's first action on its own round is always `bakehouse door --task {id}`, before any code edit."
+   ],
+   "enforcer": "prompt",
+   "proof": "prompt only: no tool, hook or review brief checks it",
+   "note": "BK31 (d20261215-3ac3e9): the role hook runs only on Agent calls, so a PM-built round's checks are the PM's own; `bakehouse door --task {id}` names commits built before the door (test_door_built_before) but refuses nothing"
+  },
+  {
+   "id": "bakehouse-change-89",
+   "file": "commands/change.md",
+   "sentences": [
+    "The PM never builds a round whose route is normal or look-around (the work order's latest door event, a `door: kept` line included): an engineer builds it."
+   ],
+   "enforcer": "prompt",
+   "proof": "prompt only: no tool, hook or review brief checks it",
+   "note": "BK31 (d20261215-3ac3e9): a PM-built round runs the checks an engineer's dispatch runs"
+  },
+  {
+   "id": "bakehouse-change-90",
+   "file": "commands/change.md",
+   "sentences": [
+    "With predictions on (`bakehouse mode show`), the PM always commits the prediction and seals it before its first code edit, as the [engineer brief](#engineer-brief)'s Gate line writes; each moves file it commits later is sealed at that commit too (\"Seals\", below)."
+   ],
+   "enforcer": "prompt",
+   "proof": "prompt only: no tool, hook or review brief checks it",
+   "note": "BK31 (d20261215-3ac3e9): a PM-built round runs the checks an engineer's dispatch runs"
   }
  ],
  "notRules": [
