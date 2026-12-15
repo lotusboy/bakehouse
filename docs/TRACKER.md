@@ -748,6 +748,7 @@ mustNotMove: run-tests.sh with no -j (one file at a time, its output as it runs)
 decided: the PM logged it as a defect, 2026-12-15; the owner's yes to work it, 2026-12-15 09:51 (d20261215-d293dd), and to find its cause on Linux CI first, 10:28 (d20261215-9d8d44).
 serves: every CI run of bakehouse's own suite (one spurious failure seen in about 20 runs).
 ground: "tools/run-tests.sh" "runtime/tests/test_run_tests_parallel.py"
+route: fast, the owner's override of the door (d20261215-6b4718): bakehouse door --task BK38, 2026-12-15, gave look-around (BK32 reached fix round 2 in tools/run-tests.sh). The PM built before running the door.
 mode: fast, bakehouse's profile (d20261210-bbda92).
 branch: fix/BK36-BK38-small-fixes (shared with BK36: one pull request, one release; the owner's yes, 2026-12-15 09:51)
 BASE: 7f6de25
