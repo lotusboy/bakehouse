@@ -61,6 +61,10 @@ Three entry points, all wired by the plugin's hooks:
         move, or declares "noMoves": true (accepted while its round has no measured file yet, and beside
         its measured pair when that pair moved 0 keys). Every
         stop of that agent type logs whether line 1 ends with the marker (PROMPT-SOURCE).
+        Running mode (BK39, mode_off): when the project's running mode in force (runtime/run_mode.py, the owner's
+        answered decision) turns predictions off, the marked dispatch gets no prediction rule and no marker (a note
+        says why), and the stop runs no prediction check: the engineer is given one rule. A mode that cannot be
+        read, or is not in force, changes nothing.
   --check-new                 (SessionStart) print agents installed since the last check, once. It judges
                               the folder locator.hook_folder names ($CLAUDE_PROJECT_DIR, else the hook input's
                               cwd, else the process cwd).
@@ -920,7 +924,10 @@ def pre_tool_use(d):
             ti["prompt"] = (ti.get("prompt") or "") + f"\n\n{MARKER}\n{extra}"
             notes.append("prompt_append added")
 
-    if mark and PREDICTION_MARKER not in (ti.get("prompt") or ""):
+    off = mode_off(cwd) if mark else None  # the running mode turns predictions off: no prediction rule (BK39)
+    if off:
+        notes.append(f"prediction-record rule not added: predictions off by the running mode {off}")
+    if mark and not off and PREDICTION_MARKER not in (ti.get("prompt") or ""):
         reviews = dispatch_runs_text(binding, cwd)
         where = f"your record folder {decided[3]}/" if decided else f"the record folder your brief names under {reviews}"
         # the marker is the prompt's own final line: the stop check reads it there and nowhere else
@@ -1125,6 +1132,10 @@ def prediction_stop(d):
             log(f"PREDICTION check not run for {agent}: " + ("dispatched as a job that is not a change job"
                 if job is False else "a built-in agent, unmarked"))
         return None
+    off = mode_off(line[4], named=True) if kind == "repo" and line[4] else mode_off(cwd)
+    if off:  # the running mode turns predictions off: no prediction is asked, so none is checked (BK39)
+        log(f"PREDICTION check not run for {agent}: predictions off by the running mode {off}")
+        return with_note(None, note)
     mode, why = runs_mode(binding)
     if mode == "tree":
         reviews, why = reviews_folder(binding, cwd)
@@ -1227,6 +1238,25 @@ def prediction_stop(d):
                                        f"stop check accepts: {what}. It was let stop this time; "
                                        "`predict-gate.sh close` is the hard gate, and checks the round's prediction "
                                        "again."}, note)
+
+
+def mode_off(path, named=False):
+    """The running mode and its decision, as a note names them (runtime/run_mode.py), when the mode in force in path's
+    project turns predictions off; else None. Read after binding_at(path, named), whose binding file names the team
+    folder. Fails closed: a mode that cannot be read, or one not in force, is None, so the prediction rule and its stop
+    check stand."""
+    try:
+        import run_mode
+        rec, bfile = records_of(path, named), binding_path(path, named)
+        if not rec or not bfile:
+            return None
+        off, why = run_mode.predictions_off(locator.Project(Path(path), Path(bfile).parent, rec))
+        if why:
+            log(f"MODE not in force for {path}: {why}")
+        return run_mode.named(off) if off else None
+    except Exception as e:  # noqa: BLE001 - fail closed, as the docstring says
+        log(f"WARN running mode not read for {path}: {e!r}")
+        return None
 
 
 def misnamed_findings(rname, get_binding, prompt) -> list:
