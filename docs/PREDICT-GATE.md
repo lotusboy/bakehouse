@@ -226,6 +226,13 @@ Bad input (exit 2):
 
 The written file passes `predict-gate.sh check` against the same pair.
 
+**The running mode** (BK39, `bakehouse mode`, runtime/run_mode.py). A gate is lowered only through the project's
+running mode, which the owner sets with a decision and bakehouse records; no mode lowers the floor (the door, the decision ledger, spend waves, stop lines, a reviewer before merge, the whole suite at merge, no push). Under a mode in force whose
+predictions dial is off, close does not refuse a record folder for holding no prediction: the work-order-closed event
+records the skip (it starts "predictions off by the running mode <mode> (decision <id>)") with the sha256 of each
+top-level file of that folder, and close --merged compares those. Every other refusal stands. With no mode set,
+predictions on, or a mode not in force (close notes why), close is as before.
+
 **Closing a work order.** `predict-gate.sh close <work-order> [--repo DIR] [--binding FILE]`, run
 from the repository, is the gate a team job's close step runs (`/bakehouse:change`, step 9). It is the
 hard gate: the role hook's stop check (below) can miss a dispatch, close cannot be skipped.

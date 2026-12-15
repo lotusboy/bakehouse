@@ -305,8 +305,10 @@ Find where this work order stands before doing anything else. Run `git fetch` fi
      the prediction (step 6.2). The review is the fast form (the [reviewer brief](#reviewer-brief)).
    - **normal**: the owner's go here covers the engineer's and the reviewer's spend (steps 6.1 and 7).
      The prediction is its own ask (step 6.2).
-   - On every route, the merge (step 9) stays an ask. The review, the prediction and its seal, and the close
-     checks run on every route.
+   - On every route, the merge (step 9) stays an ask. The review and the close checks run on every route; the
+     prediction and its seal run on every route unless the running mode turns predictions off (`bakehouse
+     mode show`). A gate is lowered only through that mode, which the owner sets with a decision and
+     bakehouse records; no mode lowers the floor (the door, the decision ledger, spend waves, stop lines, a reviewer before merge, the whole suite at merge, no push).
 4. **A dry run stops here** and fills the briefs.
 
 ### 5. The branch (PM)
@@ -669,6 +671,9 @@ Record folder: [tree mode: {root}/ + binding.reviews + binding.reviewName; recor
 Record commits: [tree mode: "commit record files with git, by path"; records mode: "commit record files with `bakehouse record commit <the record folder> -m <message>`, the trailers (Prediction-approved, Co-Authored-By) together in the last -m, each on its own line"]
 Gate (predicted moves): every gate in [binding.gates.predictedMoves.gates, resolved: each gate's id,
 command, pass and when]. The gates that prove the need: [work order: gates].
+  [running mode: when `bakehouse mode show` says predictions off, put this line in place of the rest of this
+  Gate block: "Predictions are off by the running mode <mode> (decision <id>): write no prediction and seal
+  nothing; run the tests you touch; close records the skip." Otherwise drop this line and keep the block].
   Before your first edit, write the prediction (shadow run with calls per site and the unreached
   sites; static scan of every stated value, data rows included) to the record folder as
   [the file name in binding.gates.predictedMoves.prediction]: every expected move with its case and its value before

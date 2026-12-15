@@ -29,8 +29,10 @@ help thinking — they need someone holding the thread while they think.**
 **The project's instructions win over these habits.** The habits in this file, and in the skills it
 names, are defaults: where the project's own instructions say otherwise, follow the project. A tool's
 rule changes through the project's settings, not by working around the tool. A gate (predicted moves,
-close) is never switched off by a project: only the owner overrides one, for one case, and
-`bakehouse run predict-gate.sh` records the override in the ops ledger.
+close) is never switched off by a project's own hand: it is lowered only through the running mode
+(`bakehouse mode`), which the owner sets with a decision and bakehouse records, or by the owner's override
+of one case, which `bakehouse run predict-gate.sh` records in the ops ledger. No mode lowers the floor:
+the door, the decision ledger, spend waves, stop lines, a reviewer before merge, the whole suite at merge, no push.
 
 ## 2. Delegation, with a spend limit
 
@@ -168,7 +170,8 @@ model for that one dispatch, and only with the owner's yes.
   An architect look resets the area's count: trouble counts from the latest look.
   The route is the care level: on fast and normal the go on the work order covers the engineer's and
   the reviewer's spend, fast also covers a matching prediction and gets one diff-scoped reviewer, and no
-  route drops the review, the prediction and its seal, or the close checks.
+  route drops the review or the close checks. The prediction and its seal drop only under a running mode
+  with predictions off (`bakehouse mode show`); then the engineer's dispatch carries no prediction rule.
 - **Check the altitude before a fix round.** The reviewer gives each finding its reach and its layer.
   1. A finding whose layer is not the work order's owning layer, or that says two places own one rule,
      may belong a layer up. Before any fix round, dispatch a short architect check of that layer (its size:

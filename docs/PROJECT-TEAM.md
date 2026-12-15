@@ -1941,6 +1941,17 @@ change every file; a revert counts for the work order it names.
 
 ## The door
 
+**The running mode** (BK39, `bakehouse mode`, runtime/run_mode.py) is per project, not per work order: the owner sets
+it with a decision (`bakehouse mode set <fast|normal|full> --decision <id>`, refused unless the decision was asked
+with `--approves`, its approving option names the mode and no other, and the owner's latest answer chose it, not reversed;
+checked again on every read), and it lives in the records worktree's `modes/`. A gate is lowered only through it, by the owner, recorded;
+lowering one by editing gate code stays forbidden. Under a mode with predictions off, close passes a record with no
+prediction and records the skip in its work-order-closed event, close --merged compares the files that event hashed,
+agent-roles gives the engineer no prediction rule, and records-check does not flag that record. No mode lowers the
+floor: the door, the decision ledger, spend waves, stop lines, a reviewer before merge, the whole suite at merge, no push; a profile that makes one a dial is refused. The stock profile is runtime/run-modes.json; a
+project's own, merged over it, is .team/run-modes.json; it may lower fast, never normal or full below the stock. Each door event's note ends with the mode and its decision.
+The door's route (below) and the running mode are separate: a fast route is one work order's care level.
+
 At step 4.3 of the change job the PM runs `bakehouse door --task <id>`, which reads the paths from the work order's own `ground:` line
 (and stops, naming the line, when there is none, so the line is written first). It gives one of
 three routes, and the route is the work order's care level: how much care it gets.
@@ -1993,7 +2004,8 @@ What each level does:
 | Close checks | all kept | all kept | all kept |
 
 Phase 1 is the project's own recipe: the engineer brief carries `Route: {route}`, and bakehouse defines
-neither phase 1. The review, the prediction and its seal, and the close checks are never dropped. The six
+neither phase 1. No route drops the review, the prediction and its seal, or the close checks; only the running
+mode (above) turns predictions off, by the owner's decision, and the review and the close checks stay. The six
 thresholds are under `door` in `runtime/decision-config.json`
 (`days`, `lookVisits`, `lookFindingOrders`, `lookFixRound`, `fastMaxFiles`, `fastMaxVisits`); a project
 overrides any of them in `.team/decision-config.json`, and the door's text names the setting beside each
