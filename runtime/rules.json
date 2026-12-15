@@ -2029,7 +2029,7 @@
    "id": "pm-27",
    "file": "skills/pm/SKILL.md",
    "sentences": [
-    "A gate (predicted moves, close) is never switched off by a project: only the owner overrides one, for one case, and `bakehouse run predict-gate.sh` records the override in the ops ledger."
+    "A gate (predicted moves, close) is never switched off by a project's own hand: it is lowered only through the running mode (`bakehouse mode`), which the owner sets with a decision and bakehouse records, or by the owner's override of one case, which `bakehouse run predict-gate.sh` records in the ops ledger."
    ],
    "enforcer": "code",
    "proof": "test_predict_gate.Ledger.test_override_is_recorded_in_the_ops_ledger",
