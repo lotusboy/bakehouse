@@ -92,6 +92,18 @@ class BriefCheck(ttr.Fixture):
     def test_a_mustnotmove_line_counts_as_a_must_not_line(self):  # fix round 1, mutant M12
         self.quiet("Work order W-1: the need.\nmustNotMove: every key.\n")
 
+    def test_a_must_not_line_worded_as_a_list_of_what_the_agent_must_not_do_counts(self):  # BK36
+        for line in ("No push, merge, agents or AI calls.", "- **No push**, no merge.", "Do not commit.",
+                     "Don't amend main.", "Never push.", "Must not: push", "> no agents, no network"):
+            with self.subTest(line=line):
+                self.quiet(f"Work order W-1: the need.\n{line}\n")
+
+    def test_a_line_that_opens_with_no_but_names_no_action_is_not_a_must_not_line(self):  # BK36
+        for line in ("No changes needed.", "No prediction in fast mode.", "Do not worry about the docs.",
+                     "There is no push step here."):
+            with self.subTest(line=line):
+                self.assertIn("no must-not line", self.note(f"Work order W-1: the need.\n{line}\n"))
+
     def test_a_record_folder_line_alone_marks_a_brief(self):  # fix round 1, mutant M17
         self.assertIn("unfilled {id}", self.note("Record folder: ~/records/runs/x\nFix {id}.\n", st="role:blast-radius"))
 
