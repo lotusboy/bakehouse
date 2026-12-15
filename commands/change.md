@@ -671,6 +671,9 @@ Record folder: [tree mode: {root}/ + binding.reviews + binding.reviewName; recor
 Record commits: [tree mode: "commit record files with git, by path"; records mode: "commit record files with `bakehouse record commit <the record folder> -m <message>`, the trailers (Prediction-approved, Co-Authored-By) together in the last -m, each on its own line"]
 Gate (predicted moves): every gate in [binding.gates.predictedMoves.gates, resolved: each gate's id,
 command, pass and when]. The gates that prove the need: [work order: gates].
+  [running mode: when `bakehouse mode show` says predictions off, put this line in place of the rest of this
+  Gate block: "Predictions are off by the running mode <mode> (decision <id>): write no prediction and seal
+  nothing; run the tests you touch; close records the skip." Otherwise drop this line and keep the block].
   Before your first edit, write the prediction (shadow run with calls per site and the unreached
   sites; static scan of every stated value, data rows included) to the record folder as
   [the file name in binding.gates.predictedMoves.prediction]: every expected move with its case and its value before
