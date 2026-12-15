@@ -22,14 +22,18 @@ Files.
   A modes/profile.json the machine tool wrote is not read.
 
 The one reader is in_force(project). A mode counts only when its current.json reads, the profile passes validate,
-and its decision has the owner's answer in the decision ledger (owner_answer); otherwise it is not in force, and
+and its decision approves that mode (owner_answer); otherwise it is not in force, and
 every gate keeps its own level (it fails closed, never open). predictions_off(project) is what close (predict-gate.py),
 agent-roles and the door's event read; records-check reads the close's own record of the skip (SKIP), not the mode
 now, so a record closed under fast stays judged as closed after the mode changes.
 
 Constraints (each is why a line is where it is):
   1. The decision is checked on every read, not only by `set`: a current.json written by hand, or one whose decision
-     was never answered, lowers no gate (owner's ruling: a gate is lowered only by the owner, recorded).
+     does not approve its mode, lowers no gate (owner's ruling: a gate is lowered only by the owner, recorded).
+     "Approves" is predict-gate's decision_refusal, the one rule for "the owner approved this" (BK39 review F1),
+     plus: asked with --approves, that option naming the mode, and not reversed.
+  5. A project's profile may make fast lower, never normal or full below the stock profile (BK39 review F3): the
+     owner who chose "normal" chose the stock's normal.
   2. Only predictions "off" changes a bakehouse step; every other dial is printed (show, session start) for the PM and
      the engineer, and enforced by the people it names. shortcut: no step reads engineer_tests, whole_suite, reviewer,
      mutants, architect, checkers or trial_cuts; give each a reader when one needs a machine check.
@@ -124,12 +128,25 @@ def validate(p) -> list:
     return bad
 
 
+def below_stock(stock, p) -> list:
+    """Each dial normal or full sets below the stock profile's level for it, as sentences (constraint 5). A level is
+    below when it comes earlier in the dial's levels (low to high), or is not one of them."""
+    bad = []
+    for m in ("normal", "full"):
+        for d, want in stock["modes"][m]["levels"].items():
+            lv, got = p["dials"][d]["levels"], p["modes"][m]["levels"].get(d)
+            if want not in lv or got not in lv or lv.index(got) < lv.index(want):
+                bad.append(f"mode {m}: dial {d} is {got}, below the stock profile's {want}; a project's profile may "
+                           "lower fast only")
+    return bad
+
+
 def load_profile(project) -> dict:
     """The stock profile with the project's .team/run-modes.json merged over it; ProfileError when either cannot be
     read or the result breaks a rule."""
     import decision  # lazy: decision.py is read only when a profile is
     try:
-        p = json.loads(STOCK.read_text(encoding="utf-8"))
+        stock = p = json.loads(STOCK.read_text(encoding="utf-8"))
         own = Path(project.team) / OWN if project is not None else None
         if own is not None and own.exists():
             over = json.loads(own.read_text(encoding="utf-8"))
@@ -138,28 +155,52 @@ def load_profile(project) -> dict:
             p = decision.merge(p, over)
     except (OSError, ValueError) as e:  # json.JSONDecodeError is a ValueError
         raise ProfileError(f"the profile cannot be read: {e}")
-    bad = validate(p)
+    bad = validate(p) or below_stock(stock, p)
     if bad:
         raise ProfileError("the profile is refused: " + "; ".join(bad))
     return p
 
 
-def owner_answer(project, did) -> str | None:
-    """Why decision did is not the owner's answered decision, or None when it is: in the decision ledger, not decided
-    autonomously, and its latest answer (decision.latest_answer, the rule predict-gate and spend read) not assumed."""
+_GATE = None
+
+
+def gate():
+    """predict-gate.py as a module, loaded once (its name has a hyphen), as records-check and agent-roles load it."""
+    global _GATE
+    if _GATE is None:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("predict_gate", HERE / "predict-gate.py")
+        _GATE = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(_GATE)
+    return _GATE
+
+
+def owner_answer(project, did, mode) -> str | None:
+    """Why decision did does not approve running mode `mode`, or None when it does (constraint 1): in the decision
+    ledger, not decided autonomously, asked with --approves and that option naming the mode, predict-gate's
+    decision_refusal passes (the latest answer chose the approving option; not assumed, not backfilled), and its
+    latest outcome is not reversed."""
     import decision
     if not isinstance(did, str) or not did.strip():
         return "no decision id: a mode is the owner's decision; ask it in the decision ledger, then give its id"
-    d = decision.decisions(project)[0].get(did.strip())
+    did = did.strip()
+    decided = decision.decisions(project)[0]
+    d = decided.get(did)
     if not d:
         return f"decision {did} is not in the decision ledger ({project.decisions_ledger})"
-    if d["ask"].get("autonomous"):
+    ask = d["ask"]
+    if ask.get("autonomous"):
         return f"decision {did} was decided autonomously; a mode needs the owner's answer"
-    last = decision.latest_answer(d["answers"])
-    if last is None:
-        return f"decision {did} has no answer yet"
-    if last.get("assumed"):
-        return f"decision {did}: its latest answer is an assumed yes, not the owner's"
+    if not ask.get("approves"):
+        return (f"decision {did} was asked without --approves; a mode needs a decision asked with --approves <the "
+                f"option that sets {mode}>")
+    if not re.search(rf"\b{re.escape(mode)}\b", decision.norm(ask["approves"])):
+        return f"decision {did}: its approving option {ask['approves']!r} does not name the mode {mode}"
+    why = gate().decision_refusal(decided, did, ask.get("task"), None, before="now")
+    if why:
+        return why
+    if decision.reversed_(d):
+        return f"decision {did} was reversed (its latest outcome)"
     return None
 
 
@@ -170,15 +211,16 @@ def current_file(project) -> Path:
 def in_force(project) -> tuple[dict | None, str | None]:
     """(the mode in force, None), or (None, why not), or (None, None) when no mode is set. The mode: its current.json
     fields and "levels", the level per dial. Never raises: a mode that cannot be read is not in force."""
-    f = current_file(project)
+    f = None
     try:
+        f = current_file(project)
         if not f.exists():
             return None, None
         cur = json.loads(f.read_text(encoding="utf-8"))
         if not isinstance(cur, dict) or cur.get("mode") not in MODES:
             return None, f"{f} names no mode of {', '.join(MODES)}"
         p = load_profile(project)
-        why = owner_answer(project, cur.get("decision"))
+        why = owner_answer(project, cur.get("decision"), cur["mode"])
         if why:
             return None, why
     except ProfileError as e:
@@ -226,7 +268,7 @@ def cmd_set(a, project) -> int:
     except ProfileError as e:
         print(f"bakehouse mode: refused: {e}", file=sys.stderr)
         return 1
-    why = owner_answer(project, a.decision)
+    why = owner_answer(project, a.decision, a.mode)
     if why:
         print(f"bakehouse mode: refused: {why}. A mode switch is the owner's decision: ask it in the decision ledger "
               "(decision.sh ask), record the owner's answer, then give its id with --decision <id>.", file=sys.stderr)

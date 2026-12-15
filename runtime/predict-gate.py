@@ -1865,7 +1865,11 @@ def run_close(wo: str, repo_arg: str | None, binding_arg: str | None, merged: bo
                                   capture_output=True, check=True).stdout
 
         preds = sorted(n for n in top_names if PREDICTION_RE.match(n))
-        if not preds and off and top_names:
+        spaced = sorted(n for n in top_names if re.search(r"\s", n))
+        if not preds and off and spaced:  # --merged reads "<path> sha256:" up to the first space (BK39 review F2)
+            refused += [f"{r_folder}: {n}: a space in a record file's name, which close --merged cannot read back; "
+                        "rename it and close again" for n in spaced]
+        elif not preds and off and top_names:
             skipped.append(f"{run_mode.SKIP} {run_mode.named(off)}: {r_folder} holds no prediction, none asked; "
                            + ", ".join(f"{rel(folder / n)} sha256:{sha256(raw(n))}" for n in sorted(top_names)))
         elif not preds:

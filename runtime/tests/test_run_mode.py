@@ -131,7 +131,7 @@ class Profile(unittest.TestCase):
 
 class Command(ModeProject):
     def test_set_refuses_an_id_with_no_owners_answer(self):
-        cases = (("not in the decision ledger", None), ("no answer yet", dict(answer=None)),
+        cases = (("not in the decision ledger", None), ("has no answer", dict(answer=None)),
                  ("decided autonomously", dict(autonomous=True)), ("assumed yes", dict(assumed=True)))
         for i, (why, how) in enumerate(cases):
             with self.subTest(why=why):
