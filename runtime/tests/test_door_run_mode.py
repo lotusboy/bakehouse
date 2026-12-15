@@ -26,9 +26,10 @@ class DoorMode(test_door_record.DoorRecord):
         if answered:
             (rec / "decisions").mkdir(exist_ok=True)
             with (rec / "decisions" / "ledger.jsonl").open("a") as f:
-                f.write(json.dumps({"kind": "ask", "id": DID, "ts": "2026-12-10T18:13:00+00:00", "options": ["a", "b"]})
+                f.write(json.dumps({"kind": "ask", "id": DID, "ts": "2026-12-10T18:13:00+00:00",
+                                    "options": [f"{mode} mode", "b"], "approves": f"{mode} mode"})
                         + "\n" + json.dumps({"kind": "answer", "id": DID, "ts": "2026-12-10T18:17:00+00:00",
-                                             "choice": "a", "agreed": True}) + "\n")
+                                             "choice": f"{mode} mode", "agreed": True}) + "\n")
 
     def test_the_door_event_names_the_mode_and_its_decision(self):
         self.commit("A1: x", "src/a.py")

@@ -58,6 +58,15 @@ class CloseUnderMode(ModeProject):
         env = dict(self.env, PREDICT_GATE_CLOSE_OVERRIDE="x | covers: " + ",".join(ids))
         self.assertEqual(self.gate("close", "W-1", "--merged", env=env)[0], 1)  # still no override for a hash
 
+    def test_under_predictions_off_a_file_name_with_a_space_is_refused_at_close(self):  # BK39 review F2
+        self.set_mode("fast")
+        self.fast_record()
+        self.rcommit("W-1: notes", {"review notes.md": "notes\n"})
+        rc, out = self.gate("close", "W-1")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("review notes.md: a space in a record file's name", out)
+        self.assertEqual(self.closed(), [])
+
     def test_with_no_mode_set_the_refusal_stands(self):
         self.fast_record()
         rc, out = self.gate("close", "W-1")

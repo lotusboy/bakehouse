@@ -26,9 +26,10 @@ class PredictionsOff(tr.TestPredictionStop):
         if answered:
             f = self.records / "decisions" / "ledger.jsonl"
             f.parent.mkdir(parents=True, exist_ok=True)
-            f.write_text(json.dumps({"kind": "ask", "id": DID, "ts": "2026-12-10T18:13:00+00:00", "options": ["a", "b"]})
+            f.write_text(json.dumps({"kind": "ask", "id": DID, "ts": "2026-12-10T18:13:00+00:00",
+                                    "options": [f"{mode} mode", "b"], "approves": f"{mode} mode"})
                          + "\n" + json.dumps({"kind": "answer", "id": DID, "ts": "2026-12-10T18:17:00+00:00",
-                                              "choice": "a", "agreed": True}) + "\n")
+                                              "choice": f"{mode} mode", "agreed": True}) + "\n")
 
     def sent(self, st="role:change:engineer"):
         out = self.dispatch_brief(st)

@@ -27,16 +27,27 @@ def profile():
 class ModeProject(rf.Project):
     """A records-mode project (test_run_folders.Project) with a decision ledger and the mode commands."""
 
-    def decide(self, did=DID, answer="yes", assumed=False, autonomous=False):
-        """An ask of did and, unless answer is None, its answer, in the records worktree's decision ledger."""
+    def decide(self, did=DID, answer="yes", assumed=False, autonomous=False, mode="fast", approves=True,
+               backfilled=False, later=None, reversed_=False):
+        """An ask of did whose approving option names mode and, unless answer is None, its answer ("yes": that
+        option; else the choice as given), in the records worktree's decision ledger. later: a second answer, three
+        minutes on; reversed_: a reversed outcome after them."""
         f = self.records / "decisions" / "ledger.jsonl"
         f.parent.mkdir(parents=True, exist_ok=True)
+        opt = f"{mode} mode"
         rows = [{"kind": "ask", "id": did, "ts": "2026-12-10T18:13:00+00:00", "category": "process",
-                 "question": "fast mode?", "options": ["yes", "no"], "recommendation": "yes", "confidence": 0.9,
-                 "autonomous": autonomous}]
+                 "question": f"{mode} mode?", "options": [opt, "stay as is"], "recommendation": opt,
+                 "confidence": 0.9, "autonomous": autonomous, **({"approves": opt} if approves else {})}]
         if answer is not None:
-            rows.append({"kind": "answer", "id": did, "ts": "2026-12-10T18:17:00+00:00", "choice": answer,
-                         "agreed": True, **({"assumed": True} if assumed else {})})
+            rows.append({"kind": "answer", "id": did, "ts": "2026-12-10T18:17:00+00:00",
+                         "choice": opt if answer == "yes" else answer, "agreed": True,
+                         **({"assumed": True} if assumed else {}), **({"backfilled": True} if backfilled else {})})
+        if later is not None:
+            rows.append({"kind": "answer", "id": did, "ts": "2026-12-10T18:20:00+00:00", "choice": later,
+                         "agreed": False})
+        if reversed_:
+            rows.append({"kind": "outcome", "id": did, "ts": "2026-12-11T09:00:00+00:00", "verdict": "reversed",
+                         "by": "owner"})
         with f.open("a") as fh:
             fh.writelines(json.dumps(r) + "\n" for r in rows)
 
@@ -44,7 +55,7 @@ class ModeProject(rf.Project):
         return self.bakehouse("mode", *args, env=env)
 
     def set_mode(self, mode="fast", did=DID, answer="yes"):
-        self.decide(did, answer)
+        self.decide(did, answer, mode=mode)
         rc, out = self.mode("set", mode, "--decision", did)
         self.assertEqual(rc, 0, out)
 
@@ -94,7 +105,7 @@ class Profile(unittest.TestCase):
 
     def test_a_floor_item_as_a_dial_is_refused(self):
         for name in ("door", "decision_ledger", "spend_waves", "stop_lines", "stop_line_headroom", "Stop-Line",
-                     "no_push", "push", "reviewer_before_merge", "review", "suite_at_merge", "merge_gate"):
+                     "no_push", "push", "reviewer_before_merge", "review", "suite_at_merge", "merge_gate", "suite_runs"):
             with self.subTest(dial=name):
                 p = profile()
                 p["dials"][name] = {"levels": ["off", "on"]}
@@ -133,6 +144,43 @@ class Command(ModeProject):
                 self.assertIn(why, out)
         self.assertFalse(self.modes_dir().exists())
 
+    def test_set_refuses_a_decision_that_does_not_approve_the_mode(self):  # BK39 review F1
+        cases = (("not the approving option", dict(answer="stay as is")),
+                 ("not the approving option", dict(later="stay as is")),
+                 ("without --approves", dict(approves=False)),
+                 ("does not name the mode fast", dict(mode="normal")),
+                 ("backfilled", dict(backfilled=True)),
+                 ("reversed", dict(reversed_=True)))
+        for i, (why, how) in enumerate(cases):
+            with self.subTest(why=why, how=how):
+                did = f"d20261210-10000{i}"
+                self.decide(did, **how)
+                rc, out = self.mode("set", "fast", "--decision", did)
+                self.assertEqual(rc, 1, out)
+                self.assertIn(why, out)
+        self.assertFalse(self.modes_dir().exists())
+
+    def test_a_hand_written_mode_whose_decision_said_no_is_not_in_force(self):  # BK39 review F1
+        self.decide(DID, answer="stay as is")
+        self.modes_dir().mkdir()
+        (self.modes_dir() / "current.json").write_text(json.dumps({"mode": "fast", "by": "owner", "decision": DID}))
+        project = rf.locator.find(self.repo, env={})
+        off, why = run_mode.predictions_off(project)
+        self.assertIsNone(off)
+        self.assertIn("not the approving option", why)
+        self.assertEqual(run_mode.in_force(None)[0], None)  # F7: never raises
+
+    def test_a_projects_profile_cannot_lower_normal_or_full(self):  # BK39 review F3
+        for mode, dial, level in (("normal", "predictions", "off"), ("full", "reviewer", "diff_scoped")):
+            with self.subTest(mode=mode, dial=dial):
+                self.own_profile({"modes": {mode: {"levels": {dial: level}}}})
+                did = f"d20261210-2{mode[:5]:0<5}"
+                self.decide(did, mode=mode)
+                rc, out = self.mode("set", mode, "--decision", did)
+                self.assertEqual(rc, 1, out)
+                self.assertIn(f"mode {mode}: dial {dial}", out)
+                self.assertIn("below the stock", out)
+
     def test_set_needs_a_decision(self):  # carried: test_set_needs_decision_and_why (--why is optional here)
         rc, out = self.mode("set", "fast")
         self.assertEqual(rc, 2, out)
@@ -154,7 +202,7 @@ class Command(ModeProject):
         for word in ("Running mode: fast", "owner", DID, "predictions off", "reviewer two_pass", "whole_suite merge",
                      "the door", "no push"):
             self.assertIn(word, show)
-        self.decide("d20261210-bbbbbb")
+        self.decide("d20261210-bbbbbb", mode="normal")
         rc, out = self.mode("set", "normal", "--decision", "d20261210-bbbbbb", "--why", "owner: back to normal")
         self.assertEqual(rc, 0, out)
         self.assertIn("fast -> normal", out)

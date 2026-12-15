@@ -6,6 +6,7 @@ Standard library only; every test builds scratch repositories in a temporary fol
 """
 
 import json
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -51,6 +52,19 @@ class RecordsCheckUnderMode(ModeProject):
         self.assertEqual(reg["workOrders"]["W-1"]["close"], "hash-mismatch")
         self.assertIn("close", self.flags(reg))
         self.assertFalse(ARTEFACTS & set(self.flags(reg)))
+
+    def test_a_later_close_not_under_the_mode_is_flagged(self):  # BK39 review F5 (M8): the latest close decides
+        self.set_mode("fast")
+        self.fast_record()
+        self.assertEqual(self.gate("close", "W-1")[0], 0)
+        self.set_mode("normal", did="d20261210-bbbbbb")
+        rc, out = self.gate("close", "W-1")
+        self.assertEqual(rc, 1, out)
+        ids = re.findall(r"^  - (R-[0-9a-f]{6}):", out, re.M)
+        env = dict(self.env, PREDICT_GATE_CLOSE_OVERRIDE="owner: x | covers: " + ",".join(ids))
+        rc, out = self.gate("close", "W-1", env=env)
+        self.assertEqual(rc, 0, out)
+        self.assertLessEqual(ARTEFACTS, set(self.flags(self.register())))
 
     def test_a_record_not_closed_under_the_mode_is_flagged_as_before(self):
         self.fast_record()
