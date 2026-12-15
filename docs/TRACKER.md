@@ -707,6 +707,11 @@ mode: fast, bakehouse's profile (d20261210-bbda92).
 branch: fix/BK36-BK38-small-fixes (shared with BK38: one pull request, one release; the owner's yes, 2026-12-15 09:51)
 BASE: 7f6de25
 go: the owner's go, 2026-12-15 09:51 (d20261215-d293dd): the PM builds BK36 and BK38, one reviewer agent; spend wave BK36-BK38, ceiling 100,000 tokens.
+built by: the PM, 2026-12-15 (no engineer agent; the owner's yes d20261215-d293dd).
+record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-15-BK36-step1-review (one review for BK36 and BK38).
+result: 3 of 3 expected lines built. MUST_NOT counts a line opening with No, Do not, Don't or Never and an action; test_brief_check 17 of 17, its 2 new keys failing on the old pattern in 6 of 7 cases. Commits 937145d (tests), 8e72e7b (code).
+result review: one reviewer agent for BK36 and BK38 (65,897 tokens): ANDON 0, P0 0, P1 0; BK36 P2 3, P3 1 (F1 numbered and underscore-marked rules, a curly apostrophe and plural actions missed; F2 the tests named 4 of 11 actions, 7 of 16 mutants survived; F3 the header named the old rule; F4 a sentence whose subject is an action, such as "No agent reviewed it.", counted); BK38 none.
+result fix rounds: fix1 by the PM (d20261215-193bca), all four: F1 the lead takes quote marks, list marks, numbers and emphasis, Don’t, plurals and a verb before the action; F2 a key per action word after No and after Do not, and the word's end; F3 the header names the rule; F4 after No an action must be followed by the line's end, punctuation or a joining word (marked shortcut: "No AI calls were made" still counts). 0c67873 (tests), d680621 (code). test_brief_check 18 of 18 (the new lines failed 8 and errored 3 on the first round's pattern); 15 hand mutants of the pattern, each killed by the test lines, among them each of the 7 that survived the review.
 
 ## BK37: a release takes its proof from the release pull request's CI; a tracker-only pull request skips the suite; done lines ride in the release
 
@@ -753,3 +758,7 @@ mode: fast, bakehouse's profile (d20261210-bbda92).
 branch: fix/BK36-BK38-small-fixes (shared with BK36: one pull request, one release; the owner's yes, 2026-12-15 09:51)
 BASE: 7f6de25
 go: the owner's go, 2026-12-15 09:51 (d20261215-d293dd): the PM builds BK36 and BK38, one reviewer agent; spend wave BK36-BK38, ceiling 100,000 tokens.
+built by: the PM, 2026-12-15 (no engineer agent).
+record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-15-BK36-step1-review (one review for BK36 and BK38; BK38's own folder points there).
+result: 3 of 3 expected lines built. 3465394 (test: a mkdir that lets every caller in, failing on the old lock on macOS), 7dbc656 (the noclobber lock). test_run_tests_parallel 10 of 10; on Linux CI the probe's noclobber lock failed 0 of 200 runs.
+result review: in BK36's review: no finding for BK38; the reviewer measured the noclobber lock at 0 of 400 six-way races on macOS bash 3.2 and read 0 of 1,200 on Linux bash 5.3.
