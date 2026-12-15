@@ -7,6 +7,28 @@ CI's Tag Release job tags the merge commit `vX.Y.Z` (message `vX.Y.Z — <title>
 "bakehouse X.Y.Z", whose notes are the line "bakehouse X.Y.Z: <title>" and then the section. With no section for the
 version, the job refuses and tags nothing. Releases before 0.18.52 have their notes on their tags and GitHub Releases.
 
+## [0.18.53] — a release-only or tracker-only change skips the test suite; a release takes its proof from CI
+
+Work order BK37. Built in the owner's fast running mode: an architect check first; an engineer; a two-pass review;
+two fix rounds by the PM; blind reviews by an agent and by the owner; the whole suite at merge; a live proof on a
+tracker-only pull request.
+
+1. `tools/ci-changed-only.sh` decides whether the test suite must run for a commit. It says "skip" only when every
+   changed file is exactly docs/TRACKER.md, CHANGELOG.md or .claude-plugin/plugin.json, and for plugin.json only when
+   its version is the one key that changed. A failed read, an empty list or any other path runs the suite.
+2. CI's tests job runs that rule as the base commit holds it, so editing the rule alone cannot skip the suite. The job
+   always runs and skips only its test step, so the required check "Tests (ubuntu-latest)" still reports a pass. A
+   tracker-only pull request now passes every check in under a minute.
+3. A test fails when any test file reads this repository's own copies of those three files, so a change the suite
+   skips for can never break a test.
+4. A release no longer runs the suite on the owner's machine. Its proof is CI's: each code pull request's run on
+   Ubuntu and macOS, on a main that takes pull requests only, up to date with main, by merge commit only. The done
+   lines of the work orders a release ships are commits in its release pull request.
+
+Known in this release: `tools/run-tests.sh -j` once printed two test files' output interleaved on Linux CI (BK38).
+Not in this release: `spend.sh orders` choices (BK30); the checks an engineer's dispatch runs when the PM builds a
+change itself (BK31); the records migration's hand step (BK35); the brief check's must-not wording (BK36); BK38.
+
 ## [0.18.52] — the PM's remaining hand-typed records commits are commands, briefs are checked at dispatch, and the suite runs four test files at once
 
 Work orders BK32 and BK33, and BK34 for the way this release is published. Built in the owner's fast running mode:
