@@ -1962,6 +1962,12 @@ floor: the door, the decision ledger, spend waves, stop lines, a reviewer before
 project's own, merged over it, is .team/run-modes.json; it may lower fast, never normal or full below the stock. Each door event's note ends with the mode and its decision.
 The door's route (below) and the running mode are separate: a fast route is one work order's care level.
 
+**How the care dials are named.** The door's route and the running mode are both care dials. Every care dial
+has the steps `fast` and `normal`. Its top step is named for the extra care that dial adds. The door's top step
+is `look-around`, because an architect looks at the area first. The running mode's top step is `full`, because
+every check is on: each of its dials is at its highest level. runtime/run-modes.json names the three modes
+`fast`, `normal` and `full`.
+
 At step 4.3 of the change job the PM runs `bakehouse door --task <id>`, which reads the paths from the work order's own `ground:` line
 (and stops, naming the line, when there is none, so the line is written first). It gives one of
 three routes, and the route is the work order's care level: how much care it gets.
