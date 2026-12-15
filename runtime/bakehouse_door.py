@@ -95,7 +95,9 @@ and ground (the summary `ground --json` gives for the same paths).
 
 The door event: with --task, and without --as-of, in a repository whose binding says "owned": true, the door
 appends one ops event through runtime/ops-event.sh: kind door, task the work order, purpose door, outcome the route,
-note the reasons in one line (the text after "door: <route>: "), cut to gate_event.NOTE_CHARS. The text is printed
+note the reasons in one line (the text after "door: <route>: "), cut to gate_event.NOTE_CHARS; when the project has a
+running mode (runtime/run_mode.py, BK39), the note ends "; running mode <mode> (decision <id>)", or "; running mode not
+in force" for a mode written but not in force, inside that cut (with_mode). The text is printed
 first, then the event written; with --json the event is written first, so the JSON can say whether it was. With
 --prediction too, so the latest door event is the route. A work order keeps the route it started with: when the
 door gives a route lower than the work order's latest door event (fast < normal < look-around: a PM's raise, an
@@ -432,6 +434,23 @@ def record(root, wo, way, note):
     return lines[-1] if lines else f"ops-event.sh exit {p.returncode}"
 
 
+def mode_named(project):
+    """The running mode and its decision, for the door event (runtime/run_mode.py, BK39): "fast (decision <id>)"; "not
+    in force" when a mode is written but is not in force; None when no mode is set."""
+    import run_mode
+    m, why = run_mode.in_force(project)
+    return run_mode.named(m) if m else ("not in force" if why else None)
+
+
+def with_mode(note, mode):
+    """The door event's note, cut to gate_event.NOTE_CHARS; with a mode, "; running mode <mode>" ends it, inside the cut,
+    so a long note never loses it. No mode: the note as 0.18.54 wrote it."""
+    if not mode:
+        return note[:gate_event.NOTE_CHARS]
+    tail = f"; running mode {mode}"
+    return note[:gate_event.NOTE_CHARS - len(tail)] + tail
+
+
 def latest_route(project, wo):
     """The route of the work order's latest door event in the ops ledger (latest by ts, then by place in the
     ledger), or None: no door event, or a ledger that cannot be read (the door then records its own route)."""
@@ -579,7 +598,7 @@ def main(argv, root) -> int:
     kept = last if last is not None and RANK[last] > RANK[way] else None  # never recorded lower than it started
     keeps = f"kept {kept}: the door now gives {way}; a work order keeps the route it started with" if kept else None
     logged = kept or way
-    note = (f"{keeps}; {text}" if kept else text)[:gate_event.NOTE_CHARS]
+    note = with_mode(f"{keeps}; {text}" if kept else text, mode_named(project) if to_record else None)
     unrecorded = record(project.root, a.leave_out, logged, note) if to_record and a.json else None
     out = {"format": 1, "team": True, "project": str(project.root), "route": way, "reasons": reasons,
            "settings": cfg, "asOf": a.as_of, "task": a.leave_out, "bindingDrift": drift,
