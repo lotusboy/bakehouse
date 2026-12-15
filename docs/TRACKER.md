@@ -741,9 +741,14 @@ id: BK38
 need: tools/run-tests.sh -j never prints two test files' output interleaved, so test_run_tests_parallel's test_slow_prints_are_still_whole passes on every run.
 evidence: CI run 49366041360 (2026-12-14, pull request #18, Tests ubuntu-latest): test_slow_prints_are_still_whole failed with test_together_lines_0 and _1 alternating line by line; the re-run passed, macOS passed, and #18 changed only the tracker. Each worker prints under a mkdir lock (tools/run-tests.sh, kept()); either the lock does not hold on Linux under some timing, or the test lets output escape the kept log.
 layer: tools/run-tests.sh (kept() and its print lock), or the test's stand-ins (runtime/tests/test_run_tests_parallel.py): which one is the first finding.
-gates: to be set when the work order is written in full.
-expected: to be set with the owner.
-mustNotMove: to be set with the owner.
-decided: the PM logged it as a defect, 2026-12-15; the owner decides whether and when it is worked.
+cause: found 2026-12-15 by a probe on Linux CI (branch probe/BK38-lock, run 49519032585, never merged): test_run_tests_parallel run 200 times with every print-lock step traced failed 35 times (17, 11, 4, 3 on 4 runners); in each failure the four workers of test_slow_prints_are_still_whole all "got" the lock folder with the same inode and no "File exists" error, so the runners' mkdir command let every simultaneous caller in. The lock, not the test, is at fault: it rested on the mkdir command being atomic.
+gates: unit, suite, home-scan
+expected: (1) kept()'s print lock is a file bash creates with noclobber (an exclusive create), released with rm; it no longer rests on the mkdir command. (2) A new test puts a mkdir that always succeeds on PATH beside the slow cat; with the old lock it fails on any system, with the new one each file's output is whole. (3) test_slow_prints_are_still_whole and every other test in test_run_tests_parallel.py pass unchanged.
+mustNotMove: run-tests.sh with no -j (one file at a time, its output as it runs); every -j behaviour other than the lock (own HOME, git config, TMPDIR and machine folder per file, the ok/FAILED line, the killed-worker and the fewer-files-ran failures, no retry); every existing key of test_run_tests_parallel.py.
+decided: the PM logged it as a defect, 2026-12-15; the owner's yes to work it, 2026-12-15 09:51 (d20261215-d293dd), and to find its cause on Linux CI first, 10:28 (d20261215-9d8d44).
 serves: every CI run of bakehouse's own suite (one spurious failure seen in about 20 runs).
 ground: "tools/run-tests.sh" "runtime/tests/test_run_tests_parallel.py"
+mode: fast, bakehouse's profile (d20261210-bbda92).
+branch: fix/BK36-BK38-small-fixes (shared with BK36: one pull request, one release; the owner's yes, 2026-12-15 09:51)
+BASE: 7f6de25
+go: the owner's go, 2026-12-15 09:51 (d20261215-d293dd): the PM builds BK36 and BK38, one reviewer agent; spend wave BK36-BK38, ceiling 100,000 tokens.
