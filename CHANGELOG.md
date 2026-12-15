@@ -7,6 +7,24 @@ CI's Tag Release job tags the merge commit `vX.Y.Z` (message `vX.Y.Z — <title>
 "bakehouse X.Y.Z", whose notes are the line "bakehouse X.Y.Z: <title>" and then the section. With no section for the
 version, the job refuses and tags nothing. Releases before 0.18.52 have their notes on their tags and GitHub Releases.
 
+## [0.18.54] — the brief check counts common must-not wordings; the parallel test runner's print lock holds on Linux
+
+Work orders BK36 and BK38, on one branch and one pull request. Built in the owner's fast running mode by the PM: a
+two-pass review by an agent, two fix rounds by the PM, a blind review by the owner, the whole suite at merge.
+
+1. The dispatch brief check counts a must-not line however it is usually worded (BK36). Besides "must not" and
+   mustNotMove, a rule line that opens with No, Do not, Don't or Never and an action the agent must not take now
+   counts: "No push, merge, agents or AI calls", "1. Do not commit.", "Never push to main.", "Do not change the
+   tests.". After No, the action must read as a rule, so "No agent reviewed it." and "No changes needed." still get
+   the warning. The check still only warns; it never refuses or changes a dispatch.
+2. `tools/run-tests.sh -j` prints each test file's output whole on Linux too (BK38). Its print lock was a folder made
+   by the mkdir command. On the current GitHub Linux runners, mkdir is uutils coreutils 0.10.0, which can let more
+   than one caller in when several race (191 of 1,200 six-way races). The lock is now a file bash creates with
+   noclobber, an exclusive create (0 of 1,200 races; the parallel-runner test 0 of 200 runs, from 35 of 200).
+
+Not in this release: `spend.sh orders` choices (BK30); the checks an engineer's dispatch runs when the PM builds a
+change itself (BK31); the records migration's hand step (BK35).
+
 ## [0.18.53] — a release-only or tracker-only change skips the test suite; a release takes its proof from CI
 
 Work order BK37. Built in the owner's fast running mode: an architect check first; an engineer; a two-pass review;
