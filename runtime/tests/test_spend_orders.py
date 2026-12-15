@@ -50,14 +50,14 @@ class Orders(ttr.Fixture):
             ("2026-12-01T14:00:00+00:00", "d20261201-000002", "BK25", 1, {}),
             ("2026-12-02T10:00:00+00:00", "d20261202-000003", "bk25", 3, {}),  # matched without regard to case
             ("2026-12-02T11:00:00+00:00", "d20261202-000004", "BK25", 2, {}),  # lower than the highest
-            ("2026-12-02T12:00:00+00:00", "d20261202-000005", "BK25", 9, {"autonomous": True}),  # the PM's own
+            ("2026-12-02T12:00:00+00:00", "d20261202-000005", "BK25", 9, {"autonomous": True}),  # the PM's own (BK30)
             ("2026-12-06T09:00:00+00:00", "d20261206-000006", "BK28", None, {}),  # asks, no agent yet
             ("2026-12-06T09:30:00+00:00", "d20261206-000007", None, None, {}))  # names no work order
 
     def test_one_line_per_work_order_with_tokens_kinds_fix_round_and_asks(self):
         self.ledgers(self.AGENTS, self.ASKS)
         self.assertEqual(self.orders().splitlines(), [
-            "BK25: 584,399 tokens; architect 1 (124,399), engineer 1 (260,000), reviewer 2 (200,000); fix round 3; "
+            "BK25: 584,399 tokens; architect 1 (124,399), engineer 1 (260,000), reviewer 2 (200,000); fix round 9; "
             "4 asks",
             "BK27: 120,000 tokens; engineer 1 (120,000); fix round 0; 0 asks",
             "BK28: 0 tokens; no agents; fix round 0; 1 ask"])
@@ -70,7 +70,7 @@ class Orders(ttr.Fixture):
         self.ledgers(self.AGENTS, self.ASKS)
         got = json.loads(self.orders("--json"))
         self.assertEqual(got["since"], None)
-        self.assertEqual(got["orders"][0], {"task": "BK25", "tokens": 584_399, "fixRound": 3, "asks": 4, "kinds": {
+        self.assertEqual(got["orders"][0], {"task": "BK25", "tokens": 584_399, "fixRound": 9, "asks": 4, "kinds": {
             "architect": {"agents": 1, "tokens": 124_399}, "engineer": {"agents": 1, "tokens": 260_000},
             "reviewer": {"agents": 2, "tokens": 200_000}}})
         self.assertEqual([o["task"] for o in got["orders"]], ["BK25", "BK27", "BK28"])
@@ -108,6 +108,49 @@ class Orders(ttr.Fixture):
 
     def test_an_empty_ledger_says_so(self):
         self.assertEqual(self.orders(), "repo: no work order has an agent row or an ask\n")
+
+    def test_an_autonomous_ask_raises_the_fix_round_but_is_not_an_ask(self):
+        # BK30 (1): a fix round the PM opened itself counts; `asks` still counts the owner's asks only
+        self.ledgers(asks=(("2026-12-08T09:00:00+00:00", "d20261208-000001", "BK31", 1, {}),
+                           ("2026-12-08T10:00:00+00:00", "d20261208-000002", "BK31", 2, {"autonomous": True}),
+                           ("2026-12-09T10:00:00+00:00", "d20261209-000003", "BK32", 4, {"autonomous": True})))
+        self.assertEqual(self.orders().splitlines(), ["BK31: 0 tokens; no agents; fix round 2; 1 ask",
+                                                      "BK32: 0 tokens; no agents; fix round 4; 0 asks"])
+
+    def test_a_row_the_harness_did_not_measure_is_left_out_and_marked(self):
+        # BK30 (2): an estimate adds nothing to tokens or kinds; the order says how many were not measured
+        self.ledgers(self.AGENTS[5:6])
+        with (self.records / "spend/ledger.jsonl").open("a") as f:
+            for agent, source, n in (("e2", "estimate", 500), ("r3", "self-reported", 1_500)):
+                f.write(json.dumps({"ts": "2026-12-05T11:00:00+00:00", "event": "agent", "agent": agent, "label": "x",
+                                    "tokens": n, "wave": None, "kind": "engineer", "source": source,
+                                    "task": "BK27"}) + "\n")
+            f.write(json.dumps({"ts": "2026-12-06T11:00:00+00:00", "event": "agent", "agent": "e3", "label": "x",
+                                "tokens": 700, "wave": None, "kind": "engineer", "source": "estimate",
+                                "task": "BK29"}) + "\n")
+        self.assertEqual(self.orders().splitlines(), [
+            "BK27: 120,000 tokens; engineer 1 (120,000); fix round 0; 0 asks; 2 not measured (2,000)",
+            "BK29: 0 tokens; no agents; fix round 0; 0 asks; 1 not measured (700)"])
+        got = json.loads(self.orders("--json"))["orders"]
+        self.assertEqual(got[0], {"task": "BK27", "tokens": 120_000, "fixRound": 0, "asks": 0,
+                                  "kinds": {"engineer": {"agents": 1, "tokens": 120_000}},
+                                  "notMeasured": {"agents": 2, "tokens": 2_000}})
+        self.assertEqual(got[1]["notMeasured"], {"agents": 1, "tokens": 700})
+        self.ledgers(self.AGENTS[5:6])  # an order with measured rows only has no such key
+        self.assertNotIn("notMeasured", json.loads(self.orders("--json"))["orders"][0])
+
+    def test_since_takes_only_a_real_date(self):
+        # BK30 (3): `--since 2026-12-2` printed "no work order ... since 2026-12-2"; now a usage error, exit 2
+        self.ledgers(self.AGENTS, self.ASKS)
+        for cmd in ("orders", "report"):
+            for bad in ("2026-12-2", "20261202", "2026-02-30", "2026-12-02T00:00", "yesterday", ""):
+                p = subprocess.run([str(SPEND), cmd, "--since", bad], cwd=self.repo, capture_output=True, text=True,
+                                   env=self.env())
+                self.assertEqual((p.returncode, p.stdout), (2, ""), (cmd, bad, p.stderr))
+                self.assertIn("usage:", p.stderr)
+                self.assertIn("YYYY-MM-DD", p.stderr, (cmd, bad))
+        self.assertEqual(json.loads(self.report("--since", "2026-12-02", "--json"))["since"], "2026-12-02")
+        self.assertEqual(json.loads(self.orders("--since", "2026-12-02", "--json"))["since"], "2026-12-02")
 
     def test_report_json_keeps_its_keys(self):
         self.ledgers(self.AGENTS, self.ASKS)
