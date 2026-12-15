@@ -1,5 +1,6 @@
-"""BK41: a work order opens at its first door event, or its first sealed event when that is earlier, so an architect
-run recorded for it in fast mode (no seal) counts for the altitude trigger. With neither, it has no opening, as before.
+"""BK41: a work order opens at its first sealed event, or, when it has none (fast mode writes no seal), at its first
+door event, so an architect run recorded for it in fast mode counts for the altitude trigger. With neither, it has no
+opening, as before. A door event cannot be back-dated by hand (ops-event.sh refuses OPS_TS on one).
 Standard library only; every test builds scratch repositories in a temporary folder.
 """
 
@@ -34,11 +35,26 @@ class DoorOpens(Ask):
         p = self.change("out", 1, "writer", task="T2", ok=False)
         self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
 
-    def test_the_earlier_of_door_and_seal_opens_it(self):
+    def test_with_a_seal_the_seal_opens_it_whatever_the_door(self):
         self.seal("T3", "2000-01-01T00:00:00+00:00")
         self.door("T3", "2099-01-01T00:00:00+00:00")
         self.architect("ar3", "T3")
         self.change("out", 1, "parser", task="T3")
+
+    def test_a_look_arounds_opening_run_before_the_seal_does_not_count(self):  # review F1
+        self.door("T5", "2000-01-01T00:00:00+00:00", route="look-around")
+        self.architect("ar5", "T5")
+        self.seal("T5", "2099-01-01T00:00:00+00:00")
+        p = self.change("out", 1, "reader", task="T5", ok=False)
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+
+    def test_ops_event_refuses_a_back_dated_door_event(self):  # review F2
+        args = [str(self.rt / "ops-event.sh"), "door", "T6", "door", "-", "-", "-", "-", "-", "fast", "reasons"]
+        p = self.run_(args, env={"OPS_TS": "2000-01-01T00:00:00+00:00"})
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+        self.assertIn("a door event is stamped now", p.stderr)
+        p = self.run_(args)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
 
     def test_with_no_door_and_no_seal_no_run_counts_and_the_message_says_so(self):
         self.architect("ar4", "T4")

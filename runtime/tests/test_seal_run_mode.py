@@ -41,6 +41,8 @@ class SealUnderMode(ModeProject):
         self.assertEqual(rc, 1, out)
         self.assertIn(OFF, out)
         self.assertEqual(self.git(self.repo, "rev-parse", "HEAD"), head)
+        for way in ("bakehouse mode set", "predict-gate.sh retire"):  # review F3: the ways out of a sealed work order
+            self.assertIn(way, out)
         self.assertEqual(self.events(), before)
 
     def test_with_predictions_on_seal_and_seal_code_work_as_before(self):
