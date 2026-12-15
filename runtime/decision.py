@@ -627,7 +627,8 @@ def check_change(a, events, plan):
     fail(f"the altitude trigger fired on {a.task} ({why}): give --architect-option, the --option that is an"
          " architect check of the owning layer, or record an architect run for"
          f" {a.task} after its work order opened (spend.sh record --kind architect --task {a.task})"
-         + ("" if opened else f"; {a.task} has no sealed event in the ops ledger, so no recorded run counts yet"),
+         + ("" if opened else f"; {a.task} has no door event and no sealed event in the ops ledger, so no recorded run"
+            " counts yet"),
          "decision:altitude")
 
 
@@ -737,22 +738,22 @@ def latest_answer(answers, at=None):
 
 def architect_run(task, events):
     """(when the work order opened, an architect run recorded for it since). The work order opened at its first
-    sealed event in the ops ledger (every writer's file); the run is the spend ledger's (spend.sh record --kind
+    door or sealed event in the ops ledger (every writer's file; the door, because fast mode writes no seal: BK41); the run is the spend ledger's (spend.sh record --kind
     architect --task), its latest row per agent id. One run lets one altitude ask through: it counts only when
     recorded after the task's latest earlier ask that recorded the altitude trigger."""
     import ops_ledger
     import spend
-    seals = []
+    opens = []
     for p in _PROJECT.read_files("ops_ledger"):
         if p.is_file():
             for line in ops_ledger.lines_of(p.read_bytes()):
                 ev = ops_ledger.parse(line)
-                if ev and ev.get("kind") == "sealed" and str(ev.get("task") or "").lower() == task.lower():
-                    seals.append(when(ev.get("ts")))
-    seals = [t for t in seals if t is not None]
-    if not seals:
+                if ev and ev.get("kind") in ("door", "sealed") and str(ev.get("task") or "").lower() == task.lower():
+                    opens.append(when(ev.get("ts")))
+    opens = [t for t in opens if t is not None]
+    if not opens:
         return None, None
-    opened = min(seals)
+    opened = min(opens)
     since = [opened] + [when(e.get("ts")) for e in by_time(events) if "altitude" in (e.get("triggers") or [])
                         and str(e.get("task") or "").lower() == task.lower() and when(e.get("ts"))]
     used = max(since[1:]) if len(since) > 1 else None

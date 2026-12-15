@@ -1693,8 +1693,9 @@ of these holds:
 1. `--architect-option` is given. The asker declares which option is the architect check; the tool
    does not judge an option from its words.
 2. An architect run is recorded for the task in the spend ledger (`spend.sh record --kind architect
-   --task <id>`) at or after the work order opened. The work order opened at its first `sealed` event
-   in the ops ledger. A work order with no seal has no recorded run that counts. One run lets one
+   --task <id>`) at or after the work order opened. The work order opened at its first `door` or `sealed`
+   event in the ops ledger, whichever is earlier (the door, because fast mode writes no seal: BK41). A work order
+   with neither has no recorded run that counts. One run lets one
    altitude ask through: the run counts only when it is recorded after the task's latest earlier ask
    whose `triggers` holds `altitude`. A second defect on the task needs a new run, or the option.
 
