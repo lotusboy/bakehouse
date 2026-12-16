@@ -610,6 +610,7 @@ result record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-15-B
 result gates: unit pass (test_migrate_commit_advice 4, test_writer_files 25, test_records_sync 30, test_setup 57, test_loose_seal_trailers 11, test_record_register_ops 18, test_record_ledgers 21, test_hook_launcher 18, test_reservations 32, test_preflight_id_history 6, test_git_env_and_scrub_review 5, test_cli_entry_points 3, test_python_check 18); test-moves: fast mode, no prediction; no released key edited; suite not run (the PM runs it at merge); home-scan pass.
 result commits: cbadb0e (3), 4cbac92 (1)(2), and this tracker commit.
 result found-not-fixed: the git line names the records worktree unquoted, as before (a path with a space breaks it when pasted); `bakehouse record ledgers` also commits a changed TOOLS.md, driver register or modes/ file, which the refusal names with the git line when one is dirty (both work).
+result fix round 1: F4 not fixed: the stop line came first. Sites counted by the review: 2 porcelain name parses in migrate (about :507 and :514); not changed. Commits: none. Found-not-fixed: F4 (P3), to a next round.
 
 ## BK34: a release is published by the owner's merge of its release pull request
 
@@ -659,6 +660,7 @@ result record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-15-B
 result gates: unit pass (test_spend_orders 11, 3 new; test_spend_and_save_report 23, test_spend_waves 28, test_spend_per_kind 1, test_start_up 9, test_python_check 18, and the 12 other test_spend_* files, test_status, test_start_up_file); test-moves: fast mode, no prediction; released keys moved: the two approved (3 to 9), no other; suite not run (the PM runs it at merge); home-scan pass.
 result commits: 0b30d90 (tests), 28d508d (1)(2)(3), 8afedbc (TOOLS.md), and this tracker commit.
 result found-not-fixed: none.
+result fix round 1: F1 fixed (d20261216-b73113): spend.sh orders reads the owner's asks first, and the PM's own ask only raises the fix round of an order an agent row or an owner's ask makes; it never makes, dates or sorts one (sites: 1, the asks loop in work_orders; fixed 1). The first review's driver bk30_autonomous_dates.py now prints the same as at BASE. Commits 1bf19ec (tests), 6073bf2. Tests: test_spend_orders 14 pass (round 1's own key test_an_autonomous_ask_raises_the_fix_round_but_is_not_an_ask edited: BK32, with only the PM's own ask, is no order). Found-not-fixed: none.
 
 ## BK31: a round the PM builds itself runs the checks an engineer's dispatch runs
 
@@ -680,6 +682,7 @@ result record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-15-B
 result gates: unit pass (test_door_built_before 7, new; 12 door files: test_door, _area, _binding, _care, _ground_line, _limits, _look_correction, _record, _reset, _review, _run_mode, test_altitude_door_opens; test_agent_roles_door, test_gate_events, test_mutation_routes, test_python_check; test_rules_register, test_role_prompts, test_doc_links, test_unhobbling_prompts and the 11 other files that read change.md or the PM skill); suite not run (the PM runs it at merge); home-scan pass.
 result commits: ecceaa5 (tests; runtime/bakehouse_door.py had no mutation route: .team/binding.json gains one naming every door test file), c2a384f (3), b92fc2e (1)(2)(4), and this tracker commit.
 result found-not-fixed: in a lane clone the default branch is that clone's own local branch, which may be behind the main clone's, so a merged commit naming the work order could be named; a round rebased after its door reads as built after it (committer time); a commit whose subject names the work order only after another id is that id's (names_wo), so it is not named.
+result fix round 1: F2 fixed: five new tests in test_door_built_before kill M4, M5, M6 and M7 (re-run in a scratch clone at ba812ac: 4 of 4 killed). F3 fixed: the door compares author time (%at) with the first door event (sites: 1 git log format and its comparison; fixed 1). Commits 9de1aef (tests), ba812ac. Tests: test_door_built_before 12 pass, test_door, test_door_record, test_door_run_mode, test_rules_register, test_python_check pass. Found-not-fixed: none.
 
 ## BK32: the PM's remaining hand records commits become commands; briefs are checked at dispatch; prompts point to their tools
 
