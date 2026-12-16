@@ -86,6 +86,15 @@ class Attachments(unittest.TestCase):
         self.assertEqual(self.sl.brief(lines), PROMPT)
         self.assertEqual(self.sl.line(lines), 60_000)
 
+    def test_records_of_another_type_with_message_content_before_the_prompt_are_skipped(self):
+        # review F1: the type rule, not a missing "message" key, skips them (mutant M1 drops the type test)
+        other = [{"type": "assistant", "message": {"role": "assistant", "content": "Stop line: 5,000"}},
+                 {"type": "system", "message": {"role": "system", "content": "Stop line: 7,000"}}]
+        lines = self.lines(other + [prompt(), usage(10)])
+        self.assertEqual((self.sl.brief(lines), self.sl.line(lines)), (PROMPT, 60_000))
+        roles = load("agent_roles_bk42", "agent-roles.py")
+        self.assertEqual(roles.first_prompt(str(self.write(other + [prompt()], "other.jsonl"))), PROMPT)
+
     def test_a_user_record_without_content_is_not_the_prompt(self):
         empty = {"type": "user", "message": {"role": "user", "content": ""}}
         self.assertEqual(self.sl.brief(self.lines([empty] + ATTACHED + [prompt()])), PROMPT)
