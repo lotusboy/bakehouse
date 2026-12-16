@@ -611,6 +611,7 @@ result gates: unit pass (test_migrate_commit_advice 4, test_writer_files 25, tes
 result commits: cbadb0e (3), 4cbac92 (1)(2), and this tracker commit.
 result found-not-fixed: the git line names the records worktree unquoted, as before (a path with a space breaks it when pasted); `bakehouse record ledgers` also commits a changed TOOLS.md, driver register or modes/ file, which the refusal names with the git line when one is dirty (both work).
 result fix round 1: F4 not fixed: the stop line came first. Sites counted by the review: 2 porcelain name parses in migrate (about :507 and :514); not changed. Commits: none. Found-not-fixed: F4 (P3), to a next round.
+result fix round 2 (d20261216-eb62ad): F4 fixed: migrate's two refusals read git status with -z (bakehouse_setup.porcelain), so a name holding a space is quoted once; a rename's old name is skipped. Tests: test_a_tracked_file_whose_name_holds_a_space_is_quoted_once_and_the_git_line_commits_it, test_porcelain_names_are_read_unquoted_and_a_renames_old_name_is_skipped. Commits c6b04e0 (tests), ef32274 (code). Not built: an untracked legacy ledger whose name holds a space (the five ledger names are fixed and hold none).
 
 ## BK34: a release is published by the owner's merge of its release pull request
 
@@ -661,6 +662,7 @@ result gates: unit pass (test_spend_orders 11, 3 new; test_spend_and_save_report
 result commits: 0b30d90 (tests), 28d508d (1)(2)(3), 8afedbc (TOOLS.md), and this tracker commit.
 result found-not-fixed: none.
 result fix round 1: F1 fixed (d20261216-b73113): spend.sh orders reads the owner's asks first, and the PM's own ask only raises the fix round of an order an agent row or an owner's ask makes; it never makes, dates or sorts one (sites: 1, the asks loop in work_orders; fixed 1). The first review's driver bk30_autonomous_dates.py now prints the same as at BASE. Commits 1bf19ec (tests), 6073bf2. Tests: test_spend_orders 14 pass (round 1's own key test_an_autonomous_ask_raises_the_fix_round_but_is_not_an_ask edited: BK32, with only the PM's own ask, is no order). Found-not-fixed: none.
+result fix round 2: docs/TOOLS.md, the spend.sh row: an autonomous ask raises the fix round of an order that already exists and never creates, dates or sorts an order (7825494).
 
 ## BK31: a round the PM builds itself runs the checks an engineer's dispatch runs
 
