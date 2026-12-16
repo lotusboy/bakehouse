@@ -5,6 +5,9 @@ every test builds scratch repositories in a temporary folder.
 python3 -m unittest runtime/tests/test_close_receipts.py
 """
 
+import contextlib
+import importlib.util
+import io
 import json
 import re
 import shutil
@@ -12,6 +15,8 @@ import subprocess
 import sys
 import unittest
 from pathlib import Path
+from types import MappingProxyType, SimpleNamespace
+from unittest import mock
 
 TESTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(TESTS))
@@ -359,14 +364,256 @@ class Local(rf.Project):
         before = self.ledger.read_text() if self.ledger.exists() else ""
         p = self.ops_event("note", "{}")
         self.assertNotEqual(p.returncode, 0)
-        self.assertIn("a receipt is written only on a work-order-closed event, not on note", p.stderr)
+        self.assertIn("a receipt is written only on a work-order-closed or close-receipt event, not on note", p.stderr)
         self.assertEqual(self.ledger.read_text() if self.ledger.exists() else "", before)
+
+    def test_a_close_receipt_event_needs_its_receipt_and_its_close(self):
+        before = self.ledger.read_text() if self.ledger.exists() else ""
+        for kind, env, said in [
+                ("close-receipt", {"OPS_RECEIPT": "{}"}, "a close-receipt event needs OPS_RECEIPT and OPS_RECEIPT_CLOSE"),
+                ("close-receipt", {"OPS_RECEIPT_CLOSE": "t"}, "a close-receipt event needs OPS_RECEIPT and "),
+                ("note", {"OPS_RECEIPT_CLOSE": "t"}, "OPS_RECEIPT_CLOSE is written only on a close-receipt event")]:
+            with self.subTest(kind=kind, env=env):
+                p = subprocess.run([str(RUNTIME / "ops-event.sh"), kind, "W-1", "x", "-", "-", "0", "-", "-", "done",
+                                    "x"], capture_output=True, text=True, check=False,
+                                   env=dict(self.env, OPS_REPO=str(self.repo), **env), cwd=self.repo)
+                self.assertNotEqual(p.returncode, 0)
+                self.assertIn(said, p.stderr)
+        self.assertEqual(self.ledger.read_text() if self.ledger.exists() else "", before)
+
+    # receipt backfill: a close made before receipts gets, from records-check --backfill-receipts, the receipt close
+    # would write, on a close-receipt event of its own; then its folder may be deleted and no reader changes
+    def close_before_receipts(self, ts=None):
+        """W-1 closed as before receipts: close's own event with its receipt taken off (and its time, when given)."""
+        rc, out = self.gate("close", "W-1")
+        self.assertEqual(rc, 0, out)
+        evs = self.events()
+        i = max(n for n, e in enumerate(evs) if e["kind"] == "work-order-closed")
+        real = evs[i].pop("receipt")
+        if ts:
+            evs[i]["ts"] = ts
+        self.ledger.write_text("".join(json.dumps(e) + "\n" for e in evs))
+        return real, evs[i]["ts"]
+
+    def backfill(self, *more):
+        return self.run_tool(["python3", str(RUNTIME / "records-check.py"), "--repo", str(self.repo), "--as-of",
+                              "2026-11-10", "--since", "2026-11-01", "--backfill-receipts", *more])
+
+    def readers(self):
+        reg = self.records_check()
+        return reg["workOrders"], reg["flags"], reg["mutations"], self.health(), self.door(), self.drivers()
+
+    def test_backfill_then_delete_and_every_reader_answers_as_before(self):
+        self.local_flow()
+        self.write(self.rec(), {"review/findings-fix2.md": SERIOUS, "drivers/measure.py": DRIVER})
+        real, ts = self.close_before_receipts()
+        before = self.readers()
+        self.assertEqual(before[0]["W-1"]["close"], "closed")
+        ledger = self.ledger.read_text()
+        rc, out = self.backfill()
+        self.assertEqual(rc, 0, out)
+        self.assertIn(f"W-1\twrite\tclose {ts}\t1 folder(s)\t", out)
+        self.assertIn("with a receipt: 0; to write: 1", out)
+        self.assertIn("Dry run: nothing written.", out)
+        self.assertEqual(self.ledger.read_text(), ledger)
+        rc, out = self.backfill("--write")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("Written: 1 close-receipt event(s).", out)
+        ev = self.events()[-1]
+        self.assertEqual((ev["kind"], ev["task"], ev["close"]), ("close-receipt", "W-1", ts))
+        self.assertEqual(ev["receipt"], real)  # what close itself wrote
+        self.assertEqual(self.closed()[-1].get("receipt"), None)  # the close is not edited
+        ledger = self.ledger.read_text()
+        rc, out = self.backfill("--write")  # a second run finds it
+        self.assertEqual(rc, 0, out)
+        self.assertIn("with a receipt: 1; to write: 0", out)
+        self.assertEqual(self.ledger.read_text(), ledger)
+        self.assertEqual(self.readers(), before)
+        self.assertEqual(self.deletable(), [f"W-1\truns/{REC}"])
+        shutil.rmtree(self.rec())
+        self.assertEqual(self.readers(), before)
+
+    def test_backfill_takes_only_closes_from_the_windows_start(self):
+        self.local_flow()
+        for ts, n in (("2026-10-31T23:59:00+00:00", 0), ("2026-11-01T00:00:00+00:00", 1)):
+            with self.subTest(ts=ts):
+                self.close_before_receipts(ts)
+                rc, out = self.backfill("--write")
+                self.assertEqual(rc, 0, out)
+                self.assertIn(f"Closes at or after 2026-11-01: {n}; with a receipt: 0; to write: {n}", out)
+        self.assertEqual([e["kind"] for e in self.events()].count("close-receipt"), 1)
+
+    def test_backfill_leaves_a_close_with_its_own_receipt(self):
+        self.local_flow()
+        rc, out = self.gate("close", "W-1")
+        self.assertEqual(rc, 0, out)
+        ledger = self.ledger.read_text()
+        rc, out = self.backfill("--write")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("with a receipt: 1; to write: 0; not written: 0", out)
+        self.assertEqual(self.ledger.read_text(), ledger)
+
+    def test_backfill_writes_none_for_a_close_rule_a_refuses_today(self):
+        self.local_flow()
+        self.close_before_receipts()
+        self.rec("moves.measured.json").write_text(json.dumps({"out:v": 9}))  # the record no longer matches its close
+        self.assertEqual(self.records_check()["workOrders"]["W-1"]["close"], "hash-mismatch")
+        ledger = self.ledger.read_text()
+        rc, out = self.backfill("--write")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("W-1\tskip\trule (a) judges its close hash-mismatch today", out)
+        self.assertEqual(self.ledger.read_text(), ledger)
+        self.assertEqual(self.records_check()["workOrders"]["W-1"]["close"], "hash-mismatch")
+
+    def edit_close(self, **fields):
+        """Rewrite the latest work-order-closed event's fields in the ledger."""
+        evs = self.events()
+        evs[max(n for n, e in enumerate(evs) if e["kind"] == "work-order-closed")].update(fields)
+        self.ledger.write_text("".join(json.dumps(e) + "\n" for e in evs))
+
+    def test_backfill_writes_none_for_a_close_not_made_by_close(self):
+        # a hand-written close: receipt_of would refuse a receipt after it, so a
+        # second run would write another (review F1)
+        self.local_flow()
+        self.close_before_receipts()
+        self.edit_close(purpose="closed by hand")
+        self.assertEqual(self.records_check()["workOrders"]["W-1"]["close"], "closed")
+        ledger = self.ledger.read_text()
+        for _ in range(2):
+            rc, out = self.backfill("--write")
+            self.assertEqual(rc, 0, out)
+            self.assertIn("W-1\tskip\tits close is not close's own event", out)
+            self.assertIn("with a receipt: 0; to write: 0; not written: 1", out)
+            self.assertEqual(self.ledger.read_text(), ledger)
+
+    def test_backfill_writes_none_for_a_close_rule_a_judges_not_its_record(self):
+        # review F2: a receipt is not hashed again, so it would hide what rule (a) finds
+        self.local_flow()
+        self.close_before_receipts()
+        note = self.closed()[-1]["note"]
+        self.edit_close(note=note.replace(f"runs/{REC}/", "runs/elsewhere/"))
+        self.assertEqual(self.records_check()["workOrders"]["W-1"]["close"], "not-its-record")
+        ledger = self.ledger.read_text()
+        rc, out = self.backfill("--write")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("W-1\tskip\trule (a) judges its close not-its-record today", out)
+        self.assertEqual(self.ledger.read_text(), ledger)
+        self.assertEqual(self.records_check()["workOrders"]["W-1"]["close"], "not-its-record")
+
+    def test_backfill_writes_only_the_projects_own_ledger(self):
+        rc, out = self.backfill("--write", "--ledger", str(self.ledger))
+        self.assertEqual(rc, 2, out)
+        self.assertIn("--write writes the project's own ops ledger", out)
 
     def test_bakehouse_record_has_nothing_to_commit(self):
         self.write(self.rec(), {"notes.md": "x"})
         rc, out = self.bakehouse("record", "commit", str(self.rec()), "-m", "W-1: notes")
         self.assertEqual(rc, 2, out)
         self.assertIn("never committed", out)
+
+
+def records_check_module():
+    spec = importlib.util.spec_from_file_location("records_check_receipt_of", RUNTIME / "records-check.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+class ReceiptOf(unittest.TestCase):
+    """receipt_of: a close made before receipts has the receipt of the latest close-receipt event after it that names
+    it; anything else is judged from its folders, as before."""
+    rc = records_check_module()
+    R = MappingProxyType({k: (None if t == (str, type(None)) else t()) for k, t in rc.RECEIPT_KEYS.items()})
+    CLOSE = MappingProxyType({"kind": "work-order-closed", "ts": "2026-11-10T09:00:00+00:00",
+                              "purpose": rc.CLOSE_PURPOSE})
+
+    def later(self, **kw):
+        return {"kind": "close-receipt", "purpose": self.rc.BACKFILL_PURPOSE, "close": self.CLOSE["ts"],
+                "receipt": dict(self.R, folders=["f"]), **kw}
+
+    def test_the_backfilled_receipt_is_read_for_the_close_it_names(self):
+        self.assertEqual(self.rc.receipt_of([self.CLOSE, {"kind": "note"}, self.later()])["folders"], ["f"])
+
+    def test_the_latest_of_two_is_read(self):
+        second = self.later(receipt=dict(self.R, folders=["g"]))
+        self.assertEqual(self.rc.receipt_of([self.CLOSE, self.later(), second])["folders"], ["g"])
+
+    def test_a_later_refused_event_does_not_hide_an_earlier_good_one(self):
+        # review F3: the latest close-receipt event backfill_problem passes, not only the last one
+        bad = self.later(purpose="by hand", receipt=dict(self.R, folders=["bad"]))
+        self.assertEqual(self.rc.receipt_of([self.CLOSE, self.later(), bad])["folders"], ["f"])
+        stale = self.later(close=None)
+        self.assertEqual(self.rc.receipt_of([self.CLOSE, self.later(), stale])["folders"], ["f"])
+
+    def test_anything_else_is_no_receipt(self):
+        cases = {"before its close": [self.later(), self.CLOSE],
+                 "another close's time": [self.CLOSE, self.later(close="2026-11-09T09:00:00+00:00")],
+                 "no close time": [self.CLOSE, self.later(close=None)],
+                 "another purpose": [self.CLOSE, self.later(purpose="by hand")],
+                 "a close of another purpose": [dict(self.CLOSE, purpose="by hand"), self.later()],
+                 "a receipt missing a key": [self.CLOSE, self.later(receipt={"folders": []})],
+                 "a later close": [self.CLOSE, self.later(), dict(self.CLOSE, ts="2026-11-11T09:00:00+00:00")],
+                 "another kind": [self.CLOSE, dict(self.later(), kind="note")]}
+        for why, events in cases.items():
+            with self.subTest(why):
+                self.assertIsNone(self.rc.receipt_of(events))
+
+    def test_a_close_with_its_own_receipt_is_read_from_it(self):
+        own = dict(self.CLOSE, receipt=dict(self.R, folders=["own"]))
+        self.assertEqual(self.rc.receipt_of([own, self.later()])["folders"], ["own"])
+        self.assertIsNone(self.rc.receipt_of([dict(own, purpose="by hand"), self.later()]))
+
+
+class BackfillAnchor(unittest.TestCase):
+    """review F4: in records format 2, a --write that fails part-way commits the lines it did
+    write before it returns 1, as a full run commits them. predict-gate's writers are stood in
+    for; ops_ledger.anchor itself is tested with the records repo (test_records_self_commit)."""
+
+    SUBJECT = "close-receipt event(s) (records-check --backfill-receipts)"
+
+    def run_backfill(self, fail_at):
+        rc = records_check_module()
+        wrote, anchored, synced = [], [], []
+
+        def ops_event(repo, kind, wo, *a, **k):
+            wrote.append(wo)
+            return "disk full" if len(wrote) == fail_at else None
+
+        pg = SimpleNamespace(
+            ledger_lines=lambda ledger: ledger, runs_where=lambda *a: ("rec", "runs/", None),
+            records_check_module=lambda: SimpleNamespace(BadInput=ValueError),
+            sealed_scan=lambda ledger: None, sealed_state=lambda *a: (None, None),
+            close_receipt=lambda *a: {"folders": ["f"]}, ops_event=ops_event,
+            write_ledger=lambda project: Path("ops/events/me.jsonl"),
+            ledger_module=lambda: SimpleNamespace(
+                locked=lambda out: contextlib.nullcontext(),
+                anchor=lambda out, ref, subject, trailer: anchored.append(subject)),
+            sync_records=lambda project: synced.append(project))
+        locator = SimpleNamespace(records_format=lambda records: 2, FORMAT=2)
+        ledger = [json.dumps({"kind": "work-order-closed", "task": f"W-{n}",
+                              "purpose": rc.CLOSE_PURPOSE, "ts": f"2026-11-0{n}T09:00:00+00:00"})
+                  for n in (2, 3, 4)]
+        reg = {"computed": {"since": "2026-11-01"}, "workOrders": {}}
+        with mock.patch.object(rc, "pg", pg), mock.patch.object(rc, "locator", locator), \
+                contextlib.redirect_stdout(io.StringIO()), \
+                contextlib.redirect_stderr(io.StringIO()) as err:
+            code = rc.backfill(reg, {}, Path("."), SimpleNamespace(records="r"), ledger, True)
+        return code, wrote, anchored, len(synced), err.getvalue()
+
+    def test_a_run_failing_part_way_commits_what_it_wrote(self):
+        code, wrote, anchored, synced, err = self.run_backfill(fail_at=3)
+        self.assertEqual((code, wrote, synced), (1, ["W-2", "W-3", "W-4"], 1))
+        self.assertEqual(anchored, [f"ops ledger: 2 {self.SUBJECT}"])
+        self.assertIn("the close-receipt event of W-4 could not be written (disk full); 2 written",
+                      err)
+
+    def test_a_run_failing_at_its_first_commits_nothing(self):
+        self.assertEqual(self.run_backfill(fail_at=1)[:4], (1, ["W-2"], [], 0))
+
+    def test_a_full_run_commits_all(self):
+        code, wrote, anchored, synced, _ = self.run_backfill(fail_at=0)
+        self.assertEqual((code, len(wrote), synced), (0, 3, 1))
+        self.assertEqual(anchored, [f"ops ledger: 3 {self.SUBJECT}"])
 
 
 class Tree(rf.Project):

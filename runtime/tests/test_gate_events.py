@@ -1626,6 +1626,11 @@ EXCLUDED = {
         "main",
         "return",
     ): "boundary 5: the usage text for an unknown subcommand",
+    (
+        "records-check.py",
+        "backfill",
+        "return",
+    ): "boundary 3: the close-receipt event itself could not be written",
 }
 EXCLUDED_COUNT = {
     ("decision.py", "fail", "sys.exit"): 1,
@@ -1635,6 +1640,7 @@ EXCLUDED_COUNT = {
     ("predict-gate.py", "run_check", "return"): 2,
     ("predict-gate.py", "run_close", "return"): 1,
     ("predict-gate.py", "main", "return"): 1,
+    ("records-check.py", "backfill", "return"): 1,
 }
 
 

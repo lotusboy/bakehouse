@@ -4,13 +4,15 @@ work order that changed code must be closed. Deterministic, no AI, standard libr
 
     python3 runtime/records-check.py [--repo .] [--binding FILE]
         [--ref REF] [--as-of YYYY-MM-DD] [--since YYYY-MM-DD] [--code-roots DIR ...]
-        [--ledger FILE] [--register FILE] [--no-write] [--deletable]
+        [--ledger FILE] [--register FILE] [--no-write] [--deletable] [--backfill-receipts [--write]]
 
 The project is the repository at --repo (runtime/locator.py): its binding, its ops ledger and its
 records folder. --binding and --ledger replace the project's own. It reads the repository with
 read-only git commands at one ref and writes one file: the register, `registers/records.json` in the
 records folder unless --register names another. docs/PROJECT-TEAM.md, "Records
-against the process", is the full reference.
+against the process", is the full reference. --backfill-receipts writes no register: it lists the receipt
+close would write for each close in the window made before receipts, and with --write writes each on a
+close-receipt event in the ops ledger (backfill; docs/PROJECT-TEAM.md, "The close receipt").
 
 THE CONTRACTS. runtime/record-contracts.json declares, per job type, the files that mark a record
 folder as that job's record, who owns its flags, whether it closes through `predict-gate.sh close`,
@@ -132,6 +134,9 @@ REFUSED_KIND = "gate-refused"
 OVERRIDDEN = "OVERRIDDEN"
 CLOSE_REFUSED = "work order close overridden"  # the purpose predict-gate.py's run_close gives its gate-refused event
 CLOSE_PURPOSE = "work order closed behind the predicted-moves gate"  # and its work-order-closed event
+# a close made before receipts gets its receipt on a later event of its own (--backfill-receipts), never on a second close
+BACKFILL_KIND = "close-receipt"
+BACKFILL_PURPOSE = "close receipt for a close made before receipts"
 # a close receipt's keys and their types: a receipt with any missing or of another type is not close's
 RECEIPT_KEYS = {"folders": list, "steps": list, "jobs": list, "flags": list, "measuredAt": (str, type(None)),
                 "baselines": (str, type(None)), "kill": dict, "findings": dict, "ground": dict, "drivers": dict}
@@ -1188,23 +1193,50 @@ def receipt_problem(ev: dict) -> str | None:
     if ev.get("purpose") != CLOSE_PURPOSE:
         return (f"the latest {CLOSED_KIND} event carries a receipt, and its purpose is not close's "
                 f"(\"{CLOSE_PURPOSE}\"): only `predict-gate.sh close` writes a receipt")
+    return shape_problem(ev)
+
+
+def shape_problem(ev: dict) -> str | None:
+    """Why an event's receipt lacks a key of RECEIPT_KEYS or has one of another type, or None."""
     r = ev.get("receipt")
     if not isinstance(r, dict):
-        return f"the latest {CLOSED_KIND} event's receipt is not a JSON object"
+        return f"the latest {ev.get('kind')} event's receipt is not a JSON object"
     bad = [k for k, t in RECEIPT_KEYS.items() if k not in r or not isinstance(r[k], t)
            or t is list and not all(isinstance(x, dict if k == "flags" else str) for x in r[k])]
     if bad:
-        return f"the latest {CLOSED_KIND} event's receipt lacks, or has the wrong type of: {', '.join(bad)}"
+        return f"the latest {ev.get('kind')} event's receipt lacks, or has the wrong type of: {', '.join(bad)}"
     return None
+
+
+def backfill_problem(ev: dict, close: dict) -> str | None:
+    """Why a close-receipt event is not the one --backfill-receipts writes for the close it follows, or None: its
+    purpose, the close's time in `close`, a close of close's own purpose, and a receipt of close's shape."""
+    if ev.get("purpose") != BACKFILL_PURPOSE:
+        return f"its purpose is not \"{BACKFILL_PURPOSE}\""
+    if close.get("purpose") != CLOSE_PURPOSE:
+        return f"the close it follows is not close's (\"{CLOSE_PURPOSE}\")"
+    if not ev.get("close") or ev.get("close") != close.get("ts"):
+        return f"it names the close at {ev.get('close')}, and the latest close is at {close.get('ts')}"
+    return shape_problem(ev)
 
 
 def receipt_of(events) -> dict | None:
     """The receipt the latest work-order-closed event of a work order carries, or None (no close, a close made
-    before receipts: judged from its folders, as before, or a receipt close did not write: receipt_problem)."""
-    closes_ = [e for e in events or [] if e.get("kind") == CLOSED_KIND]
-    if not closes_ or "receipt" not in closes_[-1] or receipt_problem(closes_[-1]):
+    before receipts: judged from its folders, as before, or a receipt close did not write: receipt_problem). A close
+    made before receipts has the receipt of the latest close-receipt event after it that
+    backfill_problem passes; a later close-receipt event it refuses does not hide that one. A later
+    close is judged by its own."""
+    at = [i for i, e in enumerate(events or []) if e.get("kind") == CLOSED_KIND]
+    if not at:
         return None
-    return closes_[-1]["receipt"]
+    close = events[at[-1]]
+    if "receipt" in close:
+        return None if receipt_problem(close) else close["receipt"]
+    late = [e for e in events[at[-1] + 1:]
+            if e.get("kind") == BACKFILL_KIND and not backfill_problem(e, close)]
+    if not late:
+        return None
+    return late[-1]["receipt"]
 
 
 def receipts(project, binding: dict) -> dict:
@@ -1600,6 +1632,88 @@ def deletable(reg: dict, binding: dict, repo: Path, ledger) -> int:
     return 0
 
 
+def backfill(reg: dict, binding: dict, repo: Path, project, ledger, write: bool) -> int:
+    """Give each close made before receipts its receipt, made now by close's own function (predict-gate.py
+    close_receipt) from the record folders as they are now, so they may then be deleted with nothing lost to any
+    reader. Only the latest close of a work order, at or after the window's start (the register's since), that
+    carries no receipt; never one rule (a) judges hash-mismatch or not-its-record today (a receipt is not hashed
+    again, so it would hide that), a refactor, or a work order with no record folder (close writes none for either).
+    The receipt goes on a close-receipt event of its own, which receipt_of reads for the close it names: never a
+    second close (`bakehouse status` would count it, rule (a) would judge it by its new time), and never an edit of
+    an existing event. Without write it lists what it would write; a second run finds each receipt and writes
+    nothing."""
+    since = date.fromisoformat(reg["computed"]["since"])
+    state = {wo: w["close"] for wo, w in reg["workOrders"].items()}
+    rec, reviews, _ = pg.runs_where(project, binding, repo)
+    rcm, scan = pg.records_check_module(), pg.sealed_scan(ledger)
+    todo, has, skipped = [], 0, []
+    for wo, evs in closes(ledger).items():
+        at = [e for e in evs if e.get("kind") == CLOSED_KIND]
+        t = _time(at[-1].get("ts")) if at else None
+        if t is None or t.date() < since:
+            continue
+        close = at[-1]
+        why = ("it has a receipt" if receipt_of(evs) is not None else
+               "its close carries a receipt close did not write" if "receipt" in close else
+               "its close is not close's own event" if close.get("purpose") != CLOSE_PURPOSE else
+               f"rule (a) judges its close {state[wo]} today" if state.get(wo) in ("hash-mismatch", "not-its-record")
+               else None)
+        if why is None:
+            try:
+                r = pg.close_receipt(rcm, repo, project, binding, wo, pg.sealed_state(ledger, wo, scan)[1],
+                                     Path(rec) / reviews, skipped_close(evs))
+                why = ("a refactor: close writes no receipt" if r is None else
+                       "no record folder: close writes no receipt" if not r["folders"] else None)
+            except (rcm.BadInput, BadInput, OSError) as e:
+                why = f"no receipt could be made ({e})"
+        if why == "it has a receipt":
+            has += 1
+        elif why:
+            skipped.append((wo, why))
+        else:
+            todo.append((wo, close["ts"], r, len(json.dumps(r, ensure_ascii=False).encode("utf-8"))))
+    for wo, ts, r, size in todo:
+        print(f"{wo}\twrite\tclose {ts}\t{len(r['folders'])} folder(s)\t{size} bytes")
+    for wo, why in skipped:
+        print(f"{wo}\tskip\t{why}")
+    sizes = sorted(x[3] for x in todo)
+    print(f"Closes at or after {since.isoformat()}: {len(todo) + has + len(skipped)}; with a receipt: {has}; "
+          f"to write: {len(todo)}" + (f" ({sum(sizes)} bytes; median {sizes[len(sizes) // 2]}, largest {sizes[-1]})"
+                                      if sizes else "") + f"; not written: {len(skipped)}.")
+    if not write:
+        print("Dry run: nothing written. --write writes them.")
+        return 0
+    for k in ("OPS_TS", "OPS_COMMIT"):  # backfill only: a close-receipt event is stamped with its own time and commit
+        os.environ.pop(k, None)
+    err, written = None, len(todo)
+    for n, (wo, ts, r, _) in enumerate(todo):
+        err = pg.ops_event(repo, BACKFILL_KIND, wo, BACKFILL_PURPOSE, len(r["folders"]),
+                           f"the receipt of the close at {ts}, made {date.today().isoformat()} from its record "
+                           "folder(s) as they are now (records-check --backfill-receipts)", receipt=r, close=ts)
+        if err:
+            print(f"records-check: the close-receipt event of {wo} could not be written ({err}); {n} written",
+                  file=sys.stderr)
+            written = n
+            break
+    else:
+        print(f"Written: {len(todo)} close-receipt event(s).")
+    if written and project is not None and (
+            locator.records_format(project.records) == locator.FORMAT):
+        # records format 2: commit the writer file that holds them, by path, as close commits its
+        # own line; a run that failed part-way commits the lines it did write before it returns 1
+        out = pg.write_ledger(project)
+        ol = pg.ledger_module()
+        with ol.locked(out):
+            why = ol.anchor(out, None, f"ops ledger: {written} close-receipt event(s) "
+                                       "(records-check --backfill-receipts)", trailer=None)
+        if why:
+            print(f"records-check: the close-receipt lines are in {out} but not in a commit ({why})", file=sys.stderr)
+        pg.sync_records(project)
+    if err:
+        return 1
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--binding", help="default: the project's .team/binding.json")
@@ -1616,6 +1730,10 @@ def main(argv=None) -> int:
     ap.add_argument("--no-write", action="store_true", help="print the block; write no register")
     ap.add_argument("--deletable", action="store_true",
                     help="local mode: list the record folders of closed work orders that a close receipt covers")
+    ap.add_argument("--backfill-receipts", action="store_true",
+                    help="list each close at or after the window's start made before receipts, and the receipt close "
+                         "would write for it; writes nothing without --write")
+    ap.add_argument("--write", action="store_true", help="with --backfill-receipts: write the close-receipt events")
     a = ap.parse_args(argv)
     try:
         repo = Path(git(a.repo, "rev-parse", "--show-toplevel").strip())
@@ -1630,7 +1748,14 @@ def main(argv=None) -> int:
             raise BadInput(f"cannot read the binding {bpath}: {e}")
         if not isinstance(binding, dict):
             raise BadInput(f"the binding {bpath} is not a JSON object")
-        register = None if a.no_write or a.deletable else Path(a.register or "records.json")
+        if a.write and not a.backfill_receipts:
+            raise BadInput("--write is for --backfill-receipts")
+        if a.backfill_receipts and (a.deletable or project is None):
+            raise BadInput("--backfill-receipts is not --deletable, and needs a project (its ops ledger)")
+        if a.write and (a.ledger or a.binding):
+            raise BadInput("--write writes the project's own ops ledger, so it reads that ledger with the project's "
+                           "own binding: no --ledger or --binding")
+        register = None if a.no_write or a.deletable or a.backfill_receipts else Path(a.register or "records.json")
         if register is not None and not register.is_absolute():
             if project is None:
                 raise BadInput(f"{repo} has no team, so no records folder: pass --register with a full path")
@@ -1646,6 +1771,8 @@ def main(argv=None) -> int:
         return 2
     if a.deletable:
         return deletable(reg, binding, repo, ledger)
+    if a.backfill_receipts:
+        return backfill(reg, binding, repo, project, ledger, a.write)
     if register is not None:
         write_whole(register, json.dumps(reg, indent=2, ensure_ascii=False) + "\n")
     print(render(reg, a.as_of.isoformat(), git(repo, "rev-parse", "--short", reg["computed"]["ref"]).strip()))
