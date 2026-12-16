@@ -1,0 +1,6 @@
+{
+  "_about": "bakehouse's own overrides of runtime/decision-config.json (nested keys merge). door.lookFixRound 3: a fix round of 2 is usually the owner's blind review, so only round 3 counts as trouble (BK46, owner 2026-12-16).",
+  "door": {
+    "lookFixRound": 3
+  }
+}
