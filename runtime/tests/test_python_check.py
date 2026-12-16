@@ -53,7 +53,8 @@ class Wrappers(unittest.TestCase):
         return d
 
     def run_with(self, folder, wrapper, *args):
-        env = {**os.environ, "PATH": f"{folder}{os.pathsep}{os.environ['PATH']}"}
+        env = {**os.environ, "PATH": f"{folder}{os.pathsep}{os.environ['PATH']}",
+               "_bakehouse_python_search": ""}  # BK43: only python3 is tried, whatever else this machine has
         return subprocess.run(["bash", str(wrapper), *args], capture_output=True, text=True, env=env, cwd=self.tmp)
 
     def test_the_13_wrappers_source_the_check_and_keep_no_presence_line_of_their_own(self):
@@ -175,19 +176,15 @@ def load_bin():
 class Bin(unittest.TestCase):
     def test_bin_bakehouse_under_an_old_python_says_one_line_and_runs_nothing(self):
         m = load_bin()
-        err = io.StringIO()
         with mock.patch.object(sys, "version_info", (3, 9, 6, "final", 0)), \
                 mock.patch.object(m.importlib, "import_module") as imp, mock.patch.object(m, "run") as run, \
-                redirect_stderr(err):
+                mock.patch.object(m, "rerun", return_value=127) as rerun:  # BK43: the search's line, tested there
             rc = m.main(["door"])
             rc2 = m.main(["run", "spend.sh"])
         self.assertEqual((rc, rc2), (127, 127))
         imp.assert_not_called()
         run.assert_not_called()
-        lines = err.getvalue().splitlines()
-        self.assertEqual(len(lines), 2)
-        self.assertEqual(lines[0], f"bakehouse: {sys.executable} is Python {sys.version.split()[0]}; bakehouse needs "
-                                   "Python 3.10 or later.")
+        self.assertEqual(rerun.call_args_list, [mock.call(["door"]), mock.call(["run", "spend.sh"])])
 
     def test_bin_bakehouse_under_a_current_python_goes_on(self):
         m = load_bin()
@@ -199,11 +196,15 @@ class Bin(unittest.TestCase):
 
     @unittest.skipUnless(old_python(), "no python3 older than 3.10 on this machine")
     def test_a_real_old_python_running_bin_bakehouse_stops_with_one_line(self):
-        p = subprocess.run([old_python(), str(BIN), "door"], capture_output=True, text=True,
-                           env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
+        d = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, d, True)
+        (d / "python3").symlink_to(old_python())
+        p = subprocess.run([old_python(), str(BIN), "door"], capture_output=True, text=True,  # BK43: none else found
+                           env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "_bakehouse_python_search": "",
+                                "PATH": f"{d}{os.pathsep}/bin{os.pathsep}/usr/bin"})
         self.assertEqual((p.returncode, p.stdout), (127, ""))
         self.assertEqual(len(p.stderr.splitlines()), 1, p.stderr)
-        self.assertRegex(p.stderr, r"^bakehouse: .* is Python 3\.9\.\d+; bakehouse needs Python 3\.10 or later\.\n$")
+        self.assertRegex(p.stderr, r"^bakehouse: .* is Python 3\.9; this tool needs Python 3\.10 or later\.\n$")
 
 
 def backslash_in_fstring_expressions(path):
