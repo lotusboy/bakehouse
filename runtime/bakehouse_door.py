@@ -115,7 +115,8 @@ before its first door event, so a round the PM built itself before running the d
 subject's first tracker id is the work order (locator.names_wo, the rule close gives a commit to a work order by), it
 is on HEAD and not on the default branch (locator.base_branch in this checkout: mainFollows, else main, else master),
 it is not a merge, it changes a file other than the tracker file (binding tracker.file: the PM's job-lines commit is
-not a build), and its committer time is before the work order's first door event (every one when it has none). The
+not a build), and its author time (a rebase keeps it) is before the work order's first door event (every one when it
+has none). The
 text gains a line after the route's, `door: built before the door: <n> commit(s) naming <id> on this branch and not
 on <branch>: <commit> <subject>; ...`, and the event's note ends `; built before the door: <commit>, ...` (at most 5,
 then "and <n> more"), inside the cut, before the running mode. It refuses nothing: the route and the exit code are as
@@ -512,12 +513,12 @@ def built_before(project, binding, wo):
     tracker = binding.get("tracker") if isinstance(binding.get("tracker"), dict) else {}
     paths = [":(top)"] + ([f":(top,exclude,literal){tracker['file']}"] if isinstance(tracker.get("file"), str)
                           and tracker["file"] else [])
-    out = locator._git(project.root, "log", "--no-merges", "--format=%h%x09%ct%x09%s", "HEAD", f"^refs/heads/{base}",
+    out = locator._git(project.root, "log", "--no-merges", "--format=%h%x09%at%x09%s", "HEAD", f"^refs/heads/{base}",
                        "--", *paths)
     first = first_door(project, wo)
     rows = [x.split("\t", 2) for x in (out or "").splitlines() if x.count("\t") >= 2]
-    return base, [(h, subject) for h, ct, subject in rows if locator.names_wo(subject, wo, tracker.get("id"))
-                  and ct.isdigit() and (first is None or int(ct) < first)]
+    return base, [(h, subject) for h, at, subject in rows if locator.names_wo(subject, wo, tracker.get("id"))
+                  and at.isdigit() and (first is None or int(at) < first)]
 
 
 def said(r, days, uncounted=(), since=None) -> str:
