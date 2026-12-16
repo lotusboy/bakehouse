@@ -130,11 +130,14 @@ from the record, read once at close (`runtime/records-check.py` `receipt`). It h
 
 Each part is made by the reader that uses it, by the rules it reads the folders with (`bakehouse_ground.py`
 and `driver-signal.py` `receipt_part`). A close whose event carries a receipt is judged from it:
-records-check, health-signal, ground (so the door) and driver-signal never read the folders it lists
-again, so in local mode `records-check --deletable` lists them and deleting them changes no count and no
-route. In tree and records mode records-check still compares the sha256 the close's note carries at the ref,
-so a file the close hashed that is changed or gone afterwards makes the close `hash-mismatch` (the owner's
-ruling B, d20261216-4cb6ff); in local mode nothing is hashed again, so a deleted folder is no mismatch. The
+health-signal, ground (so the door) and driver-signal, in every mode, and records-check in local mode
+only, never read the folders it lists again, so in local mode `records-check --deletable` lists them and
+deleting them changes no count and no route. In tree and records mode records-check never reads a receipt:
+it judges each close from its folders as before (a file the close hashed that is changed or gone afterwards
+makes the close `hash-mismatch`), so a close with a receipt (its own or backfilled) reads
+what it would read with none (an overridden close with no sha256 reads as an override; any other close
+with no sha256 reads `hash-mismatch`). That the other readers trust a well-shaped receipt in every mode is a
+named limit. In local mode nothing is hashed again, so a deleted folder is no mismatch. The
 receipt is final: a file written, after the close, into a folder the receipt lists is
 read by no reader, so a re-check after a close goes in its own folder. A folder of the work order the receipt
 does not list (written after the close) is read and judged as before. A folder whose name holds several work
@@ -1021,7 +1024,8 @@ not match any copy, and its name does not either.
 
 A rule kept only in a prompt lapses. `runtime/records-check.py` checks each work order's record
 against what its job type must leave behind, by content. A closed work order whose close carries a
-receipt ("Where the run folders live", "The close receipt") is judged from the receipt: rule (a) takes
+receipt ("Where the run folders live", "The close receipt") is judged, in local mode only, from the
+receipt (in tree and records mode it is judged from its folders, as a close without one): rule (a) takes
 the close as close checked it, and judges staleness from the code and `measuredAt`; rules (b) and (c) are
 the flags close found; the kill rate counts the receipt's tallies. Its folders are not read. `/bakehouse:health` runs it (step 9). It is
 deterministic, uses the standard library only, reads the repository with read-only git commands at

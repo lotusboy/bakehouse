@@ -320,8 +320,12 @@ On a pass it writes one `work-order-closed` line to the ops ledger. The line car
 the prediction's sha256 and its commits, the measured file's sha256, the baseline's name and sha256,
 the missed file's name and sha256 when the round has one, and each approved exception with its commit and decision id. It also lists the `history/` files and
 names the ops ledger file; the output also names the decision ledger. The line also carries the close
-receipt (`receipt`: docs/PROJECT-TEAM.md, "Where the run folders live"), what records-check and
-health-signal later read instead of the record folders. A close that
+receipt (`receipt`: docs/PROJECT-TEAM.md, "Where the run folders live"), what records-check (in local
+mode only) and health-signal later read instead of the record folders. In tree and records mode
+records-check judges each close from its folders as before, so a close with a receipt (its own or
+backfilled) reads what it would read with none: an overridden close with no sha256 reads as an override,
+any other close with no sha256 reads `hash-mismatch`. The door, health-signal and driver-signal read
+receipts in every mode (a named limit). A close that
 cannot be recorded is refused. Exit 2 is bad input: an id that does not match, no commit, or a
 repository with no team (below).
 

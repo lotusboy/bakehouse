@@ -86,8 +86,12 @@ THE LEDGER'S CURRENCY. For an owned repository, one `stream.currency` flag (work
 pm) when the post-commit hook's ops-gap.sh warns that the ops ledger is behind. Never a promote-to-code
 count.
 
-THE CLOSE RECEIPT. A work order whose latest close carries a receipt (`predict-gate.sh close` writes it;
-receipt() below) is judged from it, never from its folders: rule (a) takes what close checked (its own
+THE CLOSE RECEIPT. Read only in local mode. In tree and records mode each close is judged from its folders
+as above, so a close with a receipt (its own or backfilled) reads what it would read with none: an overridden
+close with no sha256 reads as an override, any other close with no sha256 reads hash-mismatch. The door,
+health-signal and driver-signal read receipts in every mode (a named limit). In local mode, a work order whose
+latest close carries a receipt (`predict-gate.sh close` writes it; receipt() below) is judged from it, never
+from its folders: rule (a) takes what close checked (its own
 files, each pair's check, the sealed baselines) and judges only the override's event and staleness, by the
 code and the receipt's measuredAt; rules (b) and (c) are the receipt's flags; the kill rate counts its
 tallies. So its folders may be gone: a later close keeps what an earlier close's receipt holds of a folder it
@@ -1401,7 +1405,10 @@ def build(binding: dict, ledger: Path | None, repo: Path, a, contracts: dict, pr
     for wo in sorted(commits):
         # a close receipt: the record was judged at close (rules (b) and (c), the kill rate, measuredAt), so its
         # folders are not read again, and may be gone
-        rcpt = receipt_of(closed.get(wo)) if owned else None
+        # shortcut: outside local mode records-check never reads a receipt; the door, health-signal and driver-signal
+        # still trust a well-shaped receipt on close's own event; upgrade: they trust it only when close_state passes
+        # its close
+        rcpt = receipt_of(closed.get(wo)) if owned and ctx.local else None
         skipped = owned and skipped_close(closed.get(wo))  # BK39: closed under the release's predictions off
         if rcpt is not None:
             # a folder of the work order the receipt does not list (written after the close) is judged as before
@@ -1649,7 +1656,11 @@ def backfill(reg: dict, binding: dict, repo: Path, project, ledger, write: bool)
     since = date.fromisoformat(reg["computed"]["since"])
     state = {wo: w["close"] for wo, w in reg["workOrders"].items()}
     rec, reviews, _ = pg.runs_where(project, binding, repo)
-    rcm, scan = pg.records_check_module(), pg.sealed_scan(ledger)
+    try:  # a reader that cannot be loaded skips every close below with its reason, never a traceback (BK47 F2)
+        rcm, load_error = pg.records_check_module(), None
+    except Exception as e:  # noqa: BLE001 - an import, syntax or OS error while loading records-check.py
+        rcm, load_error = None, e
+    scan = pg.sealed_scan(ledger)
     todo, has, skipped = [], 0, []
     for wo, evs in closes(ledger).items():
         at = [e for e in evs if e.get("kind") == CLOSED_KIND]
@@ -1662,7 +1673,9 @@ def backfill(reg: dict, binding: dict, repo: Path, project, ledger, write: bool)
                "its close is not close's own event" if close.get("purpose") != CLOSE_PURPOSE else
                f"rule (a) judges its close {state[wo]} today" if state.get(wo) in ("hash-mismatch", "not-its-record")
                else None)
-        if why is None:
+        if why is None and rcm is None:
+            why = f"no receipt could be made (records-check.py cannot be loaded: {load_error})"
+        elif why is None:
             try:
                 r = pg.close_receipt(rcm, repo, project, binding, wo, pg.sealed_state(ledger, wo, scan)[1],
                                      Path(rec) / reviews, skipped_close(evs))

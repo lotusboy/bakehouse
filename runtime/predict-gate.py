@@ -2119,17 +2119,24 @@ def close_receipt(rc_mod, repo: Path, project, b: dict, wo: str, seal_events, ba
                   skipped: bool = False) -> dict | None:
     """The close receipt of a work order (records-check.py receipt, with the parts ground and driver-signal make), or
     None for a refactor. rc_mod: records_check_module(); base: the folder that holds the run folders. BadInput
-    (rc_mod's) or OSError when the record cannot be read. records-check.py --backfill-receipts makes the receipt of a
-    close made before receipts with this same function, so it is the receipt close would have written. skipped: the
-    close records a skip under predictions off (BK39); close makes the receipt before its event, so it is passed."""
-    receipt = rc_mod.receipt(repo, project, b, wo, seal_events, skipped)
-    if receipt is not None:  # what ground (the door) and driver-signal read of the same folders, by their own rules
-        receipt["ground"] = reader_module("bakehouse_ground.py").receipt_part(
-            base, receipt["folders"], rc_mod.id_search(b["tracker"]["id"]))
-        receipt["drivers"] = reader_module("driver-signal.py").receipt_part(base, receipt["folders"], b)
-        # a folder an earlier close of this work order read, and this one no longer finds, keeps what that
-        # close found
-        receipt = rc_mod.carry(receipt, rc_mod.receipts(project, b).get(wo))
+    (rc_mod's) when the record cannot be read or a reader fails: any reader's error (OSError, ValueError, a load
+    error, ...) is raised as rc_mod.BadInput from it, the class both callers catch (BK47 F2); KeyboardInterrupt
+    and SystemExit are not caught. records-check.py --backfill-receipts makes the receipt of a close made before
+    receipts with this same function, so it is the receipt close would have written. skipped: the close records a
+    skip under predictions off (BK39); close makes the receipt before its event, so it is passed."""
+    try:
+        receipt = rc_mod.receipt(repo, project, b, wo, seal_events, skipped)
+        if receipt is not None:  # what ground (the door) and driver-signal read of the same folders, by their own rules
+            receipt["ground"] = reader_module("bakehouse_ground.py").receipt_part(
+                base, receipt["folders"], rc_mod.id_search(b["tracker"]["id"]))
+            receipt["drivers"] = reader_module("driver-signal.py").receipt_part(base, receipt["folders"], b)
+            # a folder an earlier close of this work order read, and this one no longer finds, keeps what that
+            # close found
+            receipt = rc_mod.carry(receipt, rc_mod.receipts(project, b).get(wo))
+    except rc_mod.BadInput:
+        raise
+    except Exception as e:  # noqa: BLE001 - a reader's error is bad input to both callers, never a traceback
+        raise rc_mod.BadInput(str(e)) from e
     return receipt
 
 

@@ -556,6 +556,92 @@ class Local(rf.Project):
         self.assertIn("never committed", out)
 
 
+BACKFILL_FAIL = """
+import importlib.util, sys
+from pathlib import Path
+spec = importlib.util.spec_from_file_location("records_check", Path(sys.argv[1]) / "records-check.py")
+rc = importlib.util.module_from_spec(spec); spec.loader.exec_module(rc)
+real = rc.pg.reader_module
+def reader_module(name):
+    mod = real(name)
+    if name == "driver-signal.py":
+        def receipt_part(*a, **k):
+            raise ValueError("a reader's part failed (test)")
+        mod.receipt_part = receipt_part
+    return mod
+rc.pg.reader_module = reader_module
+sys.exit(rc.main(sys.argv[2:]))
+"""
+
+
+class BackfillReaderError(Local):
+    def test_a_backfill_whose_reader_raises_skips_with_the_reason(self):  # BK47 F2
+        self.local_flow()
+        self.close_before_receipts()
+        ledger = self.ledger.read_text()
+        for more in ((), ("--write",)):
+            with self.subTest(more=more):
+                rc, out = self.run_tool(["python3", "-c", BACKFILL_FAIL, str(RUNTIME), "--repo", str(self.repo),
+                                         "--as-of", "2026-11-10", "--since", "2026-11-01", "--backfill-receipts",
+                                         *more])
+                self.assertEqual(rc, 0, out)
+                self.assertNotIn("Traceback", out)
+                self.assertIn("W-1\tskip\tno receipt could be made (a reader's part failed (test))", out)
+                self.assertEqual(self.ledger.read_text(), ledger)
+
+
+MINIMAL = {"folders": [], "steps": [], "jobs": [], "flags": [], "measuredAt": None, "baselines": None,
+           "kill": {}, "findings": {}, "ground": {}, "drivers": {}}
+
+
+class HandClose:
+    """BK47 fix1: outside local mode records-check reads no receipt, so a close reads what it would with none."""
+
+    def event(self, kind, purpose, note, **env):
+        p = subprocess.run([str(RUNTIME / "ops-event.sh"), kind, "W-1", purpose, "-", "-", "0", "-", "-", "done",
+                            note], capture_output=True, text=True, env=dict(self.env, OPS_REPO=str(self.repo), **env),
+                           cwd=self.repo)
+        self.assertEqual(p.returncode, 0, p.stderr)
+
+    def check(self):
+        rc, out = self.run_tool(["python3", str(RUNTIME / "records-check.py"), "--repo", str(self.repo),
+                                 "--as-of", "2026-11-10", "--since", "2026-11-01", "--no-write"])
+        self.assertEqual(rc, 0, out)
+        return out
+
+    def test_a_hand_close_with_a_minimal_receipt_and_no_sha256_is_a_hash_mismatch(self):
+        for record in (False, True):  # no record folder (D3); a record the gate never closed (D4)
+            with self.subTest(record=record):
+                self.commit("W-1: the change", {"src/app.py": "v = 2\n"})
+                if record:
+                    self.record()
+                self.event("work-order-closed", "work order closed behind the predicted-moves gate",
+                           "closed by hand, no sha256", OPS_RECEIPT=json.dumps(MINIMAL))
+                self.assertIn("| W-1 | 1 | hash-mismatch |", self.check())
+
+    def test_an_override_with_no_sha256_and_a_backfilled_receipt_reads_as_an_override(self):
+        self.commit("W-1: the change", {"src/app.py": "v = 2\n"})
+        self.event("gate-refused", "work order close overridden", "refused")
+        self.event("work-order-closed", "work order closed behind the predicted-moves gate", "OVERRIDDEN by the owner")
+        ts = [e for e in self.events() if e["kind"] == "work-order-closed"][-1]["ts"]
+        self.event("close-receipt", "close receipt for a close made before receipts", "backfill",
+                   OPS_RECEIPT=json.dumps(MINIMAL), OPS_RECEIPT_CLOSE=ts)
+        self.assertIn("| W-1 | 1 | overridden |", self.check())
+
+
+class HandCloseTree(HandClose, rf.Project):
+    binding = {"owned": True, "runs": "tree", "reviews": "runs/", "reviewName": "{date}-{id}-step{n}-review",
+               "tracker": {"file": "T.md", "id": "^W-[0-9]+$"}, "signal": {"codeRoots": ["src/"]}}
+
+    def record(self):
+        self.commit("W-1: prediction", {f"runs/{REC}/moves.prediction.json": json.dumps(rf.GOOD_P)})
+
+
+class HandCloseRecords(HandClose, rf.Project):
+    def record(self):
+        self.rcommit("W-1: prediction", {"moves.prediction.json": rf.GOOD_P})
+
+
 def records_check_module():
     spec = importlib.util.spec_from_file_location("records_check_receipt_of", RUNTIME / "records-check.py")
     mod = importlib.util.module_from_spec(spec)
@@ -712,9 +798,10 @@ class Tree(rf.Project):
         self.assertEqual(rc, 0, out)
         closed = [e for e in self.events() if e["kind"] == "work-order-closed"][-1]
         self.assertIsNotNone(closed["receipt"]["measuredAt"])
-        self.assertIn("| W-1 | 1 | closed | - |", self.records_check())
+        before = self.records_check()
+        self.assertIn("| W-1 | 1 | closed | - |", before)
         edit_receipt(self, measuredAt="2026-11-01T00:00:00+00:00")  # measured before the code commit
-        self.assertIn("| W-1 | 1 | stale |", self.records_check())
+        self.assertEqual(self.records_check(), before)  # BK47 fix1: outside local mode no receipt is read
 
     def test_a_tree_receipt_close_whose_hashed_file_changed_is_a_hash_mismatch(self):  # ruling B
         self.flow()
