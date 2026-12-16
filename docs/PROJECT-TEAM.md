@@ -19,7 +19,8 @@
 > `/opt/homebrew/bin/python3` and `/usr/local/bin/python3`), and stops with one line naming each Python tried when
 > there is none. The plugin's hooks run the first
 > `python3` on the hook's PATH and load under Python 3.9 too (macOS's `/usr/bin/python3`), so the dispatch gate
-> and the session start keep working there.
+> and the session start keep working there. So do the ledger writers the hooks start (`ops-event.sh`, `ops-gap.sh`
+> and `predict-gate.sh hook`): they run the first `python3` as found, even when a tool started them.
 
 ## What it is
 
