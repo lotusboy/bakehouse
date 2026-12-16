@@ -893,6 +893,7 @@ result: built by: an engineer agent (record folder ~/workspaces/bakehouse.bakeho
 result (BK43 applied): the owner's yes 2026-12-16 11:14 (d20261216-3e9922) to the 3 edits of released test_python_check keys; the PM applied the engineer's two patches as c185a21 (tests), 01daa41 (code) and edec779 (the key edits); 13 of 13 test files that read the changed files pass.
 
 result fix round 1 (the first review's F2 and F4; d20261216-372ade): F2, a test that bin/bakehouse with no bash on PATH, or a picked Python that cannot run, prints BK10's one line, exit 127 (9d1d31e). F4, a test that one Python reachable by two names is tried once (492a25a); the dedupe matches a tried path exactly, not as a substring, and python-check.sh's header says _bakehouse_python_search is set for tests only (af68645). The name is kept: edec779 uses it.
+done: BK43 done, 2026-12-16; merged by pull request #29 (e3ff57a), shared with BK42, BK44 and BK45; closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
 
 ## BK44: the migration's printed git line quotes the records folder's path
 
