@@ -928,3 +928,31 @@ branch: fix/BK42-BK45-stop-line-python (shared by BK42, BK43, BK44 and BK45)
 route: normal, the owner's override of the door (d20261216-48ccdf): bakehouse door --task BK45, 2026-12-16, gave look-around (fix rounds of 2 on the files' history); one engineer and one fast reviewer.
 result: built by: an engineer agent (record folder ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-16-BK42-step1-review). Expected lines built 1 of 1. (1) built_before adds ^refs/remotes/origin/<base> to its git log when git rev-parse --verify finds that ref; the door never fetches; text, routes, exit code and JSON keys unchanged. Gates: unit pass (2 new keys in test_door_built_before, both failed on the base; every test_door* and test_altitude_door_opens pass); suite not run; home-scan clean. Commits: 687c08a (tests), 32be6ba (code). Found-not-fixed: only the remote named origin is read; a clone whose remote has another name keeps today's reading.
 done: BK45 done, 2026-12-16; merged by pull request #29 (e3ff57a), shared with BK42, BK43 and BK44; closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
+
+## BK47: close writes a receipt, and every later reader judges a closed work order from it
+
+id: BK47
+need: `predict-gate.sh close` writes a receipt on its work-order-closed event, and every later reader (records-check, health-signal, ground and the door, driver-signal) judges a closed work order from that receipt instead of re-reading and re-hashing its record folders.
+evidence: the first project's blueprint "close-receipts" (3 patches against v0.18.57, received 2026-12-16 15:50, in its own words): over 403 run folders the drivers part compresses to a median of 8 KB, at most 65 KB; over 152 closes in 30 days a whole receipt is a median of about 15.8 KB, at most about 61 KB; deleting a closed folder in its local mode after its receipt changed no door route and no driver-signal count. Today every reader re-reads closed folders for as long as they exist, so they can never be deleted, and a file written into a folder after its close changes counts and routes after the fact.
+layer: runtime/predict-gate.py close (the receipt's writer) and each reader's own part (records-check, health-signal, bakehouse_ground, driver-signal); the architect's look confirms the layer.
+gates: unit, suite, home-scan (to be confirmed by the architect's look)
+expected: to be set after the architect's look (2026-12-16), from the blueprint's design and the look's findings.
+mustNotMove: to be set after the architect's look; at least every close made before receipts is judged from its folders as today.
+decided: owner, 2026-12-14 11:52 (review close receipts as something bakehouse should build, then work orders) and 2026-12-16 15:53 (d20261216-8e4fe8: log BK47 and BK48, architect look first).
+serves: every closed work order in both projects that use bakehouse (the first project measured 152 closes in 30 days).
+ground: "runtime/predict-gate.py" "runtime/records-check.py" "runtime/health-signal.py" "runtime/bakehouse_ground.py" "runtime/driver-signal.py" "runtime/ops-event.sh" "runtime/team-preflight.py" "runtime/locator.py" "runtime/bakehouse_record.py" "runtime/agent-roles.py" "runtime/tests/" "docs/PREDICT-GATE.md" "docs/PROJECT-TEAM.md" "docs/TOOLS.md" "docs/TRACKER.md"
+branch: fix/BK47-BK48-close-receipts (shared with BK48)
+
+## BK48: records-check gives a close made before receipts the receipt close would have written
+
+id: BK48
+need: `records-check --backfill-receipts [--write]` gives each latest close with no receipt the receipt close would have written, on a new close-receipt event, so older closes are judged the same way as new ones.
+evidence: the first project's blueprint "receipt-backfill" (3 patches on top of close-receipts, received 2026-12-16 15:50, in its own words): in 30 days 152 closes, 0 with a receipt, 150 would get one (about 2.7 MB); over the full history 243 closes, 240 would get one (about 4.0 MB); 2 hand-written closes and 1 hash-mismatch close are skipped, because a receipt would hide them.
+layer: runtime/records-check.py (the backfill) and runtime/predict-gate.py (close_receipt, moved out of run_close verbatim); the architect's look confirms the layer.
+gates: unit, suite, home-scan (to be confirmed by the architect's look)
+expected: to be set after the architect's look (2026-12-16).
+mustNotMove: to be set after the architect's look; at least nothing runs unless the flag is given, and no existing event is edited.
+decided: owner, 2026-12-16 15:53 (d20261216-8e4fe8).
+serves: every close made before BK47 in both projects (the first project: 240 of 243).
+ground: "runtime/records-check.py" "runtime/predict-gate.py" "runtime/ops-event.sh" "runtime/tests/" "docs/PREDICT-GATE.md" "docs/TOOLS.md" "docs/TRACKER.md"
+branch: fix/BK47-BK48-close-receipts (shared with BK47)
