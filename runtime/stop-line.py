@@ -266,8 +266,26 @@ def stop_line(text, pattern=STOP):
     return n * 1000 if m.group(2) else n
 
 
+def prompt_at(lines):
+    """The index in `lines` of the dispatch prompt: the first record of type "user" whose message has content (a
+    record with no type, as tests write line 1, counts as "user"); records of any other type before it are skipped,
+    such as the harness's "attachment" records (queued_command) that can open a transcript (BK42). None when there
+    is no such record."""
+    for i, raw in enumerate(lines):
+        try:
+            r = json.loads(raw)
+            if r.get("type", "user") == "user" and r["message"]["content"]:
+                return i
+        except (ValueError, KeyError, TypeError, AttributeError):
+            continue
+    return None
+
+
 def brief(lines):
-    c = json.loads(lines[0])["message"]["content"]
+    i = prompt_at(lines)
+    if i is None:
+        raise LookupError("no dispatch prompt")  # as before BK42: the hook fails open
+    c = json.loads(lines[i])["message"]["content"]
     if isinstance(c, list):
         c = "\n".join(b.get("text", "") for b in c if isinstance(b, dict))
     return c if isinstance(c, str) else ""
@@ -287,8 +305,8 @@ def line(lines):
 
 def parent_texts(lines):
     """The text of each later message from the agent's parent, in order: a transcript line with type "user", string
-    content and origin.kind "coordinator" (BK4)."""
-    for raw in lines[1:]:
+    content and origin.kind "coordinator" (BK4), after the dispatch prompt (BK42)."""
+    for raw in lines[(prompt_at(lines) or 0) + 1:]:
         if b'"coordinator"' not in raw:  # most lines: no parse
             continue
         try:
@@ -322,7 +340,7 @@ def unknown_origin(lines):
     not know (not coordinator, peer or task-notification); "none" when the line has no origin or no kind. None when
     there is no such line (BK25, BK4's field: origin.kind is undocumented, so a renamed kind is named, not ignored)."""
     found = None
-    for raw in lines[1:]:
+    for raw in lines[(prompt_at(lines) or 0) + 1:]:  # after the dispatch prompt (BK42)
         if b"Stop line" not in raw:  # most lines: no parse
             continue
         try:
