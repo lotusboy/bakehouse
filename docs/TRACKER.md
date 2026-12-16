@@ -943,6 +943,7 @@ serves: every bakehouse work order from now on (each passes the door); 54 of the
 ground: ".team/decision-config.json" "docs/TRACKER.md"
 branch: fix/BK46-door-fix-round
 route: normal (bakehouse door --task BK46, 2026-12-16 14:35: both paths are outside the code roots); built by the PM on the owner's words, 14:32: "write BK46 and set lookFixRound to 3" (d20261216-c0f864). The PM wrote the two files a few minutes before running the door; nothing was committed before it.
+done: BK46 done, 2026-12-16; merged by pull request #31 (7aebbdb); closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
 
 ## BK47: close writes a receipt, and every later reader judges a closed work order from it
 
