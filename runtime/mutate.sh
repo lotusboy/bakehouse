@@ -11,4 +11,4 @@
 # docs/PROJECT-TEAM.md, "The mutation runner".
 set -euo pipefail
 . "$(dirname "$0")/python-check.sh"
-exec python3 "$(dirname "$0")/mutate.py" "$@"
+exec "$_bakehouse_python" "$(dirname "$0")/mutate.py" "$@"

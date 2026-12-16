@@ -10,4 +10,4 @@
 # docs/PREDICT-GATE.md, "Writing the prediction from a shadow".
 set -euo pipefail
 . "$(dirname "$0")/python-check.sh"
-exec python3 "$(dirname "$0")/shadow-predict.py" "$@"
+exec "$_bakehouse_python" "$(dirname "$0")/shadow-predict.py" "$@"

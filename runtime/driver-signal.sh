@@ -10,4 +10,4 @@
 # Rules, states and the register's shape: runtime/driver-signal.py docstring and docs/PROJECT-TEAM.md.
 set -euo pipefail
 . "$(dirname "$0")/python-check.sh"
-exec python3 "$(dirname "$0")/driver-signal.py" "$@"
+exec "$_bakehouse_python" "$(dirname "$0")/driver-signal.py" "$@"
