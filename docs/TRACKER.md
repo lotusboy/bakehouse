@@ -928,3 +928,18 @@ branch: fix/BK42-BK45-stop-line-python (shared by BK42, BK43, BK44 and BK45)
 route: normal, the owner's override of the door (d20261216-48ccdf): bakehouse door --task BK45, 2026-12-16, gave look-around (fix rounds of 2 on the files' history); one engineer and one fast reviewer.
 result: built by: an engineer agent (record folder ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-16-BK42-step1-review). Expected lines built 1 of 1. (1) built_before adds ^refs/remotes/origin/<base> to its git log when git rev-parse --verify finds that ref; the door never fetches; text, routes, exit code and JSON keys unchanged. Gates: unit pass (2 new keys in test_door_built_before, both failed on the base; every test_door* and test_altitude_door_opens pass); suite not run; home-scan clean. Commits: 687c08a (tests), 32be6ba (code). Found-not-fixed: only the remote named origin is read; a clone whose remote has another name keeps today's reading.
 done: BK45 done, 2026-12-16; merged by pull request #29 (e3ff57a), shared with BK42, BK43 and BK44; closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
+
+## BK46: the door counts a fix round of 3, not 2, as trouble in bakehouse
+
+id: BK46
+need: in bakehouse, the door gives look-around for a fix round only when a work order here reached fix round 3 or more.
+evidence: 2026-12-16, the architect's look at the door (wave door-calibration, 42,157 tokens; partial, stopped at its stop line): the door gives look-around on 32 of 48 non-test code files and 89 of 253 files (0 on 2026-12-01); the fix-round rule alone (lookFixRound 2, runtime/decision-config.json:25) holds 54 of the 89. The PM's count from the decision ledger: of 26 work orders with door events since 2026-12-01, 18 reached fix round 2 or more and 4 reached 3 (B1, BK8, BK26, BK28); round 2 is usually the owner's blind review. The owner overrode look-around twice in two days (d20261215-f59496, d20261216-48ccdf).
+layer: bakehouse's own project settings, .team/decision-config.json (the door's documented per-project override: docs/PROJECT-TEAM.md "The door", runtime/bakehouse_door.py docstring). The default of 2 for other projects does not change.
+gates: unit, home-scan
+expected: (1) a new .team/decision-config.json holding {"door": {"lookFixRound": 3}}; nested keys merge over the defaults, so every other setting keeps its default; (2) bakehouse door on bakehouse's 253 runtime, bin and hooks files gives fewer look-around routes than the architect's run of 2026-12-16 (scratchpad r-now.txt), and every file still at look-around names a reason other than a fix round of 2.
+mustNotMove: runtime/decision-config.json and every other project's door; the door's code, text, exit codes and JSON keys; every released test.
+decided: owner, 2026-12-16 (d20261216-c0f864: option A, a project setting, no code).
+serves: every bakehouse work order from now on (each passes the door); 54 of the 89 look-around files today hold only on a fix round of 2.
+ground: ".team/decision-config.json" "docs/TRACKER.md"
+branch: fix/BK46-door-fix-round
+route: normal (bakehouse door --task BK46, 2026-12-16 14:35: both paths are outside the code roots); built by the PM on the owner's words, 14:32: "write BK46 and set lookFixRound to 3" (d20261216-c0f864). The PM wrote the two files a few minutes before running the door; nothing was committed before it.
