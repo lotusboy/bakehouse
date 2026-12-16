@@ -324,7 +324,8 @@ receipt (`receipt`: docs/PROJECT-TEAM.md, "Where the run folders live"), what re
 mode only) and health-signal later read instead of the record folders. In tree and records mode
 records-check judges each close from its folders as before, so a close with a receipt (its own or
 backfilled) reads what it would read with none: an overridden close with no sha256 reads as an override,
-any other close with no sha256 reads `hash-mismatch`. The door, health-signal and driver-signal read
+any other close with no sha256 reads `hash-mismatch`; in every mode, a close event carrying a receipt close
+did not write reads `not-its-record`. The door, health-signal and driver-signal read
 receipts in every mode (a named limit). A close that
 cannot be recorded is refused. Exit 2 is bad input: an id that does not match, no commit, or a
 repository with no team (below).

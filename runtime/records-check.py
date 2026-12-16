@@ -88,7 +88,8 @@ count.
 
 THE CLOSE RECEIPT. Read only in local mode. In tree and records mode each close is judged from its folders
 as above, so a close with a receipt (its own or backfilled) reads what it would read with none: an overridden
-close with no sha256 reads as an override, any other close with no sha256 reads hash-mismatch. The door,
+close with no sha256 reads as an override, any other close with no sha256 reads hash-mismatch. One exception, in
+every mode: a close event that carries a receipt close did not write (receipt_problem) reads not-its-record. The door,
 health-signal and driver-signal read receipts in every mode (a named limit). In local mode, a work order whose
 latest close carries a receipt (`predict-gate.sh close` writes it; receipt() below) is judged from it, never
 from its folders: rule (a) takes what close checked (its own
@@ -873,12 +874,13 @@ def close_state(events, read: Reader, own: list, need: set, last: datetime | Non
     measured_at: the latest measured file's commit time, for a record the code-order rules judge.
     sealed: (whether the work order has sealed events, why its code is stale or None[, why a measured seal's
     baseline is not the one at the ref, or None]), from predict-gate's sealed_stale and baseline_refusals: a
-    sealed work order is stale by commits and trees, never by times. receipt: the latest close carries a receipt,
-    so what it judged at close (the files it needs, each pair's check, the sealed baselines) is not judged again;
-    outside local mode the sha256 its note carries are still compared at the ref, so a file changed or gone after
-    the close is hash-mismatch (the owner's ruling B, d20261216-4cb6ff); local: runs "local", where a closed folder
-    may be deleted, so nothing is hashed again. A receipt that close did not write (a hand-made event, or one
-    missing a key: receipt_problem) is not-its-record."""
+    sealed work order is stale by commits and trees, never by times. receipt: records-check read the latest
+    close's receipt, which build() does only in local mode (BK47 fix1), so what close judged (the files it needs,
+    each pair's check, the sealed baselines) is not judged again; local: runs "local", where a closed folder may be
+    deleted, so nothing is hashed again. The branch for a receipt outside local mode (the owner's ruling B,
+    d20261216-4cb6ff: the note's sha256 still compared at the ref) is kept, and no caller reaches it now. In every
+    mode, a close event that carries a receipt close did not write (a hand-made event, or one missing a key:
+    receipt_problem) is not-its-record."""
     at = [i for i, e in enumerate(events or []) if e.get("kind") == CLOSED_KIND]
     if not at:
         return "not-closed", None

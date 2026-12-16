@@ -573,6 +573,17 @@ rc.pg.reader_module = reader_module
 sys.exit(rc.main(sys.argv[2:]))
 """
 
+BACKFILL_LOAD_FAIL = """
+import importlib.util, sys
+from pathlib import Path
+spec = importlib.util.spec_from_file_location("records_check", Path(sys.argv[1]) / "records-check.py")
+rc = importlib.util.module_from_spec(spec); spec.loader.exec_module(rc)
+def records_check_module():
+    raise SyntaxError("records-check.py cannot load (test)")
+rc.pg.records_check_module = records_check_module
+sys.exit(rc.main(sys.argv[2:]))
+"""
+
 
 class BackfillReaderError(Local):
     def test_a_backfill_whose_reader_raises_skips_with_the_reason(self):  # BK47 F2
@@ -587,6 +598,21 @@ class BackfillReaderError(Local):
                 self.assertEqual(rc, 0, out)
                 self.assertNotIn("Traceback", out)
                 self.assertIn("W-1\tskip\tno receipt could be made (a reader's part failed (test))", out)
+                self.assertEqual(self.ledger.read_text(), ledger)
+
+    def test_a_backfill_that_cannot_load_records_check_skips_with_the_reason(self):  # BK47 fix2: review N1
+        self.local_flow()
+        self.close_before_receipts()
+        ledger = self.ledger.read_text()
+        for more in ((), ("--write",)):
+            with self.subTest(more=more):
+                rc, out = self.run_tool(["python3", "-c", BACKFILL_LOAD_FAIL, str(RUNTIME), "--repo",
+                                         str(self.repo), "--as-of", "2026-11-10", "--since", "2026-11-01",
+                                         "--backfill-receipts", *more])
+                self.assertEqual(rc, 0, out)
+                self.assertNotIn("Traceback", out)
+                self.assertIn("W-1\tskip\tno receipt could be made (records-check.py cannot be loaded: "
+                              "records-check.py cannot load (test))", out)
                 self.assertEqual(self.ledger.read_text(), ledger)
 
 
@@ -618,6 +644,12 @@ class HandClose:
                 self.event("work-order-closed", "work order closed behind the predicted-moves gate",
                            "closed by hand, no sha256", OPS_RECEIPT=json.dumps(MINIMAL))
                 self.assertIn("| W-1 | 1 | hash-mismatch |", self.check())
+
+    def test_a_hand_close_whose_receipt_close_did_not_write_is_not_its_record(self):  # BK47 fix2: review N2
+        self.commit("W-1: the change", {"src/app.py": "v = 2\n"})
+        self.event("work-order-closed", "work order closed behind the predicted-moves gate",
+                   "closed by hand, no sha256", OPS_RECEIPT=json.dumps({"folders": []}))
+        self.assertIn("| W-1 | 1 | not-its-record |", self.check())
 
     def test_an_override_with_no_sha256_and_a_backfilled_receipt_reads_as_an_override(self):
         self.commit("W-1: the change", {"src/app.py": "v = 2\n"})
