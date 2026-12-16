@@ -136,7 +136,7 @@ class Attachments(unittest.TestCase):
 
     # expected (4)
     def test_no_prompt_record_or_an_unreadable_transcript_lets_the_call_through(self):
-        t = self.write(ATTACHED + [parent("Stop line: 1,000"), usage(70_000)])
+        t = self.write(ATTACHED + [usage(70_000)])  # no record of type "user": no prompt, no stop line
         self.assertEqual(self.hook(t, "none"), "")
         self.assertEqual(self.hook(self.tmp / "missing.jsonl", "missing"), "")
         bad = self.tmp / "bad.jsonl"
