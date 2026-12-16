@@ -16,6 +16,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import bakehouse_setup  # noqa: E402
 import ops_ledger  # noqa: E402
 import test_loose_seal_trailers as tlst  # noqa: E402 - modules, so their tests are not collected here again
 import test_sealed_close as tsc  # noqa: E402
@@ -113,6 +114,34 @@ class MigrateCommitAdvice(twf.Base):
         cmds, codes = self.follow(p.stdout)
         self.assertEqual(codes, [0, 0], (cmds, p.stdout))
         self.migrate("--writer", "alpha")
+
+    def test_a_tracked_file_whose_name_holds_a_space_is_quoted_once_and_the_git_line_commits_it(self):
+        """F4: git status --porcelain prints such a name inside double quotes; the advice reads names unquoted
+        (-z) and quotes each once, so the git line, run as printed, commits the file."""
+        self.decide("d20261101-aaaaa1")
+        (self.records / "my notes.txt").write_text("a\n")
+        self.commit_records()  # every file tracked
+        (self.records / "my notes.txt").write_text("a\nb\n")
+        p = self.migrate(ok=False)
+        self.assertEqual(p.returncode, 1, p.stdout)
+        self.assertIn("uncommitted changes to tracked files (my notes.txt)", p.stdout)
+        git_lines = [c for c in COMMAND.findall(p.stdout) if c.startswith("git -C")]
+        self.assertEqual(len(git_lines), 1, p.stdout)
+        self.assertIn("add -- 'my notes.txt' && ", git_lines[0])
+        self.assertNotIn('"', git_lines[0])
+        cmds, codes = self.follow(p.stdout)
+        self.assertEqual(codes, [0], (cmds, p.stdout))
+        self.assertEqual(self.rgit("status", "--porcelain", "--untracked-files=no"), "")
+        self.assertEqual(self.rgit("show", "HEAD:my notes.txt"), "a\nb")
+        self.migrate("--writer", "alpha")
+
+    def test_porcelain_names_are_read_unquoted_and_a_renames_old_name_is_skipped(self):
+        """The -z reading both migrate refusals use: each entry's name as git holds it; a rename's or copy's second
+        field (its old name) is not an entry."""
+        out = " M my notes.txt\0R  new name\0old name\0?? ops/events.jsonl\0C  b\0a\0"
+        self.assertEqual(bakehouse_setup.porcelain(out), [(" M", "my notes.txt"), ("R ", "new name"),
+                                                          ("??", "ops/events.jsonl"), ("C ", "b")])
+        self.assertEqual(bakehouse_setup.porcelain(""), [])
 
 
 def load_tests(loader, tests, pattern):
