@@ -513,8 +513,10 @@ def built_before(project, binding, wo):
     tracker = binding.get("tracker") if isinstance(binding.get("tracker"), dict) else {}
     paths = [":(top)"] + ([f":(top,exclude,literal){tracker['file']}"] if isinstance(tracker.get("file"), str)
                           and tracker["file"] else [])
+    remote = f"refs/remotes/origin/{base}"  # BK45: a local base behind the remote's; the door never fetches
+    behind = [f"^{remote}"] if locator._git(project.root, "rev-parse", "--verify", "--quiet", remote) else []
     out = locator._git(project.root, "log", "--no-merges", "--format=%h%x09%at%x09%s", "HEAD", f"^refs/heads/{base}",
-                       "--", *paths)
+                       *behind, "--", *paths)
     first = first_door(project, wo)
     rows = [x.split("\t", 2) for x in (out or "").splitlines() if x.count("\t") >= 2]
     return base, [(h, subject) for h, at, subject in rows if locator.names_wo(subject, wo, tracker.get("id"))
