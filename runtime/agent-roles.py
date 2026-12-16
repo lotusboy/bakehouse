@@ -640,11 +640,13 @@ def reviews_folder(binding, where=None):
 
 def runs_mode(binding):
     """(mode, None): where the binding keeps its run folders (locator.runs_mode: "records", runs/ in the records
-    worktree, or "tree", its `reviews` in the code tree); (None, why) for a bad `runs` field."""
+    worktree, or "tree", its `reviews` in the code tree); (None, why) for a bad `runs` field. "local" answers
+    "tree": its folders sit where tree mode's do, and the hook reads them from disk in both."""
     try:
-        return locator.runs_mode(binding), None
+        mode = locator.runs_mode(binding)
     except locator.BadRuns as e:
         return None, str(e)
+    return ("tree" if mode == "local" else mode), None
 
 
 _RECORDS = {}

@@ -27,7 +27,9 @@ Exit 4: a team, but setup is needed; the message says what to run. --owner: a fo
 worktree answers for that project (records_owner), as a path a brief names is judged.
 
 Run folders (record folders): runs_location says where a project keeps them, from its binding's `runs` field:
-`runs/` in the records worktree (records mode), or the binding's `reviews` in the code tree (tree mode).
+`runs/` in the records worktree (records mode), the binding's `reviews` in the code tree (tree mode), or the
+binding's `reviews` in the checkout, not committed (local mode: read from disk, gitignored by the project, and free
+to delete once its work order is closed, because close writes a receipt that later readers use instead).
 """
 
 from __future__ import annotations
@@ -406,15 +408,16 @@ class BadRuns(ValueError):
 
 
 def runs_mode(binding: dict) -> str:
-    """"records" or "tree": the binding's `runs`; without it, "tree" when the binding names `reviews` (a binding
-    from before records mode keeps its run folders where they are), else "records". BadRuns: `runs` is any other
-    value, or "records" beside a `reviews` folder."""
+    """"records", "tree" or "local": the binding's `runs`; without it, "tree" when the binding names `reviews` (a
+    binding from before records mode keeps its run folders where they are), else "records". BadRuns: `runs` is any
+    other value, or "records" beside a `reviews` folder."""
     if "runs" not in binding:
         return "tree" if "reviews" in binding else "records"
     runs = binding["runs"]
-    if runs not in ("records", "tree"):
+    if runs not in ("records", "tree", "local"):
         raise BadRuns(f'the binding\'s "runs" is {runs!r}: it is "records" (run folders on the records branch, '
-                      f'under {RUNS}) or "tree" (in the code tree, under "reviews")')
+                      f'under {RUNS}), "tree" (in the code tree, under "reviews") or "local" (in the checkout under '
+                      '"reviews", not committed)')
     if runs == "records" and "reviews" in binding:
         raise BadRuns('the binding says "runs": "records" and names a "reviews" folder: in records mode the run '
                       f'folders are {RUNS} in the records worktree, so drop "reviews", or say "runs": "tree"')
@@ -425,14 +428,16 @@ def runs_location(project, binding: dict, repo=None) -> tuple[Path, str, str]:
     """Where the project keeps its run (record) folders: (the checkout git reads them in, the folder in it, mode).
     The one answer for every reader of a record folder (close, seal, records-check, the signals, the role hook).
     Records mode: (the records worktree, "runs/", "records"). Tree mode, as before records mode: (repo, else the
-    project's root; the binding's `reviews` as written, or "axis/runs/" when it names none; "tree"). Each reader
+    project's root; the binding's `reviews` as written, or "axis/runs/" when it names none; "tree"). Local mode:
+    as tree mode, with "local": the folders are in the checkout and never in git, so a reader reads them from disk,
+    and a closed work order's are read from its close receipt, never from the folder. Each reader
     checks a `reviews` value as it did before. With no project (a binding file given for a repo with no team)
     there is no records worktree: tree mode in repo with the default folder, as before records mode. BadRuns: a
     bad `runs` (runs_mode)."""
     mode = runs_mode(binding)
     if mode == "records" and project is None and repo is not None:
         mode = "tree"
-    if mode == "tree":
+    if mode in ("tree", "local"):
         return (Path(repo) if repo is not None else project.root), binding.get("reviews", DEFAULT_REVIEWS), mode
     if project is None:
         raise BadRuns(f"the binding keeps run folders on the {RECORDS_BRANCH} branch, and no project was given, "

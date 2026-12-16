@@ -21,8 +21,8 @@ when present, `register` is a string and `signal` a string or an object), names 
 prediction file (`gates.predictedMoves.prediction`, one predict-gate reads), only adds to the record
 contracts (`records`, runtime/records-check.py), has a well-formed `mutation`
 block when it has one (runtime/mutate.py), says where the run folders are with a `runs` the locator reads
-("records" or "tree", and "records" never beside `reviews`; runtime/locator.py runs_mode; a binding with `reviews`
-and no `runs` is noted), has a `mainFollows` of the form {"branch": "<a branch>"} when it has one
+("records", "tree" or "local", and "records" never beside `reviews`; runtime/locator.py runs_mode; a binding with
+`reviews` and no `runs` is noted; with "local" the run folder is ignored by git and holds no committed file, check 3), has a `mainFollows` of the form {"branch": "<a branch>"} when it has one
 (runtime/locator.py main_follows), and uses only the closed placeholder list (a careLimits.paths glob that can
 match nothing under a code root is noted); 3 every path
 field (each `records.codeRoots` entry among them, which is never a git pathspec or a glob; `reviews` by the
@@ -399,6 +399,26 @@ def care_notes(b):
     return notes
 
 
+def check_local_runs(b, repo):
+    """Check 3, local mode ("runs": "local"): the run folders are never committed, so git ignores the folder and
+    holds no file under it. Else close's receipt and the folder could disagree, and a deleted folder would show as a
+    change to commit."""
+    if b.get("runs") != "local" or locator.reviews_problem(b.get("reviews", locator.DEFAULT_REVIEWS), repo):
+        return []
+    folder = b.get("reviews", locator.DEFAULT_REVIEWS).rstrip("/")
+    out = []
+    if subprocess.run(["git", "-C", str(repo), "check-ignore", "-q", "--no-index", f"{folder}/x"],
+                      capture_output=True).returncode != 0:
+        out.append(f"check 3: \"runs\" is \"local\", and git does not ignore '{folder}/': add '{folder}/' to the "
+                   ".gitignore, so the run folders are never committed")
+    tracked = subprocess.run(["git", "-C", str(repo), "ls-files", "--", f"{folder}/"], capture_output=True,
+                             text=True).stdout.split("\n")
+    if any(tracked):
+        out.append(f"check 3: \"runs\" is \"local\", and git holds {sum(1 for t in tracked if t)} file(s) under "
+                   f"'{folder}/': remove them from git (git rm -r --cached '{folder}/') and commit")
+    return out
+
+
 def check_main_follows(b, repo):
     """Check 2: a `mainFollows` is {"branch": "<a branch>"} (locator.main_follows). Check 3: the main clone has that
     branch (locator.main_tip), the one the first baseline's seal reads."""
@@ -538,6 +558,7 @@ def main(argv):
         f4, notes = check_pointers(b, repo, job)
         fails += f4
     fails += check_main_follows(b, repo)
+    fails += check_local_runs(b, repo)
     notes += care_notes(b)
     if "reviews" in b and "runs" not in b:
         notes.append('check 2: the run folders stay in the code tree, under "reviews": the binding names "reviews" '
