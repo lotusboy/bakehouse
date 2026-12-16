@@ -6,7 +6,9 @@
         [--top N] [--no-write]
 
 Standard library only. It reads files and nothing else: the driver scripts (`*.py`, `*.sh`) in the
-run folders under the binding's `reviews` folder. A driver is a file under a `drivers*` folder that
+run folders under the binding's `reviews` folder, and, in an owned project, the ops ledger's close
+receipts: a closed work order's run folders are read from its receipt's `drivers` part (made at close
+by receipt_part, here), never again from disk, so a folder deleted after its close still counts. A driver is a file under a `drivers*` folder that
 sits directly in a run folder (`<reviews>/<run>/drivers*/`), or in any folder of the run when
 `nested` is true. It writes one file: the driver register, `registers/drivers.json` in the project's
 records folder beside the health register (runtime/locator.py; docs/PROJECT-TEAM.md, "The driver
@@ -87,7 +89,9 @@ match, and its name does not either.
 """
 
 import argparse
+import base64
 import fnmatch
+import importlib.util
 import io
 import json
 import os
@@ -95,6 +99,7 @@ import re
 import sys
 import time
 import tokenize
+import zlib
 from collections import Counter, defaultdict
 from datetime import date, timedelta
 from itertools import combinations
@@ -102,6 +107,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import locator  # noqa: E402 - the plugin's own module, beside this file
+
+_records = importlib.util.spec_from_file_location("records_check", Path(__file__).with_name("records-check.py"))
+records_check = importlib.util.module_from_spec(_records)
+_records.loader.exec_module(records_check)
 
 DEFAULTS = {"threshold": 0.5, "boilerplate": 0.75, "windowDays": 30, "minRuns": 3, "minRunsNameOnly": 5,
             "coherent": 0.5, "maxBytes": 1_000_000, "nested": False, "register": "drivers.json", "owner": "pm",
@@ -138,8 +147,8 @@ def load_rules(binding_path, overrides=None, project=None):
         rec, prefix, mode = locator.runs_location(project, binding, ".")
     except locator.BadRuns as e:
         fail(str(e))
-    # tree mode: the binding's `reviews`, or axis/runs/ when it names none, as the locator gives it
-    reviews = prefix if mode == "tree" else f"{rec / prefix}/"
+    # tree and local mode: the binding's `reviews`, or axis/runs/ when it names none, as the locator gives it
+    reviews = prefix if mode in ("tree", "local") else f"{rec / prefix}/"
     if not isinstance(reviews, str) or not reviews.strip():
         fail('the binding has no "reviews" folder: the run folders the drivers live in')
     given = binding.get("drivers", {})
@@ -182,15 +191,25 @@ def load_rules(binding_path, overrides=None, project=None):
     rules["families"] = fams
     rules["reviews"] = reviews.rstrip("/") + "/"
     rules["mode"] = mode
-    rules["shown"] = rules["reviews"] if mode == "tree" else prefix  # the register holds no machine path
+    rules["shown"] = rules["reviews"] if mode in ("tree", "local") else prefix  # the register holds no machine path
+    # {a run folder's name: its drivers as a close receipt kept them (receipt_part)}; which folders, and from which
+    # receipt: records_check.kept
+    rcpts = records_check.receipts(project, binding)
+    tracker = binding.get("tracker") if isinstance(binding.get("tracker"), dict) else {}
+    try:
+        keep = records_check.kept(rcpts, records_check.id_search(tracker["id"])) if rcpts else {}
+    except records_check.BadInput as e:
+        fail(str(e))
+    rules["receipts"] = {f: rcpts[wo]["drivers"][f] for f, wo in keep.items() if f in rcpts[wo]["drivers"]}
     return rules
 
 
 # ---------- reading the drivers ----------
 
-def driver_files(root, nested, max_bytes, skipped):
+def driver_files(root, nested, max_bytes, skipped, keep=lambda run: True):
     """The driver files under root, sorted by path. Symbolic links are never followed; they, files over
-    max_bytes and folders that cannot be listed go into skipped[kind] as paths relative to root."""
+    max_bytes and folders that cannot be listed go into skipped[kind] as paths relative to root. keep(name): whether
+    a run folder of that name is read."""
     found = []
 
     def note(kind, p):
@@ -233,6 +252,8 @@ def driver_files(root, nested, max_bytes, skipped):
                     search(e.path)
 
     for e in entries(root):
+        if not keep(e.name):
+            continue
         if e.is_symlink():
             if e.is_dir():
                 note("symlinks", e.path)
@@ -268,17 +289,59 @@ def py_tokens(text):
     return toks
 
 
-def shingles(text, suffix=".sh"):
-    """(the 6-token shingle set, True when the Python tokenizer refused the text)."""
-    refused = False
+def tokens(text, suffix=".sh"):
+    """(the tokens, True when the Python tokenizer refused the text)."""
     if suffix == ".py":
         try:
-            toks = py_tokens(text)
+            return py_tokens(text), False
         except Exception:  # TokenError, SyntaxError, and a NUL byte's SystemError on Python 3.12
-            toks, refused = regex_tokens(text), True
-    else:
-        toks = regex_tokens(text)
-    return {tuple(toks[i:i + SHINGLE]) for i in range(max(0, len(toks) - SHINGLE + 1))}, refused
+            return regex_tokens(text), True
+    return regex_tokens(text), False
+
+
+def shingle_set(toks):
+    return {tuple(toks[i:i + SHINGLE]) for i in range(max(0, len(toks) - SHINGLE + 1))}
+
+
+def shingles(text, suffix=".sh"):
+    """(the 6-token shingle set, True when the Python tokenizer refused the text)."""
+    toks, refused = tokens(text, suffix)
+    return shingle_set(toks), refused
+
+
+def receipt_part(base, folders, binding) -> dict:
+    """What driver-signal needs of a closed work order's run folders, read from disk at its close (records-check
+    receipt, "drivers"): {a run folder's name: {"files": [{path, name, lines, refused, tokens}], "skipped": {kind:
+    [path]}}}, for each folder that holds a driver or a skip. tokens: the file's tokens, one per line, zlib-compressed
+    and base64, so the shingles are made again exactly (no token holds a line break). shortcut: the binding's
+    drivers.nested and maxBytes are read at close, so a later change to either does not reach a closed folder;
+    upgrade when a project changes them after closing work orders."""
+    given = binding.get("drivers") if isinstance(binding.get("drivers"), dict) else {}
+    big = given.get("maxBytes")
+    nested = given.get("nested", DEFAULTS["nested"]) is True
+    max_bytes = big if isinstance(big, int) and not isinstance(big, bool) and big >= 1 else DEFAULTS["maxBytes"]
+    out = {}
+    for name in folders:
+        skipped = {k: [] for k in SKIPS}
+        files = []
+        for p in driver_files(Path(base), nested, max_bytes, skipped, keep=lambda n, want=name: n == want):
+            try:
+                text = p.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                skipped["unreadable"].append(p.relative_to(base).as_posix())
+                continue
+            toks, refused = tokens(text, p.suffix)
+            files.append({"path": p.relative_to(base).as_posix(), "name": p.name, "lines": text.count("\n"),
+                          "refused": refused,
+                          "tokens": base64.b64encode(zlib.compress("\n".join(toks).encode("utf-8"), 9)).decode()})
+        if files or any(skipped.values()):
+            out[name] = {"files": files, "skipped": skipped}
+    return out
+
+
+def kept_tokens(digest):
+    text = zlib.decompress(base64.b64decode(digest)).decode("utf-8")
+    return text.split("\n") if text else []
 
 
 def name_key(name, declared):
@@ -420,12 +483,16 @@ def family(kind, members, folded, files, since, as_of, decision, prior, rules):
 
 def build(repo, rules, register_path, as_of):
     root = Path(repo) / rules["reviews"]
-    if not root.is_dir() and rules.get("mode") != "records":
+    # records mode: runs/ is made with the first run folder; local mode: the folders are never committed, so a clone
+    # may have none
+    if not root.is_dir() and rules.get("mode") not in ("records", "local"):
         fail(f"the reviews folder {root} does not exist")
     skipped = {k: [] for k in SKIPS}
     files, refused = [], 0
-    # records mode: runs/ is made with the first run folder; before it, there are none
-    for p in driver_files(root, rules["nested"], rules["maxBytes"], skipped) if root.is_dir() else []:
+    kept = rules.get("receipts") or {}
+    # a closed work order's run folders are read from its close receipt, never again from disk
+    for p in driver_files(root, rules["nested"], rules["maxBytes"], skipped, lambda n: n not in kept) \
+            if root.is_dir() else []:
         rel = p.relative_to(root)
         try:
             text = p.read_text(encoding="utf-8", errors="replace")
@@ -436,6 +503,14 @@ def build(repo, rules, register_path, as_of):
         refused += no
         files.append({"path": rel.as_posix(), "run": rel.parts[0], "name": p.name, "lines": text.count("\n"),
                       "sh": sh, "key": name_key(p.name, rules["families"])})
+    for run, part in kept.items():
+        for f in part["files"]:
+            refused += f["refused"]
+            files.append({"path": f["path"], "run": run, "name": f["name"], "lines": f["lines"],
+                          "sh": shingle_set(kept_tokens(f["tokens"])), "key": name_key(f["name"], rules["families"])})
+        for k in SKIPS:
+            skipped[k] += part["skipped"].get(k, [])
+    files.sort(key=lambda f: Path(f["path"]).parts)  # as driver_files orders them
     groups, pairs, compared = clusters(files, rules["threshold"], rules["boilerplate"])
 
     by_key = defaultdict(list)

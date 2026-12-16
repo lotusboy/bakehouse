@@ -43,10 +43,19 @@ class RecordsCheckUnderMode(ModeProject):
         self.assertEqual(reg["workOrders"]["W-1"]["close"], "closed")
         self.assertEqual(self.flags(reg), {})
 
-    def test_a_file_changed_after_that_close_is_a_hash_mismatch(self):
+    def close_before_receipts(self):
+        """W-1 closed under fast as before close receipts: close's own event with its receipt taken off."""
         self.set_mode("fast")
         self.fast_record()
         self.assertEqual(self.gate("close", "W-1")[0], 0)
+        evs = self.events()
+        evs[max(n for n, e in enumerate(evs) if e["kind"] == "work-order-closed")].pop("receipt")
+        self.ledger.write_text("".join(json.dumps(e) + "\n" for e in evs))
+
+    def test_a_file_changed_after_that_close_is_a_hash_mismatch(self):
+        # a close with a receipt is final, its folders never hashed again (docs/PROJECT-TEAM.md, "The close
+        # receipt"), so the hashes the close's note carries are judged on a close made before receipts
+        self.close_before_receipts()
         self.rcommit("W-1: edited", {"result.md": "built, then edited\n"})
         reg = self.register()
         self.assertEqual(reg["workOrders"]["W-1"]["close"], "hash-mismatch")

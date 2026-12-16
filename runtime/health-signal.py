@@ -45,7 +45,11 @@ THE THREE INPUTS
    window, every paragraph that matches `reviewFinding` and names one of a part's files adds one to
    that part. A file is named by its full path, or by its bare file name (`runner.py:253`) when no
    other part has a file of that name. This is a text match, not a reading: treat it as a pointer
-   to go and look. A count of 0 does not mean no review found anything.
+   to go and look. A count of 0 does not mean no review found anything. A closed work order's folders
+   are read from its close receipt (the citations `predict-gate.sh close` kept, records-check.py
+   receipt), never from disk, so a folder deleted after its close still counts; they are mapped to
+   parts here, at read time. A folder another work order in its name still has open is read from disk
+   (records-check.py kept).
 
 THE STATE. A part at or over the threshold with no decision is `ready`; under it, `settled`. A
 decision (`restructure`, `redesign` or `accept`) is written by a person under the part's
@@ -85,7 +89,7 @@ OLD_ID_DEFAULT = r"\b[A-Z]+-?\d{2,}\b"  # stored in each register before 0.18.21
 DEFAULT_ID = r"\b[A-Z]+-?\d+\b"
 DECISIONS = ("restructure", "redesign", "accept")
 DEFAULT_FIX = r"(?i)^fix\b"
-DEFAULT_FINDING = r"\bP1\b"
+DEFAULT_FINDING = records_check.DEFAULT_FINDING  # one default: close cites with it too
 DATED = re.compile(r"^(\d{4}-\d{2}-\d{2})")
 
 
@@ -146,6 +150,11 @@ def load_rules(binding_path, project=None):
             id_form = records_check.id_search(form)
         except records_check.BadInput as e:
             fail(str(e))
+    receipts = records_check.receipts(project, binding)  # each closed work order's latest close receipt
+    # {a review folder's name: the citations its close receipt kept}; which folders, and from which receipt:
+    # records_check.kept
+    kept = {f: receipts[wo]["findings"].get(f, []) for f, wo in records_check.kept(receipts, id_form).items()} \
+        if id_form else {}
     return {
         "idForm": id_form,
         "ref": sig.get("ref") or "HEAD",
@@ -155,6 +164,7 @@ def load_rules(binding_path, project=None):
         "ext": tuple(ext) if isinstance(ext, list) and ext else None,
         "finding": compile_re("signal.reviewFinding", sig.get("reviewFinding") or DEFAULT_FINDING),
         "reviews": reviews.rstrip("/") + "/" if isinstance(reviews, str) and reviews.strip() else None,
+        "receipts": kept,
     }
 
 
@@ -282,11 +292,15 @@ def sizes(repo, rules, files):
 
 def review_findings(repo, rules, files, since, until):
     """({part: count}, folders read). Reads the checkout's review folders: review records are files
-    people and agents write as they work, and the newest are often not committed yet."""
+    people and agents write as they work, and the newest are often not committed yet. A folder a close
+    receipt names is read from the receipt instead (the citations kept at close), whether or not it is
+    still on disk, once every work order in its name is closed with it (records-check.py kept)."""
     if not rules["reviews"]:
         return {}, 0
     root = Path(repo) / rules["reviews"]
-    if not root.is_dir():
+    receipts = rules.get("receipts") or {}
+    done = set(receipts)
+    if not root.is_dir() and not done:
         return {}, 0
     paths = {}
     for f in files:
@@ -303,15 +317,27 @@ def review_findings(repo, rules, files, since, until):
             for name, fs in by_name.items() if len(fs) == 1}
     bare_pid = {name: paths[next(iter(by_name[name]))] for name in bare}
     counts, folders = Counter(), 0
-    for d in sorted(root.iterdir()):
-        m = DATED.match(d.name)
-        if not m or not d.is_dir():
-            continue
+
+    def count(para):
+        hit = {pid for f, pid in paths.items() if f in para}
+        hit |= {bare_pid[name] for name, rx in bare.items() if name in para and rx.search(para)}
+        for pid in hit:
+            counts[pid] += 1
+
+    def in_window(name):
+        m = DATED.match(name)
         try:
-            day = date.fromisoformat(m.group(1))
+            return bool(m) and since <= date.fromisoformat(m.group(1)) <= until
         except ValueError:
-            continue
-        if not since <= day <= until:
+            return False
+
+    for f in sorted(done):
+        if in_window(f):
+            folders += 1
+            for tokens in receipts[f]:
+                count(" ".join(tokens))  # the tokens as kept: the same full-path and bare-name match as the text
+    for d in sorted(root.iterdir()) if root.is_dir() else []:
+        if d.name in done or not d.is_dir() or not in_window(d.name):
             continue
         folders += 1
         for md in sorted(d.rglob("*.md")):
@@ -323,10 +349,7 @@ def review_findings(repo, rules, files, since, until):
                 continue
             for para in re.split(r"\n\s*\n", text):
                 if rules["finding"].search(para):
-                    hit = {pid for f, pid in paths.items() if f in para}
-                    hit |= {bare_pid[name] for name, rx in bare.items() if name in para and rx.search(para)}
-                    for pid in hit:
-                        counts[pid] += 1
+                    count(para)
     return dict(counts), folders
 
 

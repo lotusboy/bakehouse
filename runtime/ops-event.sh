@@ -42,6 +42,8 @@
 #     note      free text, kept short
 #     gate      gate-refused only: the refusing gate's id, <tool>:<check> (docs/PROJECT-TEAM.md, "Gate
 #               refusals"). Written as the last field, and only when given: every other event keeps its shape.
+# OPS_RECEIPT (env, a JSON object): work-order-closed only, written as the event's `receipt`. Only
+# predict-gate.sh close sets it: the close receipt (runtime/records-check.py receipt).
 # Every line is appended under the ledger lock, through runtime/ops_ledger.py. Once the chain has started
 # (the first sealed event), every new line carries prev, the sha256 of the line before it.
 set -euo pipefail
@@ -110,6 +112,15 @@ if outcome == "turn-cap":
     ev["turnsBriefed"], ev["turnCap"] = num(m.group(1)), int(m.group(2))
 if gate:
     ev["gate"] = gate
+if os.environ.get("OPS_RECEIPT"):
+    if kind != "work-order-closed":
+        sys.exit(f"ops-event: a receipt is written only on a work-order-closed event, not on {kind}")
+    try:
+        ev["receipt"] = json.loads(os.environ["OPS_RECEIPT"])
+    except ValueError as e:
+        sys.exit(f"ops-event: OPS_RECEIPT is not JSON: {e}")
+    if not isinstance(ev["receipt"], dict):
+        sys.exit("ops-event: OPS_RECEIPT is not a JSON object")
 ev = ops_ledger.append(Path(out), lambda events: ev, roots=[repo])
 print(json.dumps(ev, ensure_ascii=False))
 PY

@@ -97,6 +97,7 @@ import datetime
 import fnmatch
 import glob
 import hashlib
+import importlib.util
 import json
 import math
 import os
@@ -457,10 +458,14 @@ def project_of(folder):
         raise BadInput(str(e))
 
 
-def ops_event(repo: Path, kind: str, task: str, purpose: str, count, note: str, gate: str | None = None) -> str | None:
+def ops_event(repo: Path, kind: str, task: str, purpose: str, count, note: str, gate: str | None = None,
+              receipt: dict | None = None) -> str | None:
     """One line in the repository's ops ledger, outcome done. Returns an error text when it could
-    not be written."""
+    not be written. receipt: a work-order-closed event's close receipt (records-check.py receipt)."""
     env = dict(os.environ, OPS_REPO=str(repo))
+    env.pop("OPS_RECEIPT", None)
+    if receipt is not None:
+        env["OPS_RECEIPT"] = json.dumps(receipt, ensure_ascii=False)
     try:
         p = subprocess.run([str(Path(__file__).resolve().parent / "ops-event.sh"), kind, task or "-", purpose,
                             "-", "-", str(count), "-", "-", "done", note] + ([gate] if gate else []),
@@ -1344,6 +1349,32 @@ def blob_sha(repo: Path, ref_path: str) -> str | None:
     return sha256(p.stdout) if p.returncode == 0 else None
 
 
+def disk_tree(folder: Path) -> dict:
+    """{path inside folder: git's mode} for the files on disk (runs "local": the record is never in git). A
+    symbolic link is listed with mode 120000 and not followed."""
+    out = {}
+    for top, dirs, files in os.walk(folder):
+        for n in dirs + files:
+            p = Path(top) / n
+            if p.is_symlink() or n in files:
+                out[p.relative_to(folder).as_posix()] = "120000" if p.is_symlink() else "100644"
+    return out
+
+
+def rec_bytes(rec: Path, ref: str | None, path: str) -> bytes | None:
+    """A record file's bytes at ref in rec; ref None reads the disk (runs "local"). None when it is not there."""
+    if ref is None:
+        p = Path(rec) / path
+        return p.read_bytes() if p.is_file() and not p.is_symlink() else None
+    got = subprocess.run(["git", "-C", str(rec), "cat-file", "blob", f"{ref}:{path}"], capture_output=True, check=False)
+    return got.stdout if got.returncode == 0 else None
+
+
+def rec_sha(rec: Path, ref: str | None, path: str) -> str | None:
+    data = rec_bytes(rec, ref, path)
+    return None if data is None else sha256(data)
+
+
 def is_ancestor(repo: Path, a: str, b: str) -> bool:
     return git(repo, "merge-base", "--is-ancestor", a, b, check=False).returncode == 0
 
@@ -1447,16 +1478,17 @@ def sealed_stale(repo: Path, ref: str, evs: list, roots: list | None, wo: str | 
     return True, head_refusal(repo, ref, m["head"], m.get("headTrees"), roots, wo, form)
 
 
-def round_baselines(repo: Path, at_head: dict, folder: Path) -> set:
+def round_baselines(repo: Path, at_head: dict, folder: Path, ref: str | None = "HEAD") -> set:
     """The paths at HEAD that a top-level prediction of folder uses as its round's baseline: its "baseline"
-    field, else baseline_name, as close pairs them."""
+    field, else baseline_name, as close pairs them. ref None: on disk (runs "local")."""
     names = {Path(p).name for p in at_head if Path(p).parent == folder}
     out = set()
     for n in sorted(names):
         if not PREDICTION_RE.match(n):
             continue
         try:
-            named = named_baseline(folder / n, git(repo, "cat-file", "blob", f"HEAD:{(folder / n).as_posix()}").stdout)
+            named = named_baseline(folder / n, (rec_bytes(repo, ref, (folder / n).as_posix()) or b"").decode(
+                "utf-8", "replace"))
         except BadInput:
             named = None  # close's check reports it
         out.add((folder / (named or baseline_name(PREDICTION_RE.match(n).group(1), lambda x: x in names))).as_posix())
@@ -1467,7 +1499,8 @@ def baseline_refusals(rec: Path, ref: str, evs: list) -> list:
     """For each measured file's latest live seal: the baseline close pairs with that file at ref (the round's
     prediction's "baseline" field, else baseline_name) holds the bytes the seal's check read
     (check.baselineSha256). One rule for close and records-check. A seal written before baselineSha256 existed
-    is not judged; a round whose prediction or baseline is not at ref is left to close's own check."""
+    is not judged; a round whose prediction or baseline is not at ref is left to close's own check. ref None: the
+    record on disk (runs "local")."""
     latest = {}
     for e in evs:
         if e.get("kind") in ("sealed", "revised") and e.get("fileKind") == "measured" \
@@ -1481,17 +1514,18 @@ def baseline_refusals(rec: Path, ref: str, evs: list) -> list:
         folder = Path(path).parent
 
         def at(n):
-            return blob_sha(rec, f"{ref}:{(folder / n).as_posix()}")
+            return rec_sha(rec, ref, (folder / n).as_posix())
 
         pred = next((n for n in prediction_names(m.group(1)) if at(n)), None)
         if pred is None:
             continue
         try:
-            named = named_baseline(folder / pred, git(rec, "cat-file", "blob", f"{ref}:{(folder / pred).as_posix()}").stdout)
+            named = named_baseline(folder / pred, rec_bytes(rec, ref, (folder / pred).as_posix()).decode(
+                "utf-8", "replace"))
         except BadInput:
             continue  # close's check reports it
         base = (folder / (named or baseline_name(m.group(1), lambda n: at(n) is not None))).as_posix()
-        got = blob_sha(rec, f"{ref}:{base}")
+        got = rec_sha(rec, ref, base)
         if got is not None and got != want:
             out.append(f"{base} at {ref} hashes sha256:{got[:12]}, and the latest measured seal of {path} checked "
                        f"it as sha256:{want[:12]}: the baseline changed after its measurement was sealed; a new "
@@ -1500,13 +1534,14 @@ def baseline_refusals(rec: Path, ref: str, evs: list) -> list:
 
 
 def sealed_refusals(repo: Path, folders: list, evs: list, decided: dict, wo: str, roots: list | None,
-                    form=None, notes: list | None = None, rec: Path | None = None) -> list:
+                    form=None, notes: list | None = None, rec: Path | None = None, ref: str | None = "HEAD") -> list:
     """The sealed rules: the first seal of a file is its prediction or measurement, a later different
     hash needs an approved revise; every sealed file is at HEAD with its latest sealed bytes, or retired
     to history/ by an approved retire; every moves file at HEAD is sealed; every refused check is
     retired; a round's prediction is sealed before its code; the code at HEAD is the code the latest
     measurement read. Decisions are judged again here, by the rule revise and retire apply. The record is read
-    in rec (the records worktree in records mode), the code in repo."""
+    in rec (the records worktree in records mode), the code in repo; ref None reads the record on disk (runs
+    "local"), where HEAD means the files as they are."""
     out = []
     now = datetime.datetime.now().astimezone()
     at_head = {}
@@ -1515,7 +1550,11 @@ def sealed_refusals(repo: Path, folders: list, evs: list, decided: dict, wo: str
     # by reviewName, so a seal made elsewhere (before 0.18.11's dispatch check) is seen at HEAD, or retired in history/
     elsewhere = sorted({Path(e["path"]).parent.as_posix() for e in evs if isinstance(e.get("path"), str)} - set(folders))
     for f in [*folders, *elsewhere]:
-        for e in git(rec, "ls-tree", "-r", "-z", "HEAD", "--", f"{f}/").stdout.split("\0"):
+        if ref is None:
+            at_head.update((f"{f}/{n}", rec_sha(rec, None, f"{f}/{n}")) for n, m in disk_tree(rec / f).items()
+                           if m != "120000")
+            continue
+        for e in git(rec, "ls-tree", "-r", "-z", ref, "--", f"{f}/").stdout.split("\0"):
             if e:
                 at_head[e.split("\t", 1)[1]] = blob_sha(rec, e.split()[2])
 
@@ -1582,14 +1621,14 @@ def sealed_refusals(repo: Path, folders: list, evs: list, decided: dict, wo: str
     for path in sorted(at_head):
         if Path(path).parent.as_posix() in folders and SEAL_FILE.match(Path(path).name) and path not in by_path \
                 and not (SEAL_FILE.match(Path(path).name).group(1) == "baseline" and at_head[path] in live_shas
-                         and path in round_baselines(rec, at_head, Path(path).parent)):
+                         and path in round_baselines(rec, at_head, Path(path).parent, ref)):
             out.append(f"{path} is at HEAD and has no committed seal: predict-gate.sh seal {wo} <round> {path}")
     for e in seals:
         if e.get("fileKind") == "measured" and (e.get("check") or {}).get("result") == "refused" \
                 and not retire_of(e, evs):
             out.append(f"{e['path']}: its sealed check REFUSED (sha256:{str(e.get('sha256'))[:12]}), and it is not "
                        "retired: a refused measurement leaves the record only through predict-gate.sh retire")
-    out += baseline_refusals(rec, "HEAD", evs)
+    out += baseline_refusals(rec, ref, evs)
     measured =[e for e in seals if e.get("fileKind") == "measured" and not retire_of(e, evs)]
     if not roots:
         return out
@@ -1604,11 +1643,11 @@ def sealed_refusals(repo: Path, folders: list, evs: list, decided: dict, wo: str
         its folder whose latest live measured seal comes before the prediction's seal and names a head that is
         here), that seal's head; else its report's base."""
         p = first_prediction(rnd)
-        shown = git(rec, "cat-file", "blob", f"HEAD:{p['path']}", check=False) if p else None
-        if not shown or shown.returncode != 0:
+        shown = rec_bytes(rec, ref, p["path"]) if p else None
+        if shown is None:
             return base
         try:
-            named = named_baseline(Path(p["path"]), shown.stdout)
+            named = named_baseline(Path(p["path"]), shown.decode("utf-8", "replace"))
         except BadInput:
             return base  # close's check reports it
         if not named or not MEASURED_RE.match(named):
@@ -1767,6 +1806,7 @@ def run_close(wo: str, repo_arg: str | None, binding_arg: str | None, merged: bo
     pattern, folders = record_folders(rec, b, wo, reviews)
     if mode == "records":
         pattern = f"{rec}/{pattern}"
+    local = mode == "local"  # the record is on disk and never in git: read it there, and judge its order by seals
     refused, passed, notes = [], [], []
     merge_only = False  # --merged: every refusal is the merge check's, which the owner's override may clear
     held = []  # the files of each round read and then refused: hashed, marked overridden, when an override closes it
@@ -1795,8 +1835,10 @@ def run_close(wo: str, repo_arg: str | None, binding_arg: str | None, merged: bo
         return True
 
     if merged:
-        refused, passed, notes = merged_check(rec, ledgers, wo)
-        if mode == "records":  # tree mode: the record is in the code branch, so its hashes prove the merge
+        # local mode: the record is not in git, so no merge carries it; the code's merge is checked as in records mode
+        refused, passed, notes = ([], [], ["local run folders: the record was judged at close and is not compared "
+                                           "again"]) if local else merged_check(rec, ledgers, wo)
+        if mode in ("records", "local"):  # tree mode: the record is in the code branch, so its hashes prove the merge
             more, also = merge_refusals(repo, ledgers, wo, roots, form, b)
             merge_only = bool(more) and not refused  # a record-hash refusal is never overridden
             refused += more
@@ -1808,13 +1850,13 @@ def run_close(wo: str, repo_arg: str | None, binding_arg: str | None, merged: bo
         if folder.is_symlink():
             refused.append(f"{r_folder} is a symbolic link. A record folder is a real folder in git.")
             continue
-        dirty = [x for x in git(rec, "--no-optional-locks", "status", "--porcelain", "--untracked-files=all",
-                                "--", f"{r_folder}/").stdout.split("\n") if x]
+        dirty = [] if local else [x for x in git(rec, "--no-optional-locks", "status", "--porcelain",
+                                                 "--untracked-files=all", "--", f"{r_folder}/").stdout.split("\n") if x]
         if dirty:
             refused.append(f"{r_folder}: uncommitted or untracked file(s); close reads the record from git, so "
                            "commit them, or move them out: " + "; ".join(x.strip() for x in dirty))
-        tree = {}  # path inside the folder -> (mode, blob)
-        for e in git(rec, "ls-tree", "-r", "-z", "HEAD", "--", f"{r_folder}/").stdout.split("\0"):
+        tree = {n: (m, None) for n, m in disk_tree(folder).items()} if local else {}  # path in the folder -> (mode, blob)
+        for e in [] if local else git(rec, "ls-tree", "-r", "-z", "HEAD", "--", f"{r_folder}/").stdout.split("\0"):
             if e:
                 meta, path = e.split("\t", 1)
                 mode, _, blob = meta.split()
@@ -1858,9 +1900,13 @@ def run_close(wo: str, repo_arg: str | None, binding_arg: str | None, merged: bo
         top_names = {n for n in tree if "/" not in n and tree[n][0] != "120000"}
 
         def text(n):
+            if local:
+                return (folder / n).read_text(encoding="utf-8", errors="replace")
             return git(rec, "cat-file", "blob", tree[n][1]).stdout
 
         def raw(n):
+            if local:
+                return (folder / n).read_bytes()
             return subprocess.run(["git", "-C", str(rec), "cat-file", "blob", tree[n][1]],
                                   capture_output=True, check=True).stdout
 
@@ -1908,7 +1954,7 @@ def run_close(wo: str, repo_arg: str | None, binding_arg: str | None, merged: bo
                 exception(f"{rel(pred)} changed after {meas_n} was first committed ({meas_at[:8]})", c, approved)
             if approved:
                 notes.append(f"{rel(pred)} changed after its measurement, approved: {', '.join(approved)}")
-            if named[n] and not sealed:
+            if named[n] and not sealed and not local:  # local: no commits to order; its rounds are sealed
                 base_at, pred_at = first(rel(base)), first(rel(pred))
                 if not before(base_at, pred_at):
                     exception(f"{rel(base)}, the baseline {n} names, was not committed before it ({pred_at[:8]})",
@@ -1952,6 +1998,11 @@ def run_close(wo: str, repo_arg: str | None, binding_arg: str | None, merged: bo
                           + (f", approved: {', '.join(approved)}" if approved else ""))
 
     if folders and not merged:
+        if local and not sealed and any(PREDICTION_RE.match(n) for f in folders for n in os.listdir(f)):
+            refused.append("the run folders are local (\"runs\": \"local\"): git holds no history of the record, "
+                           "so its order is judged only by its seals; seal each round's prediction, baseline and "
+                           f"measured file (predict-gate.sh seal {wo} <round> <file>) and its first code "
+                           f"(predict-gate.sh seal-code), then close again")
         if roots:
             # code the record cannot have measured, because git does not hold it
             changed = [x.strip() for x in git(repo, "--no-optional-locks", "status", "--porcelain", "--untracked-files=all",
@@ -1969,9 +2020,28 @@ def run_close(wo: str, repo_arg: str | None, binding_arg: str | None, merged: bo
     if sealed:
         notes.append(f"sealed: judged by {len(seal_events)} committed sealed event(s) in the ledger, not by git order")
         refused += seal_refused + sealed_refusals(repo, [rel(f) for f in folders if not f.is_symlink()], seal_events,
-                                                  decided, wo, roots, form, notes, rec)
+                                                  decided, wo, roots, form, notes, rec, None if local else "HEAD")
         if follows := main_follows_note(project, b, seal_events, roots):
             notes.append(follows)
+    receipt = None
+    if folders and not merged:
+        # the close receipt: what records-check and health-signal later need from this record, read now, so the
+        # record is used at close and never after (local mode: its folders may then be deleted)
+        rc_mod = records_check_module()
+        try:
+            receipt = rc_mod.receipt(repo, project, b, wo, seal_events, bool(skipped))
+            if receipt is not None:  # what ground (the door) and driver-signal read of the same folders, by their own rules
+                base = Path(rec) / reviews
+                receipt["ground"] = reader_module("bakehouse_ground.py").receipt_part(
+                    base, receipt["folders"], rc_mod.id_search(b["tracker"]["id"]))
+                receipt["drivers"] = reader_module("driver-signal.py").receipt_part(base, receipt["folders"], b)
+                # a folder an earlier close of this work order read, and this one no longer finds, keeps what that
+                # close found
+                receipt = rc_mod.carry(receipt, rc_mod.receipts(project, b).get(wo))
+        except (rc_mod.BadInput, OSError) as e:
+            (refused if local else notes).append(f"no close receipt could be made ({e})" + (
+                ": in local mode the record is read only at close, so a close needs its receipt" if local else
+                "; records-check reads the record folders, as for a close made before receipts"))
     if off_why:
         notes.append(f"running mode not in force: {off_why}")
     print(f"\nWork order {wo}: record folder(s) {', '.join(rel(f) for f in folders) or '(none)'}. "
@@ -2015,7 +2085,7 @@ def run_close(wo: str, repo_arg: str | None, binding_arg: str | None, merged: bo
                      + [f"note: {n}" for n in notes] + [f"ledger: {ledger}"])
     kind, purpose = (("note", "work order close confirmed on the default branch (--merged)") if merged else
                      ("work-order-closed", "work order closed behind the predicted-moves gate"))
-    err = ops_event(repo, kind, wo, purpose, len(passed), note)
+    err = ops_event(repo, kind, wo, purpose, len(passed), note, receipt=None if merged else receipt)
     if err:
         print(f"Result: REFUSED. The close could not be recorded in the ops ledger ({err}).")
         return 1
@@ -2042,6 +2112,22 @@ def ledger_module():
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import ops_ledger
     return ops_ledger
+
+
+def records_check_module():
+    """runtime/records-check.py, loaded when close makes its receipt (it loads this file in turn)."""
+    return reader_module("records-check.py")
+
+
+def reader_module(name):
+    """A runtime file that reads record folders (records-check, bakehouse_ground, driver-signal), loaded when close
+    makes its receipt: each one writes its own part, by the rules it reads the folders with."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    spec = importlib.util.spec_from_file_location(Path(name).stem.replace("-", "_"),
+                                                  Path(__file__).resolve().with_name(name))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 
 def sync_records(project):

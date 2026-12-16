@@ -4,7 +4,7 @@ work order that changed code must be closed. Deterministic, no AI, standard libr
 
     python3 runtime/records-check.py [--repo .] [--binding FILE]
         [--ref REF] [--as-of YYYY-MM-DD] [--since YYYY-MM-DD] [--code-roots DIR ...]
-        [--ledger FILE] [--register FILE] [--no-write]
+        [--ledger FILE] [--register FILE] [--no-write] [--deletable]
 
 The project is the repository at --repo (runtime/locator.py): its binding, its ops ledger and its
 records folder. --binding and --ledger replace the project's own. It reads the repository with
@@ -84,6 +84,17 @@ THE LEDGER'S CURRENCY. For an owned repository, one `stream.currency` flag (work
 pm) when the post-commit hook's ops-gap.sh warns that the ops ledger is behind. Never a promote-to-code
 count.
 
+THE CLOSE RECEIPT. A work order whose latest close carries a receipt (`predict-gate.sh close` writes it;
+receipt() below) is judged from it, never from its folders: rule (a) takes what close checked (its own
+files, each pair's check, the sealed baselines) and judges only the override's event and staleness, by the
+code and the receipt's measuredAt; rules (b) and (c) are the receipt's flags; the kill rate counts its
+tallies. So its folders may be gone: a later close keeps what an earlier close's receipt holds of a folder it
+no longer finds (carry). An open work order, and a close made before receipts, are read from the folders as
+above. In local mode ("runs": "local") the folders are read from disk, and a file's time is its modification
+time. --deletable lists, in local mode, the folders of the window's closed work orders whose close carries a
+receipt, a folder several work orders name only once every one of them is closed with it (kept); it deletes
+nothing, and writes no register.
+
 Exit: 0 when the check completed, whatever it flagged; 2 bad input.
 """
 
@@ -105,6 +116,7 @@ import sys
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 
 HERE = Path(__file__).resolve().parent
 CONTRACTS = HERE / "record-contracts.json"
@@ -119,6 +131,10 @@ CLOSED_KIND = "work-order-closed"
 REFUSED_KIND = "gate-refused"
 OVERRIDDEN = "OVERRIDDEN"
 CLOSE_REFUSED = "work order close overridden"  # the purpose predict-gate.py's run_close gives its gate-refused event
+CLOSE_PURPOSE = "work order closed behind the predicted-moves gate"  # and its work-order-closed event
+# a close receipt's keys and their types: a receipt with any missing or of another type is not close's
+RECEIPT_KEYS = {"folders": list, "steps": list, "jobs": list, "flags": list, "measuredAt": (str, type(None)),
+                "baselines": (str, type(None)), "kill": dict, "findings": dict, "ground": dict, "drivers": dict}
 STREAM = "(stream)"
 CURRENCY_RULE = "stream.currency"
 CURRENCY_NEXT = "bring the ops ledger up to date with the repository's commits"
@@ -840,18 +856,24 @@ def skipped_close(events) -> bool:
 
 
 def close_state(events, read: Reader, own: list, need: set, last: datetime | None,
-                measured_at: datetime | None = None, sealed: tuple = (False, None)) -> tuple[str, str | None]:
+                measured_at: datetime | None = None, sealed: tuple = (False, None),
+                receipt: bool = False) -> tuple[str, str | None]:
     """(closed | overridden | not-closed | hash-mismatch | not-its-record | stale, what is wrong). The
     latest close counts. events: every event of this work order, in ledger order. own: its step
     folders, as paths in the repository. need: the files `predict-gate.sh close` hashes in them.
     measured_at: the latest measured file's commit time, for a record the code-order rules judge.
     sealed: (whether the work order has sealed events, why its code is stale or None[, why a measured seal's
     baseline is not the one at the ref, or None]), from predict-gate's sealed_stale and baseline_refusals: a
-    sealed work order is stale by commits and trees, never by times."""
+    sealed work order is stale by commits and trees, never by times. receipt: the latest close carries a receipt,
+    so what it hashed was judged at close (its own files, each pair's check, the sealed baselines) and is not read
+    again; only the override's event and staleness are judged here. A receipt that close did not write (a hand-made
+    event, or one missing a key: receipt_problem) is not-its-record."""
     at = [i for i, e in enumerate(events or []) if e.get("kind") == CLOSED_KIND]
     if not at:
         return "not-closed", None
     ev = events[at[-1]]
+    if "receipt" in ev and (forged := receipt_problem(ev)):
+        return "not-its-record", forged
     note = ev.get("note") or ""
     pairs = PAIR.findall(note) + BASE_PAIR.findall(note)
     overridden = note.startswith(OVERRIDDEN)
@@ -861,7 +883,9 @@ def close_state(events, read: Reader, own: list, need: set, last: datetime | Non
         return "not-its-record", ("the latest work-order-closed event says OVERRIDDEN, and no gate-refused event "
                                   f"from `predict-gate.sh close` (purpose \"{CLOSE_REFUSED}\") of this work order "
                                   "comes after its previous close and before it")
-    if not pairs and not overridden:
+    if receipt:
+        pairs = need = []
+    elif not pairs and not overridden:
         return "hash-mismatch", "the latest work-order-closed event carries no sha256"
     foreign = [p for p, _ in pairs if not any(p.startswith(d + "/") and "/" not in p[len(d) + 1:] for d in own)]
     if foreign:
@@ -870,16 +894,16 @@ def close_state(events, read: Reader, own: list, need: set, last: datetime | Non
     bad = [p for p, h in pairs if read.sha_at_ref(p) != h]
     if bad:
         return "hash-mismatch", f"the latest work-order-closed event's sha256 does not match {', '.join(bad)}"
-    missing = sorted(need - {p for p, _ in pairs})
-    if not overridden and not need and not skipped_close(events):
+    missing = sorted(set(need) - {p for p, _ in pairs})
+    if not overridden and not need and not receipt and not skipped_close(events):
         return "not-its-record", ("the record holds no prediction in a step folder `predict-gate.sh close` reads, "
                                   "so a close of it cannot be clean")
-    if not overridden and need and len(missing) == len(need):
+    if not overridden and not receipt and need and len(missing) == len(need):
         return "not-its-record", ("the latest work-order-closed event carries none of the files `predict-gate.sh "
                                   f"close` hashes in this record: {', '.join(missing)}")
     if not overridden and missing:
         return "hash-mismatch", f"the latest work-order-closed event does not carry the sha256 of {', '.join(missing)}"
-    failed = [] if overridden else gate_fails(pairs, read)
+    failed = [] if overridden or receipt else gate_fails(pairs, read)
     if failed:
         return "not-its-record", ("predict-gate's own check refuses a pair the latest work-order-closed event "
                                   f"carries: {'; '.join(failed)}")
@@ -917,14 +941,20 @@ def stream_currency(repo: Path) -> list:
     return why
 
 
-def history(repo, ref, binding: dict, base: str, code=None):
+def history(repo, ref, binding: dict, base: str, code=None, local: bool = False, unjudged: list | None = None):
     """The record's history at the ref, for check_folder: record_at(path) -> (Reader, gate ids) at the commit
     that last changed path; added(path) -> the day its adding commit was made; changed_at(folder) ->
     check_folder's `changed`, for a folder under base. code: (the code repository, its ref) when the record is
     in the records worktree (records mode): there the code is read at the last code commit made no later than
     the record's commit, and a test "changed after the findings" is a code commit made after the findings' commit,
-    by commit time, since a record commit is no ancestor of the code."""
+    by commit time, since a record commit is no ancestor of the code. local: the record is on disk and never in git
+    (runs "local"): a file's time is its modification time, and the code is read at ref; a test-added test's order
+    against its findings is not judged there (a rewrite moves a file's time), and each such test is added to
+    unjudged, so the register says so."""
     at_commit = {}
+
+    def mtime(path):
+        return datetime.fromtimestamp(os.path.getmtime(Path(repo) / path)).astimezone()
 
     def record_at(path):
         commit = git(repo, "log", "-1", "--format=%H", ref, "--", path).strip() or ref
@@ -940,10 +970,14 @@ def history(repo, ref, binding: dict, base: str, code=None):
     # --follow: a file renamed with `git mv` (as the rounds flag advises) keeps the commit that first added it
     # (0.18.39: the rename was read as its add)
     def added(path):
+        if local:
+            return mtime(path).date().isoformat()
         return git(repo, "log", "-1", "--follow", "--diff-filter=A", "--format=%cs", ref, "--", path).strip()
 
     def changed_at(w):
         def at(m, n):
+            if local:  # no time a rewrite cannot move: the order is not judged, and the register says so
+                return lambda p: unjudged.append(f"{w}/{n}: {p}") is None
             first = git(repo, "log", "-1", "--follow", "--diff-filter=A", "--format=%H", ref, "--",
                         f"{base}/{w}/{m}").strip()
             if not first:
@@ -966,6 +1000,331 @@ def history(repo, ref, binding: dict, base: str, code=None):
         return at
 
     return record_at, added, changed_at
+
+
+class DiskReader(Reader):
+    """The record on disk (runs "local": record folders are never in git). A file's handle (disk_record_tree) is
+    its path in the checkout; a path is read from disk too. The code is never read here: record_at reads it."""
+
+    def blob(self, blob) -> bytes:
+        return (Path(self.repo) / blob).read_bytes()
+
+    def at_ref(self, path) -> bytes | None:
+        return pg.rec_bytes(self.repo, None, path)
+
+
+def disk_record_tree(rec, reviews) -> tuple[dict, dict]:
+    """record_tree, read from disk (runs "local"): each file's handle is its path in rec, for DiskReader."""
+    tree, below = {}, {}
+    root = Path(rec) / reviews
+    for d in sorted(root.iterdir()) if root.is_dir() else []:
+        if not d.is_dir() or d.is_symlink():
+            continue
+        files = tree.setdefault(d.name, {})
+        for rel, mode in pg.disk_tree(d).items():
+            if mode == "120000":
+                continue
+            parts = rel.split("/")
+            if len(parts) == 1:
+                files[rel] = f"{reviews}/{d.name}/{rel}"
+            else:
+                below.setdefault(d.name, {}).setdefault("/".join(parts[:-1]), {})[parts[-1]] = f"{reviews}/{d.name}/{rel}"
+    return tree, below
+
+
+def scope(binding: dict, repo: Path, project, ref: str, jobs: dict, rx, contracts: dict):
+    """Where and how a work order's record folders are read: the one setup for build and for close's receipt. The
+    record in rec (locator.runs_location) at rec_ref, on disk in local mode; the code always in repo at ref."""
+    try:
+        rec, reviews, mode = locator.runs_location(project, binding, repo)
+    except locator.BadRuns as e:
+        raise BadInput(str(e))
+    reviews = posixpath.normpath(reviews or "axis/runs/")
+    rec_ref = ref if mode in ("tree", "local") else "HEAD"
+    if mode == "records" and subprocess.run(["git", "-C", str(rec), "rev-parse", "--verify", "--quiet", "HEAD^{commit}"],
+                                            capture_output=True).returncode:
+        raise BadInput(f"the records worktree {rec} has no commit: the record folders are read from git")
+    code = (repo, ref) if mode == "records" else None
+    local = mode == "local"
+    tree, below = disk_record_tree(rec, reviews) if local else record_tree(rec, rec_ref, reviews)
+    unjudged = []
+    record_at, added, changed_at = history(rec, rec_ref, binding, reviews, code, local, unjudged)
+
+    def in_records(path):
+        """exists(path) in the records worktree at the commit that last changed path (records mode): a gate path
+        that names a driver in the record folder, as runs/<run>/drivers/<file>."""
+        return Reader(rec, git(rec, "log", "-1", "--format=%H", rec_ref, "--", path).strip() or rec_ref).exists
+
+    closer_id = next((n for n, j in jobs.items() if j.get("close") is True), None)
+    return SimpleNamespace(
+        rec=rec, reviews=reviews, mode=mode, local=local, rec_ref=rec_ref, code=code, tree=tree, below=below,
+        record_at=record_at, added=added, changed_at=changed_at, unjudged=unjudged, in_records=in_records, jobs=jobs,
+        rx=rx,
+        form=binding.get("reviewName") or "{date}-{id}-step{n}-review", test_dirs=test_roots(binding, contracts),
+        folder_ids={f: {m.group().casefold() for m in re.finditer(rx.pattern, f, re.I)} for f in tree},
+        read=(DiskReader if local else Reader)(rec, rec_ref), closer_id=closer_id, closer=jobs.get(closer_id, {}),
+        prover_id=next((n for n, j in jobs.items() if j.get("close") is False), None))
+
+
+def tally(got) -> dict:
+    """{gate label: [killed, survived]} for one mutations file's rows: what the kill rate counts of it."""
+    out = {}
+    for r in got:
+        out.setdefault(gate_label(r["gate"]), [0, 0])[r["verdict"] == "survived"] += 1
+    return out
+
+
+def judge(ctx, wo, skip=(), skipped: bool = False) -> dict:
+    """Rules (b) and (c) for one work order's record folders: {folders, steps, refactor, found: {rule: flag},
+    marks: the jobs its folders mark, rows: [(file, tally)] of every mutations file read}. skip: folders not read
+    (those a close receipt already judged)."""
+    jobs, tree, below, reviews = ctx.jobs, ctx.tree, ctx.below, ctx.reviews
+    closer_id, prover_id, closer = ctx.closer_id, ctx.prover_id, ctx.closer
+    folders = sorted(f for f, ids in ctx.folder_ids.items() if wo.casefold() in ids and f not in skip)
+    step = step_name(ctx.form, wo)
+    steps = {f for f in folders if step.fullmatch(f)}
+    refactor = prover_id is not None and any(
+        marked(tree[f], jobs[prover_id]) and not marked(tree[f], closer) for f in folders)
+    found = defaultdict(lambda: {"folders": [], "what": [], "kind": None, "owner": None})
+    marks, out_rows = set(), []
+    for f in folders:
+        own = {n for n, j in jobs.items() if marked(tree[f], j)}
+        if closer_id and not refactor and (f in steps or any(
+                fnmatch.fnmatchcase(n, g) for n in tree[f] for g in closer.get("marksOutsideRefactor", []))):
+            own.add(closer_id)
+        if refactor and f in steps and closer_id not in own:
+            own.add(prover_id)
+        held = [(f, tree[f], name) for name in sorted(own)]
+        held += [(f"{f}/{sub}", files, name) for sub, files in sorted(below.get(f, {}).items())
+                 for name, j in sorted(jobs.items()) if j.get("nested") and marked(files, j)]
+        for where, files, name in held:
+            job = jobs[name]
+            marks.add(name)
+            rows = {}
+            for rid, kind, what in check_folder(files, job, ctx.read, rows=rows, roots=ctx.test_dirs,
+                                                skipped=skipped,
+                                                record_at=lambda n, w=where: ctx.record_at(f"{reviews}/{w}/{n}"),
+                                                changed=ctx.changed_at(where),
+                                                added=lambda n, w=where: ctx.added(f"{reviews}/{w}/{n}"),
+                                                also=(lambda n, w=where: ctx.in_records(f"{reviews}/{w}/{n}"))
+                                                if ctx.code else None):
+                hit = found[f"{name}.{rid}"]
+                hit.update(kind="proof" if name == prover_id else kind, owner=job["owner"])
+                if where not in hit["folders"]:
+                    hit["folders"].append(where)
+                hit["what"].append(f"{where}: {what}")
+            out_rows += [(f"{where}/{n}", tally(got)) for n, got in sorted(rows.items())]
+        for name, job in sorted(jobs.items()):
+            if not job.get("rounds"):
+                continue
+            places = [(f, tree[f])] + ([(f"{f}/{sub}", files) for sub, files in sorted(below.get(f, {}).items())]
+                                       if job.get("nested") else [])
+            for where, files in places:
+                for n, exp, mut in misnamed(files, job, claimed(jobs, name)):
+                    if ctx.added(f"{reviews}/{where}/{n}") < job["rounds"]["from"]:
+                        continue
+                    hit = found[f"{name}.rounds"]
+                    hit.update(kind="rounds", owner=job["owner"])
+                    if where not in hit["folders"]:
+                        hit["folders"].append(where)
+                    hit["what"].append(f"{where}: {n} is not a declared findings name; write it as {exp} and its "
+                                       f"rows as {mut} (record-contracts.json, rounds)")
+    return {"folders": folders, "steps": steps, "refactor": refactor, "found": found, "marks": marks,
+            "rows": out_rows}
+
+
+def close_need(ctx, wo, folders) -> tuple[set, datetime | None]:
+    """(the files `predict-gate.sh close` hashes in this work order's record, the latest measured file's commit time
+    when the code-order rules judge the record, else None)."""
+    closable = step_name(ctx.form, wo, "1", 0)
+    need = set()
+    for f in folders:
+        if not closable.fullmatch(f):
+            continue
+        for n in (n for n in ctx.tree[f] if pg.PREDICTION_RE.match(n)):
+            rnd = pg.PREDICTION_RE.match(n).group(1)
+            try:
+                named = pg.named_baseline(Path(n), ctx.read.text(ctx.tree[f][n]))
+            except pg.BadInput:
+                named = None
+            need |= {f"{ctx.reviews}/{f}/{x}" for x in
+                     (n, f"moves.measured{rnd}.json", named or pg.baseline_name(rnd, lambda x: x in ctx.tree[f]))}
+    rs = [r for f in folders if closable.fullmatch(f) for r in pg.rounds(ctx.rec, f"{ctx.reviews}/{f}", ctx.rec_ref)]
+    judged = any(r[0] and r[0].date().isoformat() >= pg.ORDER_FROM for r in rs)
+    return need, (max((r[1] for r in rs if r[1]), default=None) if judged else None)
+
+
+# ---------- the close receipt ----------
+
+DEFAULT_FINDING = r"\bP1\b"  # health-signal's default `reviewFinding`
+CITED = re.compile(r"[\w./-]+")  # a path-like token: a file is cited by its path or bare name
+
+
+def cite(text: str, finding) -> list:
+    """[[each path-like token, sorted]] per paragraph of text that matches finding: what health-signal's review
+    findings count, kept without the text. A token holds a "." or a "/". shortcut: a cited path with a character
+    outside [A-Za-z0-9_./-] (a space) is cut at it, and a file named with neither "." nor "/" is not kept; upgrade
+    when a code root holds such a file."""
+    return [sorted({t for x in CITED.findall(para) if "." in (t := x.rstrip(".")) or "/" in t})
+            for para in re.split(r"\n\s*\n", text) if finding.search(para)]
+
+
+def cite_folder(folder: Path, finding) -> list:
+    """cite over every .md under a review folder on disk, as health-signal reads it (a saved brief is skipped)."""
+    out = []
+    for md in sorted(folder.rglob("*.md")):
+        if locator.BRIEF.fullmatch(md.name):
+            continue
+        try:
+            out += cite(md.read_text(encoding="utf-8", errors="replace"), finding)
+        except OSError:
+            continue
+    return out
+
+
+def receipt_problem(ev: dict) -> str | None:
+    """Why the receipt a work-order-closed event carries is not one `predict-gate.sh close` wrote, or None: close
+    writes it only on its own event (its purpose), with every key of RECEIPT_KEYS, each of its type."""
+    if ev.get("purpose") != CLOSE_PURPOSE:
+        return (f"the latest {CLOSED_KIND} event carries a receipt, and its purpose is not close's "
+                f"(\"{CLOSE_PURPOSE}\"): only `predict-gate.sh close` writes a receipt")
+    r = ev.get("receipt")
+    if not isinstance(r, dict):
+        return f"the latest {CLOSED_KIND} event's receipt is not a JSON object"
+    bad = [k for k, t in RECEIPT_KEYS.items() if k not in r or not isinstance(r[k], t)
+           or t is list and not all(isinstance(x, dict if k == "flags" else str) for x in r[k])]
+    if bad:
+        return f"the latest {CLOSED_KIND} event's receipt lacks, or has the wrong type of: {', '.join(bad)}"
+    return None
+
+
+def receipt_of(events) -> dict | None:
+    """The receipt the latest work-order-closed event of a work order carries, or None (no close, a close made
+    before receipts: judged from its folders, as before, or a receipt close did not write: receipt_problem)."""
+    closes_ = [e for e in events or [] if e.get("kind") == CLOSED_KIND]
+    if not closes_ or "receipt" not in closes_[-1] or receipt_problem(closes_[-1]):
+        return None
+    return closes_[-1]["receipt"]
+
+
+def receipts(project, binding: dict) -> dict:
+    """{work order: its latest close's receipt} from the project's ops ledger (receipts_in): the one way a reader of
+    record folders finds the closed ones (health-signal, ground and the door, driver-signal; kept says which folders
+    it reads from them). {} with no project, a binding that is not "owned": true (no ledger), or a project that needs
+    setup."""
+    if project is None or binding.get("owned") is not True:
+        return {}
+    try:
+        ledger = project.read_files("ops_ledger")
+    except locator.SetupNeeded:
+        return {}
+    return receipts_in(ledger)
+
+
+def receipts_in(ledger) -> dict:
+    """{work order: its latest close's receipt}, in the order of those closes in the ledger (kept lets the latest
+    win)."""
+    got = {wo: r for wo, evs in closes(ledger).items() if (r := receipt_of(evs)) is not None}
+    at = {}
+    for n, line in enumerate(pg.ledger_lines(ledger)):
+        if CLOSED_KIND in line:
+            with contextlib.suppress(ValueError):
+                ev = json.loads(line)
+                if isinstance(ev, dict) and ev.get("kind") == CLOSED_KIND:
+                    at[ev.get("task")] = n
+    return dict(sorted(got.items(), key=lambda kv: at.get(kv[0], -1)))
+
+
+def kept(rcpts: dict, rx) -> dict:
+    """{a record folder's name: the work order whose close receipt it is read from}: the one rule for reading a folder
+    from close receipts instead of the disk or git (health-signal, ground and the door, driver-signal, and
+    --deletable). A folder is kept when every work-order id in its name has a receipt that lists it; a folder another
+    work order in its name still has open is read as before, so that work order's later files in it count. rcpts:
+    receipts() (in close order, so of several receipts the latest close's is read); rx: id_search of the tracker id."""
+    ids = {wo.casefold(): wo for wo in rcpts}
+    out = {}
+    for wo, r in rcpts.items():
+        for f in r["folders"]:
+            if all(f in rcpts.get(ids.get(m.group().casefold()), {}).get("folders", ())
+                   for m in re.finditer(rx.pattern, f, re.I)):
+                out[f] = wo
+    return out
+
+
+def carry(receipt: dict, earlier: dict | None) -> dict:
+    """receipt, with every part a work order's earlier close receipt holds of a folder this one does not list (a local
+    folder deleted after that close): a folder is judged at the close that read it, never after, so a later close
+    keeps what the earlier one found, and its flags, kill rows, findings, ground and drivers reach every reader. Of a
+    folder both list, this close's parts stand; measuredAt and baselines are this close's. shortcut: a receipt keeps
+    its jobs for the whole record, not per folder, so all the earlier jobs are kept when any folder is carried;
+    upgrade when a reader judges a closed work order by its jobs."""
+    gone = [f for f in (earlier or {}).get("folders", []) if f not in receipt["folders"]]
+    if not gone:
+        return receipt
+
+    def top(where):  # a flag's folder (a folder, or folder/sub) and a kill row's key (folder/path) start with it
+        return where.split(": ", 1)[0].split("/", 1)[0]
+
+    out = dict(receipt, folders=sorted(receipt["folders"] + gone),
+               jobs=sorted(set(receipt["jobs"]) | set(earlier["jobs"])),
+               steps=sorted(set(receipt["steps"]) | {s for s in earlier["steps"] if s in gone}),
+               kill={**{k: v for k, v in earlier["kill"].items() if top(k) in gone}, **receipt["kill"]})
+    for k in ("findings", "ground", "drivers"):
+        out[k] = {**{f: v for f, v in earlier[k].items() if f in gone}, **receipt[k]}
+    flags = {f["rule"]: dict(f, folders=list(f["folders"] or []), what=list(f["what"] or [])) for f in receipt["flags"]}
+    for f in earlier["flags"]:
+        folders = [x for x in f["folders"] or [] if top(x) in gone]
+        if folders:  # each what line is "<its folder>: ..."
+            hit = flags.setdefault(f["rule"], dict(f, folders=[], what=[]))
+            hit["folders"] += folders
+            hit["what"] += [w for w in f["what"] or [] if top(w) in gone]
+    out["flags"] = [flags[r] for r in sorted(flags)]
+    return out
+
+
+def _time(s) -> datetime | None:
+    try:
+        return datetime.fromisoformat(s) if s else None
+    except (TypeError, ValueError):
+        return None
+
+
+def receipt(repo: Path, project, binding: dict, wo: str, seal_events=(), skipped: bool = False) -> dict | None:
+    """What every later reader needs from a work order's record, made by `predict-gate.sh close` as it closes, so the
+    record is used at close and never after: its folders and step folders, the jobs they mark, the rule (b) and (c)
+    flags (as records-check names them), the latest measured file's commit time (rule (a)'s code-order time), the
+    kill rate's tally per mutations file, and health-signal's finding citations per folder (path-like tokens, never
+    the text); with seal_events (the work order's sealed events, as close reads them), why a measured seal's
+    baseline is not the one in the record (predict-gate's baseline_refusals), which an override never clears.
+    skipped: the close records a skip under predictions off (BK39), as judge reads it.
+    None for a refactor, which never closes. BadInput when the record cannot be read. Close adds two parts, each
+    made by the reader that uses it, by its own rules: "ground" (bakehouse_ground.receipt_part: the serious findings
+    and findings files ground and the door count) and "drivers" (driver-signal's receipt_part: its driver digest)."""
+    contracts = load_contracts()
+    jobs = merged_jobs(binding, contracts)
+    tracker = binding.get("tracker") if isinstance(binding.get("tracker"), dict) else {}
+    if not isinstance(tracker.get("id"), str):
+        raise BadInput("the binding has no tracker.id: a work order is a tracker id")
+    ctx = scope(binding, repo, project, "HEAD", jobs, id_search(tracker["id"]), contracts)
+    j = judge(ctx, wo, skipped=skipped)
+    if j["refactor"]:
+        return None
+    _, measured_at = close_need(ctx, wo, j["folders"])
+    sig = binding.get("signal") if isinstance(binding.get("signal"), dict) else {}
+    try:
+        finding = re.compile(sig.get("reviewFinding") or DEFAULT_FINDING)
+    except (re.error, TypeError) as e:
+        raise BadInput(f"signal.reviewFinding does not compile: {e}")
+    return {
+        "folders": j["folders"], "steps": sorted(j["steps"]), "jobs": sorted(j["marks"]),
+        "flags": [dict(rule=r, **{k: v[k] for k in ("folders", "what", "kind", "owner")})
+                  for r, v in sorted(j["found"].items())],
+        "measuredAt": measured_at.isoformat() if measured_at else None,
+        "baselines": "; ".join(pg.baseline_refusals(ctx.rec, None if ctx.local else ctx.rec_ref, list(seal_events)))
+                     or None,
+        "kill": dict(j["rows"]),
+        "findings": {f: c for f in j["folders"] if (c := cite_folder(Path(ctx.rec) / ctx.reviews / f, finding))},
+    }
 
 
 def build(binding: dict, ledger: Path | None, repo: Path, a, contracts: dict, project=None) -> dict:
@@ -992,146 +1351,94 @@ def build(binding: dict, ledger: Path | None, repo: Path, a, contracts: dict, pr
     warnings = []
     if since > as_of:
         warnings.append(f"the window starts ({since.isoformat()}) after --as-of ({as_of.isoformat()}): it holds nothing")
-    # the record folders' place (locator.runs_location): read in rec at rec_ref; the code always in repo at ref
-    try:
-        rec, reviews, mode = locator.runs_location(project, binding, repo)
-    except locator.BadRuns as e:
-        raise BadInput(str(e))
-    reviews = posixpath.normpath(reviews or "axis/runs/")
-    rec_ref = ref if mode == "tree" else "HEAD"
-    if mode == "records" and subprocess.run(["git", "-C", str(rec), "rev-parse", "--verify", "--quiet", "HEAD^{commit}"],
-                                            capture_output=True).returncode:
-        raise BadInput(f"the records worktree {rec} has no commit: the record folders are read from git")
-    code = (repo, ref) if mode == "records" else None
-    form = binding.get("reviewName") or "{date}-{id}-step{n}-review"
+    ctx = scope(binding, repo, project, ref, jobs, rx, contracts)
     owned = binding.get("owned") is True
     if owned and ledger is None:
         raise BadInput(f"{repo} has no team, so no ops ledger: pass --ledger")
 
     commits, last, uncredited = code_commits(repo, ref, since, as_of, roots, rx)
-    tree, below = record_tree(rec, rec_ref, reviews)
-    record_at, added, changed_at = history(rec, rec_ref, binding, reviews, code)
-
-    def in_records(path):
-        """exists(path) in the records worktree at the commit that last changed path (records mode): a gate path
-        that names a driver in the record folder, as runs/<run>/drivers/<file>."""
-        return Reader(rec, git(rec, "log", "-1", "--format=%H", rec_ref, "--", path).strip() or rec_ref).exists
-
+    rec, reviews, rec_ref, code, read = ctx.rec, ctx.reviews, ctx.rec_ref, ctx.code, ctx.read
     per_gate, read_files, read_rows, counted = {}, 0, 0, set()
-    test_dirs = test_roots(binding, contracts)
-    folder_ids = {f: {m.group().casefold() for m in re.finditer(rx.pattern, f, re.I)} for f in tree}
     closed = closes(ledger) if owned else {}
     seal_scan = None
-    read = Reader(rec, rec_ref)
-    closer_id = next((n for n, j in jobs.items() if j.get("close") is True), None)
-    prover_id = next((n for n, j in jobs.items() if j.get("close") is False), None)
-    closer = jobs.get(closer_id, {})
+    prover_id, closer = ctx.prover_id, ctx.closer
 
     wos, flags = {}, []
     for wo in sorted(commits):
-        folders = sorted(f for f, ids in folder_ids.items() if wo.casefold() in ids)
-        step = step_name(form, wo)
-        steps = {f for f in folders if step.fullmatch(f)}
-        refactor = prover_id is not None and any(
-            marked(tree[f], jobs[prover_id]) and not marked(tree[f], closer) for f in folders)
-        found = defaultdict(lambda: {"folders": [], "what": [], "kind": None, "owner": None})
-        marks = set()
-        for f in folders:
-            own = {n for n, j in jobs.items() if marked(tree[f], j)}
-            if closer_id and not refactor and (f in steps or any(
-                    fnmatch.fnmatchcase(n, g) for n in tree[f] for g in closer.get("marksOutsideRefactor", []))):
-                own.add(closer_id)
-            if refactor and f in steps and closer_id not in own:
-                own.add(prover_id)
-            held = [(f, tree[f], name) for name in sorted(own)]
-            held += [(f"{f}/{sub}", files, name) for sub, files in sorted(below.get(f, {}).items())
-                     for name, j in sorted(jobs.items()) if j.get("nested") and marked(files, j)]
-            for where, files, name in held:
-                job = jobs[name]
-                marks.add(name)
-                rows = {}
-                for rid, kind, what in check_folder(files, job, read, rows=rows, roots=test_dirs,
-                                                    skipped=owned and skipped_close(closed.get(wo)),
-                                                    record_at=lambda n, w=where: record_at(f"{reviews}/{w}/{n}"),
-                                                    changed=changed_at(where),
-                                                    added=lambda n, w=where: added(f"{reviews}/{w}/{n}"),
-                                                    also=(lambda n, w=where: in_records(f"{reviews}/{w}/{n}"))
-                                                    if code else None):
-                    hit = found[f"{name}.{rid}"]
-                    hit.update(kind="proof" if name == prover_id else kind, owner=job["owner"])
-                    if where not in hit["folders"]:
-                        hit["folders"].append(where)
-                    hit["what"].append(f"{where}: {what}")
-                for n, got in sorted(rows.items()):
-                    # a folder named by several work orders is read once per work order: count the file once
-                    first = f"{where}/{n}" not in counted
-                    counted.add(f"{where}/{n}")
-                    read_files += first
-                    read_rows += len(got) if first else 0
-                    for label in sorted({gate_label(r["gate"]) for r in got}):
-                        g = per_gate.setdefault(label, {"killed": 0, "survived": 0, "records": 0, "workOrders": []})
-                        g["records"] += first
-                        if wo not in g["workOrders"]:
-                            g["workOrders"].append(wo)
-                    for r in got if first else ():
-                        per_gate[gate_label(r["gate"])][r["verdict"]] += 1
-            for name, job in sorted(jobs.items()):
-                if not job.get("rounds"):
-                    continue
-                places = [(f, tree[f])] + ([(f"{f}/{sub}", files) for sub, files in sorted(below.get(f, {}).items())]
-                                           if job.get("nested") else [])
-                for where, files in places:
-                    for n, exp, mut in misnamed(files, job, claimed(jobs, name)):
-                        if added(f"{reviews}/{where}/{n}") < job["rounds"]["from"]:
-                            continue
-                        hit = found[f"{name}.rounds"]
-                        hit.update(kind="rounds", owner=job["owner"])
-                        if where not in hit["folders"]:
-                            hit["folders"].append(where)
-                        hit["what"].append(f"{where}: {n} is not a declared findings name; write it as {exp} and its "
-                                           f"rows as {mut} (record-contracts.json, rounds)")
+        # a close receipt: the record was judged at close (rules (b) and (c), the kill rate, measuredAt), so its
+        # folders are not read again, and may be gone
+        rcpt = receipt_of(closed.get(wo)) if owned else None
+        skipped = owned and skipped_close(closed.get(wo))  # BK39: closed under the release's predictions off
+        if rcpt is not None:
+            # a folder of the work order the receipt does not list (written after the close) is judged as before
+            late = judge(ctx, wo, skip=set(rcpt["folders"]), skipped=skipped)
+            folders, steps = sorted(rcpt["folders"] + late["folders"]), set(rcpt["steps"]) | late["steps"]
+            refactor = False
+            marks = set(rcpt["jobs"]) | late["marks"]
+            found = late["found"]
+            for f in rcpt["flags"]:
+                hit = found[f["rule"]]
+                kept = {k: f.get(k) for k in ("folders", "what", "kind", "owner")}
+                hit.update(kept, folders=(kept["folders"] or []) + hit["folders"],
+                           what=(kept["what"] or []) + hit["what"])
+            rows = list(rcpt["kill"].items()) + late["rows"]
+        else:
+            j = judge(ctx, wo, skipped=skipped)
+            folders, steps, refactor, found, marks, rows = (j[k] for k in ("folders", "steps", "refactor", "found",
+                                                                           "marks", "rows"))
+        for key, tally in rows:
+            # a folder named by several work orders is read once per work order: count the file once
+            first = key not in counted
+            counted.add(key)
+            read_files += first
+            read_rows += sum(k + s for k, s in tally.values()) if first else 0
+            for label in sorted(tally):
+                g = per_gate.setdefault(label, {"killed": 0, "survived": 0, "records": 0, "workOrders": []})
+                g["records"] += first
+                if wo not in g["workOrders"]:
+                    g["workOrders"].append(wo)
+                if first:
+                    g["killed"] += tally[label][0]
+                    g["survived"] += tally[label][1]
+        tree = ctx.tree
         proof = f"{prover_id}.{jobs[prover_id]['require'][0]['id']}" if refactor else None
         if refactor and proof not in found:
             proofs = [f"{reviews}/{f}/{n}" for f in sorted(steps) for n in tree[f]
                       if (fnmatch.fnmatchcase(n, "moves.measured*.json") if marked(tree[f], closer)
                           else marked([n], jobs[prover_id]))]
-            at = git(rec, "log", "-1", "--format=%H", rec_ref, "--", *proofs).strip() if proofs else ""
-            if code:  # a record commit is no ancestor of the code: later code is later by commit time
-                after = code_commits(repo, ref, since, as_of, roots, rx, after=datetime.fromisoformat(
-                    git(rec, "log", "-1", "--format=%cI", at).strip()) if at else None)[0].get(wo, 0)
+            if ctx.local:  # never in git: a proof's time is its file's
+                t = max((os.path.getmtime(Path(rec) / p) for p in proofs), default=None)
+                at = "on disk" if proofs else ""
+                after = code_commits(repo, ref, since, as_of, roots, rx, after=datetime.fromtimestamp(t).astimezone()
+                                     if t else None)[0].get(wo, 0)
             else:
-                after = code_commits(repo, f"{at}..{ref}" if at else ref, since, as_of, roots, rx)[0].get(wo, 0)
+                at = git(rec, "log", "-1", "--format=%H", rec_ref, "--", *proofs).strip() if proofs else ""
+                if code:  # a record commit is no ancestor of the code: later code is later by commit time
+                    after = code_commits(repo, ref, since, as_of, roots, rx, after=datetime.fromisoformat(
+                        git(rec, "log", "-1", "--format=%cI", at).strip()) if at else None)[0].get(wo, 0)
+                else:
+                    after = code_commits(repo, f"{at}..{ref}" if at else ref, since, as_of, roots, rx)[0].get(wo, 0)
             if after:
                 found[proof].update(kind="proof", owner=jobs[prover_id]["owner"], folders=sorted(steps),
                                     what=[f"{after} code commit(s) come after the latest step proof"
                                           + (f" ({at[:8]})" if at else ": no step folder holds one")])
         owes = owned and not refactor
         if owes:
-            closable = step_name(form, wo, "1", 0)
-            need = set()
-            for f in folders:
-                if not closable.fullmatch(f):
-                    continue
-                for n in (n for n in tree[f] if pg.PREDICTION_RE.match(n)):
-                    rnd = pg.PREDICTION_RE.match(n).group(1)
-                    try:
-                        named = pg.named_baseline(Path(n), read.text(tree[f][n]))
-                    except pg.BadInput:
-                        named = None
-                    need |= {f"{reviews}/{f}/{x}" for x in
-                             (n, f"moves.measured{rnd}.json", named or pg.baseline_name(rnd, lambda x: x in tree[f]))}
-            rs = [r for f in folders if closable.fullmatch(f) for r in pg.rounds(rec, f"{reviews}/{f}", rec_ref)]
-            judged = any(r[0] and r[0].date().isoformat() >= pg.ORDER_FROM for r in rs)
-            measured_at = max((r[1] for r in rs if r[1]), default=None) if judged else None
             # the events close judges, from the same function: sealed is a fact in git
             if owned and seal_scan is None:  # once per run, not once per work order
                 seal_scan = pg.sealed_scan(ledger)
             sealed_wo, sealed_evs, _ = pg.sealed_state(ledger, wo, seal_scan) if owned else (False, [], [])
-            sealed_close = ((True, pg.sealed_stale(repo, ref, sealed_evs, roots, wo, tracker["id"])[1],
-                             "; ".join(pg.baseline_refusals(rec, rec_ref, sealed_evs)) or None) if sealed_wo
-                            else (False, None))
+            stale_code = pg.sealed_stale(repo, ref, sealed_evs, roots, wo, tracker["id"])[1] if sealed_wo else None
+            if rcpt is not None:
+                # judged at close: the files it hashed, their checks and the sealed baselines; time and code from here
+                need, measured_at = set(), _time(rcpt.get("measuredAt"))
+                sealed_close = (True, stale_code, rcpt.get("baselines")) if sealed_wo else (False, None)
+            else:
+                need, measured_at = close_need(ctx, wo, folders)
+                sealed_close = ((True, stale_code, "; ".join(pg.baseline_refusals(
+                    rec, None if ctx.local else rec_ref, sealed_evs)) or None) if sealed_wo else (False, None))
             state, why = close_state(closed.get(wo), read, [f"{reviews}/{f}" for f in sorted(steps)], need,
-                                     last.get(wo), measured_at, sealed_close)
+                                     last.get(wo), measured_at, sealed_close, receipt=rcpt is not None)
         elif refactor:
             state, why = ("refactor-unproven" if proof in found else "not-owed"), None
         else:
@@ -1157,6 +1464,10 @@ def build(binding: dict, ledger: Path | None, repo: Path, a, contracts: dict, pr
                           "next": NEXT[hit["kind"]].format(wo=wo)})
         wos[wo] = {"codeCommits": commits[wo], "folders": folders, "jobs": sorted(marks), "close": state}
 
+    if ctx.unjudged:
+        warnings.append(f"{len(ctx.unjudged)} test-added row(s) in local run folders are not judged for order (a "
+                        "test changed after its findings): a file on disk has no time a rewrite cannot move ("
+                        + "; ".join(ctx.unjudged) + ")")
     rules = {}
     for f in flags:
         r = rules.setdefault(f["rule"], {"workOrders": [], "codeCommits": 0})
@@ -1264,6 +1575,31 @@ def project_of(repo: Path):
         raise BadInput(str(e))
 
 
+def deletable(reg: dict, binding: dict, repo: Path, ledger) -> int:
+    """Print the record folders on disk that a closed work order's receipt covers, one per line; it deletes nothing.
+    Every reader of a closed folder (records-check, health-signal, ground and the door, driver-signal) reads its
+    receipt instead, so deleting a listed folder changes none of them. Local mode only (main refuses it in tree and
+    records mode, where a folder is in git). shortcut: only the window's work orders (those with code commits in it)
+    are listed; upgrade when an older closed work order's folders need listing too."""
+    rcpts = receipts_in(ledger) if ledger else {}
+    by_id = {k.casefold(): r for k, r in rcpts.items()}
+    state = {k.casefold(): w["close"] for k, w in reg["workOrders"].items()}
+    rx = id_search(binding["tracker"]["id"])
+    keep = kept(rcpts, rx)
+    base, shown = repo / reg["computed"]["reviews"], set()
+    for wo in reg["workOrders"]:
+        for f in (by_id.get(wo.casefold()) or {}).get("folders", []):
+            # a folder several work orders name is listed only when every one of them is closed with it (kept), and
+            # the register judges none of those closes open (a work order with no code commits in the window is not
+            # in it)
+            if f not in shown and f in keep and (base / f).is_dir() and all(
+                    state.get(m.group().casefold(), "closed") in ("closed", "overridden")
+                    for m in re.finditer(rx.pattern, f, re.I)):
+                shown.add(f)
+                print(f"{wo}\t{reg['computed']['reviews']}{f}")
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--binding", help="default: the project's .team/binding.json")
@@ -1278,6 +1614,8 @@ def main(argv=None) -> int:
     ap.add_argument("--register", help="default registers/records.json in the project's records folder. A "
                                        "relative path is taken in that registers/ folder")
     ap.add_argument("--no-write", action="store_true", help="print the block; write no register")
+    ap.add_argument("--deletable", action="store_true",
+                    help="local mode: list the record folders of closed work orders that a close receipt covers")
     a = ap.parse_args(argv)
     try:
         repo = Path(git(a.repo, "rev-parse", "--show-toplevel").strip())
@@ -1292,7 +1630,7 @@ def main(argv=None) -> int:
             raise BadInput(f"cannot read the binding {bpath}: {e}")
         if not isinstance(binding, dict):
             raise BadInput(f"the binding {bpath} is not a JSON object")
-        register = None if a.no_write else Path(a.register or "records.json")
+        register = None if a.no_write or a.deletable else Path(a.register or "records.json")
         if register is not None and not register.is_absolute():
             if project is None:
                 raise BadInput(f"{repo} has no team, so no records folder: pass --register with a full path")
@@ -1300,10 +1638,14 @@ def main(argv=None) -> int:
         # the ledger's files in read order (locator.ledger_files): the ledger itself, then each writer's file
         ledger = Path(a.ledger) if a.ledger else pg.read_ledger(project) if project else None
         reg = build(binding, ledger, repo, a, load_contracts(), project)
+        if a.deletable and locator.runs_mode(binding) != "local":
+            raise BadInput('--deletable lists local run folders ("runs": "local"); in this mode they are in git')
     except BadInput as e:
         print(f"records-check: bad input: {e}", file=sys.stderr)
         refusal_event(e, path=Path(a.repo).resolve())
         return 2
+    if a.deletable:
+        return deletable(reg, binding, repo, ledger)
     if register is not None:
         write_whole(register, json.dumps(reg, indent=2, ensure_ascii=False) + "\n")
     print(render(reg, a.as_of.isoformat(), git(repo, "rev-parse", "--short", reg["computed"]["ref"]).strip()))
