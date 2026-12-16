@@ -7,6 +7,39 @@ CI's Tag Release job tags the merge commit `vX.Y.Z` (message `vX.Y.Z — <title>
 "bakehouse X.Y.Z", whose notes are the line "bakehouse X.Y.Z: <title>" and then the section. With no section for the
 version, the job refuses and tags nothing. Releases before 0.18.52 have their notes on their tags and GitHub Releases.
 
+## [0.18.58] — close writes a receipt; run folders kept only on disk; receipts for older closes; the door's fix-round count in bakehouse
+
+Three work orders on two branches and two pull requests (#31: BK46; #32: BK47 and BK48). BK47 and BK48 were built in
+the owner's fast running mode by an engineer agent, from blueprint patches offered by a project that uses bakehouse,
+after an architect's look; then a two-pass review by an agent, fix rounds, a blind review by the owner and a
+docs-only round, and the whole suite at merge. BK46 was built by the PM, with a review by an agent and a blind review
+by the owner, neither with findings. All three closed, and passed close --merged, under the running mode with no
+override.
+
+1. Close writes a receipt (BK47). `predict-gate.sh close` writes, on its `work-order-closed` event, a `receipt`: what
+   later readers need from the record, read once at close (folders, steps, jobs, flags, the measured time, baselines,
+   kill, findings, ground, drivers). It holds no file contents. The door and ground, health-signal and driver-signal
+   judge a closed work order from its receipt in every mode. records-check does so in local mode only; in tree and
+   records mode it judges each close from its folders as before, so a changed file is still `hash-mismatch`. A close
+   event whose receipt is not one close writes reads `not-its-record`.
+2. Run folders kept only on disk (BK47). A binding may say `"runs": "local"`: the run folders live in the checkout,
+   ignored by git. Preflight check 3 fails when git does not ignore the folder or holds a file under it. Close refuses
+   a record whose prediction is not sealed, and after a close the work order's folders may be deleted with no
+   bakehouse check failing. `records-check --deletable` lists such folders and deletes nothing; outside local mode it
+   is bad input.
+3. Receipts for older closes (BK48). `records-check --backfill-receipts` lists, per work order, the receipt close
+   would have written for a close made before receipts, or why it skips one (a hand-written close, a close that is
+   not its record, a close judged `hash-mismatch`). With `--write` it writes each on a new `close-receipt` event. A
+   second `--write` writes nothing. Close's own output is unchanged.
+4. The door counts a fix round of 3, not 2, as trouble in bakehouse's own repository (BK46): a project setting in
+   `.team/decision-config.json`. The default of 2 for every other project does not change. In bakehouse it cut the
+   door's look-around routes from 89 of 253 files to 41.
+
+Named limits, logged as work orders and not in this release: in local mode a hand-written close event with a
+well-shaped receipt is trusted (BK49); the receipt reaches `ops-event.sh` in one environment variable, which Linux caps
+at 131,072 bytes (BK50; the largest receipt measured is about 61 KB); a receipt's inner parts are not checked, so a
+malformed one makes a reader fail with a traceback (BK51).
+
 ## [0.18.57] — stop lines hold on every dispatch; tools find a Python 3.10 or later; spend orders, built before the door, migration advice
 
 Seven work orders on two branches and two pull requests (#28: BK30, BK31, BK35 and Backlog 33; #29: BK42 to BK45).

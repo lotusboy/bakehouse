@@ -943,6 +943,7 @@ serves: every bakehouse work order from now on (each passes the door); 54 of the
 ground: ".team/decision-config.json" "docs/TRACKER.md"
 branch: fix/BK46-door-fix-round
 route: normal (bakehouse door --task BK46, 2026-12-16 14:35: both paths are outside the code roots); built by the PM on the owner's words, 14:32: "write BK46 and set lookFixRound to 3" (d20261216-c0f864). The PM wrote the two files a few minutes before running the door; nothing was committed before it.
+done: BK46 done, 2026-12-16; merged by pull request #31 (7aebbdb); closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
 
 ## BK47: close writes a receipt, and every later reader judges a closed work order from it
 
@@ -958,6 +959,7 @@ serves: every closed work order in both projects that use bakehouse (the first p
 ground: "runtime/predict-gate.py" "runtime/records-check.py" "runtime/health-signal.py" "runtime/bakehouse_ground.py" "runtime/driver-signal.py" "runtime/ops-event.sh" "runtime/team-preflight.py" "runtime/locator.py" "runtime/bakehouse_record.py" "runtime/agent-roles.py" "runtime/tests/" "docs/PREDICT-GATE.md" "docs/PROJECT-TEAM.md" "docs/TOOLS.md" "docs/TRACKER.md"
 branch: fix/BK47-BK48-close-receipts (shared with BK48)
 route: look-around (bakehouse door --task BK47, 2026-12-16 15:55: 6 troubled work orders here since the last look); the architect's look ran (records runs/2026-12-16-BK47-step1-review, architect-report.md); built by an engineer agent from the first project's blueprint patches, with the owner's ruling B and the close crash fix (d20261216-4cb6ff).
+done: BK47 done, 2026-12-16; merged by pull request #32 (542a060), shared with BK48; closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
 
 ## BK48: records-check gives a close made before receipts the receipt close would have written
 
@@ -973,6 +975,7 @@ serves: every close made before BK47 in both projects (the first project: 240 of
 ground: "runtime/records-check.py" "runtime/predict-gate.py" "runtime/ops-event.sh" "runtime/tests/" "docs/PREDICT-GATE.md" "docs/TOOLS.md" "docs/TRACKER.md"
 branch: fix/BK47-BK48-close-receipts (shared with BK47)
 route: look-around (bakehouse door --task BK48, 2026-12-16 15:55: 6 troubled work orders here since the last look); the architect's look ran (records runs/2026-12-16-BK47-step1-review, architect-report.md); built by an engineer agent from the first project's blueprint patches, with the owner's ruling B and the close crash fix (d20261216-4cb6ff).
+done: BK48 done, 2026-12-16; merged by pull request #32 (542a060), shared with BK47; closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
 
 ## BK49: in local mode, records-check re-hashes what a receipt close still has, so a hand-written receipt close is caught
 
