@@ -688,7 +688,8 @@ def work_orders(events, asks):
     tokens (each agent's latest row, agents(), so a continued agent's total counts once), its agents by kind (count
     and tokens), its highest fix round and its asks, from the spend ledger's events and the decision ledger's ask rows
     (BK28: the figures the audit's before-and-after plan compares). An ask the PM decided itself (`autonomous`) is not
-    the owner's and is not counted in `asks`, but its fix round is (BK30). A row the harness did not measure (its
+    the owner's and is not counted in `asks`, but its fix round is (BK30), for an order an agent row or an owner's
+    ask makes: it never makes, dates or sorts one (BK30 fix round 1). A row the harness did not measure (its
     source is not `harness`, as spend_by_kind reads it) adds nothing to `tokens` or `kinds`; an order with any gains
     `notMeasured`: how many and their tokens (BK30). A task is matched without regard to case, as decision.sh matches it. A work
     order's first time is its earliest stamp that reads as a time (decision.stamp_time); one with none sorts last."""
@@ -717,11 +718,16 @@ def work_orders(events, asks):
         o["tokens"] += n
         k["agents"] += 1
         k["tokens"] += n
-    for d in asks:
+    # the owner's asks first, so an order is known before the PM's own asks are read, whatever the ledger's order
+    for d in sorted(asks, key=lambda d: bool(d.get("autonomous"))):
         if not d.get("task"):
             continue
-        o = order(str(d["task"]), d.get("ts"))
-        if not d.get("autonomous"):
+        if d.get("autonomous"):  # raises an order's fix round only: never dates or makes one (BK30 fix round 1, F1)
+            o = out.get(str(d["task"]).lower())
+            if o is None:
+                continue
+        else:
+            o = order(str(d["task"]), d.get("ts"))
             o["asks"] += 1
         fr = d.get("fixRound")
         if isinstance(fr, int) and not isinstance(fr, bool) and fr > o["fixRound"]:
