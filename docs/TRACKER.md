@@ -959,6 +959,7 @@ serves: every closed work order in both projects that use bakehouse (the first p
 ground: "runtime/predict-gate.py" "runtime/records-check.py" "runtime/health-signal.py" "runtime/bakehouse_ground.py" "runtime/driver-signal.py" "runtime/ops-event.sh" "runtime/team-preflight.py" "runtime/locator.py" "runtime/bakehouse_record.py" "runtime/agent-roles.py" "runtime/tests/" "docs/PREDICT-GATE.md" "docs/PROJECT-TEAM.md" "docs/TOOLS.md" "docs/TRACKER.md"
 branch: fix/BK47-BK48-close-receipts (shared with BK48)
 route: look-around (bakehouse door --task BK47, 2026-12-16 15:55: 6 troubled work orders here since the last look); the architect's look ran (records runs/2026-12-16-BK47-step1-review, architect-report.md); built by an engineer agent from the first project's blueprint patches, with the owner's ruling B and the close crash fix (d20261216-4cb6ff).
+done: BK47 done, 2026-12-16; merged by pull request #32 (542a060), shared with BK48; closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
 
 ## BK48: records-check gives a close made before receipts the receipt close would have written
 
