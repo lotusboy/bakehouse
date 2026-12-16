@@ -414,6 +414,9 @@ def main(argv, root) -> int:
     if mode == "tree":
         say("this project keeps run folders in its code tree; commit them with git")
         return 2
+    if mode == "local":
+        say("this project keeps run folders in its checkout, never committed (\"runs\": \"local\"): nothing to commit")
+        return 2
     base = (rec / runs).resolve()
     real = folder.resolve()
     if base not in real.parents:

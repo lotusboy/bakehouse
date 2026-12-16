@@ -245,7 +245,9 @@ What close reads:
    `reviewName`. `{date}` must be a date, `YYYY-MM-DD`; `{n}` is `1`. The id must match `tracker.id`
    whole (a full match, not a search). In records mode (docs/PROJECT-TEAM.md, "Where the run folders
    live") the folders are `runs/` + `reviewName` in the records worktree.
-2. It reads the record from git at `HEAD`, not from the disk. In records mode that is the records
+2. It reads the record from git at `HEAD`, not from the disk (in local mode, `"runs": "local"`, from the
+   disk: the record is never in git, so an unsealed record with a prediction is refused, and the sealed
+   rules read the files as they are). In records mode that is the records
    worktree's `HEAD`, and every record read runs there: the record's log, tree, status, history and
    trailers. Every code read stays on the repository: the code roots, the code commits, a seal's base and
    head, the dirty-code check and the code-order rules' code list. A record folder that holds an
@@ -317,7 +319,16 @@ a reason.
 On a pass it writes one `work-order-closed` line to the ops ledger. The line carries, for each pair:
 the prediction's sha256 and its commits, the measured file's sha256, the baseline's name and sha256,
 the missed file's name and sha256 when the round has one, and each approved exception with its commit and decision id. It also lists the `history/` files and
-names the ops ledger file; the output also names the decision ledger. A close that
+names the ops ledger file; the output also names the decision ledger. The line also carries the close
+receipt (`receipt`: docs/PROJECT-TEAM.md, "Where the run folders live"), what records-check (in local
+mode only) and health-signal later read instead of the record folders. In tree and records mode
+records-check judges each close from its folders as before, so a close with a receipt (its own or
+backfilled) reads what it would read with none: an overridden close with no sha256 reads as an override,
+any other close with no sha256 reads `hash-mismatch`; in every mode, a close event whose receipt is not one
+close writes (another purpose, or a missing or wrong-typed key) reads `not-its-record`; in local mode a
+hand-written event with close's purpose and a well-shaped receipt is trusted (a named limit, BK49). The
+door, health-signal and driver-signal read
+receipts in every mode (a named limit). A close that
 cannot be recorded is refused. Exit 2 is bad input: an id that does not match, no commit, or a
 repository with no team (below).
 

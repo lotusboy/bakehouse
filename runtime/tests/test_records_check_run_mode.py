@@ -43,6 +43,23 @@ class RecordsCheckUnderMode(ModeProject):
         self.assertEqual(reg["workOrders"]["W-1"]["close"], "closed")
         self.assertEqual(self.flags(reg), {})
 
+    def close_before_receipts(self):
+        """W-1 closed under fast as before close receipts: close's own event with its receipt taken off."""
+        self.set_mode("fast")
+        self.fast_record()
+        self.assertEqual(self.gate("close", "W-1")[0], 0)
+        evs = self.events()
+        evs[max(n for n, e in enumerate(evs) if e["kind"] == "work-order-closed")].pop("receipt")
+        self.ledger.write_text("".join(json.dumps(e) + "\n" for e in evs))
+
+    def test_a_receipt_backfilled_for_that_close_is_not_flagged(self):  # merge of 0.18.57 with close receipts
+        self.close_before_receipts()
+        rc, out = self.run_tool(["python3", str(rf.RUNTIME / "records-check.py"), "--repo", str(self.repo),
+                                 "--as-of", "2026-11-10", "--since", "2026-11-01", "--backfill-receipts", "--write"])
+        self.assertEqual(rc, 0, out)
+        self.assertIn("W-1\twrite", out)
+        self.assertEqual(self.flags(self.register()), {})
+
     def test_a_file_changed_after_that_close_is_a_hash_mismatch(self):
         self.set_mode("fast")
         self.fast_record()
@@ -52,6 +69,16 @@ class RecordsCheckUnderMode(ModeProject):
         self.assertEqual(reg["workOrders"]["W-1"]["close"], "hash-mismatch")
         self.assertIn("close", self.flags(reg))
         self.assertFalse(ARTEFACTS & set(self.flags(reg)))
+
+    def test_a_receipt_close_whose_hashed_file_changed_is_a_hash_mismatch(self):  # BK47 ruling B (d20261216-4cb6ff)
+        self.set_mode("fast")
+        self.fast_record()
+        self.assertEqual(self.gate("close", "W-1")[0], 0)
+        self.assertIn("receipt", [e for e in self.events() if e["kind"] == "work-order-closed"][-1])
+        self.rcommit("W-1: edited", {"result.md": "built, then edited\n"})
+        reg = self.register()
+        self.assertEqual(reg["workOrders"]["W-1"]["close"], "hash-mismatch")
+        self.assertIn("close", self.flags(reg))
 
     def test_a_later_close_not_under_the_mode_is_flagged(self):  # BK39 review F5 (M8): the latest close decides
         self.set_mode("fast")

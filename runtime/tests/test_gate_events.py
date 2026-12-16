@@ -535,6 +535,30 @@ class TestRefusalsWriteOneEvent(SpendScratch):
         self.assertEqual(closed["kind"], "work-order-closed")
         self.assertEqual(len(self.events()), 3)
 
+    def test_an_inherited_ops_receipt_reaches_none_of_closes_events(self):
+        self.trio(
+            self.work / "runs" / "2026-01-02-T7-step1-review",
+            {**PG_BASE, "rules:fired": 121, "gaps:open": 11},
+        )
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "T7 record")
+        p = self.pg("close", "T7", "--repo", str(self.work))
+        covers = ",".join(re.findall(r"^  - (R-[0-9a-f]{6}): ", p.stdout, re.M))
+        p = self.pg(
+            "close",
+            "T7",
+            "--repo",
+            str(self.work),
+            env={
+                "PREDICT_GATE_CLOSE_OVERRIDE": f"owner said yes | covers: {covers}",
+                "OPS_RECEIPT": '{"forged": true}',
+            },
+        )
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        refused, closed = self.events()[-2:]
+        self.assertNotIn("receipt", refused)
+        self.assertNotEqual(closed.get("receipt"), {"forged": True})
+
     def test_predict_gate_bad_input_writes_one_event(self):
         m = self.trio(
             self.work / "runs" / "x",
@@ -1602,6 +1626,11 @@ EXCLUDED = {
         "main",
         "return",
     ): "boundary 5: the usage text for an unknown subcommand",
+    (
+        "records-check.py",
+        "backfill",
+        "return",
+    ): "boundary 3: the close-receipt event itself could not be written",
 }
 EXCLUDED_COUNT = {
     ("decision.py", "fail", "sys.exit"): 1,
@@ -1611,6 +1640,7 @@ EXCLUDED_COUNT = {
     ("predict-gate.py", "run_check", "return"): 2,
     ("predict-gate.py", "run_close", "return"): 1,
     ("predict-gate.py", "main", "return"): 1,
+    ("records-check.py", "backfill", "return"): 1,
 }
 
 

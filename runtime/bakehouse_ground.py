@@ -1,6 +1,8 @@
 """`bakehouse ground`: which work orders changed the given files or folders lately, from git, and what
 reviews found there. Standard library only. Run through bin/bakehouse. It reads git, the binding, the ops ledger and
-the findings files in the run folders; it writes nothing and uses no network.
+the findings files in the run folders; it writes nothing and uses no network. A closed work order's run folders are
+read from its close receipt's `ground` part (made at close by receipt_part, here), never again from the disk or git,
+so a folder deleted after its close still counts (records-check.py receipts).
 
   bakehouse ground [--json] [--days N] [--not <work order>] [--repo <folder>] <path>...
 
@@ -179,41 +181,62 @@ def git_run_folders(root, name, tree) -> dict:
     return found
 
 
-def run_folders(project, binding, rx) -> tuple:
+def run_of(name, rx):
+    """(its work order, its date) for a run folder's name: the date it starts with, and the first tracker id after
+    it; None when it has neither, or no such day."""
+    m = RUN.match(name)
+    wo = m and rx.search(m.group(2))
+    try:
+        return (wo.group(), date.fromisoformat(m.group(1))) if wo else None
+    except ValueError:  # no such day
+        return None
+
+
+def kept_runs(project, binding, rx) -> dict:
+    """{a run folder's name: what a close receipt kept of it for ground (receipt_part)}: a closed work order's folders
+    are read from its receipt, never again from the disk or git, so a folder deleted after its close still counts.
+    Which folders, and from which receipt: records_check.kept (a folder another work order in its name has open is
+    read as before)."""
+    rcpts = records_check.receipts(project, binding)
+    return {f: rcpts[wo]["ground"][f] for f, wo in records_check.kept(rcpts, rx).items() if f in rcpts[wo]["ground"]}
+
+
+def run_folders(project, binding, rx, kept=None) -> tuple:
     """([(its work order, its date, the folder, its findings files read from git as git_run_folders gives them, or
-    None, whether the folder is in the working tree)], (how many run folders were read, how many of them are not in
-    the working tree), or None in records mode). A linked folder is not followed. In tree mode each findings file is
-    read once: the working tree's copy when it has one, else the copy at the newest ref tip that holds it; a lane
-    branch this clone has not fetched is not seen."""
+    None, whether the folder is in the working tree: True, False, or None for a folder read from a close receipt)],
+    (how many run folders were read, how many of them are only in git), or None in records mode). A linked folder is
+    not followed. In tree mode each findings file is read once: the working tree's copy when it has one, else the
+    copy at the newest ref tip that holds it; a lane branch this clone has not fetched is not seen. kept (kept_runs):
+    the folders read from close receipts instead; their findings files are {(folder, name): None}."""
+    kept = kept or {}
     mode = None
     try:
         base, name, mode = locator.runs_location(project, binding)
-        if mode == "tree" and locator.reviews_problem(name):
+        if mode in ("tree", "local") and locator.reviews_problem(name):
             return [], (0, 0)
         try:
             entries = list(os.scandir(Path(base) / name))
         except FileNotFoundError:
-            if mode != "tree":
+            if mode not in ("tree", "local"):
                 raise
             entries = []
-        folders = [(e.name, e.path, None, True) for e in entries if e.is_dir(follow_symlinks=False)]
+        folders = [(e.name, e.path, None, True) for e in entries if e.is_dir(follow_symlinks=False)
+                   and e.name not in kept]
     except (OSError, ValueError, locator.BadRuns):
-        return [], (0, 0) if mode == "tree" else None
-    if mode == "tree":
+        return [], (0, 0) if mode in ("tree", "local") else None
+    if mode == "tree":  # local mode: the folders are never in git, so the disk is all there is
         extra = git_run_folders(project.root, name, Path(base) / name)
         folders = [(n, path, extra.get(n), True) for n, path, _, _ in folders]
         on_disk = {n for n, *_ in folders}
-        folders += [(n, f"{os.path.normpath(name)}/{n}", files, False) for n, files in extra.items() if n not in on_disk]
+        folders += [(n, f"{os.path.normpath(name)}/{n}", files, False) for n, files in extra.items()
+                    if n not in on_disk and n not in kept]
+    folders += [(n, f"{os.path.normpath(name)}/{n}", {tuple(x): None for x in part["files"]}, None)
+                for n, part in sorted(kept.items())]
     runs = []
     for n, path, files, disk in folders:
-        m = RUN.match(n)
-        wo = m and rx.search(m.group(2))
-        try:
-            if wo:
-                runs.append((wo.group(), date.fromisoformat(m.group(1)), path, files, disk))
-        except ValueError:  # no such day
-            pass
-    return runs, (len(runs), sum(not r[4] for r in runs)) if mode == "tree" else None
+        if (got := run_of(n, rx)) is not None:
+            runs.append((*got, path, files, disk))
+    return runs, (len(runs), sum(r[4] is False for r in runs)) if mode in ("tree", "local") else None
 
 
 def findings_in(text, wo) -> list:
@@ -240,26 +263,61 @@ def findings_in(text, wo) -> list:
     return found
 
 
-def serious_findings(project, runs) -> list:
-    """[(its work order, its run folder's date, its site: a path, "" for none, or None when not readable, earlier)]."""
+def folder_findings(wo, walk) -> dict:
+    """{(the findings file's folder, its id): a finding} for one run folder. walk: {folder: {file name: its bytes, or
+    None to read the disk}}. A re-check's findings-fixN.md is read after the round before it: the latest round that
+    has an id gives each line."""
+    latest = {}
+    for at, data_of in walk.items():
+        rounds = [(re.fullmatch(r"findings-fix([0-9]+)\.md", n), n) for n in data_of
+                  if n.startswith("findings") and n.endswith(".md")]
+        for _, n in sorted((int(m.group(1)) if m else 0, n) for m, n in rounds):
+            try:
+                data = data_of[n] if data_of[n] is not None else (
+                    Path(at, n).read_bytes() if Path(at, n).is_file() else b"")  # never a pipe
+            except OSError:
+                continue
+            for f in findings_in(data.decode("utf-8-sig", "surrogateescape"), wo):
+                latest[at, f["id"]] = {**latest.get((at, f["id"]), {}), **f}
+    return latest
+
+
+def receipt_part(base, folders, rx) -> dict:
+    """What ground and the door need of a closed work order's run folders, read from disk at its close (records-check
+    receipt, "ground"): {a run folder's name: {"files": [[its folder in the run folder, name] of each findings*.md],
+    "serious": [[id, severity, site, origin] of each serious finding, its lines as written]}}, for each folder run_of
+    reads."""
+    out = {}
+    for name in folders:
+        got, folder = run_of(name, rx), Path(base) / name
+        if got is None or not folder.is_dir() or folder.is_symlink():
+            continue
+        walk = {at: dict.fromkeys(names) for at, _, names in os.walk(folder)}
+        found = folder_findings(got[0], walk)
+        out[name] = {
+            "files": sorted(["" if at == str(folder) else os.path.relpath(at, folder), n] for at, names in walk.items()
+                            for n in names if n.startswith("findings") and n.endswith(".md")),
+            "serious": [[f["id"], f["severity"], f.get("site", ""), f.get("origin", "")]
+                        for f in found.values() if f["severity"] in SERIOUS]}
+    return out
+
+
+def serious_findings(project, runs, kept=None) -> list:
+    """[(its work order, its run folder's date, its site: a path, "" for none, or None when not readable, earlier)].
+    kept (kept_runs): a run read from a close receipt takes the serious findings the receipt kept."""
     latest = {}  # (work order, date, the findings file's folder, id): a finding
-    wanted = [oid for *_, files, _ in runs if files for oid in files.values()]
+    wanted = [oid for *_, files, _ in runs if files for oid in files.values() if oid]
     blobs = read_objects(project.root, list(dict.fromkeys(wanted))) if wanted else {}  # one git call for them all
     for wo, day, folder, files, disk in runs:
+        if disk is None:
+            for i, (fid, severity, where, origin) in enumerate(kept[os.path.basename(folder)]["serious"]):
+                latest[wo, day, folder, i] = {"id": fid, "severity": severity, "site": where, "origin": origin}
+            continue
         walk = {at: dict.fromkeys(names) for at, _, names in os.walk(folder)} if disk else {}  # None: read the disk
         for (a, n), oid in (files or {}).items():
             walk.setdefault(os.path.join(folder, a) if a else folder, {})[n] = blobs.get(oid, b"")
-        for at, data_of in walk.items():
-            rounds = [(re.fullmatch(r"findings-fix([0-9]+)\.md", n), n) for n in data_of
-                      if n.startswith("findings") and n.endswith(".md")]
-            for _, n in sorted((int(m.group(1)) if m else 0, n) for m, n in rounds):
-                try:
-                    data = data_of[n] if data_of[n] is not None else (
-                        Path(at, n).read_bytes() if Path(at, n).is_file() else b"")  # never a pipe
-                except OSError:
-                    continue
-                for f in findings_in(data.decode("utf-8-sig", "surrogateescape"), wo):
-                    latest[wo, day, at, f["id"]] = {**latest.get((wo, day, at, f["id"]), {}), **f}
+        for (at, fid), f in folder_findings(wo, walk).items():
+            latest[wo, day, at, fid] = f
     serious = [(key, f) for key, f in latest.items() if f["severity"] in SERIOUS]
     had = set(git_log(project.root, "-c", "--format=")) if serious else set()  # -c: a merge's own files too
     return [(key[0], key[1], site(f.get("site", ""), had), bool(re.match(r"earlier\b", f.get("origin", ""), re.I)))
@@ -403,12 +461,13 @@ def gather(project, binding, rx, roots, paths, days, leave_out, until=None) -> t
     known or None). until (seconds since the epoch, default now): the window ends there; commits written after it
     and run folders dated after its day are left out. CalledProcessError when git fails."""
     commits = history(project.root, roots, rx, leave_out)
-    runs, read = run_folders(project, binding, rx)
+    kept = kept_runs(project, binding, rx)
+    runs, read = run_folders(project, binding, rx, kept)
     if until is not None:
         commits = [c for c in commits if c[0] <= until]
         runs = [r for r in runs if r[1] <= date.fromtimestamp(until)]
-        read = read and (len(runs), sum(not r[4] for r in runs))
-    serious = serious_findings(project, [r for r in runs if r[0] != leave_out])
+        read = read and (len(runs), sum(r[4] is False for r in runs))
+    serious = serious_findings(project, [r for r in runs if r[0] != leave_out], kept)
     open_ids, why = open_work_orders(project)
     start = (time.time() if until is None else until) - days * 86400
     s = {"format": 1, "team": True, "project": str(project.root), "codeRoots": roots, "days": days,

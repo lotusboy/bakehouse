@@ -92,18 +92,93 @@ role hook.
 2. **Tree mode** (`"runs": "tree"`, or a binding with `reviews` and no `runs`). The run folders are
    `<reviews>/<record folder>/` in the code tree, as before this field existed. Preflight notes a
    binding that is in tree mode only because it names `reviews`: add `"runs": "tree"` to say so.
-3. `"runs": "records"` beside a `reviews` field fails preflight. So does any other `runs` value. Close
+3. **Local mode** (`"runs": "local"`). The run folders are `<reviews>/<record folder>/` in the checkout,
+   as in tree mode, and never committed: the project's `.gitignore` names the folder. Preflight check 3
+   fails when git does not ignore it, or holds a file under it. Every reader reads the folders from disk.
+   Git holds no history of the record, so close judges its order only by its seals: close refuses a
+   record with a prediction that is not sealed (`predict-gate.sh seal`, `seal-code`). After its close a
+   work order's folders may be deleted, and no bakehouse check fails (below, "The close receipt").
+   `bakehouse record commit` has nothing to commit in this mode.
+4. `"runs": "records"` beside a `reviews` field fails preflight. So does any other `runs` value. Close
    and the other readers refuse such a binding too.
-4. In records mode, bakehouse's pre-commit check does not run in the records worktree. So a record file is
+5. In records mode, bakehouse's pre-commit check does not run in the records worktree. So a record file is
    committed with `bakehouse record commit <record folder> -m <message>`. It runs the pre-commit
    hook's own check on that folder, then commits that folder only (docs/TOOLS.md). A plain `git commit` in
    the records worktree is not checked at commit time: bakehouse's hook launcher skips the records branch.
    Close still checks the record.
-5. Do not change the mode while a work order is open. Close reads the record only where the mode says.
+6. Do not change the mode while a work order is open. Close reads the record only where the mode says.
    After a switch, close finds no record folder for that work order and refuses. A work order that
    is already closed stays closed: `bakehouse status` reads the ledger, not the record folder.
-6. Nothing moves an existing record. The records of work orders closed in tree mode stay in the code
+7. Nothing moves an existing record. The records of work orders closed in tree mode stay in the code
    tree.
+
+**The close receipt.** A record is used when it is made and at its close, and never after.
+`predict-gate.sh close` writes, on its `work-order-closed` event, a `receipt`: what later readers need
+from the record, read once at close (`runtime/records-check.py` `receipt`). It holds no file contents.
+
+| Field | What it holds | Who reads it |
+|---|---|---|
+| `folders`, `steps` | the work order's record folders, and its step folders | records-check, health-signal |
+| `jobs` | the jobs its folders mark | records-check |
+| `flags` | records-check's rule (b) and (c) flags, as found at close | records-check |
+| `measuredAt` | the latest measured file's commit time, when the code-order rules judge the record | records-check, rule (a) |
+| `baselines` | for a sealed work order: why a measured seal's baseline is not the one in the record, or null (an override never clears it) | records-check, rule (a) |
+| `kill` | per mutations file: `{gate: [killed, survived]}` | records-check's kill rate |
+| `findings` | per folder: one list of path-like tokens per paragraph that matches `reviewFinding` | health-signal, mapped to parts when it runs |
+| `ground` | per run folder ground reads: its `findings*.md` files (`[folder in it, name]`, so the door sees a `findings-fixN.md`) and its serious findings (`[id, severity, site, origin]`, the lines as written) | `bakehouse ground` and the door (look-findings, fast-findings, fix rounds, troubled work orders) |
+| `drivers` | per run folder with a driver: each driver's path, name, lines, whether Python's tokenizer refused it, and its tokens (zlib, base64); and what was skipped | driver-signal |
+
+Each part is made by the reader that uses it, by the rules it reads the folders with (`bakehouse_ground.py`
+and `driver-signal.py` `receipt_part`). A close whose event carries a receipt is judged from it:
+health-signal, ground (so the door) and driver-signal, in every mode, and records-check in local mode
+only, never read the folders it lists again, so in local mode `records-check --deletable` lists them and
+deleting them changes no count and no route. In tree and records mode records-check never reads a receipt:
+it judges each close from its folders as before (a file the close hashed that is changed or gone afterwards
+makes the close `hash-mismatch`), so a close with a receipt (its own or backfilled) reads
+what it would read with none (an overridden close with no sha256 reads as an override; any other close
+with no sha256 reads `hash-mismatch`), except that a close event whose receipt is not one close writes
+(another purpose, or a missing or wrong-typed key) reads `not-its-record` in every mode.
+A hand-written event with close's purpose and a
+well-shaped receipt passes that check: in local mode records-check trusts it as close's (a named limit, BK49).
+That the other readers trust a well-shaped receipt in every mode is a
+named limit. In local mode nothing is hashed again, so a deleted folder is no mismatch. The
+receipt is final: a file written, after the close, into a folder the receipt lists is
+read by no reader, so a re-check after a close goes in its own folder. A folder of the work order the receipt
+does not list (written after the close) is read and judged as before. A folder whose name holds several work
+orders is read from receipts only once every one of them has a receipt that lists it, and then from the latest
+of those closes; until then it is read as before, so the open work order's later files in it count
+(`records-check.py` `kept`, the same rule `--deletable` uses). A later close of the same work order keeps
+every part its previous receipt holds of a folder it no longer finds, such as a local folder deleted after
+the first close (`records-check.py` `carry`). An open work order is read from its folders, as before. A close made before receipts is
+judged from its folders, as before, until it is given a receipt (below, "Receipts for closes made before
+receipts"). A close that cannot make its receipt still closes, with a note, in
+tree and records mode; in local mode it is refused.
+
+A receipt counts only on close's own event (its purpose, "work order closed behind the predicted-moves
+gate") with every field above of its type; any other receipt makes the close `not-its-record`, and
+`ops-event.sh` writes `OPS_RECEIPT` on no event but `work-order-closed` and `close-receipt` (below). `--deletable` lists a folder
+only when every work order its name holds is closed with a receipt that lists it, and the register judges
+none of those closes open. In local mode a
+`test-added` disposition's order (the test changed after its findings) is not judged, because a file on
+disk has no time a rewrite cannot move; the register warns with each such row. The `drivers` part's size
+is about that of the drivers compressed: a median of 8 KB and at most 65 KB per run folder, measured over 403 run folders with drivers.
+
+**Receipts for closes made before receipts.** `records-check.py --backfill-receipts` gives such a close its
+receipt once, so its folders can then be deleted with nothing lost to any reader. It takes the latest close
+of each work order at or after the window's start (`--since`, else `records.since`, else `windowDays` before
+`--as-of`) that has no receipt. It makes the receipt with close's own function (`predict-gate.py`
+`close_receipt`), from the record folders as they are now. It writes it on a `close-receipt` event of its own,
+purpose "close receipt for a close made before receipts", whose `close` field is the time of the close it
+belongs to. It never writes a second `work-order-closed` event, because `bakehouse status` would count it as a
+close and rule (a) would judge it by its new time; and it never edits an existing event. A `close-receipt`
+event counts only when it follows the latest close and names that close's time (`records-check.py`
+`receipt_of`); a later close is judged by its own receipt. It writes nothing for a close that rule (a) judges
+`hash-mismatch` or `not-its-record` today (a receipt would hide that: it clears the checks of what close
+hashes, and in local mode nothing is hashed again), for a
+refactor, or for a work order with no record folder. Without `--write` it lists what it would write and
+writes nothing; a second run finds each receipt and writes nothing. Run it in the runs mode the readers will
+use afterwards, before any folder is deleted: a file written into a folder after its close is in the
+receipt, because the receipt is made now.
 
 ### One records file per writer
 
@@ -952,7 +1027,11 @@ not match any copy, and its name does not either.
 ## Records against the process
 
 A rule kept only in a prompt lapses. `runtime/records-check.py` checks each work order's record
-against what its job type must leave behind, by content. `/bakehouse:health` runs it (step 9). It is
+against what its job type must leave behind, by content. A closed work order whose close carries a
+receipt ("Where the run folders live", "The close receipt") is judged, in local mode only, from the
+receipt (in tree and records mode it is judged from its folders, as a close without one): rule (a) takes
+the close as close checked it, and judges staleness from the code and `measuredAt`; rules (b) and (c) are
+the flags close found; the kill rate counts the receipt's tallies. Its folders are not read. `/bakehouse:health` runs it (step 9). It is
 deterministic, uses the standard library only, reads the repository with read-only git commands at
 one ref, and writes one file, `registers/records.json` in the records folder.
 

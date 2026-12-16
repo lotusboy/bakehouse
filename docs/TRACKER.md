@@ -943,3 +943,72 @@ serves: every bakehouse work order from now on (each passes the door); 54 of the
 ground: ".team/decision-config.json" "docs/TRACKER.md"
 branch: fix/BK46-door-fix-round
 route: normal (bakehouse door --task BK46, 2026-12-16 14:35: both paths are outside the code roots); built by the PM on the owner's words, 14:32: "write BK46 and set lookFixRound to 3" (d20261216-c0f864). The PM wrote the two files a few minutes before running the door; nothing was committed before it.
+
+## BK47: close writes a receipt, and every later reader judges a closed work order from it
+
+id: BK47
+need: `predict-gate.sh close` writes a receipt on its work-order-closed event, and every later reader (records-check, health-signal, ground and the door, driver-signal) judges a closed work order from that receipt instead of re-reading and re-hashing its record folders.
+evidence: the first project's blueprint "close-receipts" (3 patches against v0.18.57, received 2026-12-16 15:50, in its own words): over 403 run folders the drivers part compresses to a median of 8 KB, at most 65 KB; over 152 closes in 30 days a whole receipt is a median of about 15.8 KB, at most about 61 KB; deleting a closed folder in its local mode after its receipt changed no door route and no driver-signal count. Today every reader re-reads closed folders for as long as they exist, so they can never be deleted, and a file written into a folder after its close changes counts and routes after the fact.
+layer: runtime/predict-gate.py close (the receipt's writer) and each reader's own part (records-check, health-signal, bakehouse_ground, driver-signal); the architect's look confirms the layer.
+gates: unit, suite, home-scan
+expected: (1) `predict-gate.sh close` writes a `receipt` on its work-order-closed event (folders, steps, jobs, flags, measuredAt, baselines, kill, findings, ground, drivers); a close under predictions off passes its skip and carries no prediction flags. (2) records-check, health-signal, ground and the door, and driver-signal judge a closed work order with a receipt from it; ground and driver-signal make their parts with their own receipt_part. (3) In tree and records mode a close with a receipt still re-hashes each file its note carries that exists at the ref, and a changed one is hash-mismatch; in local mode a missing file is not (the owner's ruling B, d20261216-4cb6ff). (4) A close whose receipt cannot be made, for any reader error including a load error, still closes with a note outside local mode and is refused in local mode; a test makes a reader raise ValueError. (5) `"runs": "local"`: preflight check 3 refuses a run folder git does not ignore or one that holds a tracked file. (6) `records-check --deletable` lists, and deletes nothing, the folders whose every work order is closed with a receipt that lists them; outside local mode it is bad input with its refusal event. (7) OPS_RECEIPT is written only on work-order-closed, and an inherited one reaches none of close's other events; a receipt close did not write is not-its-record. (8) PROJECT-TEAM.md, PREDICT-GATE.md and TOOLS.md describe the receipt, local mode and --deletable.
+mustNotMove: every close made before receipts is judged from its folders as today; every released test key, including test_records_check_run_mode.test_a_file_changed_after_that_close_is_a_hash_mismatch unchanged; tree and records mode close outcomes, gate ids and exit codes; no gate id renamed; the test_gate_events census changes only by the series' rows; run_mode.py unchanged.
+decided: owner, 2026-12-14 11:52 (review close receipts as something bakehouse should build, then work orders) and 2026-12-16 15:53 (d20261216-8e4fe8: log BK47 and BK48, architect look first).
+serves: every closed work order in both projects that use bakehouse (the first project measured 152 closes in 30 days).
+ground: "runtime/predict-gate.py" "runtime/records-check.py" "runtime/health-signal.py" "runtime/bakehouse_ground.py" "runtime/driver-signal.py" "runtime/ops-event.sh" "runtime/team-preflight.py" "runtime/locator.py" "runtime/bakehouse_record.py" "runtime/agent-roles.py" "runtime/tests/" "docs/PREDICT-GATE.md" "docs/PROJECT-TEAM.md" "docs/TOOLS.md" "docs/TRACKER.md"
+branch: fix/BK47-BK48-close-receipts (shared with BK48)
+route: look-around (bakehouse door --task BK47, 2026-12-16 15:55: 6 troubled work orders here since the last look); the architect's look ran (records runs/2026-12-16-BK47-step1-review, architect-report.md); built by an engineer agent from the first project's blueprint patches, with the owner's ruling B and the close crash fix (d20261216-4cb6ff).
+
+## BK48: records-check gives a close made before receipts the receipt close would have written
+
+id: BK48
+need: `records-check --backfill-receipts [--write]` gives each latest close with no receipt the receipt close would have written, on a new close-receipt event, so older closes are judged the same way as new ones.
+evidence: the first project's blueprint "receipt-backfill" (3 patches on top of close-receipts, received 2026-12-16 15:50, in its own words): in 30 days 152 closes, 0 with a receipt, 150 would get one (about 2.7 MB); over the full history 243 closes, 240 would get one (about 4.0 MB); 2 hand-written closes and 1 hash-mismatch close are skipped, because a receipt would hide them.
+layer: runtime/records-check.py (the backfill) and runtime/predict-gate.py (close_receipt, moved out of run_close verbatim); the architect's look confirms the layer.
+gates: unit, suite, home-scan
+expected: (1) close's receipt is made by one function, predict-gate.py close_receipt, moved verbatim from run_close; close's output is unchanged. (2) `records-check --backfill-receipts` is a dry run that prints write or skip, with the reason, per work order; `--write` writes one close-receipt event per latest close with no receipt, whose `close` names that close's time. (3) A hand-written close, a not-its-record close and a close judged hash-mismatch today are skipped with their reason. (4) A second --write writes nothing. (5) receipt_of takes the latest close-receipt after the latest close that backfill_problem passes, and a later close is judged by its own. (6) A backfilled close under predictions off is not flagged. (7) In records format 2 a --write that fails part-way commits what it wrote. (8) The census row for records-check.py backfill's return 1 is boundary 3. (9) A dry run on a copy of bakehouse's records, reported as counts: closes, would write, and skipped by reason.
+mustNotMove: nothing runs unless the flag is given; no existing event is edited; no second work-order-closed event is written; status counts unchanged; every BK47 key; every released test key.
+decided: owner, 2026-12-16 15:53 (d20261216-8e4fe8).
+serves: every close made before BK47 in both projects (the first project: 240 of 243).
+ground: "runtime/records-check.py" "runtime/predict-gate.py" "runtime/ops-event.sh" "runtime/tests/" "docs/PREDICT-GATE.md" "docs/TOOLS.md" "docs/TRACKER.md"
+branch: fix/BK47-BK48-close-receipts (shared with BK47)
+route: look-around (bakehouse door --task BK48, 2026-12-16 15:55: 6 troubled work orders here since the last look); the architect's look ran (records runs/2026-12-16-BK47-step1-review, architect-report.md); built by an engineer agent from the first project's blueprint patches, with the owner's ruling B and the close crash fix (d20261216-4cb6ff).
+
+## BK49: in local mode, records-check re-hashes what a receipt close still has, so a hand-written receipt close is caught
+
+id: BK49
+need: in runs mode "local", records-check judges a close with a receipt by every check that its files still allow: a close whose note carries no sha256 is hash-mismatch, the foreign-file check runs, and each file the note carries that still exists is re-hashed and passed through gate_fails; only files that are gone are skipped.
+evidence: the owner's blind review of pull request #32, F1 (MEDIUM), 2026-12-16 about 18:45 (probed on test_close_receipts.Local): a work order whose close the gate refused (not-closed), then a hand-written work-order-closed event with close's purpose and a minimal well-shaped receipt, reads closed. records-check.py close_state empties pairs and need for a receipt in local mode, so no-sha256, foreign, hash and gate_fails are skipped; receipt_problem checks only the purpose and the top-level shape. A hand-written close-receipt event does the same for a close the backfill would skip. Reach today: 0 in bakehouse (records mode); the first project, the one user of local mode, runs the same code.
+layer: runtime/records-check.py close_state (its local-mode receipt branch).
+gates: unit, suite, home-scan
+expected: (1) in local mode a close with a receipt and no sha256 in its note, not overridden, reads hash-mismatch; (2) the foreign check runs on the note's pairs; (3) each carried file that exists at the ref is re-hashed and checked by gate_fails, and a missing one is skipped; (4) the blind review's probe is a test: not-closed before the hand-written event, hash-mismatch after it; (5) the docs and the shortcut comment drop the local-mode part of the named limit.
+mustNotMove: tree and records mode outcomes; a real local-mode close whose folders were deleted after its receipt still reads closed; every released test key.
+decided: owner, 2026-12-16 18:48 (d20261216-7f28e8: docs-only round 3 on BK47, the code fix logged as its own work order).
+serves: every project that uses runs mode "local" (today the first project only).
+ground: "runtime/records-check.py" "runtime/tests/" "docs/PROJECT-TEAM.md" "docs/PREDICT-GATE.md" "docs/TRACKER.md"
+
+## BK50: close's receipt reaches ops-event.sh by file, not one environment variable
+
+id: BK50
+need: `predict-gate.sh close` passes its receipt to ops-event.sh in a way that no operating-system limit on one environment string can refuse.
+evidence: the owner's blind review of pull request #32, F2 (LOW): predict-gate.py:470 passes the receipt as OPS_RECEIPT; Linux caps one environment string at 131,072 bytes (MAX_ARG_STRLEN), past which subprocess.run raises E2BIG, ops_event returns "cannot run ops-event.sh: Argument list too long", and close prints "Result: REFUSED" in every mode, after the receipt's own fallback. Not reproduced on macOS (no per-string limit). Sizes: bakehouse's largest receipt in the dry run is 18,142 bytes; the first project's largest is about 61 KB, and carry() adds folders across closes.
+layer: runtime/predict-gate.py ops_event and runtime/ops-event.sh (the receipt's transport).
+gates: unit, suite, home-scan
+expected: (1) the receipt travels by a temporary file or stdin (for example OPS_RECEIPT_FILE), removed after the write; (2) a test writes a receipt larger than 131,072 bytes and the close is recorded with it; (3) OPS_RECEIPT_CLOSE for the backfill uses the same transport.
+mustNotMove: the event's receipt field and its shape; ops-event.sh's refusal of a receipt on any other kind; every released test key.
+decided: owner, 2026-12-16 18:48 (d20261216-7f28e8).
+serves: every project with large receipts on Linux (none measured today).
+ground: "runtime/predict-gate.py" "runtime/ops-event.sh" "runtime/records-check.py" "runtime/tests/" "docs/TRACKER.md"
+
+## BK51: a receipt's inner parts are checked, so a malformed part is refused, not a crash
+
+id: BK51
+need: records-check's shape check refuses a receipt whose inner parts (ground, drivers, findings) have the wrong shape, or each reader reads that folder from disk when its part is malformed, so no reader crashes on one.
+evidence: the owner's blind review of pull request #32, N1 (NOTE): shape_problem (records-check.py:1207) checks only the 10 top-level keys; a receipt with ground {"<folder>": {}} raises KeyError 'files' in bakehouse_ground.py:233 run_folders, so the door and ground fail with a traceback; a drivers entry with no "tokens", or findings that are not lists, do the same to driver-signal and health-signal. Such a receipt comes from a hand-made event or a future receipt_part format.
+layer: runtime/records-check.py shape_problem, or each reader's receipt part (the look decides).
+gates: unit, suite, home-scan
+expected: (1) a test per reader: a receipt with a malformed inner part gives a refusal or a fallback read, never a traceback.
+mustNotMove: every well-formed receipt reads as now; every released test key.
+decided: owner, 2026-12-16 18:48 (d20261216-7f28e8).
+serves: every project that writes receipts (both).
+ground: "runtime/records-check.py" "runtime/bakehouse_ground.py" "runtime/driver-signal.py" "runtime/health-signal.py" "runtime/tests/" "docs/TRACKER.md"
