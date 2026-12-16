@@ -686,6 +686,7 @@ result gates: unit pass (test_door_built_before 7, new; 12 door files: test_door
 result commits: ecceaa5 (tests; runtime/bakehouse_door.py had no mutation route: .team/binding.json gains one naming every door test file), c2a384f (3), b92fc2e (1)(2)(4), and this tracker commit.
 result found-not-fixed: in a lane clone the default branch is that clone's own local branch, which may be behind the main clone's, so a merged commit naming the work order could be named; a round rebased after its door reads as built after it (committer time); a commit whose subject names the work order only after another id is that id's (names_wo), so it is not named.
 result fix round 1: F2 fixed: five new tests in test_door_built_before kill M4, M5, M6 and M7 (re-run in a scratch clone at ba812ac: 4 of 4 killed). F3 fixed: the door compares author time (%at) with the first door event (sites: 1 git log format and its comparison; fixed 1). Commits 9de1aef (tests), ba812ac. Tests: test_door_built_before 12 pass, test_door, test_door_record, test_door_run_mode, test_rules_register, test_python_check pass. Found-not-fixed: none.
+done: BK31 done, 2026-12-16; merged by pull request #28 (8028c8d), shared with BK30 and BK35; closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
 
 ## BK32: the PM's remaining hand records commits become commands; briefs are checked at dispatch; prompts point to their tools
 
