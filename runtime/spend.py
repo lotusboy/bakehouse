@@ -152,6 +152,18 @@ def tokens_arg(v):
     return int(s)
 
 
+def date_arg(v):
+    """--since: a real date in the form YYYY-MM-DD (BK30), kept as that text. The pattern comes first because
+    date.fromisoformat from Python 3.11 also takes forms such as 20261202."""
+    try:
+        ok = re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", v) and datetime.date.fromisoformat(v)
+    except ValueError:
+        ok = False
+    if not ok:
+        raise argparse.ArgumentTypeError(f"'{v}' is not a date in the form YYYY-MM-DD")
+    return v
+
+
 # ---------- state ----------
 
 def waves(events):
@@ -676,7 +688,10 @@ def work_orders(events, asks):
     tokens (each agent's latest row, agents(), so a continued agent's total counts once), its agents by kind (count
     and tokens), its highest fix round and its asks, from the spend ledger's events and the decision ledger's ask rows
     (BK28: the figures the audit's before-and-after plan compares). An ask the PM decided itself (`autonomous`) is not
-    the owner's and is not counted. A task is matched without regard to case, as decision.sh matches it. A work
+    the owner's and is not counted in `asks`, but its fix round is (BK30), for an order an agent row or an owner's
+    ask makes: it never makes, dates or sorts one (BK30 fix round 1). A row the harness did not measure (its
+    source is not `harness`, as spend_by_kind reads it) adds nothing to `tokens` or `kinds`; an order with any gains
+    `notMeasured`: how many and their tokens (BK30). A task is matched without regard to case, as decision.sh matches it. A work
     order's first time is its earliest stamp that reads as a time (decision.stamp_time); one with none sorts last."""
     import decision
     out = {}
@@ -694,15 +709,26 @@ def work_orders(events, asks):
             continue
         n = r["tokens"] if isinstance(r.get("tokens"), int) and not isinstance(r["tokens"], bool) else 0
         o = order(str(r["task"]), r.get("ts"))
+        if r.get("source") != "harness":
+            m = o.setdefault("notMeasured", {"agents": 0, "tokens": 0})
+            m["agents"] += 1
+            m["tokens"] += n
+            continue
         k = o["kinds"].setdefault(str(r.get("kind")), {"agents": 0, "tokens": 0})
         o["tokens"] += n
         k["agents"] += 1
         k["tokens"] += n
-    for d in asks:
-        if not d.get("task") or d.get("autonomous"):
+    # the owner's asks first, so an order is known before the PM's own asks are read, whatever the ledger's order
+    for d in sorted(asks, key=lambda d: bool(d.get("autonomous"))):
+        if not d.get("task"):
             continue
-        o = order(str(d["task"]), d.get("ts"))
-        o["asks"] += 1
+        if d.get("autonomous"):  # raises an order's fix round only: never dates or makes one (BK30 fix round 1, F1)
+            o = out.get(str(d["task"]).lower())
+            if o is None:
+                continue
+        else:
+            o = order(str(d["task"]), d.get("ts"))
+            o["asks"] += 1
         fr = d.get("fixRound")
         if isinstance(fr, int) and not isinstance(fr, bool) and fr > o["fixRound"]:
             o["fixRound"] = fr
@@ -727,8 +753,10 @@ def cmd_orders(a):
         return
     for o in rows:
         kinds = ", ".join(f"{k} {v['agents']} ({v['tokens']:,})" for k, v in sorted(o["kinds"].items())) or "no agents"
+        nm = o.get("notMeasured")
         print(f"{o['task']}: {o['tokens']:,} tokens; {kinds}; fix round {o['fixRound']}; "
-              f"{o['asks']} ask{'s' if o['asks'] != 1 else ''}")
+              f"{o['asks']} ask{'s' if o['asks'] != 1 else ''}"
+              + (f"; {nm['agents']} not measured ({nm['tokens']:,})" if nm else ""))
 
 
 def main():
@@ -780,13 +808,13 @@ def main():
     h.set_defaults(fn=cmd_headroom)
 
     t = sub.add_parser("report", help="totals by day, wave, kind and source")
-    t.add_argument("--since", help="YYYY-MM-DD, inclusive")
+    t.add_argument("--since", type=date_arg, help="YYYY-MM-DD, inclusive")
     t.add_argument("--json", action="store_true")
     t.add_argument("--repo", help="the project's repository folder; default: the current folder")
     t.set_defaults(fn=cmd_report)
 
     o = sub.add_parser("orders", help="per work order: tokens, agents by kind, highest fix round, asks")
-    o.add_argument("--since", help="YYYY-MM-DD, inclusive: work orders whose earliest dated row (each agent's latest row, or an ask) is on or after it")
+    o.add_argument("--since", type=date_arg, help="YYYY-MM-DD, inclusive: work orders whose earliest dated row (each agent's latest row, or an ask) is on or after it")
     o.add_argument("--json", action="store_true")
     o.add_argument("--repo", help="the project's repository folder; default: the current folder")
     o.set_defaults(fn=cmd_orders)

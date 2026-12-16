@@ -482,6 +482,42 @@ def ensure_writer(records: Path, given: str | None) -> bool:
     return True
 
 
+def porcelain(out: str) -> list:
+    """`git status --porcelain -z` as (XY, name) pairs (F4). With -z git prints each name as it holds it: a name with
+    a space is not put inside double quotes, so commit_advice quotes it once. A rename's or copy's old name follows
+    its entry as a field of its own, and is skipped."""
+    entries, fields = [], iter(out.split("\0"))
+    for x in fields:
+        if not x:
+            continue
+        entries.append((x[:2], x[3:]))
+        if "R" in x[:2] or "C" in x[:2]:
+            next(fields, None)
+    return entries
+
+
+def commit_advice(rec: Path, files: list) -> str:
+    """How to commit the records files a migration found uncommitted (BK35). The ops ledger goes through `bakehouse
+    record ops`, never a plain git commit: a sealed, revised or retired line HEAD's file does not hold (a failed
+    anchor's) goes into git only through an anchor, with its Sealed-line trailer (ops_ledger.anchor, loose_sealed),
+    and record ops refuses such a line, naming the way out. The other legacy ledgers go through `bakehouse record
+    ledgers`; any other file keeps the git line, which never lists the ops ledger."""
+    ops = locator.LEDGERS["ops_ledger"]
+    ledgers = [f for f in files if f in locator.LEDGERS.values() and f != ops]
+    rest = [f for f in files if f not in locator.LEDGERS.values()]
+    ways = []
+    if ops in files:
+        ways.append(f"{ops} with `bakehouse record ops -m records` (a sealed, revised or retired line that no commit "
+                    "holds goes in only through a seal's anchor, with its Sealed-line trailer: when record ops refuses "
+                    "one, seal again once the anchor's cause is gone)")
+    if ledgers:
+        ways.append(f"{', '.join(ledgers)} with `bakehouse record ledgers -m records`")
+    if rest:
+        q = " ".join(shlex.quote(f) for f in rest)
+        ways.append(f"{', '.join(rest)} with `git -C {rec} add -- {q} && git -C {rec} commit -m records -- {q}`")
+    return "Commit them first, from this project: " + "; ".join(ways)
+
+
 def migrate(top: Path, env, writer: str | None) -> int:
     """`bakehouse setup migrate`: records format 2. Writes FORMAT (the format, the bakehouse version that reads it,
     each legacy ledger's sha256 or "absent"), commits it by path in the records worktree only, and sets the writer
@@ -503,20 +539,19 @@ def migrate(top: Path, env, writer: str | None) -> int:
         say(f"the records in {rec} are already in records format {locator.FORMAT} ({locator.FORMAT_FILE} is there): "
             "nothing to migrate, nothing changed")
         return 0
-    dirty = git(rec, "status", "--porcelain", "--untracked-files=no").stdout.splitlines()
+    dirty = porcelain(git(rec, "status", "--porcelain", "-z", "--untracked-files=no").stdout)
     if dirty:
-        say(f"the records worktree {rec} has uncommitted changes to tracked files ({', '.join(x[3:] for x in dirty)}), "
-            "and migration freezes the ledgers as git holds them. Refused, nothing changed. Commit them first "
-            f"(`git -C {rec} add -- <file> && git -C {rec} commit -m records -- <file>`), then run "
-            f"`{locator.MIGRATE}` again.")
+        files = [name for _, name in dirty]
+        say(f"the records worktree {rec} has uncommitted changes to tracked files ({', '.join(files)}), "
+            "and migration freezes the ledgers as git holds them. Refused, nothing changed. "
+            f"{commit_advice(rec, files)}. Then run `{locator.MIGRATE}` again.")
         return 1
-    loose = [x[3:] for x in git(rec, "status", "--porcelain", "--untracked-files=all", "--",
-                                *locator.LEDGERS.values()).stdout.splitlines() if x.startswith("??")]
+    loose = [name for xy, name in porcelain(git(rec, "status", "--porcelain", "-z", "--untracked-files=all", "--",
+                                                *locator.LEDGERS.values()).stdout) if xy == "??"]
     if loose:
         say(f"the legacy ledger(s) {', '.join(loose)} in {rec} are not committed, and migration freezes the ledgers as "
             "git holds them (a file only this machine has would refuse every other clone). Refused, nothing changed. "
-            f"Commit them first (`git -C {rec} add -- <file> && git -C {rec} commit -m records -- <file>`), then run "
-            f"`{locator.MIGRATE}` again.")
+            f"{commit_advice(rec, loose)}. Then run `{locator.MIGRATE}` again.")
         return 1
     if writer_conflict(rec, writer):
         return 1

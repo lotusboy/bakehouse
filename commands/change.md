@@ -334,6 +334,15 @@ as the engineer would, in place of item 1's dispatch. The reviewer (step 7) is a
 order's result line says who built it (`built by: the PM` or `built by: an engineer agent`), so the next 3
 PM-built work orders can be compared with engineer-built ones before this becomes the rule.
 
+The role hook checks only an agent's dispatch, so on a round the PM builds itself its checks are the PM's job.
+The PM's first action on its own round is always `bakehouse door --task {id}`, before any code edit. It records
+the door event that item 1's dispatch needs. A `door: built before the door:` line names commits of `{id}` made
+before the work order's first door event; the result line reports them. The PM never builds a round whose route
+is normal or look-around (the work order's latest door event, a `door: kept` line included): an engineer builds
+it. With predictions on (`bakehouse mode show`), the PM always commits the prediction and seals it before its
+first code edit, as the [engineer brief](#engineer-brief)'s Gate line writes; each moves file it commits later is
+sealed at that commit too ("Seals", below).
+
 1. **Dispatch.** Check that no `{…}` and no `[…]` field is left in the brief. Save the filled brief in
    the record folder it names, as `brief.engineer.first.md`; it is committed with the round's other
    records (the PM skill, "The records the PM keeps"). State its cost in

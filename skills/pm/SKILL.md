@@ -172,6 +172,9 @@ model for that one dispatch, and only with the owner's yes.
   the reviewer's spend, fast also covers a matching prediction and gets one diff-scoped reviewer, and no
   route drops the review or the close checks. The prediction and its seal drop only under a running mode
   with predictions off (`bakehouse mode show`); then the engineer's dispatch carries no prediction rule.
+  On a round the PM builds itself, the dispatch checks are the PM's own job: its first action is always
+  `bakehouse door --task <id>`, it never builds a route other than fast, and with predictions on it seals the
+  prediction before its first code edit (commands/change.md, step 6).
 - **Check the altitude before a fix round.** The reviewer gives each finding its reach and its layer.
   1. A finding whose layer is not the work order's owning layer, or that says two places own one rule,
      may belong a layer up. Before any fix round, dispatch a short architect check of that layer (its size:

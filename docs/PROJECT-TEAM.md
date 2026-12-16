@@ -150,10 +150,16 @@ machines then never write the same file, so a plain `git pull` merges their reco
      id when it is unset. A refused migration changes nothing, the writer id included.
    - From then on the five legacy files are frozen: no tool appends to them again.
    - It is refused when the records worktree has uncommitted changes to tracked files. The ops ledger
-     is often one of them, because only the seal anchors and closes commit it. Commit it by
-     path first, then run the migration again.
+     is often one of them, because only the seal anchors and closes commit it.
+   - The refusal names how to commit each file. The ops ledger goes through `bakehouse record ops`.
+     The other legacy ledgers go through `bakehouse record ledgers`. Any other file gets a git line,
+     and that line never lists the ops ledger.
+   - A sealed, revised or retired line that no commit holds goes into git only through a seal's
+     anchor, with its Sealed-line trailer. So `bakehouse record ops` refuses such a line: seal again,
+     then run the migration again.
    - It is also refused when a legacy file exists but git does not hold it (untracked). Such a file
-     would be frozen on this machine only, and every other clone would then refuse. Commit it first.
+     would be frozen on this machine only, and every other clone would then refuse. Commit it first,
+     as the refusal names.
    - A second run changes nothing and says so.
    - Order: every machine moves to bakehouse 0.8.0 first (limit 2, below). Then one person migrates
      and pushes the records branch. Each other machine pulls it and runs `bakehouse setup` in its main
@@ -1955,6 +1961,12 @@ agent-roles gives the engineer no prediction rule, and records-check does not fl
 floor: the door, the decision ledger, spend waves, stop lines, a reviewer before merge, the whole suite at merge, no push; a profile that makes one a dial is refused. The stock profile is runtime/run-modes.json; a
 project's own, merged over it, is .team/run-modes.json; it may lower fast, never normal or full below the stock. Each door event's note ends with the mode and its decision.
 The door's route (below) and the running mode are separate: a fast route is one work order's care level.
+
+**How the care dials are named.** The door's route and the running mode are both care dials. Every care dial
+has the steps `fast` and `normal`. Its top step is named for the extra care that dial adds. The door's top step
+is `look-around`, because an architect looks at the area first. The running mode's top step is `full`, because
+every check is on: each of its dials is at its highest level. runtime/run-modes.json names the three modes
+`fast`, `normal` and `full`.
 
 At step 4.3 of the change job the PM runs `bakehouse door --task <id>`, which reads the paths from the work order's own `ground:` line
 (and stops, naming the line, when there is none, so the line is written first). It gives one of
