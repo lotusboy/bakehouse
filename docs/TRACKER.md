@@ -910,6 +910,7 @@ ground: "runtime/bakehouse_setup.py" "runtime/tests/"
 branch: fix/BK42-BK45-stop-line-python (shared by BK42, BK43, BK44 and BK45)
 route: normal, the owner's override of the door (d20261216-48ccdf): bakehouse door --task BK44, 2026-12-16, gave look-around (fix rounds of 2 on the files' history); one engineer and one fast reviewer.
 result: built by: an engineer agent (record folder ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-16-BK42-step1-review). Expected lines built 1 of 1. (1) commit_advice quotes the records path with shlex.quote, once, as it quotes each file; a plain path prints as before. Gates: unit pass (test_commit_advice_records_path, 2 tests, the space test failed on the base; test_migrate_commit_advice, test_setup, test_writer_files, test_hook_launcher, test_records_sync, test_cli_entry_points pass); suite not run; home-scan clean. Commits: c929882 (tests, routes), 7542523 (code). Found-not-fixed: none.
+done: BK44 done, 2026-12-16; merged by pull request #29 (e3ff57a), shared with BK42, BK43 and BK45; closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
 
 ## BK45: the door's built-before line leaves out commits already on the remote default branch
 
