@@ -14,10 +14,13 @@
 > Script paths on this page, `runtime/<script>`, are in the plugin's folder (`${CLAUDE_PLUGIN_ROOT}`
 > in a command or agent body).
 >
-> **Python.** The tools need Python 3.10 or later; a tool or `bakehouse` started under an older `python3` stops
-> at once with one line naming the Python it found (runtime/python-check.sh). The plugin's hooks run the first
+> **Python.** The tools need Python 3.10 or later; a tool or `bakehouse` started under an older `python3` runs
+> under the first 3.10 or later that runtime/python-check.sh finds (`python3.14` down to `python3.10` on PATH, then
+> `/opt/homebrew/bin/python3` and `/usr/local/bin/python3`), and stops with one line naming each Python tried when
+> there is none. The plugin's hooks run the first
 > `python3` on the hook's PATH and load under Python 3.9 too (macOS's `/usr/bin/python3`), so the dispatch gate
-> and the session start keep working there.
+> and the session start keep working there. So do the ledger writers the hooks start (`ops-event.sh`, `ops-gap.sh`,
+> and `predict-gate.sh` when the git hook starts it): they run the first `python3` as found, even when a tool started them.
 
 ## What it is
 

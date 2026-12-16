@@ -25,7 +25,7 @@ if [ "${1:-}" = "--held" ]; then
 fi
 [ $# -ge 2 ] || { echo "usage: heavy-run.sh <resource> <command> [args ...]" >&2; exit 2; }
 res="$1"; shift
-LOCKS="$(python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import locator; print(locator.machine_dir() / "locks")' "$HERE")" \
+LOCKS="$("${_bakehouse_python:-python3}" -c 'import sys; sys.path.insert(0, sys.argv[1]); import locator; print(locator.machine_dir() / "locks")' "$HERE")" \
   || { echo "heavy-run.sh: cannot find the machine folder (python3 and runtime/locator.py are needed)" >&2; exit 2; }
 mkdir -p "$LOCKS"
 t0=$(date +%s)

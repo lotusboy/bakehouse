@@ -16,4 +16,4 @@
 # Exit codes: 0 ok; 1 compare found an entry not ratified, or check found a problem; 2 usage or input error.
 set -euo pipefail
 . "$(dirname "$0")/python-check.sh"
-exec python3 "$(dirname "$0")/ratify.py" "$@"
+exec "${_bakehouse_python:-python3}" "$(dirname "$0")/ratify.py" "$@"

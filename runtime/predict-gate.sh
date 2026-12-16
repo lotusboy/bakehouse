@@ -16,4 +16,4 @@
 set -euo pipefail
 if [ "${1:-}" = hook ]; then _bakehouse_hook=1; fi  # the git pre-commit hook runs under 3.9 as before
 . "$(dirname "$0")/python-check.sh"
-exec python3 "$(dirname "$0")/predict-gate.py" "$@"
+exec "${_bakehouse_python:-python3}" "$(dirname "$0")/predict-gate.py" "$@"

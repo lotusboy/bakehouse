@@ -115,9 +115,11 @@ More on each: [Docs](#docs).
 
 ## Requirements
 
-Python: the tools need Python 3.10 or later; a tool or `bakehouse` started under an older `python3` stops at
-once with one line naming the Python it found. The plugin's hooks run the first `python3` on the hook's
+Python: the tools need Python 3.10 or later; a tool or `bakehouse` started under an older `python3` runs under
+the first 3.10 or later it finds (`python3.14` down to `python3.10` on PATH, then `/opt/homebrew/bin/python3` and
+`/usr/local/bin/python3`), and stops with one line naming each Python tried when there is none. The plugin's hooks run the first `python3` on the hook's
 PATH and still load under Python 3.9 (macOS's `/usr/bin/python3`), so the dispatch gate and the session
-start keep working there. Git 2.42 or later (`git worktree add --orphan`).
+start keep working there. So do the ledger writers the hooks start (`ops-event.sh`, `ops-gap.sh`, and
+`predict-gate.sh` when the git hook starts it): they run the first `python3` as found, even when a tool started them. Git 2.42 or later (`git worktree add --orphan`).
 
 Licence: GNU GPL v3. See [`LICENSE`](LICENSE).

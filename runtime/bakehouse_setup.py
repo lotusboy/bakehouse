@@ -513,8 +513,8 @@ def commit_advice(rec: Path, files: list) -> str:
     if ledgers:
         ways.append(f"{', '.join(ledgers)} with `bakehouse record ledgers -m records`")
     if rest:
-        q = " ".join(shlex.quote(f) for f in rest)
-        ways.append(f"{', '.join(rest)} with `git -C {rec} add -- {q} && git -C {rec} commit -m records -- {q}`")
+        q, r = " ".join(shlex.quote(f) for f in rest), shlex.quote(str(rec))
+        ways.append(f"{', '.join(rest)} with `git -C {r} add -- {q} && git -C {r} commit -m records -- {q}`")
     return "Commit them first, from this project: " + "; ".join(ways)
 
 

@@ -1038,12 +1038,13 @@ def fresh_folders(runs, started):
 
 
 def first_prompt(path):
-    """The dispatch prompt: the first record of the agent's transcript."""
+    """The dispatch prompt: the agent's transcript record that stop-line.py's prompt_at names, the first of type
+    "user" with content, after any attachment records (BK42); "" when there is none or it cannot be read."""
     try:
-        with open(path, encoding="utf-8") as f:
-            rec = json.loads(f.readline())
-        c = rec["message"]["content"]
-    except (OSError, ValueError, TypeError, KeyError):
+        with open(path, "rb") as f:
+            lines = f.read().splitlines()
+        c = json.loads(lines[stop_line_module().prompt_at(lines)])["message"]["content"]
+    except (OSError, ValueError, TypeError, KeyError, ImportError):
         return ""
     if isinstance(c, list):
         c = " ".join(b.get("text", "") for b in c if isinstance(b, dict))

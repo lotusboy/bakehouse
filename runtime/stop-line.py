@@ -13,7 +13,7 @@ What it does, for a tool call made inside a subagent (the input has agent_id):
   2. Reads the dispatch prompt (the transcript's first record: the Agent call's prompt, not a brief file it
      points to) for a line `Stop line: <tokens>` ("90,000", "90000", "90k"; a word after the number is
      allowed). A later message from the agent's parent (SendMessage) with such a line replaces it, the latest one
-     winning (BK4): a transcript line with type "user", string content and origin.kind "coordinator". Text the
+     winning (BK4): a line of type "user" or a queued_command attachment (F3), string text, origin.kind "coordinator". Text the
      agent itself brings in (a tool result, a task notification, anything without that origin) never sets the
      line; when the agent is stopped, a later user line naming a stop line under an origin kind other than
      coordinator, peer or task-notification (or none) is named in the reason (BK25). line() is the one reader;
@@ -266,8 +266,26 @@ def stop_line(text, pattern=STOP):
     return n * 1000 if m.group(2) else n
 
 
+def prompt_at(lines):
+    """The index in `lines` of the dispatch prompt: the first record of type "user" whose message has content (a
+    record with no type, as tests write line 1, counts as "user"); records of any other type before it are skipped,
+    such as the harness's "attachment" records (queued_command) that can open a transcript (BK42). None when there
+    is no such record."""
+    for i, raw in enumerate(lines):
+        try:
+            r = json.loads(raw)
+            if r.get("type", "user") == "user" and r["message"]["content"]:
+                return i
+        except (ValueError, KeyError, TypeError, AttributeError):
+            continue
+    return None
+
+
 def brief(lines):
-    c = json.loads(lines[0])["message"]["content"]
+    i = prompt_at(lines)
+    if i is None:
+        raise LookupError("no dispatch prompt")  # as before BK42: the hook fails open
+    c = json.loads(lines[i])["message"]["content"]
     if isinstance(c, list):
         c = "\n".join(b.get("text", "") for b in c if isinstance(b, dict))
     return c if isinstance(c, str) else ""
@@ -285,17 +303,31 @@ def line(lines):
     return limit
 
 
+def message(r):
+    """(text, origin kind) of a transcript record that carries a message to the agent: a record of type "user"
+    (message.content, origin.kind), or an attachment of type "queued_command" (attachment.prompt,
+    attachment.origin.kind), the shape a parent's later message can come in instead (review F3: 10 of 63 parent
+    messages after a prompt, measured by the PM, 2026-12-16). None for any other record. The kind is None when
+    there is no origin or no kind."""
+    if r.get("type") == "user":
+        return r["message"]["content"], (r.get("origin") or {}).get("kind")
+    if r.get("type") == "attachment" and r["attachment"].get("type") == "queued_command":
+        return r["attachment"]["prompt"], (r["attachment"].get("origin") or {}).get("kind")
+    return None
+
+
 def parent_texts(lines):
-    """The text of each later message from the agent's parent, in order: a transcript line with type "user", string
-    content and origin.kind "coordinator" (BK4)."""
-    for raw in lines[1:]:
+    """The text of each later message from the agent's parent, in transcript order: a record with string text and
+    origin.kind "coordinator" (BK4), of type "user" or a queued_command attachment (review F3; message()), after
+    the dispatch prompt (BK42)."""
+    for raw in lines[(prompt_at(lines) or 0) + 1:]:
         if b'"coordinator"' not in raw:  # most lines: no parse
             continue
         try:
-            r = json.loads(raw)
-            if r.get("type") != "user" or r.get("origin", {}).get("kind") != "coordinator":
+            m = message(json.loads(raw))
+            if m is None or m[1] != "coordinator":
                 continue
-            c = r["message"]["content"]
+            c = m[0]
         except (ValueError, KeyError, TypeError, AttributeError):
             continue
         if isinstance(c, str):
@@ -318,18 +350,19 @@ KNOWN_ORIGINS = ("coordinator", "peer", "task-notification")  # the kinds measur
 
 
 def unknown_origin(lines):
-    """The origin kind of the latest later user line whose string text names a stop line under a kind this hook does
-    not know (not coordinator, peer or task-notification); "none" when the line has no origin or no kind. None when
-    there is no such line (BK25, BK4's field: origin.kind is undocumented, so a renamed kind is named, not ignored)."""
+    """The origin kind of the latest later user line or queued_command attachment (message(), review F3) whose
+    string text names a stop line under a kind this hook does not know (not coordinator, peer or task-notification);
+    "none" when the line has no origin or no kind. None when there is no such line (BK25, BK4's field: origin.kind
+    is undocumented, so a renamed kind is named, not ignored)."""
     found = None
-    for raw in lines[1:]:
+    for raw in lines[(prompt_at(lines) or 0) + 1:]:  # after the dispatch prompt (BK42)
         if b"Stop line" not in raw:  # most lines: no parse
             continue
         try:
-            r = json.loads(raw)
-            if r.get("type") != "user":
+            m = message(json.loads(raw))
+            if m is None:
                 continue
-            c, kind = r["message"]["content"], (r.get("origin") or {}).get("kind")
+            c, kind = m
         except (ValueError, KeyError, TypeError, AttributeError):
             continue
         if isinstance(c, str) and STOP_LABEL.search(c) and kind not in KNOWN_ORIGINS:

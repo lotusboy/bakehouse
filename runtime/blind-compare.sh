@@ -15,4 +15,4 @@
 # an id that appears twice).
 set -euo pipefail
 . "$(dirname "$0")/python-check.sh"
-exec python3 "$(dirname "$0")/blind-compare.py" "$@"
+exec "${_bakehouse_python:-python3}" "$(dirname "$0")/blind-compare.py" "$@"
