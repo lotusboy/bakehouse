@@ -36,4 +36,4 @@
 # closes each of those waves once (BK9).
 set -euo pipefail
 . "$(dirname "$0")/python-check.sh"
-exec "$_bakehouse_python" "$(dirname "$0")/spend.py" "$@"
+exec "${_bakehouse_python:-python3}" "$(dirname "$0")/spend.py" "$@"

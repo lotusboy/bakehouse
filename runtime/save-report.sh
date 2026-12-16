@@ -10,4 +10,4 @@
 # SAVE_REPORT_NOW=<text> fixes the header's date (tests, backfill).
 set -euo pipefail
 . "$(dirname "$0")/python-check.sh"
-exec "$_bakehouse_python" "$(dirname "$0")/save-report.py" "$@"
+exec "${_bakehouse_python:-python3}" "$(dirname "$0")/save-report.py" "$@"

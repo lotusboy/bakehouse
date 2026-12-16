@@ -36,4 +36,4 @@
 # Defaults: runtime/decision-config.json; per project: .team/decision-config.json.
 set -euo pipefail
 . "$(dirname "$0")/python-check.sh"
-exec "$_bakehouse_python" "$(dirname "$0")/decision.py" "$@"
+exec "${_bakehouse_python:-python3}" "$(dirname "$0")/decision.py" "$@"

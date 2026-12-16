@@ -18,11 +18,11 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 [ $# -ge 1 ] || { echo "usage: lane-event.sh <kind> [key=value ...]" >&2; exit 2; }
 REPO="$(git -C "${OPS_REPO:-$PWD}" rev-parse --show-toplevel 2>/dev/null)" \
   || { echo "lane-event: not inside a git repository" >&2; exit 1; }
-OUT="$(env -u CLAUDE_PROJECT_DIR "$_bakehouse_python" "${HERE}/locator.py" --write lanes_ledger "${REPO}")" || {
+OUT="$(env -u CLAUDE_PROJECT_DIR "${_bakehouse_python:-python3}" "${HERE}/locator.py" --write lanes_ledger "${REPO}")" || {
   [ $? -eq 3 ] && echo "lane-event: $REPO has no team (no .team/binding.json)" >&2
   exit 1; }
 mkdir -p "$(dirname "$OUT")"
-"$_bakehouse_python" - "$HERE" "$OUT" "$REPO" "$@" <<'PY'
+"${_bakehouse_python:-python3}" - "$HERE" "$OUT" "$REPO" "$@" <<'PY'
 import datetime, json, os, sys
 sys.path.insert(0, sys.argv.pop(1))
 import locator
