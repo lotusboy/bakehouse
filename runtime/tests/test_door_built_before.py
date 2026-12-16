@@ -163,6 +163,26 @@ class BuiltBefore(test_door_record.DoorRecord):
         self.assertEqual(self.built_line(p), f"door: built before the door: 1 commit naming A7 on this branch and not "
                                              f"on main: {self.head()} A7: the change")
 
+    def test_a_commit_already_on_origin_main_is_not_named_when_local_main_is_behind(self):
+        """BK45: the remote's default branch holds the commit (a merged pull request) and the local main lags it;
+        the door never fetches, so origin/main is set here by hand, as a fetch leaves it."""
+        self.branch()
+        self.commit("A7: merged upstream", "src/a.py")
+        self.git(self.repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+        self.commit("A7: the next change", "src/b.py")
+        p = self.run_door("--task", "A7", "src/a.py")
+        self.assertEqual(self.built_line(p), f"door: built before the door: 1 commit naming A7 on this branch and not "
+                                             f"on main: {self.head()} A7: the next change")
+
+    def test_with_every_commit_on_origin_main_nothing_is_named_and_the_route_is_as_before(self):
+        quiet = self.run_door("src/a.py")
+        self.branch()
+        self.commit("A7: merged upstream", "src/a.py")
+        self.git(self.repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+        p = self.run_door("--task", "A7", "src/a.py")
+        self.assertIsNone(self.built_line(p), p.stdout)
+        self.assertEqual(p.stdout.splitlines()[0], quiet.stdout.splitlines()[0])
+
     def test_on_the_default_branch_nothing_is_named(self):
         self.commit("A7: on main", "src/a.py")
         p = self.run_door("--task", "A7", "src/a.py")
