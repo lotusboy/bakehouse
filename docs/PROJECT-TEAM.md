@@ -140,17 +140,34 @@ of those closes; until then it is read as before, so the open work order's later
 (`records-check.py` `kept`, the same rule `--deletable` uses). A later close of the same work order keeps
 every part its previous receipt holds of a folder it no longer finds, such as a local folder deleted after
 the first close (`records-check.py` `carry`). An open work order is read from its folders, as before. A close made before receipts is
-judged from its folders, as before. A close that cannot make its receipt still closes, with a note, in
+judged from its folders, as before, until it is given a receipt (below, "Receipts for closes made before
+receipts"). A close that cannot make its receipt still closes, with a note, in
 tree and records mode; in local mode it is refused.
 
 A receipt counts only on close's own event (its purpose, "work order closed behind the predicted-moves
 gate") with every field above of its type; any other receipt makes the close `not-its-record`, and
-`ops-event.sh` writes `OPS_RECEIPT` on no event but `work-order-closed`. `--deletable` lists a folder
+`ops-event.sh` writes `OPS_RECEIPT` on no event but `work-order-closed` and `close-receipt` (below). `--deletable` lists a folder
 only when every work order its name holds is closed with a receipt that lists it, and the register judges
 none of those closes open. In local mode a
 `test-added` disposition's order (the test changed after its findings) is not judged, because a file on
 disk has no time a rewrite cannot move; the register warns with each such row. The `drivers` part's size
 is about that of the drivers compressed: a median of 8 KB and at most 65 KB per run folder, measured over 403 run folders with drivers.
+
+**Receipts for closes made before receipts.** `records-check.py --backfill-receipts` gives such a close its
+receipt once, so its folders can then be deleted with nothing lost to any reader. It takes the latest close
+of each work order at or after the window's start (`--since`, else `records.since`, else `windowDays` before
+`--as-of`) that has no receipt. It makes the receipt with close's own function (`predict-gate.py`
+`close_receipt`), from the record folders as they are now. It writes it on a `close-receipt` event of its own,
+purpose "close receipt for a close made before receipts", whose `close` field is the time of the close it
+belongs to. It never writes a second `work-order-closed` event, because `bakehouse status` would count it as a
+close and rule (a) would judge it by its new time; and it never edits an existing event. A `close-receipt`
+event counts only when it follows the latest close and names that close's time (`records-check.py`
+`receipt_of`); a later close is judged by its own receipt. It writes nothing for a close that rule (a) judges
+`hash-mismatch` or `not-its-record` today (a receipt is not hashed again, so it would hide that), for a
+refactor, or for a work order with no record folder. Without `--write` it lists what it would write and
+writes nothing; a second run finds each receipt and writes nothing. Run it in the runs mode the readers will
+use afterwards, before any folder is deleted: a file written into a folder after its close is in the
+receipt, because the receipt is made now.
 
 ### One records file per writer
 
