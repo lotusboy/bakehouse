@@ -2031,10 +2031,10 @@ def run_close(wo: str, repo_arg: str | None, binding_arg: str | None, merged: bo
     if folders and not merged:
         # the close receipt: what records-check and health-signal later need from this record, read now, so the
         # record is used at close and never after (local mode: its folders may then be deleted)
-        rc_mod = records_check_module()
-        try:
-            receipt = close_receipt(rc_mod, repo, project, b, wo, seal_events, Path(rec) / reviews, bool(skipped))
-        except (rc_mod.BadInput, OSError) as e:
+        try:  # any reader's error, loading one too, is the note or local mode's refusal, never a crash (BK47)
+            receipt = close_receipt(records_check_module(), repo, project, b, wo, seal_events, Path(rec) / reviews,
+                                    bool(skipped))
+        except Exception as e:  # noqa: BLE001 - a reader's BadInput, OSError, ValueError, a load error, ...
             (refused if local else notes).append(f"no close receipt could be made ({e})" + (
                 ": in local mode the record is read only at close, so a close needs its receipt" if local else
                 "; records-check reads the record folders, as for a close made before receipts"))

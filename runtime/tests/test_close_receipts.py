@@ -40,6 +40,33 @@ DRIVER = "".join(f"def step_{i}(rows, limit):\n    total = sum(r * {i} for r in 
 SERIOUS = "# Review fix 2\n\n## F1 (P1): drops the old value\nSite: src/app/main.py:2\nOrigin: this\n"
 
 
+# predict-gate close with one reader made to fail: "part" makes driver-signal's receipt_part raise ValueError,
+# "load" makes loading records-check raise ImportError (BK47 expected 4: a reader's error never crashes close)
+FAILING_READER = """
+import importlib.util, sys
+from pathlib import Path
+spec = importlib.util.spec_from_file_location("predict_gate", Path(sys.argv[1]) / "predict-gate.py")
+pg = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(pg)
+real, how = pg.reader_module, sys.argv[2]
+def reader_module(name):
+    if how == "load" and name == "records-check.py":
+        raise ImportError("records-check.py cannot be loaded (test)")
+    mod = real(name)
+    if how == "part" and name == "driver-signal.py":
+        def receipt_part(*a, **k):
+            raise ValueError("a reader's part failed (test)")
+        mod.receipt_part = receipt_part
+    return mod
+pg.reader_module = reader_module
+sys.exit(pg.main(sys.argv[3:]))
+"""
+
+
+def close_with_failing_reader(t, how):
+    return t.run_tool(["python3", "-c", FAILING_READER, str(RUNTIME), how, "close", "W-1"])
+
+
 def edit_receipt(t, **fields):
     """Rewrite the latest work-order-closed event's receipt fields in the ledger (a test's stand-in for a close that
     found them)."""
@@ -324,6 +351,15 @@ class Local(rf.Project):
         rc, out = self.gate("close", "W-1")
         self.assertEqual(rc, 1, out)
         self.assertIn("no close receipt could be made", out)
+        self.assertIn("in local mode the record is read only at close, so a close needs its receipt", out)
+        self.assertEqual(self.closed(), [])
+
+    def test_a_local_close_whose_reader_raises_is_refused_not_crashed(self):
+        self.local_flow()
+        rc, out = close_with_failing_reader(self, "part")
+        self.assertEqual(rc, 1, out)
+        self.assertNotIn("Traceback", out)
+        self.assertIn("no close receipt could be made (a reader's part failed (test))", out)
         self.assertIn("in local mode the record is read only at close, so a close needs its receipt", out)
         self.assertEqual(self.closed(), [])
 
@@ -688,6 +724,19 @@ class Tree(rf.Project):
         self.commit("W-1: edit the record after close",
                     {f"runs/{REC}/moves.measured.json": json.dumps({"out:v": 2, "out:w": 5, "x": 1})})
         self.assertIn("| W-1 | 1 | hash-mismatch |", self.records_check())
+
+    def test_a_close_whose_reader_raises_closes_with_a_note(self):
+        for how, why in (("part", "a reader's part failed (test)"), ("load", "records-check.py cannot be loaded (test)")):
+            with self.subTest(how=how):
+                self.flow() if how == "part" else None
+                rc, out = close_with_failing_reader(self, how)
+                self.assertEqual(rc, 0, out)
+                self.assertNotIn("Traceback", out)
+                self.assertIn(f"note: no close receipt could be made ({why}); records-check reads the record folders, "
+                              "as for a close made before receipts", out)
+                ev = [e for e in self.events() if e["kind"] == "work-order-closed"][-1]
+                self.assertNotIn("receipt", ev)
+        self.assertIn("| W-1 | 1 | closed | - |", self.records_check())  # judged from its folders, as before
 
     def test_deletable_is_for_local_mode_only(self):
         rc, out = self.run_tool(["python3", str(RUNTIME / "records-check.py"), "--repo", str(self.repo),
