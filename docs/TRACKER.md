@@ -612,6 +612,7 @@ result commits: cbadb0e (3), 4cbac92 (1)(2), and this tracker commit.
 result found-not-fixed: the git line names the records worktree unquoted, as before (a path with a space breaks it when pasted); `bakehouse record ledgers` also commits a changed TOOLS.md, driver register or modes/ file, which the refusal names with the git line when one is dirty (both work).
 result fix round 1: F4 not fixed: the stop line came first. Sites counted by the review: 2 porcelain name parses in migrate (about :507 and :514); not changed. Commits: none. Found-not-fixed: F4 (P3), to a next round.
 result fix round 2 (d20261216-eb62ad): F4 fixed: migrate's two refusals read git status with -z (bakehouse_setup.porcelain), so a name holding a space is quoted once; a rename's old name is skipped. Tests: test_a_tracked_file_whose_name_holds_a_space_is_quoted_once_and_the_git_line_commits_it, test_porcelain_names_are_read_unquoted_and_a_renames_old_name_is_skipped. Commits c6b04e0 (tests), ef32274 (code). Not built: an untracked legacy ledger whose name holds a space (the five ledger names are fixed and hold none).
+done: BK35 done, 2026-12-16; merged by pull request #28 (8028c8d), shared with BK30 and BK31; closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
 
 ## BK34: a release is published by the owner's merge of its release pull request
 
