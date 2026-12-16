@@ -89,8 +89,11 @@ count.
 THE CLOSE RECEIPT. Read only in local mode. In tree and records mode each close is judged from its folders
 as above, so a close with a receipt (its own or backfilled) reads what it would read with none: an overridden
 close with no sha256 reads as an override, any other close with no sha256 reads hash-mismatch. One exception, in
-every mode: a close event that carries a receipt close did not write (receipt_problem) reads not-its-record. The door,
-health-signal and driver-signal read receipts in every mode (a named limit). In local mode, a work order whose
+every mode: a close event whose receipt is not one close writes (another purpose, or a key missing or of the wrong
+type: receipt_problem) reads not-its-record. receipt_problem cannot tell a hand-written event with close's purpose
+and a well-shaped receipt from close's own: in local mode, rule (a) trusts it as close's (a named limit; BK49).
+The door, health-signal and driver-signal read receipts in every mode (a named limit). In local mode, a work
+order whose
 latest close carries a receipt (`predict-gate.sh close` writes it; receipt() below) is judged from it, never
 from its folders: rule (a) takes what close checked (its own
 files, each pair's check, the sealed baselines) and judges only the override's event and staleness, by the
@@ -879,8 +882,9 @@ def close_state(events, read: Reader, own: list, need: set, last: datetime | Non
     each pair's check, the sealed baselines) is not judged again; local: runs "local", where a closed folder may be
     deleted, so nothing is hashed again. The branch for a receipt outside local mode (the owner's ruling B,
     d20261216-4cb6ff: the note's sha256 still compared at the ref) is kept, and no caller reaches it now. In every
-    mode, a close event that carries a receipt close did not write (a hand-made event, or one missing a key:
-    receipt_problem) is not-its-record."""
+    mode, a close event whose receipt is not one close writes (another purpose, or a key missing or of the wrong
+    type: receipt_problem) is not-its-record; a hand-written event with close's purpose and a well-shaped receipt
+    passes that check, and in local mode this branch then trusts it (a named limit; BK49)."""
     at = [i for i, e in enumerate(events or []) if e.get("kind") == CLOSED_KIND]
     if not at:
         return "not-closed", None
@@ -1407,9 +1411,10 @@ def build(binding: dict, ledger: Path | None, repo: Path, a, contracts: dict, pr
     for wo in sorted(commits):
         # a close receipt: the record was judged at close (rules (b) and (c), the kill rate, measuredAt), so its
         # folders are not read again, and may be gone
-        # shortcut: outside local mode records-check never reads a receipt; the door, health-signal and driver-signal
-        # still trust a well-shaped receipt on close's own event; upgrade: they trust it only when close_state passes
-        # its close
+        # shortcut: outside local mode records-check never reads a receipt; in local mode rule (a) trusts a
+        # well-shaped receipt on an event with close's purpose (BK49), and the door, health-signal and driver-signal
+        # trust it in every mode; upgrade: local mode re-hashes what still exists (BK49), and the readers trust a
+        # receipt only when close_state passes its close
         rcpt = receipt_of(closed.get(wo)) if owned and ctx.local else None
         skipped = owned and skipped_close(closed.get(wo))  # BK39: closed under the release's predictions off
         if rcpt is not None:

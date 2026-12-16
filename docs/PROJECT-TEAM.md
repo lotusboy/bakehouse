@@ -136,8 +136,11 @@ deleting them changes no count and no route. In tree and records mode records-ch
 it judges each close from its folders as before (a file the close hashed that is changed or gone afterwards
 makes the close `hash-mismatch`), so a close with a receipt (its own or backfilled) reads
 what it would read with none (an overridden close with no sha256 reads as an override; any other close
-with no sha256 reads `hash-mismatch`), except that a close event carrying a receipt close did not write
-reads `not-its-record` in every mode. That the other readers trust a well-shaped receipt in every mode is a
+with no sha256 reads `hash-mismatch`), except that a close event whose receipt is not one close writes
+(another purpose, or a missing or wrong-typed key) reads `not-its-record` in every mode.
+A hand-written event with close's purpose and a
+well-shaped receipt passes that check: in local mode records-check trusts it as close's (a named limit, BK49).
+That the other readers trust a well-shaped receipt in every mode is a
 named limit. In local mode nothing is hashed again, so a deleted folder is no mismatch. The
 receipt is final: a file written, after the close, into a folder the receipt lists is
 read by no reader, so a re-check after a close goes in its own folder. A folder of the work order the receipt
