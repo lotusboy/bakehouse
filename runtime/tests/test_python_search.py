@@ -172,6 +172,22 @@ class Search(unittest.TestCase):
         self.assertEqual(p.stderr, f"bakehouse: {old} is Python 3.9; this tool needs Python 3.10 or later.\n")
         self.assertEqual(self.ran(), [])
 
+    def test_bin_bakehouse_with_no_bash_or_a_picked_python_that_cannot_run_gives_bk10s_line(self):
+        # review F2: rerun's OSError branch, BK10's one plain line, exit 127 (mutant M11 returns 1)
+        line = (f"bakehouse: {sys.executable} is Python {sys.version.split()[0]}; bakehouse needs Python 3.10 or "
+                "later.\n")
+        no_bash = {**self.env(), "PATH": str(self.py)}  # no tools folder: bash is not on PATH
+        p = subprocess.run([sys.executable, "-c", AS_OLD, str(BIN), "door"], capture_output=True, text=True,
+                           env=no_bash, timeout=60)
+        self.assertEqual((p.returncode, p.stdout, p.stderr), (127, "", line))
+        self.fake("python3", "3.9")
+        gone = self.fake("python3.12", "3.12")  # answers the search, then cannot be run: it drops its own exec bit
+        gone.write_text(f'#!/bin/sh\n{shutil.which("chmod")} 644 "$0"\necho 3.12\n')
+        p = subprocess.run([sys.executable, "-c", AS_OLD, str(BIN), "door"], capture_output=True, text=True,
+                           env=self.env(), timeout=60)
+        self.assertEqual((p.returncode, p.stdout, p.stderr), (127, "", line))
+        self.assertEqual(self.ran(), [])
+
 
 if __name__ == "__main__":
     unittest.main()
