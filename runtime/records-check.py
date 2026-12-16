@@ -862,7 +862,7 @@ def skipped_close(events) -> bool:
 
 def close_state(events, read: Reader, own: list, need: set, last: datetime | None,
                 measured_at: datetime | None = None, sealed: tuple = (False, None),
-                receipt: bool = False) -> tuple[str, str | None]:
+                receipt: bool = False, local: bool = False) -> tuple[str, str | None]:
     """(closed | overridden | not-closed | hash-mismatch | not-its-record | stale, what is wrong). The
     latest close counts. events: every event of this work order, in ledger order. own: its step
     folders, as paths in the repository. need: the files `predict-gate.sh close` hashes in them.
@@ -870,9 +870,11 @@ def close_state(events, read: Reader, own: list, need: set, last: datetime | Non
     sealed: (whether the work order has sealed events, why its code is stale or None[, why a measured seal's
     baseline is not the one at the ref, or None]), from predict-gate's sealed_stale and baseline_refusals: a
     sealed work order is stale by commits and trees, never by times. receipt: the latest close carries a receipt,
-    so what it hashed was judged at close (its own files, each pair's check, the sealed baselines) and is not read
-    again; only the override's event and staleness are judged here. A receipt that close did not write (a hand-made
-    event, or one missing a key: receipt_problem) is not-its-record."""
+    so what it judged at close (the files it needs, each pair's check, the sealed baselines) is not judged again;
+    outside local mode the sha256 its note carries are still compared at the ref, so a file changed or gone after
+    the close is hash-mismatch (the owner's ruling B, d20261216-4cb6ff); local: runs "local", where a closed folder
+    may be deleted, so nothing is hashed again. A receipt that close did not write (a hand-made event, or one
+    missing a key: receipt_problem) is not-its-record."""
     at = [i for i, e in enumerate(events or []) if e.get("kind") == CLOSED_KIND]
     if not at:
         return "not-closed", None
@@ -889,7 +891,7 @@ def close_state(events, read: Reader, own: list, need: set, last: datetime | Non
                                   f"from `predict-gate.sh close` (purpose \"{CLOSE_REFUSED}\") of this work order "
                                   "comes after its previous close and before it")
     if receipt:
-        pairs = need = []
+        pairs, need = ([] if local else pairs), []
     elif not pairs and not overridden:
         return "hash-mismatch", "the latest work-order-closed event carries no sha256"
     foreign = [p for p, _ in pairs if not any(p.startswith(d + "/") and "/" not in p[len(d) + 1:] for d in own)]
@@ -1470,7 +1472,8 @@ def build(binding: dict, ledger: Path | None, repo: Path, a, contracts: dict, pr
                 sealed_close = ((True, stale_code, "; ".join(pg.baseline_refusals(
                     rec, None if ctx.local else rec_ref, sealed_evs)) or None) if sealed_wo else (False, None))
             state, why = close_state(closed.get(wo), read, [f"{reviews}/{f}" for f in sorted(steps)], need,
-                                     last.get(wo), measured_at, sealed_close, receipt=rcpt is not None)
+                                     last.get(wo), measured_at, sealed_close, receipt=rcpt is not None,
+                                     local=ctx.local)
         elif refactor:
             state, why = ("refactor-unproven" if proof in found else "not-owed"), None
         else:
@@ -1636,8 +1639,9 @@ def backfill(reg: dict, binding: dict, repo: Path, project, ledger, write: bool)
     """Give each close made before receipts its receipt, made now by close's own function (predict-gate.py
     close_receipt) from the record folders as they are now, so they may then be deleted with nothing lost to any
     reader. Only the latest close of a work order, at or after the window's start (the register's since), that
-    carries no receipt; never one rule (a) judges hash-mismatch or not-its-record today (a receipt is not hashed
-    again, so it would hide that), a refactor, or a work order with no record folder (close writes none for either).
+    carries no receipt; never one rule (a) judges hash-mismatch or not-its-record today (a receipt would hide that:
+    close_state clears the checks of what close hashes, and in local mode compares no sha256 again), a refactor, or
+    a work order with no record folder (close writes none for either).
     The receipt goes on a close-receipt event of its own, which receipt_of reads for the close it names: never a
     second close (`bakehouse status` would count it, rule (a) would judge it by its new time), and never an edit of
     an existing event. Without write it lists what it would write; a second run finds each receipt and writes

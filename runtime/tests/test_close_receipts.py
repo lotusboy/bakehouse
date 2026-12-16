@@ -310,6 +310,14 @@ class Local(rf.Project):
         w = self.records_check()["workOrders"]["W-1"]
         self.assertEqual(w["close"], "hash-mismatch")
 
+    def test_a_local_receipt_close_with_a_hashed_file_gone_is_not_a_hash_mismatch(self):  # ruling B
+        self.local_flow()
+        rc, out = self.gate("close", "W-1")
+        self.assertEqual(rc, 0, out)
+        self.assertIn(f"runs/{REC}/moves.measured.json", self.closed()[-1]["note"])
+        self.rec("moves.measured.json").unlink()  # local mode: a closed folder may lose its files
+        self.assertEqual(self.records_check()["workOrders"]["W-1"]["close"], "closed")
+
     def test_a_local_close_that_cannot_make_its_receipt_is_refused(self):
         self.bind({**LOCAL, "signal": {**LOCAL["signal"], "reviewFinding": "("}})
         self.local_flow()
@@ -487,7 +495,7 @@ class Local(rf.Project):
             self.assertEqual(self.ledger.read_text(), ledger)
 
     def test_backfill_writes_none_for_a_close_rule_a_judges_not_its_record(self):
-        # review F2: a receipt is not hashed again, so it would hide what rule (a) finds
+        # review F2: a receipt hides what rule (a) finds (in local mode nothing is hashed again; ruling B)
         self.local_flow()
         self.close_before_receipts()
         note = self.closed()[-1]["note"]
@@ -636,6 +644,7 @@ class Tree(rf.Project):
                                          f"runs/{REC}/result.md": "Result: as predicted.\n"})
 
     def test_a_tree_close_carries_a_receipt_and_is_not_rehashed(self):
+        # result.md is not a file the close's note hashes; one it hashes is still compared (ruling B, below)
         self.flow()
         rc, out = self.gate("close", "W-1")
         self.assertEqual(rc, 0, out)
@@ -670,6 +679,15 @@ class Tree(rf.Project):
         self.assertIn("| W-1 | 1 | closed | - |", self.records_check())
         edit_receipt(self, measuredAt="2026-11-01T00:00:00+00:00")  # measured before the code commit
         self.assertIn("| W-1 | 1 | stale |", self.records_check())
+
+    def test_a_tree_receipt_close_whose_hashed_file_changed_is_a_hash_mismatch(self):  # ruling B
+        self.flow()
+        rc, out = self.gate("close", "W-1")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("receipt", [e for e in self.events() if e["kind"] == "work-order-closed"][-1])
+        self.commit("W-1: edit the record after close",
+                    {f"runs/{REC}/moves.measured.json": json.dumps({"out:v": 2, "out:w": 5, "x": 1})})
+        self.assertIn("| W-1 | 1 | hash-mismatch |", self.records_check())
 
     def test_deletable_is_for_local_mode_only(self):
         rc, out = self.run_tool(["python3", str(RUNTIME / "records-check.py"), "--repo", str(self.repo),

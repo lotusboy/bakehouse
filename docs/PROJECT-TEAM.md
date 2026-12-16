@@ -130,9 +130,12 @@ from the record, read once at close (`runtime/records-check.py` `receipt`). It h
 
 Each part is made by the reader that uses it, by the rules it reads the folders with (`bakehouse_ground.py`
 and `driver-signal.py` `receipt_part`). A close whose event carries a receipt is judged from it:
-records-check, health-signal, ground (so the door) and driver-signal never read or hash the folders it
-lists again, so in local mode `records-check --deletable` lists them and deleting them changes no count
-and no route. The receipt is final: a file written, after the close, into a folder the receipt lists is
+records-check, health-signal, ground (so the door) and driver-signal never read the folders it lists
+again, so in local mode `records-check --deletable` lists them and deleting them changes no count and no
+route. In tree and records mode records-check still compares the sha256 the close's note carries at the ref,
+so a file the close hashed that is changed or gone afterwards makes the close `hash-mismatch` (the owner's
+ruling B, d20261216-4cb6ff); in local mode nothing is hashed again, so a deleted folder is no mismatch. The
+receipt is final: a file written, after the close, into a folder the receipt lists is
 read by no reader, so a re-check after a close goes in its own folder. A folder of the work order the receipt
 does not list (written after the close) is read and judged as before. A folder whose name holds several work
 orders is read from receipts only once every one of them has a receipt that lists it, and then from the latest
@@ -163,7 +166,8 @@ belongs to. It never writes a second `work-order-closed` event, because `bakehou
 close and rule (a) would judge it by its new time; and it never edits an existing event. A `close-receipt`
 event counts only when it follows the latest close and names that close's time (`records-check.py`
 `receipt_of`); a later close is judged by its own receipt. It writes nothing for a close that rule (a) judges
-`hash-mismatch` or `not-its-record` today (a receipt is not hashed again, so it would hide that), for a
+`hash-mismatch` or `not-its-record` today (a receipt would hide that: it clears the checks of what close
+hashes, and in local mode nothing is hashed again), for a
 refactor, or for a work order with no record folder. Without `--write` it lists what it would write and
 writes nothing; a second run finds each receipt and writes nothing. Run it in the runs mode the readers will
 use afterwards, before any folder is deleted: a file written into a folder after its close is in the

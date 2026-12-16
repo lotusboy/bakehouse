@@ -61,14 +61,24 @@ class RecordsCheckUnderMode(ModeProject):
         self.assertEqual(self.flags(self.register()), {})
 
     def test_a_file_changed_after_that_close_is_a_hash_mismatch(self):
-        # a close with a receipt is final, its folders never hashed again (docs/PROJECT-TEAM.md, "The close
-        # receipt"), so the hashes the close's note carries are judged on a close made before receipts
-        self.close_before_receipts()
+        self.set_mode("fast")
+        self.fast_record()
+        self.assertEqual(self.gate("close", "W-1")[0], 0)
         self.rcommit("W-1: edited", {"result.md": "built, then edited\n"})
         reg = self.register()
         self.assertEqual(reg["workOrders"]["W-1"]["close"], "hash-mismatch")
         self.assertIn("close", self.flags(reg))
         self.assertFalse(ARTEFACTS & set(self.flags(reg)))
+
+    def test_a_receipt_close_whose_hashed_file_changed_is_a_hash_mismatch(self):  # BK47 ruling B (d20261216-4cb6ff)
+        self.set_mode("fast")
+        self.fast_record()
+        self.assertEqual(self.gate("close", "W-1")[0], 0)
+        self.assertIn("receipt", [e for e in self.events() if e["kind"] == "work-order-closed"][-1])
+        self.rcommit("W-1: edited", {"result.md": "built, then edited\n"})
+        reg = self.register()
+        self.assertEqual(reg["workOrders"]["W-1"]["close"], "hash-mismatch")
+        self.assertIn("close", self.flags(reg))
 
     def test_a_later_close_not_under_the_mode_is_flagged(self):  # BK39 review F5 (M8): the latest close decides
         self.set_mode("fast")
