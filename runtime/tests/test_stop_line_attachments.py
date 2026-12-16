@@ -48,6 +48,14 @@ def parent(text):
     return {"type": "user", "message": {"role": "user", "content": text}, "origin": {"kind": "coordinator"}}
 
 
+def queued(text, kind="coordinator"):
+    """A queued_command attachment with an origin (review F3): the shape a parent's later message can come in."""
+    a = {"type": "queued_command", "prompt": text, "commandMode": "prompt"}
+    if kind is not None:
+        a["origin"] = {"kind": kind}
+    return {"type": "attachment", "attachment": a, "isSidechain": True}
+
+
 ATTACHED = [attachment(n) for n in range(5)]
 
 
@@ -134,6 +142,41 @@ class Attachments(unittest.TestCase):
         t = self.write(ATTACHED + [prompt(), parent("Stop line: 100,000"), usage(70_000)])
         self.assertEqual(self.sl.line(t.read_bytes().splitlines()), 100_000)
         self.assertEqual(self.hook(t, "raised"), "")
+
+    # review F3: a parent's later message can come as a queued_command attachment with origin kind coordinator
+    def test_a_later_coordinator_attachment_with_a_stop_line_is_applied(self):
+        t = self.write(ATTACHED + [prompt(), queued("Stop line: 100,000"), usage(70_000)])
+        lines = t.read_bytes().splitlines()
+        self.assertEqual((self.sl.line(lines), list(self.sl.parent_texts(lines))), (100_000, ["Stop line: 100,000"]))
+        self.assertEqual(self.hook(t, "queued"), "")
+
+    def test_a_later_attachment_of_another_origin_kind_is_not_applied(self):
+        for kind in ("task-notification", "unclassified", None):
+            with self.subTest(kind=kind):
+                t = self.write(ATTACHED + [prompt(), queued("Stop line: 100,000", kind), usage(70_000)], "o.jsonl")
+                lines = t.read_bytes().splitlines()
+                self.assertEqual((self.sl.line(lines), list(self.sl.parent_texts(lines))), (60_000, []))
+                self.assertEqual(json.loads(self.hook(t, f"other{kind}"))["hookSpecificOutput"]["permissionDecision"],
+                                 "deny")
+
+    def test_both_shapes_are_read_in_transcript_order(self):
+        for first, then, want in ((parent("Stop line: 100,000"), queued("Stop line: 80,000"), 80_000),
+                                  (queued("Stop line: 100,000"), parent("Stop line: 80,000"), 80_000),
+                                  (queued("Stop line: 80,000"), parent("Stop line: 100,000"), 100_000)):
+            with self.subTest(want=want, first=first["type"]):
+                self.assertEqual(self.sl.line(self.lines([prompt(), first, usage(10), then])), want)
+
+    def test_a_coordinator_attachment_before_the_prompt_is_still_skipped(self):
+        lines = self.lines([queued("Stop line: 5,000")] + ATTACHED + [prompt(), usage(10)])
+        self.assertEqual((self.sl.line(lines), list(self.sl.parent_texts(lines))), (60_000, []))
+
+    def test_a_later_attachment_naming_a_stop_line_under_an_unknown_kind_is_named(self):
+        t = self.write([prompt(), queued("Stop line: 100,000", "renamed"), usage(70_000)])
+        self.assertEqual(self.sl.unknown_origin(t.read_bytes().splitlines()), "renamed")
+        reason = json.loads(self.hook(t, "renamed"))["hookSpecificOutput"]["permissionDecisionReason"]
+        self.assertIn("origin kind 'renamed'", reason)
+        known = self.write([prompt(), queued("Stop line: 100,000", "task-notification"), usage(70_000)], "k.jsonl")
+        self.assertIsNone(self.sl.unknown_origin(known.read_bytes().splitlines()))
 
     # expected (3)
     def test_agent_roles_first_prompt_reads_the_same_prompt(self):
