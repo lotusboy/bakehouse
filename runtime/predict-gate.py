@@ -2029,15 +2029,7 @@ def run_close(wo: str, repo_arg: str | None, binding_arg: str | None, merged: bo
         # record is used at close and never after (local mode: its folders may then be deleted)
         rc_mod = records_check_module()
         try:
-            receipt = rc_mod.receipt(repo, project, b, wo, seal_events, bool(skipped))
-            if receipt is not None:  # what ground (the door) and driver-signal read of the same folders, by their own rules
-                base = Path(rec) / reviews
-                receipt["ground"] = reader_module("bakehouse_ground.py").receipt_part(
-                    base, receipt["folders"], rc_mod.id_search(b["tracker"]["id"]))
-                receipt["drivers"] = reader_module("driver-signal.py").receipt_part(base, receipt["folders"], b)
-                # a folder an earlier close of this work order read, and this one no longer finds, keeps what that
-                # close found
-                receipt = rc_mod.carry(receipt, rc_mod.receipts(project, b).get(wo))
+            receipt = close_receipt(rc_mod, repo, project, b, wo, seal_events, Path(rec) / reviews, bool(skipped))
         except (rc_mod.BadInput, OSError) as e:
             (refused if local else notes).append(f"no close receipt could be made ({e})" + (
                 ": in local mode the record is read only at close, so a close needs its receipt" if local else
@@ -2117,6 +2109,24 @@ def ledger_module():
 def records_check_module():
     """runtime/records-check.py, loaded when close makes its receipt (it loads this file in turn)."""
     return reader_module("records-check.py")
+
+
+def close_receipt(rc_mod, repo: Path, project, b: dict, wo: str, seal_events, base: Path,
+                  skipped: bool = False) -> dict | None:
+    """The close receipt of a work order (records-check.py receipt, with the parts ground and driver-signal make), or
+    None for a refactor. rc_mod: records_check_module(); base: the folder that holds the run folders. BadInput
+    (rc_mod's) or OSError when the record cannot be read. records-check.py --backfill-receipts makes the receipt of a
+    close made before receipts with this same function, so it is the receipt close would have written. skipped: the
+    close records a skip under predictions off (BK39); close makes the receipt before its event, so it is passed."""
+    receipt = rc_mod.receipt(repo, project, b, wo, seal_events, skipped)
+    if receipt is not None:  # what ground (the door) and driver-signal read of the same folders, by their own rules
+        receipt["ground"] = reader_module("bakehouse_ground.py").receipt_part(
+            base, receipt["folders"], rc_mod.id_search(b["tracker"]["id"]))
+        receipt["drivers"] = reader_module("driver-signal.py").receipt_part(base, receipt["folders"], b)
+        # a folder an earlier close of this work order read, and this one no longer finds, keeps what that
+        # close found
+        receipt = rc_mod.carry(receipt, rc_mod.receipts(project, b).get(wo))
+    return receipt
 
 
 def reader_module(name):
