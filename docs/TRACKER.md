@@ -851,3 +851,59 @@ branch: fix/BK40-BK41-seal-and-altitude (shared with BK40)
 result (BK40 and BK41): built by the PM (d20261215-f59496; door overridden to fast). BK40: seal and seal-code refuse under predictions off before writing anything, naming the mode, its decision and the ways out of a sealed work order. BK41: a work order opens at its first seal, or at its first door event when it has none, so an architect run in fast mode counts; ops-event.sh refuses OPS_TS on a door event; (3) dropped (d20261215-942da6). Reviewed once by an agent (ANDON 0, P0 0, P1 2, P2 1; 7 of 7 mutants killed): fix round 1 by the PM fixed all three (d20261215-eacff8).
 result fix round 2 (the owner's blind review of PR #26 at f3f405c2: HIGH 1, two notes; the owner's yes 16:43, d20261215-2598bf, which approved the new gate id and the census edit): BK40's refusals write one gate-refused event under the new gate id predict-gate:seal-mode-off (test_gate_events: two rows, 87 to 88 ids; PROJECT-TEAM.md's gate table), so BK40 (1)'s "no ops event" now reads "no sealed event"; BK41: opened at the door (fast mode), a run counts only after an earlier altitude ask on the task; PROJECT-TEAM.md says a door is not back-dated through ops-event.sh or bakehouse door.
 done: BK41 done, 2026-12-15; merged by pull request #26 (37e4c99), shared with BK40; closed under the running mode fast with no override, and passed close --merged. Expected (3) dropped by the owner (d20261215-942da6). Reviewed with BK40 (its F1 and F2 were BK41's), and the owner's blind review's first note (fast mode no lighter than normal) fixed in fix round 2. Shipped in 0.18.56.
+
+## BK42: a stop line is read from the dispatch prompt even when the transcript opens with attachment lines
+
+id: BK42
+need: the stop-line hook, and the agent-roles hook's prompt reader, find an agent's dispatch prompt when its transcript opens with attachment records before it, so the stop line is enforced on every dispatch.
+evidence: 2026-12-15, the BK30-BK31-BK35 batch: the architect spent 103,343 tokens against a stop line of 60,000 and the first engineer 196,438 against 140,000, with no notice. Both transcripts opened with 5 records of type "attachment" (queued_command, the coordinator's queued user messages forwarded by the harness) and held the prompt on line 6. runtime/stop-line.py brief() reads json.loads(lines[0])["message"], which an attachment record lacks, so the KeyError fails open and every call passes. The 3 later dispatches opened with the prompt on line 1 and were enforced (two 80% notices, 16 Dec 09:23 and 09:29). runtime/agent-roles.py first_prompt() reads the first record the same way (its PROMPT-SOURCE log line).
+layer: runtime/stop-line.py (brief); runtime/agent-roles.py (first_prompt) uses the same reading through stop_line_module, so one reader serves both.
+gates: unit, suite, home-scan
+expected: (1) the dispatch prompt is the first transcript record of type "user" whose message has content; records before it of any other type (attachment included) are skipped. (2) a transcript that opens with queued_command attachment records, then the prompt with "Stop line: 60,000", is denied at and past the line and gets its 80% notice, as a transcript with the prompt on line 1 does. (3) agent-roles' first_prompt returns the same prompt for such a transcript. (4) a transcript with no such record, or one that cannot be read, still lets the call through (fail-open), as today.
+mustNotMove: every existing test key of test_stop_line* and of agent-roles' prompt and prediction tests; a transcript whose prompt is line 1 reads as today; parent messages (origin.kind coordinator) still override the dispatch line; SubagentHandback and SendMessage are never denied.
+decided: owner, 2026-12-16 (d20261216-6ea0b2: "yes do 36 and 35 next"; BACKLOG 35).
+serves: every agent dispatch in both projects that use bakehouse: 2 of the 5 dispatches on 15-16 Dec ran with no stop line.
+ground: "runtime/stop-line.py" "runtime/agent-roles.py" "runtime/tests/"
+branch: fix/BK42-BK45-stop-line-python (shared by BK42, BK43, BK44 and BK45)
+
+## BK43: a tool finds a Python 3.10 or later when the first python3 on PATH is older
+
+id: BK43
+need: a bakehouse tool started where the first python3 on PATH is older than 3.10 (macOS's /usr/bin/python3 is 3.9) runs under a Python 3.10 or later that is installed, instead of stopping, and stops with one plain line only when none is found.
+evidence: 2026-12-16, raised by another Claude session and relayed by the owner; read by the PM: runtime/python-check.sh checks only the first python3 on PATH and stops below 3.10; bin/bakehouse runs `#!/usr/bin/env python3`. On the owner's machine /usr/bin/python3 is 3.9.6 and /opt/homebrew/bin holds python3.12 and python3.14, so a PATH with /usr/bin first stops every wrapper.
+layer: runtime/python-check.sh (the one place that picks the Python), the 13 runtime/*.sh wrappers that source it, and bin/bakehouse.
+gates: unit, suite, home-scan
+expected: (1) python-check.sh picks the first Python 3.10 or later from: python3 on PATH; python3.14 down to python3.10 on PATH; /opt/homebrew/bin/python3; /usr/local/bin/python3; and the wrappers run the one it picked. (2) bin/bakehouse started under a Python older than 3.10 runs itself again under the Python the same search picks. (3) when none is found, the stop is one line naming the Pythons tried, exit 127, as today's line does. (4) a hook start (_bakehouse_hook=1) still checks only that python3 exists, so the hooks keep loading under 3.9.
+mustNotMove: with a Python 3.10 or later first on PATH, every tool runs that same Python, as today; the Claude Code hooks' own python3 calls; every existing test_python_check key (a key that needs a change is reported, not edited).
+decided: owner, 2026-12-16 (d20261216-6ea0b2: "yes do 36 and 35 next", option (a), keep looking; BACKLOG 36).
+serves: every machine where macOS's python3 comes first on PATH: today every wrapper stops there.
+ground: "runtime/python-check.sh" "bin/bakehouse" "runtime/tests/"
+branch: fix/BK42-BK45-stop-line-python (shared by BK42, BK43, BK44 and BK45)
+
+## BK44: the migration's printed git line quotes the records folder's path
+
+id: BK44
+need: the records migration's refusal prints a git line that works when pasted, whatever the records folder's path holds.
+evidence: 2026-12-16, the BK35 fix round 2 engineer's report and NOTE 2 of the owner's blind review of pull request #28: runtime/bakehouse_setup.py commit_advice quotes each file with shlex.quote but prints `git -C <records path>` unquoted, so a path holding a space gives a command that fails. Read, not run. Reach: 0 known.
+layer: runtime/bakehouse_setup.py commit_advice.
+gates: unit, suite, home-scan
+expected: (1) the printed git line quotes the records path once; a test with a records path holding a space runs the printed line exactly and commits the file.
+mustNotMove: every test_migrate_commit_advice and test_setup key; the advice for the ledgers.
+decided: PM, 2026-12-16 (BACKLOG 37, logged from the BK35 fix round 2 report; the owner ranks it with this batch).
+serves: any project whose records worktree path holds a space (0 known).
+ground: "runtime/bakehouse_setup.py" "runtime/tests/"
+branch: fix/BK42-BK45-stop-line-python (shared by BK42, BK43, BK44 and BK45)
+
+## BK45: the door's built-before line leaves out commits already on the remote default branch
+
+id: BK45
+need: `bakehouse door --task` does not name as built before the door a commit that is already on the remote's default branch, when the local default branch is behind it.
+evidence: 2026-12-16, NOTE 1 of the owner's blind review of pull request #28 and the BK31 fix round 1 engineer's note: runtime/bakehouse_door.py built_before logs `HEAD ^refs/heads/<base>` only. Read, not run. Reach: 0 known; it refuses nothing.
+layer: runtime/bakehouse_door.py built_before.
+gates: unit, suite, home-scan
+expected: (1) when refs/remotes/origin/<base> exists, commits reachable from it are left out too; a test with a local main behind origin/main.
+mustNotMove: every test_door* key; the door's routes, reasons, exit code and JSON keys.
+decided: PM, 2026-12-16 (BACKLOG 38, from the owner's blind review NOTE 1; the owner ranks it with this batch).
+serves: lane clones and checkouts whose local main lags the remote.
+ground: "runtime/bakehouse_door.py" "runtime/tests/"
+branch: fix/BK42-BK45-stop-line-python (shared by BK42, BK43, BK44 and BK45)
