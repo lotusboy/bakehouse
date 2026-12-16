@@ -663,6 +663,7 @@ result commits: 0b30d90 (tests), 28d508d (1)(2)(3), 8afedbc (TOOLS.md), and this
 result found-not-fixed: none.
 result fix round 1: F1 fixed (d20261216-b73113): spend.sh orders reads the owner's asks first, and the PM's own ask only raises the fix round of an order an agent row or an owner's ask makes; it never makes, dates or sorts one (sites: 1, the asks loop in work_orders; fixed 1). The first review's driver bk30_autonomous_dates.py now prints the same as at BASE. Commits 1bf19ec (tests), 6073bf2. Tests: test_spend_orders 14 pass (round 1's own key test_an_autonomous_ask_raises_the_fix_round_but_is_not_an_ask edited: BK32, with only the PM's own ask, is no order). Found-not-fixed: none.
 result fix round 2: docs/TOOLS.md, the spend.sh row: an autonomous ask raises the fix round of an order that already exists and never creates, dates or sorts an order (7825494).
+done: BK30 done, 2026-12-16; merged by pull request #28 (8028c8d), shared with BK31 and BK35; closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
 
 ## BK31: a round the PM builds itself runs the checks an engineer's dispatch runs
 
