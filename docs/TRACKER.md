@@ -865,6 +865,7 @@ decided: owner, 2026-12-16 (d20261216-6ea0b2: "yes do 36 and 35 next"; BACKLOG 3
 serves: every agent dispatch in both projects that use bakehouse: 2 of the 5 dispatches on 15-16 Dec ran with no stop line.
 ground: "runtime/stop-line.py" "runtime/agent-roles.py" "runtime/tests/"
 branch: fix/BK42-BK45-stop-line-python (shared by BK42, BK43, BK44 and BK45)
+route: normal, the owner's override of the door (d20261216-48ccdf): bakehouse door --task BK42, 2026-12-16, gave look-around (fix rounds of 2 on the files' history); one engineer and one fast reviewer.
 
 ## BK43: a tool finds a Python 3.10 or later when the first python3 on PATH is older
 
@@ -879,6 +880,7 @@ decided: owner, 2026-12-16 (d20261216-6ea0b2: "yes do 36 and 35 next", option (a
 serves: every machine where macOS's python3 comes first on PATH: today every wrapper stops there.
 ground: "runtime/python-check.sh" "bin/bakehouse" "runtime/tests/"
 branch: fix/BK42-BK45-stop-line-python (shared by BK42, BK43, BK44 and BK45)
+route: normal, the owner's override of the door (d20261216-48ccdf): bakehouse door --task BK43, 2026-12-16, gave look-around (fix rounds of 2 on the files' history); one engineer and one fast reviewer.
 
 ## BK44: the migration's printed git line quotes the records folder's path
 
@@ -893,6 +895,7 @@ decided: PM, 2026-12-16 (BACKLOG 37, logged from the BK35 fix round 2 report; th
 serves: any project whose records worktree path holds a space (0 known).
 ground: "runtime/bakehouse_setup.py" "runtime/tests/"
 branch: fix/BK42-BK45-stop-line-python (shared by BK42, BK43, BK44 and BK45)
+route: normal, the owner's override of the door (d20261216-48ccdf): bakehouse door --task BK44, 2026-12-16, gave look-around (fix rounds of 2 on the files' history); one engineer and one fast reviewer.
 
 ## BK45: the door's built-before line leaves out commits already on the remote default branch
 
@@ -907,3 +910,4 @@ decided: PM, 2026-12-16 (BACKLOG 38, from the owner's blind review NOTE 1; the o
 serves: lane clones and checkouts whose local main lags the remote.
 ground: "runtime/bakehouse_door.py" "runtime/tests/"
 branch: fix/BK42-BK45-stop-line-python (shared by BK42, BK43, BK44 and BK45)
+route: normal, the owner's override of the door (d20261216-48ccdf): bakehouse door --task BK45, 2026-12-16, gave look-around (fix rounds of 2 on the files' history); one engineer and one fast reviewer.
