@@ -141,6 +141,13 @@ class Search(unittest.TestCase):
         self.assertEqual((p.returncode, p.stdout), (127, ""))
         self.assertEqual(p.stderr, f"mutate.sh: {old} is Python 3.9; this tool needs Python 3.10 or later.\n")
 
+    def test_one_python_reachable_by_two_names_is_tried_and_named_once(self):
+        # review F4: the dedupe (mutant M12 removes it)
+        old = self.fake("python3", "3.9")
+        p = self.run_wrapper(RUNTIME / "mutate.sh", "--help", search=f"python3 {old}")
+        self.assertEqual((p.returncode, p.stdout), (127, ""))
+        self.assertEqual(p.stderr, f"mutate.sh: {old} is Python 3.9; this tool needs Python 3.10 or later.\n")
+
     def test_no_python_at_all_gives_todays_not_found_line(self):
         p = self.run_wrapper(RUNTIME / "mutate.sh", "--help", search="")
         self.assertEqual((p.returncode, p.stdout), (127, ""))
