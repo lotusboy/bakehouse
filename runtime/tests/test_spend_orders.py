@@ -114,8 +114,29 @@ class Orders(ttr.Fixture):
         self.ledgers(asks=(("2026-12-08T09:00:00+00:00", "d20261208-000001", "BK31", 1, {}),
                            ("2026-12-08T10:00:00+00:00", "d20261208-000002", "BK31", 2, {"autonomous": True}),
                            ("2026-12-09T10:00:00+00:00", "d20261209-000003", "BK32", 4, {"autonomous": True})))
-        self.assertEqual(self.orders().splitlines(), ["BK31: 0 tokens; no agents; fix round 2; 1 ask",
-                                                      "BK32: 0 tokens; no agents; fix round 4; 0 asks"])
+        # fix round 1 F1 (d20261216-b73113): BK32 has only the PM's own ask, so it is no order
+        self.assertEqual(self.orders().splitlines(), ["BK31: 0 tokens; no agents; fix round 2; 1 ask"])
+
+    def test_an_autonomous_ask_moves_no_date_sort_place_or_since_and_makes_no_order(self):
+        # fix round 1 F1 (d20261216-b73113), from the first review's driver bk30_autonomous_dates.py: the PM's own ask
+        # raises the fix round of an order that exists for other reasons and moves nothing else. BK1's ask on 12-01
+        # does not date it before its agent row on 12-10; Backlog 33, with only the PM's own ask, is no order.
+        self.ledgers((("2026-12-10T10:00:00+00:00", "a1", "engineer", "BK1", 100),
+                      ("2026-12-09T10:00:00+00:00", "a2", "engineer", "BK2", 100)),
+                     (("2026-12-01T10:00:00+00:00", "d20261201-000001", "BK1", 2, {"autonomous": True}),
+                      ("2026-12-02T10:00:00+00:00", "d20261202-000002", "Backlog 33", 1, {"autonomous": True})))
+        self.assertEqual(self.orders().splitlines(), ["BK2: 100 tokens; engineer 1 (100); fix round 0; 0 asks",
+                                                      "BK1: 100 tokens; engineer 1 (100); fix round 2; 0 asks"])
+        self.assertEqual([o["task"] for o in json.loads(self.orders("--since", "2026-12-05", "--json"))["orders"]],
+                         ["BK2", "BK1"])
+        self.assertEqual([o["task"] for o in json.loads(self.orders("--since", "2026-12-10", "--json"))["orders"]],
+                         ["BK1"])
+
+    def test_an_autonomous_ask_before_the_owners_ask_still_raises_the_fix_round(self):
+        # fix round 1 F1: an order the owner's ask makes counts the PM's own ask written before it in the ledger
+        self.ledgers(asks=(("2026-12-08T09:00:00+00:00", "d20261208-000001", "BK31", 5, {"autonomous": True}),
+                           ("2026-12-08T10:00:00+00:00", "d20261208-000002", "bk31", 1, {})))
+        self.assertEqual(self.orders().splitlines(), ["bk31: 0 tokens; no agents; fix round 5; 1 ask"])
 
     def test_a_row_the_harness_did_not_measure_is_left_out_and_marked(self):
         # BK30 (2): an estimate adds nothing to tokens or kinds; the order says how many were not measured
