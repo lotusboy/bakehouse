@@ -7,6 +7,37 @@ CI's Tag Release job tags the merge commit `vX.Y.Z` (message `vX.Y.Z — <title>
 "bakehouse X.Y.Z", whose notes are the line "bakehouse X.Y.Z: <title>" and then the section. With no section for the
 version, the job refuses and tags nothing. Releases before 0.18.52 have their notes on their tags and GitHub Releases.
 
+## [0.18.57] — stop lines hold on every dispatch; tools find a Python 3.10 or later; spend orders, built before the door, migration advice
+
+Seven work orders on two branches and two pull requests (#28: BK30, BK31, BK35 and Backlog 33; #29: BK42 to BK45).
+Built in the owner's fast running mode by engineer agents, each batch with a two-pass review by an agent, fix rounds,
+a blind review by the owner, and the whole suite at merge. All seven closed, and passed close --merged, under the
+running mode with no override.
+
+1. Stop lines hold on every dispatch (BK42). The stop-line hook, and the agent-roles hook's prompt reader, find an
+   agent's dispatch prompt even when its transcript opens with other records (the harness's forwarded queued
+   messages), which made 2 of 5 dispatches on 15 December run with no stop line. A parent's later message is read
+   whether it arrives as a user record or as a queued_command attachment, from the coordinator only, so a raise or
+   lower of the line is applied too. An unreadable transcript still lets the call through.
+2. A tool finds a Python 3.10 or later (BK43). Where the first `python3` on PATH is older (macOS's 3.9), the wrappers
+   look on: `python3.14` down to `python3.10` on PATH, then `/opt/homebrew/bin/python3` and `/usr/local/bin/python3`,
+   and run the first 3.10 or later; `bakehouse` re-runs itself under it. With none found, one line names every Python
+   tried. Hooks, and the ledger writers they start, still run the first `python3` as found.
+3. `spend.sh orders` (BK30): a fix round the PM opened itself raises its order's fix round, and never creates, dates
+   or sorts an order; rows the harness did not measure are left out of the totals and shown as "not measured";
+   `orders --since` and `report --since` take only a real YYYY-MM-DD date.
+4. Built before the door (BK31, BK45): `bakehouse door --task <id>` names the work order's commits made before its
+   first door event, leaving out tracker-only commits and commits already on the local or remote default branch. It
+   refuses nothing. The change command and the PM skill say a round the PM builds itself starts with the door, is
+   built by the PM only on a fast route, and, with predictions on, seals its prediction before the first code edit.
+5. The records migration's advice (BK35, BK44): its refusals name `bakehouse record ops` for the ops ledger and
+   `bakehouse record ledgers` for the other ledgers, so following them never commits a loose sealed line without its
+   trailer; any other file gets a git line with each name, and the records path, quoted once.
+6. docs/PROJECT-TEAM.md says how care dials are named: every dial has fast and normal; its top step is named for the
+   care it adds, look-around for the door and full for the running mode (Backlog 33).
+
+Not in this release: a meta user record before an agent's prompt (BACKLOG 39, never seen in 190 transcripts).
+
 ## [0.18.56] — a seal is refused in fast mode; the altitude trigger counts an architect run in fast mode
 
 Work orders BK40 and BK41, on one branch and one pull request. Built in the owner's fast running mode by the PM: a

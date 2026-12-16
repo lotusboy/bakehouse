@@ -612,6 +612,7 @@ result commits: cbadb0e (3), 4cbac92 (1)(2), and this tracker commit.
 result found-not-fixed: the git line names the records worktree unquoted, as before (a path with a space breaks it when pasted); `bakehouse record ledgers` also commits a changed TOOLS.md, driver register or modes/ file, which the refusal names with the git line when one is dirty (both work).
 result fix round 1: F4 not fixed: the stop line came first. Sites counted by the review: 2 porcelain name parses in migrate (about :507 and :514); not changed. Commits: none. Found-not-fixed: F4 (P3), to a next round.
 result fix round 2 (d20261216-eb62ad): F4 fixed: migrate's two refusals read git status with -z (bakehouse_setup.porcelain), so a name holding a space is quoted once; a rename's old name is skipped. Tests: test_a_tracked_file_whose_name_holds_a_space_is_quoted_once_and_the_git_line_commits_it, test_porcelain_names_are_read_unquoted_and_a_renames_old_name_is_skipped. Commits c6b04e0 (tests), ef32274 (code). Not built: an untracked legacy ledger whose name holds a space (the five ledger names are fixed and hold none).
+done: BK35 done, 2026-12-16; merged by pull request #28 (8028c8d), shared with BK30 and BK31; closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
 
 ## BK34: a release is published by the owner's merge of its release pull request
 
@@ -663,6 +664,7 @@ result commits: 0b30d90 (tests), 28d508d (1)(2)(3), 8afedbc (TOOLS.md), and this
 result found-not-fixed: none.
 result fix round 1: F1 fixed (d20261216-b73113): spend.sh orders reads the owner's asks first, and the PM's own ask only raises the fix round of an order an agent row or an owner's ask makes; it never makes, dates or sorts one (sites: 1, the asks loop in work_orders; fixed 1). The first review's driver bk30_autonomous_dates.py now prints the same as at BASE. Commits 1bf19ec (tests), 6073bf2. Tests: test_spend_orders 14 pass (round 1's own key test_an_autonomous_ask_raises_the_fix_round_but_is_not_an_ask edited: BK32, with only the PM's own ask, is no order). Found-not-fixed: none.
 result fix round 2: docs/TOOLS.md, the spend.sh row: an autonomous ask raises the fix round of an order that already exists and never creates, dates or sorts an order (7825494).
+done: BK30 done, 2026-12-16; merged by pull request #28 (8028c8d), shared with BK31 and BK35; closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
 
 ## BK31: a round the PM builds itself runs the checks an engineer's dispatch runs
 
@@ -685,6 +687,7 @@ result gates: unit pass (test_door_built_before 7, new; 12 door files: test_door
 result commits: ecceaa5 (tests; runtime/bakehouse_door.py had no mutation route: .team/binding.json gains one naming every door test file), c2a384f (3), b92fc2e (1)(2)(4), and this tracker commit.
 result found-not-fixed: in a lane clone the default branch is that clone's own local branch, which may be behind the main clone's, so a merged commit naming the work order could be named; a round rebased after its door reads as built after it (committer time); a commit whose subject names the work order only after another id is that id's (names_wo), so it is not named.
 result fix round 1: F2 fixed: five new tests in test_door_built_before kill M4, M5, M6 and M7 (re-run in a scratch clone at ba812ac: 4 of 4 killed). F3 fixed: the door compares author time (%at) with the first door event (sites: 1 git log format and its comparison; fixed 1). Commits 9de1aef (tests), ba812ac. Tests: test_door_built_before 12 pass, test_door, test_door_record, test_door_run_mode, test_rules_register, test_python_check pass. Found-not-fixed: none.
+done: BK31 done, 2026-12-16; merged by pull request #28 (8028c8d), shared with BK30 and BK35; closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
 
 ## BK32: the PM's remaining hand records commits become commands; briefs are checked at dispatch; prompts point to their tools
 
@@ -869,6 +872,7 @@ route: normal, the owner's override of the door (d20261216-48ccdf): bakehouse do
 result: built by: an engineer agent (record folder ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-16-BK42-step1-review). Expected lines built 4 of 4. (1) stop-line.py prompt_at: the prompt is the first record of type "user" whose message has content (a record with no type counts as "user", as two released tests write line 1); records of any other type before it are skipped; brief() reads it; parent_texts and unknown_origin read only the lines after it, so the deny reason with the prompt on line 6 is the same as on line 1. (2) denied at and past the line, and the 80% notice, as with the prompt on line 1 (the test compares the outputs). (3) agent-roles first_prompt reads through stop_line_module().prompt_at and keeps its own " " join of list content. (4) no record of type "user", or an unreadable transcript, lets the call through; brief() still raises when there is no prompt. Gates: unit pass (test_stop_line_attachments, 11 tests, 9 failed on the base; every test_stop_line*, test_agent_roles*, test_team_roles, test_start_up, test_brief_check, test_hooks_review_b2, test_gate_events, test_run_folders, test_release_check pass); suite: not run (the PM runs it at merge); home-scan: clean. Commits: dc21fc6 (tests), 21e54ba (test fixture, routes), 342c610 (code). Found-not-fixed: a queued_command attachment can carry a parent's queued message; its text is never read for a stop line (expected (1) skips attachment records), so a raise or lower that arrives only as an attachment is not read (unknown whether the harness also writes it as a user record).
 
 result fix round 1 (the first review's F1 and F3; the owner's yes d20261216-372ade, fix all four): F1, a test that records of another type with message content before the prompt are skipped by the type rule (1ad5911). F3, parent_texts and unknown_origin read a parent's later message as a record of type "user" or a queued_command attachment (attachment.prompt, attachment.origin.kind), in transcript order, through one reader, message(); only origin kind coordinator sets the line; attachments before the prompt are still skipped (f301b90). Sites counted: 2 readers of parent messages (stop-line.py parent_texts, unknown_origin), 2 fixed; agent-roles.py reads none.
+done: BK42 done, 2026-12-16; merged by pull request #29 (e3ff57a), shared with BK43, BK44 and BK45; closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
 
 ## BK43: a tool finds a Python 3.10 or later when the first python3 on PATH is older
 
@@ -889,6 +893,7 @@ result: built by: an engineer agent (record folder ~/workspaces/bakehouse.bakeho
 result (BK43 applied): the owner's yes 2026-12-16 11:14 (d20261216-3e9922) to the 3 edits of released test_python_check keys; the PM applied the engineer's two patches as c185a21 (tests), 01daa41 (code) and edec779 (the key edits); 13 of 13 test files that read the changed files pass.
 
 result fix round 1 (the first review's F2 and F4; d20261216-372ade): F2, a test that bin/bakehouse with no bash on PATH, or a picked Python that cannot run, prints BK10's one line, exit 127 (9d1d31e). F4, a test that one Python reachable by two names is tried once (492a25a); the dedupe matches a tried path exactly, not as a substring, and python-check.sh's header says _bakehouse_python_search is set for tests only (af68645). The name is kept: edec779 uses it.
+done: BK43 done, 2026-12-16; merged by pull request #29 (e3ff57a), shared with BK42, BK44 and BK45; closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
 
 ## BK44: the migration's printed git line quotes the records folder's path
 
@@ -905,6 +910,7 @@ ground: "runtime/bakehouse_setup.py" "runtime/tests/"
 branch: fix/BK42-BK45-stop-line-python (shared by BK42, BK43, BK44 and BK45)
 route: normal, the owner's override of the door (d20261216-48ccdf): bakehouse door --task BK44, 2026-12-16, gave look-around (fix rounds of 2 on the files' history); one engineer and one fast reviewer.
 result: built by: an engineer agent (record folder ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-16-BK42-step1-review). Expected lines built 1 of 1. (1) commit_advice quotes the records path with shlex.quote, once, as it quotes each file; a plain path prints as before. Gates: unit pass (test_commit_advice_records_path, 2 tests, the space test failed on the base; test_migrate_commit_advice, test_setup, test_writer_files, test_hook_launcher, test_records_sync, test_cli_entry_points pass); suite not run; home-scan clean. Commits: c929882 (tests, routes), 7542523 (code). Found-not-fixed: none.
+done: BK44 done, 2026-12-16; merged by pull request #29 (e3ff57a), shared with BK42, BK43 and BK45; closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
 
 ## BK45: the door's built-before line leaves out commits already on the remote default branch
 
@@ -921,3 +927,4 @@ ground: "runtime/bakehouse_door.py" "runtime/tests/"
 branch: fix/BK42-BK45-stop-line-python (shared by BK42, BK43, BK44 and BK45)
 route: normal, the owner's override of the door (d20261216-48ccdf): bakehouse door --task BK45, 2026-12-16, gave look-around (fix rounds of 2 on the files' history); one engineer and one fast reviewer.
 result: built by: an engineer agent (record folder ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-16-BK42-step1-review). Expected lines built 1 of 1. (1) built_before adds ^refs/remotes/origin/<base> to its git log when git rev-parse --verify finds that ref; the door never fetches; text, routes, exit code and JSON keys unchanged. Gates: unit pass (2 new keys in test_door_built_before, both failed on the base; every test_door* and test_altitude_door_opens pass); suite not run; home-scan clean. Commits: 687c08a (tests), 32be6ba (code). Found-not-fixed: only the remote named origin is read; a clone whose remote has another name keeps today's reading.
+done: BK45 done, 2026-12-16; merged by pull request #29 (e3ff57a), shared with BK42, BK43 and BK44; closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
