@@ -148,6 +148,16 @@ class Search(unittest.TestCase):
         self.assertEqual((p.returncode, p.stdout), (127, ""))
         self.assertEqual(p.stderr, f"mutate.sh: {old} is Python 3.9; this tool needs Python 3.10 or later.\n")
 
+    def test_a_python_whose_path_ends_a_tried_ones_path_is_still_tried(self):
+        # review F4: the dedupe is an exact match, not a substring one
+        short = self.fake("python3", "3.8", self.tmp / "x")
+        deep = self.fake("python3", "3.9", self.tmp / "deep" / str(short.parent).lstrip("/"))
+        self.assertTrue(str(deep).endswith(str(short)))
+        p = self.run_wrapper(RUNTIME / "mutate.sh", "--help", search=f"{deep} {short}")
+        self.assertEqual((p.returncode, p.stdout), (127, ""))
+        self.assertEqual(p.stderr, f"mutate.sh: {deep} is Python 3.9, {short} is Python 3.8; this tool needs Python "
+                                   "3.10 or later.\n")
+
     def test_no_python_at_all_gives_todays_not_found_line(self):
         p = self.run_wrapper(RUNTIME / "mutate.sh", "--help", search="")
         self.assertEqual((p.returncode, p.stdout), (127, ""))
