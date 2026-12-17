@@ -985,7 +985,7 @@ evidence: the owner's blind review of pull request #32, F1 (MEDIUM), 2026-12-16 
 layer: runtime/records-check.py close_state (its local-mode receipt branch).
 gates: unit, suite, home-scan
 expected: (1) in local mode a close with a receipt and no sha256 in its note, not overridden, reads hash-mismatch; (2) the foreign check runs on the note's pairs; (3) each carried file that exists at the ref is re-hashed and checked by gate_fails, and a missing one is skipped; (4) the blind review's probe is a test: not-closed before the hand-written event, hash-mismatch after it; (5) the docs and the shortcut comment drop the local-mode part of the named limit.
-mustNotMove: tree and records mode outcomes; a real local-mode close whose folders were deleted after its receipt still reads closed; every released test key.
+mustNotMove: tree and records mode outcomes; a real local-mode close whose folders were deleted after its receipt still reads closed; every released test key, except test_close_receipts.py test_a_receipt_close_did_not_write_is_not_its_record, whose line 405 (the named limit) now expects hash-mismatch and whose comment says BK49 catches the case (the owner's yes after the engineer's andon, d20261217-c751d6).
 decided: owner, 2026-12-16 18:48 (d20261216-7f28e8: docs-only round 3 on BK47, the code fix logged as its own work order).
 serves: every project that uses runs mode "local" (today the first project only).
 ground: "runtime/records-check.py" "runtime/tests/" "docs/PROJECT-TEAM.md" "docs/PREDICT-GATE.md" "docs/TRACKER.md"
