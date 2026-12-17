@@ -471,9 +471,12 @@ def ops_event(repo: Path, kind: str, task: str, purpose: str, count, note: str, 
     held = None
     try:
         if receipt is not None:
-            fd, held = tempfile.mkstemp(prefix="ops-receipt-", suffix=".json")
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
-                json.dump(receipt, f, ensure_ascii=False)
+            try:
+                fd, held = tempfile.mkstemp(prefix="ops-receipt-", suffix=".json")
+                with os.fdopen(fd, "w", encoding="utf-8") as f:
+                    json.dump(receipt, f, ensure_ascii=False)
+            except OSError as e:  # the blind review's N1: the file, not ops-event.sh, failed
+                return f"cannot write the close receipt: {e.strerror or e}"
             env["OPS_RECEIPT_FILE"] = held
         if close is not None:
             env["OPS_RECEIPT_CLOSE"] = close

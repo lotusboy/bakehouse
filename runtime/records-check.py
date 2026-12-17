@@ -1257,9 +1257,11 @@ RECEIPT_PARTS = {
 
 
 def _flag_ok(f) -> bool:
-    """A receipt flag as records-check build and close's carry read it: a rule, and folders and what lines or None."""
-    return isinstance(f, dict) and isinstance(f.get("rule"), str) and all(
-        f.get(k) is None or _strs(f[k]) for k in ("folders", "what"))
+    """A receipt flag as records-check build and close's carry read it: every key the receipt writes, a rule, folders
+    and what lines or None, a kind NEXT names (build reads NEXT[kind]) and an owner or None (BK51 fix round 2)."""
+    return (isinstance(f, dict) and {"rule", "folders", "what", "kind", "owner"} <= f.keys()
+            and isinstance(f["rule"], str) and all(f[k] is None or _strs(f[k]) for k in ("folders", "what"))
+            and isinstance(f["kind"], str) and f["kind"] in NEXT and (f["owner"] is None or isinstance(f["owner"], str)))
 
 
 def shape_problem(ev: dict) -> str | None:

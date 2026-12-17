@@ -145,9 +145,10 @@ the work order's folders reads `not-its-record`; each hashed file that still exi
 goes through predict-gate's own check; a file that is gone is skipped, so a deleted folder is no mismatch.
 The files close hashes and the step folders are taken from the work order's folders still on disk, whatever the
 receipt lists, so a note that leaves out a file that still exists reads `hash-mismatch`; a receipt step whose
-name does not fit the work order's step form is no step of it. A local folder is never in git, so a correctly
-named step folder that is gone cannot be proved: that is a named limit, and checking close's own ledger commit
-is the proper fix (BACKLOG 43). That the other readers trust a well-shaped receipt in every mode is a
+name does not fit the work order's step form is no step of it. A local folder is never in git, so two things
+cannot be proved: a correctly named step folder that is gone, and a file absent from a folder still there (deleted
+after a real close, or never made, as a measured file of a record never measured). Both are a named limit, and
+checking close's own ledger commit is the proper fix (BACKLOG 43). That the other readers trust a well-shaped receipt in every mode is a
 named limit. The
 receipt is final: a file written, after the close, into a folder the receipt lists is
 read by no reader, so a re-check after a close goes in its own folder. A folder of the work order the receipt
@@ -162,8 +163,8 @@ receipts"). A close that cannot make its receipt still closes, with a note, in
 tree and records mode; in local mode it is refused.
 
 A receipt counts only on close's own event (its purpose, "work order closed behind the predicted-moves
-gate") with every field above of its type, and its `findings`, `ground` and `drivers` parts of the shape their
-readers read (BK51); any other receipt makes the close `not-its-record`, and every reader then reads its folders
+gate") with every field above of its type, and its `findings`, `ground`, `drivers`, `kill` and `flags` parts of
+the shape their readers read (BK51); any other receipt makes the close `not-its-record`, and every reader then reads its folders
 as for a close with none. `ops-event.sh` writes a receipt (`OPS_RECEIPT`, or `OPS_RECEIPT_FILE`, a file holding
 it) on no event but `work-order-closed` and `close-receipt` (below). Close and the backfill send it by a
 temporary file, removed after the write, because Linux caps one environment string at 131,072 bytes (BK50). `--deletable` lists a folder

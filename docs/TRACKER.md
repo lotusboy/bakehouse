@@ -995,6 +995,7 @@ BASE: c52748e
 record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-17-BK49-step1-review
 fix round 1 (the owner's yes, d20261217-d83307 and d20261217-6aa890, after the review: ANDON 1, P1 1, P2 3, P3 1; an architect check on F2): F1 the files close hashes and the step folders come from the work order's folders still on disk, found by name, whatever the receipt lists, so a note that leaves out a file that still exists is hash-mismatch; a needed file that is gone is skipped, as a carried one is; F2 a receipt step whose name does not fit the step form is no step of it; a correctly named step folder that is gone cannot be proved in local mode (a named limit; the proper fix, close's own ledger commit, is logged for later).
 result gates: suite pass at 67d2f14 (170 files, 2,646 tests, 0 failed, 0 skipped, HOME and TMPDIR new empty folders, 2026-12-17 20:46); unit pass (fix round 1's touched files); home-scan pass (CI's redaction scan, run locally).
+fix round 2 (the owner's yes, d20261217-5ed6cd, after a blind review of PR #36: HIGH 1, MEDIUM 1, LOW 1, NOTE 1): F2 a file absent from a folder still on disk (deleted after a real close, or never made) cannot be proved in local mode either; named as a limit beside the gone step folder, with the same proper fix.
 
 ## BK50: close's receipt reaches ops-event.sh by file, not one environment variable
 
@@ -1014,6 +1015,7 @@ BASE: c52748e
 record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-17-BK49-step1-review (shared with BK49; its own folder holds a pointer)
 fix round 1 (the owner's yes, d20261217-d83307): F4 ops_event returns `cannot write the close receipt` for a receipt UTF-8 cannot hold, not a traceback.
 result gates: suite pass at 67d2f14 (170 files, 2,646 tests, 0 failed, 0 skipped, HOME and TMPDIR new empty folders, 2026-12-17 20:46); unit pass (fix round 1's touched files); home-scan pass (CI's redaction scan, run locally).
+fix round 2 (the owner's yes, d20261217-5ed6cd): N1 a receipt file that cannot be written says `cannot write the close receipt`, not `cannot run ops-event.sh`.
 
 ## BK51: a receipt's inner parts are checked, so a malformed part is refused, not a crash
 
@@ -1033,6 +1035,7 @@ BASE: c52748e
 record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-17-BK49-step1-review (shared with BK49; its own folder holds a pointer)
 fix round 1 (the owner's yes, d20261217-d83307): F3 shape_problem checks each flag (rule, folders, what) and each kill tally; F6 a test gives a ground serious item of the wrong length (mutant M10).
 result gates: suite pass at 67d2f14 (170 files, 2,646 tests, 0 failed, 0 skipped, HOME and TMPDIR new empty folders, 2026-12-17 20:46); unit pass (fix round 1's touched files); home-scan pass (CI's redaction scan, run locally).
+fix round 2 (the owner's yes, d20261217-5ed6cd): F1 a receipt flag carries every key the receipt writes, a kind NEXT names and an owner or None (a flag with no kind crashed records-check at NEXT[kind]); F3 PROJECT-TEAM.md lists all five checked parts.
 
 ## BK52: stop lines: a team dispatch with no Stop line, the prompt read past meta records, a measured start-load fallback, marks removed
 

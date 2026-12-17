@@ -280,6 +280,10 @@ class Local(rf.Project):
                      {"drivers": {REC: {"files": [], "skipped": {"unreadable": "x"}}}},
                      {"findings": {REC: "src/app/main.py"}}, {"findings": {REC: [[1]]}},
                      {"flags": [{}]}, {"flags": [{"rule": "r", "folders": "x"}]},  # KeyError, then a str read as a list
+                     {"flags": [{"rule": "r"}]},  # the blind review's F1: no kind, NEXT[None] raised
+                     {"flags": [dict(rule="r", folders=None, what=None, kind="nope", owner=None)]},
+                     {"flags": [dict(rule="r", folders=None, what=None, kind=["close"], owner=None)]},
+                     {"flags": [dict(rule="r", folders=None, what=None, kind="close", owner=5)]},
                      {"kill": {"x": 5}}, {"kill": {"x": {"unit": [1]}}}):  # AttributeError, then an unpack error
             with self.subTest(part=part):
                 self.ledger.write_text(ledger)
@@ -627,6 +631,18 @@ class Local(rf.Project):
         self.assertEqual(p.returncode, 0, p.stderr)  # a UnicodeEncodeError traceback before the fix
         self.assertIn("cannot write the close receipt:", p.stdout)
         self.assertEqual(self.left_receipt_files(), before)  # the temporary file is still removed
+
+    def test_a_receipt_file_that_cannot_be_written_says_so(self):  # the blind review's N1
+        code = ("import importlib.util, sys, tempfile\nfrom pathlib import Path\n"
+                "spec = importlib.util.spec_from_file_location('pg', Path(sys.argv[1]) / 'predict-gate.py')\n"
+                "pg = importlib.util.module_from_spec(spec); spec.loader.exec_module(pg)\n"
+                "def full(*a, **k): raise OSError(28, 'No space left on device')\n"
+                "tempfile.mkstemp = full\n"
+                "print(pg.ops_event(Path(sys.argv[2]), 'work-order-closed', 'W-1', 'x', 0, 'n', receipt={}))\n")
+        p = subprocess.run(["python3", "-c", code, str(RUNTIME), str(self.repo)], capture_output=True, text=True,
+                           env=self.env)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("cannot write the close receipt: No space left on device", p.stdout)
 
     def test_a_receipt_goes_only_on_a_work_order_closed_event(self):
         before = self.ledger.read_text() if self.ledger.exists() else ""
