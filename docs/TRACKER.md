@@ -1038,6 +1038,7 @@ record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-17-BK49-ste
 fix round 1 (the owner's yes, d20261217-d83307): F3 shape_problem checks each flag (rule, folders, what) and each kill tally; F6 a test gives a ground serious item of the wrong length (mutant M10).
 result gates: suite pass at 67d2f14 (170 files, 2,646 tests, 0 failed, 0 skipped, HOME and TMPDIR new empty folders, 2026-12-17 20:46); unit pass (fix round 1's touched files); home-scan pass (CI's redaction scan, run locally).
 fix round 2 (the owner's yes, d20261217-5ed6cd): F1 a receipt flag carries every key the receipt writes, a kind NEXT names and an owner or None (a flag with no kind crashed records-check at NEXT[kind]); F3 PROJECT-TEAM.md lists all five checked parts.
+done: BK51 done, 2026-12-17; merged by pull request #36 (d22606e), with BK49, BK50 and BK53; closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
 
 ## BK52: stop lines: a team dispatch with no Stop line, the prompt read past meta records, a measured start-load fallback, marks removed
 
