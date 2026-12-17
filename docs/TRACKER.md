@@ -996,6 +996,7 @@ record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-17-BK49-ste
 fix round 1 (the owner's yes, d20261217-d83307 and d20261217-6aa890, after the review: ANDON 1, P1 1, P2 3, P3 1; an architect check on F2): F1 the files close hashes and the step folders come from the work order's folders still on disk, found by name, whatever the receipt lists, so a note that leaves out a file that still exists is hash-mismatch; a needed file that is gone is skipped, as a carried one is; F2 a receipt step whose name does not fit the step form is no step of it; a correctly named step folder that is gone cannot be proved in local mode (a named limit; the proper fix, close's own ledger commit, is logged for later).
 result gates: suite pass at 67d2f14 (170 files, 2,646 tests, 0 failed, 0 skipped, HOME and TMPDIR new empty folders, 2026-12-17 20:46); unit pass (fix round 1's touched files); home-scan pass (CI's redaction scan, run locally).
 fix round 2 (the owner's yes, d20261217-5ed6cd, after a blind review of PR #36: HIGH 1, MEDIUM 1, LOW 1, NOTE 1): F2 a file absent from a folder still on disk (deleted after a real close, or never made) cannot be proved in local mode either; named as a limit beside the gone step folder, with the same proper fix.
+done: BK49 done, 2026-12-17; merged by pull request #36 (d22606e), with BK50, BK51 and BK53; closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
 
 ## BK50: close's receipt reaches ops-event.sh by file, not one environment variable
 
