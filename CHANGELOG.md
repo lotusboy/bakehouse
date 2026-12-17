@@ -7,6 +7,29 @@ CI's Tag Release job tags the merge commit `vX.Y.Z` (message `vX.Y.Z — <title>
 "bakehouse X.Y.Z", whose notes are the line "bakehouse X.Y.Z: <title>" and then the section. With no section for the
 version, the job refuses and tags nothing. Releases before 0.18.52 have their notes on their tags and GitHub Releases.
 
+## [0.18.59] — a team dispatch with no Stop line is refused; three stop-line fixes
+
+One work order (BK52) on one pull request (#34), built in the owner's fast running mode: an architect's look first
+(the door's route was look-around), an engineer agent, a two-pass review by an agent, two fix rounds built by the PM,
+a blind review by the owner, and the whole suite at merge. It closed, and passed close --merged, under the running
+mode with no override.
+
+1. A team dispatch with no Stop line is refused (new gate `dispatch:stop-line`). A `role:` dispatch, or an agent a
+   role table lists, from a repository with a binding, whose prompt names a brief file, a `Work order` line or a
+   `Record folder` line, and has no `Stop line:` the stop-line hook can read, is denied before the agent starts. An
+   unreadable line (`Stop line: 1.5k`) is denied too. The reason shows the form `Stop line: 90,000` and says a line
+   only in a brief file is not read. Every other dispatch is unchanged. The brief templates in commands/change.md
+   and commands/refactor.md now carry a `Stop line:` line.
+2. The stop-line hook never takes a meta or tool-result record for the dispatch prompt: `prompt_at` skips a record
+   with `"isMeta": true` or a `toolUseResult` key.
+3. The dispatch note's start-load fallback: with no measured start-up for the role, the note uses the median over
+   every measured agent in the project's spend ledger; with none, 32,600, now named as measured on 2026-12-03.
+4. Stop-line marks no longer pile up: at an agent's final stop, marks older than 7 days are swept. An agent keeps its
+   own fresh marks, so a resumed agent still gets one notice and one closing commit.
+
+Named limit, logged and not in this release: a team dispatch whose brief is written into the prompt, with none of
+those three lines and no Stop line, still goes ahead with no note (BACKLOG item, from the owner's blind review).
+
 ## [0.18.58] — close writes a receipt; run folders kept only on disk; receipts for older closes; the door's fix-round count in bakehouse
 
 Three work orders on two branches and two pull requests (#31: BK46; #32: BK47 and BK48). BK47 and BK48 were built in
