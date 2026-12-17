@@ -1095,6 +1095,9 @@ decided: owner, 2026-12-17 23:52 ("Can you start the next batch", on BACKLOG 44 
 serves: every work order with more than one round, in the 2 projects that use bakehouse; the first project's work order that reached 4 rounds unflagged.
 ground: "runtime/bakehouse_door.py" "runtime/decision.py" "runtime/decision-config.json" "runtime/rules.json" "runtime/tests/" "docs/PROJECT-TEAM.md" "docs/TOOLS.md" "docs/TRACKER.md"
 branch: fix/BK54-BK55-rounds-ground (shared with BK55)
+route: normal (bakehouse door --task BK54, 2026-12-17 23:53); one engineer builds BK54 and BK55, one reviewer reviews them (the owner's go, d20261217-17f5a6).
+BASE: b88d71c
+record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-17-BK54-step1-review
 
 ## BK55: the door checks a work order's ground against the Python import graph
 
@@ -1109,3 +1112,6 @@ decided: owner, 2026-12-17 23:52 ("Can you start the next batch", on BACKLOG 45,
 serves: every work order whose ground holds a Python module, in the 2 projects that use bakehouse; 5 ground misses in the first project on 17 Dec. bakehouse's own runtime loads its modules by file path, so it is reached little here.
 ground: "runtime/bakehouse_door.py" "runtime/tests/" "docs/PROJECT-TEAM.md" "docs/TRACKER.md"
 branch: fix/BK54-BK55-rounds-ground (shared with BK54)
+route: normal (bakehouse door --task BK55, 2026-12-17 23:53); one engineer builds BK54 and BK55, one reviewer reviews them (the owner's go, d20261217-17f5a6).
+BASE: b88d71c
+record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-17-BK54-step1-review (shared with BK54; its own folder holds a pointer)
