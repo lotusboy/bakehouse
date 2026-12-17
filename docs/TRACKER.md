@@ -993,6 +993,8 @@ branch: fix/BK49-BK53-receipts-stop-notes (shared with BK49, BK50, BK51 and BK53
 route: normal (bakehouse door --task BK49, 2026-12-17 17:10); one engineer builds BK49, BK50, BK51 and BK53, one reviewer reviews them (the owner's go, d20261217-125ed8).
 BASE: c52748e
 record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-17-BK49-step1-review
+fix round 1 (the owner's yes, d20261217-d83307 and d20261217-6aa890, after the review: ANDON 1, P1 1, P2 3, P3 1; an architect check on F2): F1 the files close hashes and the step folders come from the work order's folders still on disk, found by name, whatever the receipt lists, so a note that leaves out a file that still exists is hash-mismatch; a needed file that is gone is skipped, as a carried one is; F2 a receipt step whose name does not fit the step form is no step of it; a correctly named step folder that is gone cannot be proved in local mode (a named limit; the proper fix, close's own ledger commit, is logged for later).
+result gates: suite pass at 67d2f14 (170 files, 2,646 tests, 0 failed, 0 skipped, HOME and TMPDIR new empty folders, 2026-12-17 20:46); unit pass (fix round 1's touched files); home-scan pass (CI's redaction scan, run locally).
 
 ## BK50: close's receipt reaches ops-event.sh by file, not one environment variable
 
@@ -1010,6 +1012,8 @@ branch: fix/BK49-BK53-receipts-stop-notes (shared with BK49, BK50, BK51 and BK53
 route: normal (bakehouse door --task BK50, 2026-12-17 17:10); one engineer builds BK49, BK50, BK51 and BK53, one reviewer reviews them (the owner's go, d20261217-125ed8).
 BASE: c52748e
 record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-17-BK49-step1-review (shared with BK49; its own folder holds a pointer)
+fix round 1 (the owner's yes, d20261217-d83307): F4 ops_event returns `cannot write the close receipt` for a receipt UTF-8 cannot hold, not a traceback.
+result gates: suite pass at 67d2f14 (170 files, 2,646 tests, 0 failed, 0 skipped, HOME and TMPDIR new empty folders, 2026-12-17 20:46); unit pass (fix round 1's touched files); home-scan pass (CI's redaction scan, run locally).
 
 ## BK51: a receipt's inner parts are checked, so a malformed part is refused, not a crash
 
@@ -1027,6 +1031,8 @@ branch: fix/BK49-BK53-receipts-stop-notes (shared with BK49, BK50, BK51 and BK53
 route: normal (bakehouse door --task BK51, 2026-12-17 17:10); one engineer builds BK49, BK50, BK51 and BK53, one reviewer reviews them (the owner's go, d20261217-125ed8).
 BASE: c52748e
 record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-17-BK49-step1-review (shared with BK49; its own folder holds a pointer)
+fix round 1 (the owner's yes, d20261217-d83307): F3 shape_problem checks each flag (rule, folders, what) and each kill tally; F6 a test gives a ground serious item of the wrong length (mutant M10).
+result gates: suite pass at 67d2f14 (170 files, 2,646 tests, 0 failed, 0 skipped, HOME and TMPDIR new empty folders, 2026-12-17 20:46); unit pass (fix round 1's touched files); home-scan pass (CI's redaction scan, run locally).
 
 ## BK52: stop lines: a team dispatch with no Stop line, the prompt read past meta records, a measured start-load fallback, marks removed
 
@@ -1066,3 +1072,5 @@ route: normal (bakehouse door --task BK53, 2026-12-17 17:10); one engineer build
 BASE: c52748e
 record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-17-BK49-step1-review (shared with BK49; its own folder holds a pointer)
 PM fix (the owner's yes, d20261217-da7e55, after the engineer's report): the engineer's new team test shadowed on_pre_tool_use's own team_dispatch, so a clone needing setup let a team dispatch through (9 test_team_roles failures); renamed bound_team_dispatch. The named andon: test_team_roles test_non_string_model_is_ignored, test_m22_prompt_append_added_once and test_m25_model_approved_keeps_the_model now see the note for a prompt with no Stop line; each fixture prompt gains a Stop line and nothing else (mustNotMove excepts these three).
+fix round 1 (the owner's yes, d20261217-d83307): F5 .team/binding.json routes test_stop_line_none_note.py for agent-roles.py (mutant M6 survived without it).
+result gates: suite pass at 67d2f14 (170 files, 2,646 tests, 0 failed, 0 skipped, HOME and TMPDIR new empty folders, 2026-12-17 20:46); unit pass (fix round 1's touched files); home-scan pass (CI's redaction scan, run locally).
