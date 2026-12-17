@@ -7,6 +7,32 @@ CI's Tag Release job tags the merge commit `vX.Y.Z` (message `vX.Y.Z — <title>
 "bakehouse X.Y.Z", whose notes are the line "bakehouse X.Y.Z: <title>" and then the section. With no section for the
 version, the job refuses and tags nothing. Releases before 0.18.52 have their notes on their tags and GitHub Releases.
 
+## [0.18.60] — local-mode receipt closes checked; receipts by file; every receipt part shape-checked; a no-Stop-line note
+
+Four work orders (BK49, BK50, BK51, BK53) on one pull request (#36), built in the owner's fast running mode: an
+engineer agent, a two-pass review by an agent, an architect's check of one finding, two fix rounds built by the PM, a
+blind review by an agent, and the whole suite at merge. Each closed, and passed close --merged, under the running mode
+with no override.
+
+1. In runs mode "local", a hand-written close with a receipt is caught (BK49). records-check judges a close with a
+   receipt by every check its files still allow: a note with no sha256 reads `hash-mismatch`; the files close hashes,
+   and the step folders, come from the work order's folders still on disk, whatever the receipt lists, so a note that
+   leaves one out reads `hash-mismatch`; a hashed file outside the work order's folders, or under a receipt step whose
+   name does not fit the step form, reads `not-its-record`; each carried file that still exists is hashed again and
+   checked by predict-gate's own check. A file that is gone is skipped, so a folder deleted after a real close is no
+   mismatch. Tree and records mode are unchanged.
+2. A close's receipt reaches `ops-event.sh` in a temporary file (`OPS_RECEIPT_FILE`), not one environment string, so a
+   receipt larger than Linux's 131,072-byte cap is recorded (BK50). The file is removed after the write. A receipt
+   that cannot be written, or that UTF-8 cannot hold, is refused with `cannot write the close receipt` and its cause.
+3. Every inner part of a receipt is shape-checked: `findings`, `ground`, `drivers`, `kill` and `flags`, as their
+   readers read them (BK51). A malformed part makes the close `not-its-record`, and every reader then reads the folders
+   as for a close with none, never a traceback.
+4. A team dispatch that carries no Stop line and is not refused now gets a note saying it has no limit (BK53).
+
+Named limits, logged and not in this release: in local mode, a correctly named step folder that is gone, and a file
+absent from a folder still there (deleted after a real close, or never made), cannot be proved; the proper fix is
+checking close's own ledger commit (BACKLOG item).
+
 ## [0.18.59] — a team dispatch with no Stop line is refused; three stop-line fixes
 
 One work order (BK52) on one pull request (#34), built in the owner's fast running mode: an architect's look first
