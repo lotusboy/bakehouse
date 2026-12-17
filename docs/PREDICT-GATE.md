@@ -325,8 +325,11 @@ mode only) and health-signal later read instead of the record folders. In tree a
 records-check judges each close from its folders as before, so a close with a receipt (its own or
 backfilled) reads what it would read with none: an overridden close with no sha256 reads as an override,
 any other close with no sha256 reads `hash-mismatch`; in every mode, a close event whose receipt is not one
-close writes (another purpose, or a missing or wrong-typed key) reads `not-its-record`; in local mode a
-hand-written event with close's purpose and a well-shaped receipt is trusted (a named limit, BK49). The
+close writes (another purpose, a missing or wrong-typed key, or a malformed inner part: BK51) reads `not-its-record`; in local mode a
+close with a receipt is judged by every check its files still allow: no sha256 is `hash-mismatch`, and each
+hashed file that still exists is hashed again and checked, a gone one skipped (BK49); the files close hashes
+come from the folders still on disk, not from the receipt; a correctly named step folder that is gone, and a
+file absent from a present folder (deleted after a real close, or never made), cannot be proved (a named limit). The
 door, health-signal and driver-signal read
 receipts in every mode (a named limit). A close that
 cannot be recorded is refused. Exit 2 is bad input: an id that does not match, no commit, or a

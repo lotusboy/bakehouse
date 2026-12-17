@@ -985,10 +985,17 @@ evidence: the owner's blind review of pull request #32, F1 (MEDIUM), 2026-12-16 
 layer: runtime/records-check.py close_state (its local-mode receipt branch).
 gates: unit, suite, home-scan
 expected: (1) in local mode a close with a receipt and no sha256 in its note, not overridden, reads hash-mismatch; (2) the foreign check runs on the note's pairs; (3) each carried file that exists at the ref is re-hashed and checked by gate_fails, and a missing one is skipped; (4) the blind review's probe is a test: not-closed before the hand-written event, hash-mismatch after it; (5) the docs and the shortcut comment drop the local-mode part of the named limit.
-mustNotMove: tree and records mode outcomes; a real local-mode close whose folders were deleted after its receipt still reads closed; every released test key.
+mustNotMove: tree and records mode outcomes; a real local-mode close whose folders were deleted after its receipt still reads closed; every released test key, except test_close_receipts.py test_a_receipt_close_did_not_write_is_not_its_record, whose line 405 (the named limit) now expects hash-mismatch and whose comment says BK49 catches the case (the owner's yes after the engineer's andon, d20261217-c751d6).
 decided: owner, 2026-12-16 18:48 (d20261216-7f28e8: docs-only round 3 on BK47, the code fix logged as its own work order).
 serves: every project that uses runs mode "local" (today the first project only).
 ground: "runtime/records-check.py" "runtime/tests/" "docs/PROJECT-TEAM.md" "docs/PREDICT-GATE.md" "docs/TRACKER.md"
+branch: fix/BK49-BK53-receipts-stop-notes (shared with BK49, BK50, BK51 and BK53; the owner's batch, d20261217-657628)
+route: normal (bakehouse door --task BK49, 2026-12-17 17:10); one engineer builds BK49, BK50, BK51 and BK53, one reviewer reviews them (the owner's go, d20261217-125ed8).
+BASE: c52748e
+record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-17-BK49-step1-review
+fix round 1 (the owner's yes, d20261217-d83307 and d20261217-6aa890, after the review: ANDON 1, P1 1, P2 3, P3 1; an architect check on F2): F1 the files close hashes and the step folders come from the work order's folders still on disk, found by name, whatever the receipt lists, so a note that leaves out a file that still exists is hash-mismatch; a needed file that is gone is skipped, as a carried one is; F2 a receipt step whose name does not fit the step form is no step of it; a correctly named step folder that is gone cannot be proved in local mode (a named limit; the proper fix, close's own ledger commit, is logged for later).
+result gates: suite pass at 67d2f14 (170 files, 2,646 tests, 0 failed, 0 skipped, HOME and TMPDIR new empty folders, 2026-12-17 20:46); unit pass (fix round 1's touched files); home-scan pass (CI's redaction scan, run locally).
+fix round 2 (the owner's yes, d20261217-5ed6cd, after a blind review of PR #36: HIGH 1, MEDIUM 1, LOW 1, NOTE 1): F2 a file absent from a folder still on disk (deleted after a real close, or never made) cannot be proved in local mode either; named as a limit beside the gone step folder, with the same proper fix.
 
 ## BK50: close's receipt reaches ops-event.sh by file, not one environment variable
 
@@ -1002,6 +1009,13 @@ mustNotMove: the event's receipt field and its shape; ops-event.sh's refusal of 
 decided: owner, 2026-12-16 18:48 (d20261216-7f28e8).
 serves: every project with large receipts on Linux (none measured today).
 ground: "runtime/predict-gate.py" "runtime/ops-event.sh" "runtime/records-check.py" "runtime/tests/" "docs/TRACKER.md"
+branch: fix/BK49-BK53-receipts-stop-notes (shared with BK49, BK50, BK51 and BK53; the owner's batch, d20261217-657628)
+route: normal (bakehouse door --task BK50, 2026-12-17 17:10); one engineer builds BK49, BK50, BK51 and BK53, one reviewer reviews them (the owner's go, d20261217-125ed8).
+BASE: c52748e
+record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-17-BK49-step1-review (shared with BK49; its own folder holds a pointer)
+fix round 1 (the owner's yes, d20261217-d83307): F4 ops_event returns `cannot write the close receipt` for a receipt UTF-8 cannot hold, not a traceback.
+result gates: suite pass at 67d2f14 (170 files, 2,646 tests, 0 failed, 0 skipped, HOME and TMPDIR new empty folders, 2026-12-17 20:46); unit pass (fix round 1's touched files); home-scan pass (CI's redaction scan, run locally).
+fix round 2 (the owner's yes, d20261217-5ed6cd): N1 a receipt file that cannot be written says `cannot write the close receipt`, not `cannot run ops-event.sh`.
 
 ## BK51: a receipt's inner parts are checked, so a malformed part is refused, not a crash
 
@@ -1015,6 +1029,13 @@ mustNotMove: every well-formed receipt reads as now; every released test key.
 decided: owner, 2026-12-16 18:48 (d20261216-7f28e8).
 serves: every project that writes receipts (both).
 ground: "runtime/records-check.py" "runtime/bakehouse_ground.py" "runtime/driver-signal.py" "runtime/health-signal.py" "runtime/tests/" "docs/TRACKER.md"
+branch: fix/BK49-BK53-receipts-stop-notes (shared with BK49, BK50, BK51 and BK53; the owner's batch, d20261217-657628)
+route: normal (bakehouse door --task BK51, 2026-12-17 17:10); one engineer builds BK49, BK50, BK51 and BK53, one reviewer reviews them (the owner's go, d20261217-125ed8).
+BASE: c52748e
+record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-17-BK49-step1-review (shared with BK49; its own folder holds a pointer)
+fix round 1 (the owner's yes, d20261217-d83307): F3 shape_problem checks each flag (rule, folders, what) and each kill tally; F6 a test gives a ground serious item of the wrong length (mutant M10).
+result gates: suite pass at 67d2f14 (170 files, 2,646 tests, 0 failed, 0 skipped, HOME and TMPDIR new empty folders, 2026-12-17 20:46); unit pass (fix round 1's touched files); home-scan pass (CI's redaction scan, run locally).
+fix round 2 (the owner's yes, d20261217-5ed6cd): F1 a receipt flag carries every key the receipt writes, a kind NEXT names and an owner or None (a flag with no kind crashed records-check at NEXT[kind]); F3 PROJECT-TEAM.md lists all five checked parts.
 
 ## BK52: stop lines: a team dispatch with no Stop line, the prompt read past meta records, a measured start-load fallback, marks removed
 
@@ -1036,3 +1057,23 @@ fix round 1 (the owner's yes, d20261217-a0a74c, after the first review: P1 1, P2
 result gates: unit pass (the engineer's 103 files, 1,655 tests; fix round 1's touched files); suite pass at 7927983 (169 files, 2,609 tests, 0 failed, HOME and TMPDIR new empty folders, 2026-12-17 12:44); home-scan pass (CI's redaction scan, run locally).
 fix round 2 (the owner's yes, d20261217-00d4f6, after the owner's blind review: LOW 1, NOTE 2): F1 the 4 brief templates in commands/change.md and commands/refactor.md gain a Stop line line (ground adds "commands/change.md" "commands/refactor.md"); N2 the need line says what fix round 1 built; N1 (a role: dispatch with an inline brief and no line runs unseen) logged in the backlog, not built here. Built by the PM.
 done: BK52 done, 2026-12-17; merged by pull request #34 (a04907a); closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
+
+## BK53: a team dispatch with no Stop line and no brief line gets a note, not silence
+
+id: BK53
+need: a team dispatch from a repository with a binding whose prompt has no Stop line the stop-line hook reads, and that the dispatch:stop-line deny does not reach (its prompt names no brief file, Work order line or Record folder line), goes ahead with a one-line note saying it runs with no limit, instead of nothing.
+evidence: the owner's blind review of pull request #34, N1 (2026-12-17 13:12): role:reviewer with the prompt "Review PR 34 on branch fix/x. Read docs/TRACKER.md, BK52." in a bound repo goes ahead and nothing about a stop line is shown, because runtime/agent-roles.py stop_room_note returns None when the prompt has no line (BACKLOG 42).
+layer: runtime/agent-roles.py, the dispatch notes (stop_room_note), beside BK52's deny.
+gates: unit, suite, home-scan
+expected: (1) a PreToolUse Agent dispatch that is the team's (a role: dispatch, or an agent a role table lists, from a repository with a binding), that the dispatch:stop-line deny lets through, and whose prompt has no Stop line, gets one note naming the form `Stop line: 90,000` and saying the dispatch goes ahead with no limit; (2) no note for general-purpose, a fork, an unbound repository, or a prompt with a readable line; (3) tests for each.
+mustNotMove: the dispatch:stop-line deny's scope and reason; the unreadable-line note's text; no new gate id; every released test key. A released test that asserts no output for a team dispatch with no Stop line, and would now see the note, is an andon for the owner, not an edit.
+decided: owner, 2026-12-17 13:13 (d20261217-00d4f6: log N1 to the backlog) and 2026-12-17 17:07 (d20261217-657628: batch it as BK53 with BK49 to BK51).
+serves: every team dispatch with its brief written in the prompt, in the 2 projects that use bakehouse.
+ground: "runtime/agent-roles.py" "runtime/tests/" "docs/PROJECT-TEAM.md" "docs/TRACKER.md"
+branch: fix/BK49-BK53-receipts-stop-notes (shared with BK49, BK50 and BK51)
+route: normal (bakehouse door --task BK53, 2026-12-17 17:10); one engineer builds BK49, BK50, BK51 and BK53, one reviewer reviews them (the owner's go, d20261217-125ed8).
+BASE: c52748e
+record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-17-BK49-step1-review (shared with BK49; its own folder holds a pointer)
+PM fix (the owner's yes, d20261217-da7e55, after the engineer's report): the engineer's new team test shadowed on_pre_tool_use's own team_dispatch, so a clone needing setup let a team dispatch through (9 test_team_roles failures); renamed bound_team_dispatch. The named andon: test_team_roles test_non_string_model_is_ignored, test_m22_prompt_append_added_once and test_m25_model_approved_keeps_the_model now see the note for a prompt with no Stop line; each fixture prompt gains a Stop line and nothing else (mustNotMove excepts these three).
+fix round 1 (the owner's yes, d20261217-d83307): F5 .team/binding.json routes test_stop_line_none_note.py for agent-roles.py (mutant M6 survived without it).
+result gates: suite pass at 67d2f14 (170 files, 2,646 tests, 0 failed, 0 skipped, HOME and TMPDIR new empty folders, 2026-12-17 20:46); unit pass (fix round 1's touched files); home-scan pass (CI's redaction scan, run locally).

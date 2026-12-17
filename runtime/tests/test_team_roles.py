@@ -179,7 +179,8 @@ class TestNoBinding(Fixture):
     def test_non_string_model_is_ignored(self):
         self.install("plugin-review")
         self.personal({"code-review": {"providers": ["plugin-review"], "model": 7}})
-        self.assertIsNone(self.dispatch("plugin-review"))
+        self.assertIsNone(self.dispatch("plugin-review", tool_input={"subagent_type": "plugin-review",
+                                                                 "prompt": "p\nStop line: 90,000\n"}))
 
 
 class TestGate(Fixture):
@@ -318,7 +319,7 @@ class TestReview(Fixture):
     def test_m22_prompt_append_added_once(self):
         self.personal({"code-review": {"providers": ["design-author"], "prompt_append": "EXTRA"}})
         out = self.dispatch("design-author", tool_input={"subagent_type": "design-author",
-                                                          "prompt": "p\n\n[bakehouse:agent-roles]\nEXTRA"})
+                                                          "prompt": "p\nStop line: 90,000\n\n[bakehouse:agent-roles]\nEXTRA"})
         self.assertIsNone(out)
         self.assertEqual(self.dispatch("design-author")["prompt"].count("EXTRA"), 1)
 
@@ -330,7 +331,7 @@ class TestReview(Fixture):
 
     def test_m25_model_approved_keeps_the_model(self):
         out = self.dispatch("blast-radius", tool_input={"subagent_type": "blast-radius", "model": "opus",
-                                                         "description": "x [model-approved]", "prompt": "p"})
+                                                         "description": "x [model-approved]", "prompt": "p\nStop line: 90,000\n"})
         self.assertIsNone(out)
         self.assertEqual(self.dispatch("blast-radius")["model"], "sonnet")
 
