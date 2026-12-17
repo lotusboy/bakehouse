@@ -428,6 +428,7 @@ words: "[register: parts.{part}.decision.reason]".
 Kind: [tracker: pure move | phase split | meaning change | vocabulary].
 Target: [tracker: what moves where / what becomes one table / which meaning changes].
 Record folder: [tree mode: {root}/ + binding.reviews + binding.reviewName; records mode: {records}/runs/ + binding.reviewName; filled: a full path, in ~/ form; this line holds the path only, in backticks if it has a space; notes go on the next line]
+Stop line: [PM: tokens, a backstop above the role's start-up plus its work, as `Stop line: 90,000`; this line must be in the dispatch prompt itself: a team dispatch with a brief and no readable Stop line is refused]
 Record commits: [tree mode: "commit record files with git, by path"; records mode: "commit record files with `bakehouse record commit <the record folder> -m <message>`, the trailers (Prediction-approved, Co-Authored-By) together in the last -m, each on its own line"]
 Gate (byte-identical): every gate in [binding.gates.byteIdentical, resolved: each gate's id,
 command, pass and when].
@@ -498,6 +499,7 @@ the record folder below, not in a subfolder of it. The driver signal (runtime/dr
 driver scripts only from a drivers* folder directly inside a run's record folder, so it can count the
 same script written again in run after run.
 Record folder: [tree mode: {root}/ + binding.reviews + binding.reviewName; records mode: {records}/runs/ + binding.reviewName; filled: a full path, in ~/ form; this line holds the path only, in backticks if it has a space; notes go on the next line]
+Stop line: [PM: tokens, a backstop above the role's start-up plus its work, as `Stop line: 90,000`; this line must be in the dispatch prompt itself: a team dispatch with a brief and no readable Stop line is refused]
 Write contract.md first, then each pass file as you finish it, then findings.md, into
 that record folder. Round: [PM: "the first review: findings.md and
 mutations.json" | "the re-check of fix round <N>: findings-fix<N>.md and mutations-fix<N>.json,
