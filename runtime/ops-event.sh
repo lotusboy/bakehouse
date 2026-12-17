@@ -44,7 +44,9 @@
 #     gate      gate-refused only: the refusing gate's id, <tool>:<check> (docs/PROJECT-TEAM.md, "Gate
 #               refusals"). Written as the last field, and only when given: every other event keeps its shape.
 # OPS_RECEIPT (env, a JSON object): work-order-closed only, written as the event's `receipt`. Only
-# predict-gate.sh close sets it: the close receipt (runtime/records-check.py receipt).
+# predict-gate.sh close sets it: the close receipt (runtime/records-check.py receipt). OPS_RECEIPT_FILE (env, the
+# path of a file holding that JSON object) is the same receipt by file, read when OPS_RECEIPT is not set: predict-gate
+# sends it so, since Linux caps one environment string at 131,072 bytes (BK50); the sender removes the file.
 # close-receipt: written only by `records-check.py --backfill-receipts`, for a close made before receipts. It needs
 # OPS_RECEIPT and OPS_RECEIPT_CLOSE (the time of the close it is the receipt of), written as `receipt` and `close`.
 # Every line is appended under the ledger lock, through runtime/ops_ledger.py. Once the chain has started
@@ -115,15 +117,21 @@ if outcome == "turn-cap":
     ev["turnsBriefed"], ev["turnCap"] = num(m.group(1)), int(m.group(2))
 if gate:
     ev["gate"] = gate
-if kind == "close-receipt" and not (os.environ.get("OPS_RECEIPT") and os.environ.get("OPS_RECEIPT_CLOSE")):
+receipt = os.environ.get("OPS_RECEIPT")
+if not receipt and os.environ.get("OPS_RECEIPT_FILE"):  # BK50: predict-gate's way, no environment-string cap
+    try:
+        receipt = Path(os.environ["OPS_RECEIPT_FILE"]).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as e:
+        sys.exit(f"ops-event: OPS_RECEIPT_FILE cannot be read: {e}")
+if kind == "close-receipt" and not (receipt and os.environ.get("OPS_RECEIPT_CLOSE")):
     sys.exit("ops-event: a close-receipt event needs OPS_RECEIPT and OPS_RECEIPT_CLOSE (the time of its close)")
 if os.environ.get("OPS_RECEIPT_CLOSE") and kind != "close-receipt":
     sys.exit(f"ops-event: OPS_RECEIPT_CLOSE is written only on a close-receipt event, not on {kind}")
-if os.environ.get("OPS_RECEIPT"):
+if receipt:
     if kind not in ("work-order-closed", "close-receipt"):
         sys.exit(f"ops-event: a receipt is written only on a work-order-closed or close-receipt event, not on {kind}")
     try:
-        ev["receipt"] = json.loads(os.environ["OPS_RECEIPT"])
+        ev["receipt"] = json.loads(receipt)
     except ValueError as e:
         sys.exit(f"ops-event: OPS_RECEIPT is not JSON: {e}")
     if not isinstance(ev["receipt"], dict):

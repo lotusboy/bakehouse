@@ -462,20 +462,32 @@ def ops_event(repo: Path, kind: str, task: str, purpose: str, count, note: str, 
               receipt: dict | None = None, close: str | None = None) -> str | None:
     """One line in the repository's ops ledger, outcome done. Returns an error text when it could
     not be written. receipt: a work-order-closed event's close receipt (records-check.py receipt); close: a
-    close-receipt event's close time (records-check.py --backfill-receipts)."""
+    close-receipt event's close time (records-check.py --backfill-receipts). The receipt goes to ops-event.sh in
+    a temporary file (OPS_RECEIPT_FILE), removed after the write: one environment string is capped on Linux
+    (131,072 bytes), and a receipt can be larger (BK50)."""
     env = dict(os.environ, OPS_REPO=str(repo))
-    env.pop("OPS_RECEIPT", None)
-    env.pop("OPS_RECEIPT_CLOSE", None)
-    if receipt is not None:
-        env["OPS_RECEIPT"] = json.dumps(receipt, ensure_ascii=False)
-    if close is not None:
-        env["OPS_RECEIPT_CLOSE"] = close
+    for k in ("OPS_RECEIPT", "OPS_RECEIPT_FILE", "OPS_RECEIPT_CLOSE"):
+        env.pop(k, None)
+    held = None
     try:
+        if receipt is not None:
+            fd, held = tempfile.mkstemp(prefix="ops-receipt-", suffix=".json")
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(receipt, f, ensure_ascii=False)
+            env["OPS_RECEIPT_FILE"] = held
+        if close is not None:
+            env["OPS_RECEIPT_CLOSE"] = close
         p = subprocess.run([str(Path(__file__).resolve().parent / "ops-event.sh"), kind, task or "-", purpose,
                             "-", "-", str(count), "-", "-", "done", note] + ([gate] if gate else []),
                            capture_output=True, text=True, env=env)
     except OSError as e:
         return f"cannot run ops-event.sh: {e.strerror}"
+    finally:
+        if held:
+            try:
+                os.unlink(held)
+            except OSError:
+                pass
     return None if p.returncode == 0 else (p.stderr.strip() or f"ops-event.sh exit {p.returncode}")
 
 
