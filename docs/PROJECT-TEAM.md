@@ -1529,7 +1529,8 @@ record's input, cache creation, cache read and output tokens add up to the figur
 the agent finishes. When the dispatch prompt has a line `Stop line: <tokens>` (`90,000`, `90000` or `90k`,
 then a space or the line's end) and that total is at or past it, the tool call is denied. Other forms
 (`1.5k`, `120.000`, `90 000`, `**Stop line:** 90,000`) are not read as a number, and the agent-roles hook
-says so at the dispatch (0.18.36). The reason gives both figures and tells the agent
+says so at the dispatch (0.18.36), or refuses it when it is a team dispatch with a brief (BK52).
+The reason gives both figures and tells the agent
 to send its findings so far, and to say what is left undone. It also says the agent's parent can continue it
 with a higher stop line, and asks the agent to name in its report what is left undone and what it would do next
 (BK27).
@@ -1566,7 +1567,8 @@ with a higher stop line, and asks the agent to name in its report what is left u
   (0.18.36).
 
 - The line goes in the dispatch prompt itself. A stop line only in a brief file the prompt points to is not
-  read. A later message from the agent's parent (SendMessage) with a `Stop line:` line of its own replaces it,
+  read, and a team dispatch with a brief and no line the hook reads is refused (`dispatch:stop-line`, BK52).
+  A later message from the agent's parent (SendMessage) with a `Stop line:` line of its own replaces it,
   raised or lowered, and the latest one wins (BK4). The hook knows a parent's message by the transcript line's
   type `user`, string content and `origin.kind` `coordinator`, a harness field it does not document; a tool
   result, a task notification or a file the agent reads never sets the line. A parent's line that does not read as

@@ -379,7 +379,8 @@ them, and each tool's header comment is its full reference.
   dispatch's predicted size; the wave ceiling stays the spend limit. bakehouse's stop-line hook reads the agent's
   real spend from its transcript, and from the stop line on it denies the agent's tool calls, except the
   ones that send its report, and tells it to send its findings now. A stop line only in a brief file is not
-  seen by the hook. The agent sees its spend only in the stop-line hook's texts: once per line in force, in
+  seen by the hook, and a team dispatch with a brief and no readable line in its prompt is refused (BK52).
+  The agent sees its spend only in the stop-line hook's texts: once per line in force, in
   the notice at about 80% of its line, and in the denial at the line, so a brief line such as "at about N tokens, hand back" cannot be followed as written: ask instead for
   its record to be written as it goes, so a stop leaves a usable record. The output-file gauge above is for an
   agent dispatched without the line. An agent starts
