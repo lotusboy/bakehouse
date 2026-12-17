@@ -680,7 +680,7 @@ class RoleHook(roles_tests.Fixture):
         self.folder = self.records / "runs" / "2026-01-02-T7-step1-review"
 
     def brief(self, path):
-        return f"Work order T7: x.\nRecord folder: {path}/\nBudget: 1k."
+        return f"Work order T7: x.\nRecord folder: {path}/\nBudget: 1k.\nStop line: 90,000"
 
     def send(self, st, prompt):
         d = {"hook_event_name": "PreToolUse", "tool_name": "Agent", "cwd": str(self.repo),
@@ -896,7 +896,7 @@ class DriverGateStop(roles_tests.Fixture):
         (self.repo / "tests").mkdir()
         (self.repo / "tests" / "test_a.py").write_text("t")
         self.driver = f"runs/{self.folder.name}/{DRIVER}"
-        self.sent = self.send("role:reviewer", f"Review T7.\nRecord folder: {self.folder}/\n")
+        self.sent = self.send("role:reviewer", f"Review T7.\nRecord folder: {self.folder}/\nStop line: 90,000\n")
         self.assertNotIn(self.sent, (None, "DENY"))
 
     def reviewer_stop(self, rows):

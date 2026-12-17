@@ -15,7 +15,7 @@ class FindingsNameAtDispatch(ge.TestRefusalsWriteOneEvent):
         rv = self.work / "runs" / "rv"
         rv.mkdir(parents=True, exist_ok=True)
         return (f"Review W1, the re-check of fix round 1.\nRecord folder: {rv}/\n"
-                f"Write {name} and its paired mutations file into that record folder.\n")
+                f"Write {name} and its paired mutations file into that record folder.\nStop line: 90,000\n")
 
     def test_a_brief_naming_an_undeclared_findings_file_is_refused_with_the_declared_pair(self):
         for wrong, fix in (("findings.fix1.md", "findings-fix1.md"), ("findings.fix.md", "findings.md"),
@@ -41,7 +41,7 @@ class FindingsNameAtDispatch(ge.TestRefusalsWriteOneEvent):
 
     def test_an_engineer_brief_is_not_checked(self):
         p = self.hook(self.pre("role:change:engineer",
-                               f"Work order T7: x\nRecord folder: {self.work / 'runs' / 't7'}/\nSee findings.fix1.md.\n"))
+                               f"Work order T7: x\nRecord folder: {self.work / 'runs' / 't7'}/\nSee findings.fix1.md.\nStop line: 90,000\n"))
         self.assertNotIn("dispatch:findings-name", [e["gate"] for e in self.refusals()])
 
 

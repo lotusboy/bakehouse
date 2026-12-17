@@ -724,7 +724,7 @@ class TestRefusalsWriteOneEvent(SpendScratch):
         verdicts = [self.verdict(self.hook(d)) for d in calls]
         # the reviewer's record folder is decided at its dispatch, which is allowed and writes no event
         artefacts = self.stop(
-            "reviewer", self.sent("role:reviewer", f"Review W1.\nRecord folder: {rv}/\n"), "a"
+            "reviewer", self.sent("role:reviewer", f"Review W1.\nRecord folder: {rv}/\nStop line: 90,000\n"), "a"
         )
         (rv / "review").mkdir(parents=True)
         (rv / "review" / "findings.md").write_text("F1\n")
@@ -855,7 +855,7 @@ class TestRecordsModeStopEvents(Scratch):
         self.rec = self.records / "runs" / "2026-01-02-T7-step1-review"
 
     def engineer(self):
-        return self.sent("role:change:engineer", f"Work order T7: x\nRecord folder: {self.rec}/\n")
+        return self.sent("role:change:engineer", f"Work order T7: x\nRecord folder: {self.rec}/\nStop line: 90,000\n")
 
     def test_records_mode_stop_with_an_unsealed_prediction_writes_stop_seal_to_the_projects_ledger(self):
         sent = self.engineer()
@@ -872,7 +872,7 @@ class TestRecordsModeStopEvents(Scratch):
         self.git("config", "bakehouse.records", str(self.records), repo=lane)
         (lane / ".team").mkdir()
         (lane / ".team" / "binding.json").write_text(json.dumps(self.binding))
-        sent = self.sent("role:change:engineer", f"Work order T7: x\nRecord folder: {self.rec}/\n", cwd=lane)
+        sent = self.sent("role:change:engineer", f"Work order T7: x\nRecord folder: {self.rec}/\nStop line: 90,000\n", cwd=lane)
         self.rec.mkdir(parents=True)
         (self.rec / "moves.prediction.json").write_text(
             json.dumps({"moves": [{"what": "tests:passed", "range": [10, 12]}]}))
@@ -887,13 +887,13 @@ class TestRecordsModeStopEvents(Scratch):
 
     def test_records_mode_stop_with_no_run_record_writes_stop_run_record_to_the_projects_ledger(self):
         rv = self.records / "runs" / "rv"
-        sent = self.sent("role:reviewer", f"Review W1.\nRecord folder: {rv}/\n")
+        sent = self.sent("role:reviewer", f"Review W1.\nRecord folder: {rv}/\nStop line: 90,000\n")
         self.assertEqual(self.verdict(self.hook(self.stop("reviewer", sent, "r"))), "block")
         self.assertEqual([e["gate"] for e in self.refusals()], ["stop:run-record"])
 
     def test_records_mode_stop_with_incomplete_artefacts_writes_stop_record_artefacts_to_the_projects_ledger(self):
         rv = self.records / "runs" / "rv"
-        sent = self.sent("role:reviewer", f"Review W1.\nRecord folder: {rv}/\n")
+        sent = self.sent("role:reviewer", f"Review W1.\nRecord folder: {rv}/\nStop line: 90,000\n")
         (rv / "review").mkdir(parents=True)
         (rv / "review" / "findings.md").write_text("F1\n")
         self.assertEqual(self.verdict(self.hook(self.stop("reviewer", sent, "a"))), "block")

@@ -28,7 +28,7 @@ class BriefCheck(ttr.Fixture):
     # under the runner's home folder, and a full path there is a home path the check rightly reports
     def raw(self, prompt, st="role:change:engineer", cwd=None):
         d = {"hook_event_name": "PreToolUse", "tool_name": "Agent", "cwd": str(cwd or self.repo),
-             "tool_input": {"subagent_type": st, "description": "x", "prompt": prompt}}
+             "tool_input": {"subagent_type": st, "description": "x", "prompt": prompt + "\nStop line: 90,000\n"}}
         p = subprocess.run(["python3", str(self.hook)], input=json.dumps(d), capture_output=True, text=True,
                            env=self.env(), timeout=30)
         self.assertEqual(p.stderr, "")

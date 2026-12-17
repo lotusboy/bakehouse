@@ -90,7 +90,7 @@ class TestPredictionRefusalFromOutsideTheRepo(tsg.TestRecordsModeStopGateList):
 
     def test_a_stop_with_no_prediction_from_a_plain_folder_writes_stop_prediction_to_the_projects_ledger(self):
         rec = self.records / "runs" / "2026-01-02-T7-step1-review"
-        sent = self.sent("role:change:engineer", f"Work order T7: x\nRecord folder: {rec}/\n")
+        sent = self.sent("role:change:engineer", f"Work order T7: x\nRecord folder: {rec}/\nStop line: 90,000\n")
         rec.mkdir(parents=True)
         self.assertEqual(self.verdict(self.hook(self.stop("engineer", sent, "e", cwd=str(self.plain)))), "block")
         self.assertEqual([(e["gate"], e["task"]) for e in self.refusals()], [("stop:prediction", "T7")])

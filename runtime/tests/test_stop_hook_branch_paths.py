@@ -44,7 +44,7 @@ class StopHookBranchPaths(tge.Scratch):
     def review(self, cwd, gate):
         rv = self.records / "runs" / "2026-12-08-T1-step1-review"
         shutil.rmtree(rv, ignore_errors=True)
-        sent = self.sent("role:reviewer", f"Review T1.\nRecord folder: {rv}/\n")
+        sent = self.sent("role:reviewer", f"Review T1.\nRecord folder: {rv}/\nStop line: 90,000\n")
         (rv / "review").mkdir(parents=True)
         (rv / "review" / "findings.md").write_text("F1\n")
         (rv / "review" / "mutations.json").write_text(json.dumps(

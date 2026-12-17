@@ -400,7 +400,7 @@ class TestPredictionRecord(Fixture):
     @property
     def BRIEF(self):
         # a full path: the dispatch refuses a relative line (fix round 2)
-        return f"Work order T7: x.\nRecord folder: {self.repo}/records/2026-01-02-T7-step1-review/.\nBudget: 1k."
+        return f"Work order T7: x.\nRecord folder: {self.repo}/records/2026-01-02-T7-step1-review/.\nBudget: 1k.\nStop line: 90,000"
 
     def dispatch_brief(self, st, prompt=None):
         d = {"hook_event_name": "PreToolUse", "tool_name": "Agent", "cwd": str(self.repo),
@@ -682,7 +682,7 @@ class TestPredictionStop(TestPredictionRecord):
 
     def test_a_refactor_job_with_a_work_order_line_is_not_checked(self):
         brief = "Refactor part X, the follow-up to:\nWork order T6: the earlier change.\n" \
-                "Record folder: records/2026-01-02-T7-step1-review/."
+                "Record folder: records/2026-01-02-T7-step1-review/.\nStop line: 90,000"
         out = self.dispatch_brief("role:refactor:engineer", brief)
         sent = out["hookSpecificOutput"]["updatedInput"]["prompt"] if out else brief
         self.assertNotIn("[bakehouse:prediction-record]", sent)
@@ -1044,7 +1044,7 @@ class TestRecordLineFix1(RecordFixture):
         log = self.machine / "logs" / "prediction-dispatch.jsonl"
         for cwd in (self.ws, self.other, self.repo):
             with self.subTest(cwd=cwd):
-                brief = f"Case {cwd.name}.\nWork order W1: x\nRecord folder: {self.rf}/\n"
+                brief = f"Case {cwd.name}.\nWork order W1: x\nRecord folder: {self.rf}/\nStop line: 90,000\n"
                 n = len(log.read_text().splitlines()) if log.is_file() else 0
                 refactor = self.sent("role:refactor:engineer", brief, cwd)
                 self.assertEqual(len(log.read_text().splitlines()), n + 1)
@@ -1052,12 +1052,12 @@ class TestRecordLineFix1(RecordFixture):
                 # 0.18.11: was the refactor's folder (2026-01-03-T7-x), now one close finds for W1 (reviewName), as
                 # the dispatch now refuses a change engineer's folder close cannot find (owner's yes 1 Dec 17:46)
                 wf = self.rf.parent / "2026-01-03-W1-step1-review"
-                change = self.sent("role:change:engineer", f"Change. Case {cwd.name}.\nWork order W1: x\nRecord folder: {wf}/\n", cwd)
+                change = self.sent("role:change:engineer", f"Change. Case {cwd.name}.\nWork order W1: x\nRecord folder: {wf}/\nStop line: 90,000\n", cwd)
                 self.assertEqual(len(log.read_text().splitlines()), n + 2)
                 self.assertIn("records/2026-01-03-W1-step1-review holds no moves.prediction.json",
                               self.stop_in(change, {wf / "prediction.md": "p"}, cwd=cwd, agent="engineer"))
         line = "Record folder: records/2026-01-02-T7-step1-review/"
-        refactor = self.sent("role:refactor:engineer", f"Work order T7: x\n{line}\n", self.repo)
+        refactor = self.sent("role:refactor:engineer", f"Work order T7: x\n{line}\nStop line: 90,000\n", self.repo)
         self.assertEqual(self.stop_in(refactor, {self.rf / "result.md": "r"}, cwd=self.repo, agent="engineer"), "")
 
     def test_the_line_is_read_in_every_form(self):
@@ -1286,7 +1286,7 @@ class TestDispatchDecision(DecisionFixture):
         d.write_text(json.dumps(dict(json.loads(d.read_text()), gates={"g": "gates.json#gates"})))
         (self.repo / "gates.json").write_text(json.dumps({"gates": [{"id": "corpus"}]}))
         project(self.ws, {"owned": True, "reviews": "records/"})
-        got, sent = self.decide("role:reviewer", f"Review T7.\nRecord folder: {self.rf}/\n", self.ws)
+        got, sent = self.decide("role:reviewer", f"Review T7.\nRecord folder: {self.rf}/\nStop line: 90,000\n", self.ws)
         self.assertEqual(got, "ok")
         rec = {self.rf / "review" / "findings.md": "F1", self.rf / "review" / "mutations.json": [dict(REVIEW_ROW, gate="corpus")],
                self.rf / "contract.md": "c"}
@@ -1334,7 +1334,7 @@ class TestDispatchDecision(DecisionFixture):
         for cwd in (proj, link / "work" / "proj", self.ws):
             with self.subTest(cwd=cwd):
                 n = len(self.logged())
-                got, sent = self.decide("role:reviewer", f"Review T7.\nRecord folder: {line}\n", cwd)
+                got, sent = self.decide("role:reviewer", f"Review T7.\nRecord folder: {line}\nStop line: 90,000\n", cwd)
                 self.assertEqual(got, "ok", sent)
                 recs = [e["record"] for e in self.logged()[n:] if "record" in e]
                 self.assertEqual(len(recs), 1, self.logged()[n:])
@@ -1397,7 +1397,7 @@ class TestDispatchDecision(DecisionFixture):
         self.assertEqual((got, self.logged()[-1]["record"]["folder"]), ("ok", "records/2026-01-03-T7-x"))
 
     def test_the_opt_in_rule_holds_at_dispatch(self):
-        line = "Record folder: w1/\n"
+        line = "Record folder: w1/\nStop line: 90,000\n"
         # a plain-name dispatch outside any binding is not this hook's: no decision, no output
         self.assertEqual(self.decide("reviewer", line, self.other), ("ok", line))
         # a job the stop does not check keeps its line: a refactor job, a role with no run record
@@ -1437,18 +1437,18 @@ class TestB1SpacedPath(DecisionFixture):
         for line, cwd in ((f"Record folder: `{self.rf}/`", self.ws), (f"Record folder: '{self.rf}/'  ", self.repo),
                           (f"- **Record folder:** `{self.rf}/`", self.repo)):
             with self.subTest(line=line):
-                rec, _ = self.folder("role:reviewer", f"Review T7.\n{line}\n", cwd)
+                rec, _ = self.folder("role:reviewer", f"Review T7.\n{line}\nStop line: 90,000\n", cwd)
                 self.assertEqual((rec["kind"], rec["folder"], rec["line"]), ("repo", "records/2026-01-03-T7-x", str(self.rf)))
         # 0.18.11: was {self.rf} (2026-01-03-T7-x), now its sibling close finds for T7 (reviewName), still under the
         # spaced folder, as the dispatch now refuses a change engineer's folder close cannot find (owner's yes 1 Dec 17:46)
         sf = self.rf.parent / "2026-01-03-T7-step1-review"
-        rec, sent = self.folder("role:change:engineer", f"Work order T7: x\nRecord folder: `{sf}/`\n", self.repo)
+        rec, sent = self.folder("role:change:engineer", f"Work order T7: x\nRecord folder: `{sf}/`\nStop line: 90,000\n", self.repo)
         self.assertIn(f"your record folder {sf}/ must hold the prediction", sent)
         got, why = self.decide("role:reviewer", f"Review T7.\nRecord folder: {self.rf}/\n", self.ws)
         self.assertEqual(got, "DENY")
         self.assertIn("a path with a space goes in backticks; notes go on the next line", why)
         # the stop checks the decided folder: T7's complete record passes
-        _, sent = self.decide("role:reviewer", f"Review T7.\nRecord folder: `{self.rf}/`\n", self.ws)
+        _, sent = self.decide("role:reviewer", f"Review T7.\nRecord folder: `{self.rf}/`\nStop line: 90,000\n", self.ws)
         done = {self.rf / "contract.md": "c", self.rf / "review" / "findings.md": "F1",
                 self.rf / "review" / "mutations.json": [REVIEW_ROW]}
         self.assertEqual(self.stop_in(sent, done, cwd=self.repo), "")
@@ -1782,7 +1782,7 @@ class TestOwnAgentWithABakehouseName(Fixture):
     """R0.1 S6 #2 (Option B): a bare agent name is the bakehouse agent only when no user agent and no project
     agent has that name. Otherwise it is the user's own, and the hook leaves it alone."""
 
-    WO = {"subagent_type": "engineer", "description": "x", "prompt": "Work order T7: x."}
+    WO = {"subagent_type": "engineer", "description": "x", "prompt": "Work order T7: x.\nStop line: 90,000"}
 
     def test_without_an_own_agent_the_bare_name_gets_bakehouses_rules(self):
         self.assertEqual(self.dispatch("reviewer")["model"], "opus")
@@ -1871,7 +1871,7 @@ class TestBrokenRoleTable(Fixture):
 
     def test_s6_a_plain_name_dispatch_while_the_personal_table_is_broken_keeps_the_shipped_rules_and_says_so(self):
         self.table.write_text('{"roles": ')
-        out = self.raw("engineer", "Work order T7: x.")
+        out = self.raw("engineer", "Work order T7: x.\nStop line: 90,000")
         ti = out["hookSpecificOutput"]["updatedInput"]
         self.assertEqual(ti["model"], "opus")
         self.assertEqual(ti["prompt"].splitlines()[-1], "[bakehouse:prediction-record]")
@@ -1885,7 +1885,7 @@ class TestBrokenRoleTable(Fixture):
         h = self.raw("role:engineer")["hookSpecificOutput"]
         self.assertEqual(h["permissionDecision"], "deny")
         self.assertIn(".team/binding.json has a `roles` that is not an object", h["permissionDecisionReason"])
-        out = self.raw("engineer", "Work order T7: x.")
+        out = self.raw("engineer", "Work order T7: x.\nStop line: 90,000")
         ti = out["hookSpecificOutput"]["updatedInput"]
         self.assertEqual(ti["model"], "opus")
         self.assertEqual(ti["prompt"].splitlines()[-1], "[bakehouse:prediction-record]")
@@ -2144,7 +2144,7 @@ class TestR03BadReviewsAtDispatch(DecisionFixture):
         for value in self.BAD:
             with self.subTest(value=value):
                 self.bind(value)
-                got, why = self.decide("role:change:engineer", "Work order T7: x\n", self.repo)
+                got, why = self.decide("role:change:engineer", "Work order T7: x\nStop line: 90,000\n", self.repo)
                 self.assertEqual(got, "DENY")
                 self.assertIn(f"the binding {self.bpath} has a bad field `reviews`", why)
 
@@ -2154,7 +2154,7 @@ class TestR03BadReviewsAtDispatch(DecisionFixture):
         got, sent = self.decide("design-author", "Draw it.\n", self.repo)
         self.assertEqual(got, "ok")
         self.assertIn("create records/<date>-x/", sent)
-        got, sent = self.decide("role:change:engineer", "Work order T7: x\n", self.repo)
+        got, sent = self.decide("role:change:engineer", "Work order T7: x\nStop line: 90,000\n", self.repo)
         self.assertEqual(got, "ok")
         self.assertIn("the record folder your brief names under records/ must hold the prediction", sent)
 
@@ -2168,8 +2168,8 @@ class TestR073RunFolderFields(DecisionFixture):
         self.bpath.write_text(json.dumps({"owned": True, "tracker": {"id": "^T[0-9]+$"}, **fields}))
 
     def briefs(self):
-        return (("role:change:engineer", "Work order T7: x\n", self.repo),
-                ("role:reviewer", f"Review T7.\nRecord folder: {self.rf}/\n", self.ws))
+        return (("role:change:engineer", "Work order T7: x\nStop line: 90,000\n", self.repo),
+                ("role:reviewer", f"Review T7.\nRecord folder: {self.rf}/\nStop line: 90,000\n", self.ws))
 
     def test_b7_a_bad_runs_is_refused_at_dispatch_naming_the_field(self):
         for fields in ({"runs": "elsewhere"}, {"runs": "records", "reviews": "records/"}):
@@ -2195,7 +2195,7 @@ class TestR073RunFolderFields(DecisionFixture):
 
     def test_b7_a_full_path_outside_the_repository_is_still_called_outside(self):
         self.bind(reviews=f"{self.ws}/records/")
-        got, why = self.decide("role:change:engineer", "Work order T7: x\n", self.repo)
+        got, why = self.decide("role:change:engineer", "Work order T7: x\nStop line: 90,000\n", self.repo)
         self.assertEqual(got, "DENY")
         self.assertIn("is outside the repository", why)
 

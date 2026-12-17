@@ -48,18 +48,18 @@ class DispatchDoor(test_gate_events.TestRefusalsWriteOneEvent):
         self.assertEqual(self.decision(self.answer("role:change:engineer", "Work order T7: x\n")), "deny",
                          "another work order's door event")
         self.door_event()
-        for prompt in ("Work order T7: x\n", "Work order T7: fix round 1\n"):
+        for prompt in ("Work order T7: x\nStop line: 90,000\n", "Work order T7: fix round 1\nStop line: 90,000\n"):
             self.assertEqual(self.decision(self.answer("role:change:engineer", prompt)), "allow", prompt)
         self.assertEqual(len(self.refusals()), 1)
 
     def test_a_project_that_has_never_run_the_door_is_not_gated(self):
-        out = self.answer("role:change:engineer", "Work order T7: x\n")
+        out = self.answer("role:change:engineer", "Work order T7: x\nStop line: 90,000\n")
         self.assertEqual(self.decision(out), "allow")
         self.assertEqual(self.refusals(), [])
 
     def test_an_architect_and_a_reviewer_pass(self):
         for st in ("role:architect", "role:reviewer"):
-            out = self.answer(st, "Work order T7: x\n")
+            out = self.answer(st, "Work order T7: x\nStop line: 90,000\n")
             self.assertNotEqual(self.decision(out), "deny", (st, out))
         self.assertEqual(self.refusals(), [])
 
@@ -74,12 +74,12 @@ class DispatchDoor(test_gate_events.TestRefusalsWriteOneEvent):
         writer.parent.mkdir(parents=True)
         writer.write_text(json.dumps({"ts": "2026-01-02T12:00:00+00:00", "kind": "door", "task": "T7",
                                       "purpose": "door", "outcome": "fast", "note": "x"}) + "\n")
-        self.assertEqual(self.decision(self.answer("role:change:engineer", "Work order T7: x\n")), "allow")
+        self.assertEqual(self.decision(self.answer("role:change:engineer", "Work order T7: x\nStop line: 90,000\n")), "allow")
 
     def test_an_unreadable_ledger_passes_with_one_message(self):
         self.ledger.parent.mkdir(parents=True, exist_ok=True)
         self.ledger.mkdir()  # a folder where the ledger file should be: it cannot be read
-        out = self.answer("role:change:engineer", "Work order T7: x\n")
+        out = self.answer("role:change:engineer", "Work order T7: x\nStop line: 90,000\n")
         self.assertEqual(self.decision(out), "allow")
         msg = out.get("systemMessage", "")
         self.assertIn("door", msg)
@@ -101,7 +101,7 @@ class DispatchDoor(test_gate_events.TestRefusalsWriteOneEvent):
     def test_a_bad_line_passes_with_a_door_event_and_no_message(self):
         self.door_event()
         self.bad_line()
-        out = self.answer("role:change:engineer", "Work order T7: x\n")
+        out = self.answer("role:change:engineer", "Work order T7: x\nStop line: 90,000\n")
         self.assertEqual(self.decision(out), "allow")
         self.assertNotIn("door", out.get("systemMessage", ""))
 
