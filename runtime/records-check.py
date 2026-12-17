@@ -91,7 +91,9 @@ as above, so a close with a receipt (its own or backfilled) reads what it would 
 close with no sha256 reads as an override, any other close with no sha256 reads hash-mismatch. One exception, in
 every mode: a close event whose receipt is not one close writes (another purpose, or a key missing or of the wrong
 type: receipt_problem) reads not-its-record. receipt_problem cannot tell a hand-written event with close's purpose
-and a well-shaped receipt from close's own: in local mode, rule (a) trusts it as close's (a named limit; BK49).
+and a well-shaped receipt from close's own, so in local mode rule (a) judges it by every check its files still
+allow (BK49): no sha256 is hash-mismatch, the foreign check runs, and each hashed file that still exists is
+hashed again and its pair checked; a gone one is skipped.
 The door, health-signal and driver-signal read receipts in every mode (a named limit). In local mode, a work
 order whose
 latest close carries a receipt (`predict-gate.sh close` writes it; receipt() below) is judged from it, never
@@ -111,6 +113,7 @@ Exit: 0 when the check completed, whatever it flagged; 2 bad input.
 from __future__ import annotations
 
 import argparse
+import base64
 import contextlib
 import copy
 import fnmatch
@@ -123,6 +126,7 @@ import posixpath
 import re
 import subprocess
 import sys
+import zlib
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -827,9 +831,10 @@ def closes(ledger) -> dict:
     return out
 
 
-def gate_fails(pairs, read: Reader) -> list:
+def gate_fails(pairs, read: Reader, gone_ok: bool = False) -> list:
     """Each carried prediction that predict-gate's own check refuses, paired as `predict-gate.sh close`
-    pairs it, every file read at the ref."""
+    pairs it, every file read at the ref. gone_ok: a pair whose prediction, measured or baseline file is gone is
+    skipped, not refused (a local-mode close with a receipt, whose folder may be deleted: BK49)."""
     out = []
     for p, _ in pairs:
         folder, name = posixpath.split(p)
@@ -847,7 +852,8 @@ def gate_fails(pairs, read: Reader) -> list:
         texts.update((k, read.at_ref(files[k])) for k in ("measured", "baseline"))
         absent = [files[k] for k in files if texts[k] is None]
         if absent:
-            out.append(f"{p} (not at the ref: {', '.join(absent)})")
+            if not gone_ok:
+                out.append(f"{p} (not at the ref: {', '.join(absent)})")
             continue
         try:
             with contextlib.redirect_stdout(io.StringIO()):
@@ -880,11 +886,13 @@ def close_state(events, read: Reader, own: list, need: set, last: datetime | Non
     sealed work order is stale by commits and trees, never by times. receipt: records-check read the latest
     close's receipt, which build() does only in local mode (BK47 fix1), so what close judged (the files it needs,
     each pair's check, the sealed baselines) is not judged again; local: runs "local", where a closed folder may be
-    deleted, so nothing is hashed again. The branch for a receipt outside local mode (the owner's ruling B,
+    deleted, so a file the note carries is judged only while it exists (BK49). The branch for a receipt outside local mode (the owner's ruling B,
     d20261216-4cb6ff: the note's sha256 still compared at the ref) is kept, and no caller reaches it now. In every
     mode, a close event whose receipt is not one close writes (another purpose, or a key missing or of the wrong
     type: receipt_problem) is not-its-record; a hand-written event with close's purpose and a well-shaped receipt
-    passes that check, and in local mode this branch then trusts it (a named limit; BK49)."""
+    passes that check, and in local mode this branch judges it by every check its files still allow (BK49): a note
+    with no sha256, not overridden, is hash-mismatch; the foreign check runs on its pairs; each carried file that
+    exists is hashed again and its pair goes through gate_fails; a file that is gone is skipped."""
     at = [i for i, e in enumerate(events or []) if e.get("kind") == CLOSED_KIND]
     if not at:
         return "not-closed", None
@@ -901,13 +909,15 @@ def close_state(events, read: Reader, own: list, need: set, last: datetime | Non
                                   f"from `predict-gate.sh close` (purpose \"{CLOSE_REFUSED}\") of this work order "
                                   "comes after its previous close and before it")
     if receipt:
-        pairs, need = ([] if local else pairs), []
-    elif not pairs and not overridden:
+        need = []
+    if not pairs and not overridden and (local or not receipt):
         return "hash-mismatch", "the latest work-order-closed event carries no sha256"
     foreign = [p for p, _ in pairs if not any(p.startswith(d + "/") and "/" not in p[len(d) + 1:] for d in own)]
     if foreign:
         return "not-its-record", ("the latest work-order-closed event hashes file(s) outside this work order's "
                                   f"record folders: {', '.join(foreign)} (a close hashes only files in its step folders)")
+    if receipt and local:  # BK49: each carried file that still exists is judged; one that is gone is skipped
+        pairs = [(p, h) for p, h in pairs if read.at_ref(p) is not None]
     bad = [p for p, h in pairs if read.sha_at_ref(p) != h]
     if bad:
         return "hash-mismatch", f"the latest work-order-closed event's sha256 does not match {', '.join(bad)}"
@@ -920,7 +930,7 @@ def close_state(events, read: Reader, own: list, need: set, last: datetime | Non
                                   f"close` hashes in this record: {', '.join(missing)}")
     if not overridden and missing:
         return "hash-mismatch", f"the latest work-order-closed event does not carry the sha256 of {', '.join(missing)}"
-    failed = [] if overridden or receipt else gate_fails(pairs, read)
+    failed = [] if overridden or (receipt and not local) else gate_fails(pairs, read, gone_ok=receipt)
     if failed:
         return "not-its-record", ("predict-gate's own check refuses a pair the latest work-order-closed event "
                                   f"carries: {'; '.join(failed)}")
@@ -1208,13 +1218,45 @@ def receipt_problem(ev: dict) -> str | None:
     return shape_problem(ev)
 
 
+def _strs(x, n=None) -> bool:
+    """x is a list of strings (of n of them, when n is given)."""
+    return isinstance(x, list) and all(isinstance(s, str) for s in x) and (n is None or len(x) == n)
+
+
+def _tokens_ok(digest) -> bool:
+    """A driver's tokens as driver-signal's receipt_part keeps them: zlib-compressed UTF-8, in base64."""
+    try:
+        zlib.decompress(base64.b64decode(digest, validate=True)).decode("utf-8")
+    except (ValueError, zlib.error):  # binascii.Error and UnicodeDecodeError are ValueErrors
+        return False
+    return True
+
+
+# BK51: a receipt's inner parts, each as its reader reads it, so a malformed part is refused here (receipt_of then
+# reads no receipt, and each reader reads its folders as for a close with none), never a reader's traceback.
+# findings: health-signal; ground: bakehouse_ground run_folders and serious_findings; drivers: driver-signal
+RECEIPT_PARTS = {
+    "findings": lambda v: isinstance(v, list) and all(_strs(t) for t in v),
+    "ground": lambda v: isinstance(v, dict) and isinstance(v.get("files"), list)
+    and all(_strs(x, 2) for x in v["files"]) and isinstance(v.get("serious"), list)
+    and all(_strs(x, 4) for x in v["serious"]),
+    "drivers": lambda v: isinstance(v, dict) and isinstance(v.get("files"), list) and all(
+        isinstance(f, dict) and isinstance(f.get("path"), str) and isinstance(f.get("name"), str)
+        and isinstance(f.get("lines"), int) and isinstance(f.get("refused"), int) and isinstance(f.get("tokens"), str)
+        and _tokens_ok(f["tokens"]) for f in v["files"])
+    and isinstance(v.get("skipped"), dict) and all(_strs(p) for p in v["skipped"].values()),
+}
+
+
 def shape_problem(ev: dict) -> str | None:
-    """Why an event's receipt lacks a key of RECEIPT_KEYS or has one of another type, or None."""
+    """Why an event's receipt lacks a key of RECEIPT_KEYS or has one of another type, or one of RECEIPT_PARTS whose
+    inner shape is not the one its reader reads (BK51), or None."""
     r = ev.get("receipt")
     if not isinstance(r, dict):
         return f"the latest {ev.get('kind')} event's receipt is not a JSON object"
     bad = [k for k, t in RECEIPT_KEYS.items() if k not in r or not isinstance(r[k], t)
-           or t is list and not all(isinstance(x, dict if k == "flags" else str) for x in r[k])]
+           or t is list and not all(isinstance(x, dict if k == "flags" else str) for x in r[k])
+           or k in RECEIPT_PARTS and not all(isinstance(f, str) and RECEIPT_PARTS[k](v) for f, v in r[k].items())]
     if bad:
         return f"the latest {ev.get('kind')} event's receipt lacks, or has the wrong type of: {', '.join(bad)}"
     return None
@@ -1411,10 +1453,9 @@ def build(binding: dict, ledger: Path | None, repo: Path, a, contracts: dict, pr
     for wo in sorted(commits):
         # a close receipt: the record was judged at close (rules (b) and (c), the kill rate, measuredAt), so its
         # folders are not read again, and may be gone
-        # shortcut: outside local mode records-check never reads a receipt; in local mode rule (a) trusts a
-        # well-shaped receipt on an event with close's purpose (BK49), and the door, health-signal and driver-signal
-        # trust it in every mode; upgrade: local mode re-hashes what still exists (BK49), and the readers trust a
-        # receipt only when close_state passes its close
+        # shortcut: outside local mode records-check never reads a receipt, and the door, health-signal and
+        # driver-signal trust a well-shaped receipt in every mode; upgrade: the readers trust a receipt only when
+        # close_state passes its close
         rcpt = receipt_of(closed.get(wo)) if owned and ctx.local else None
         skipped = owned and skipped_close(closed.get(wo))  # BK39: closed under the release's predictions off
         if rcpt is not None:

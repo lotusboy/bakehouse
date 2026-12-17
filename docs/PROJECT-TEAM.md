@@ -137,11 +137,14 @@ it judges each close from its folders as before (a file the close hashed that is
 makes the close `hash-mismatch`), so a close with a receipt (its own or backfilled) reads
 what it would read with none (an overridden close with no sha256 reads as an override; any other close
 with no sha256 reads `hash-mismatch`), except that a close event whose receipt is not one close writes
-(another purpose, or a missing or wrong-typed key) reads `not-its-record` in every mode.
+(another purpose, a missing or wrong-typed key, or a malformed inner part: BK51) reads `not-its-record` in every mode.
 A hand-written event with close's purpose and a
-well-shaped receipt passes that check: in local mode records-check trusts it as close's (a named limit, BK49).
+well-shaped receipt passes that check. In local mode records-check then judges the close by every check its
+files still allow (BK49): a note with no sha256, not overridden, reads `hash-mismatch`; a hashed file outside
+the work order's folders reads `not-its-record`; each hashed file that still exists is hashed again and its pair
+goes through predict-gate's own check; a file that is gone is skipped, so a deleted folder is no mismatch.
 That the other readers trust a well-shaped receipt in every mode is a
-named limit. In local mode nothing is hashed again, so a deleted folder is no mismatch. The
+named limit. The
 receipt is final: a file written, after the close, into a folder the receipt lists is
 read by no reader, so a re-check after a close goes in its own folder. A folder of the work order the receipt
 does not list (written after the close) is read and judged as before. A folder whose name holds several work
@@ -155,8 +158,11 @@ receipts"). A close that cannot make its receipt still closes, with a note, in
 tree and records mode; in local mode it is refused.
 
 A receipt counts only on close's own event (its purpose, "work order closed behind the predicted-moves
-gate") with every field above of its type; any other receipt makes the close `not-its-record`, and
-`ops-event.sh` writes `OPS_RECEIPT` on no event but `work-order-closed` and `close-receipt` (below). `--deletable` lists a folder
+gate") with every field above of its type, and its `findings`, `ground` and `drivers` parts of the shape their
+readers read (BK51); any other receipt makes the close `not-its-record`, and every reader then reads its folders
+as for a close with none. `ops-event.sh` writes a receipt (`OPS_RECEIPT`, or `OPS_RECEIPT_FILE`, a file holding
+it) on no event but `work-order-closed` and `close-receipt` (below). Close and the backfill send it by a
+temporary file, removed after the write, because Linux caps one environment string at 131,072 bytes (BK50). `--deletable` lists a folder
 only when every work order its name holds is closed with a receipt that lists it, and the register judges
 none of those closes open. In local mode a
 `test-added` disposition's order (the test changed after its findings) is not judged, because a file on
@@ -1568,6 +1574,9 @@ with a higher stop line, and asks the agent to name in its report what is left u
 
 - The line goes in the dispatch prompt itself. A stop line only in a brief file the prompt points to is not
   read, and a team dispatch with a brief and no line the hook reads is refused (`dispatch:stop-line`, BK52).
+  A team dispatch with no line and no brief (its prompt names no brief file, `Work order <id>:` line or
+  `Record folder:` line, so that refusal does not reach it) goes ahead with one note saying it runs with no
+  limit and naming the form `Stop line: 90,000` (BK53).
   A later message from the agent's parent (SendMessage) with a `Stop line:` line of its own replaces it,
   raised or lowered, and the latest one wins (BK4). The hook knows a parent's message by the transcript line's
   type `user`, string content and `origin.kind` `coordinator`, a harness field it does not document; a tool

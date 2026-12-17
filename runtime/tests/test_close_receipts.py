@@ -6,6 +6,7 @@ python3 -m unittest runtime/tests/test_close_receipts.py
 """
 
 import contextlib
+import hashlib
 import importlib.util
 import io
 import json
@@ -13,6 +14,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from types import MappingProxyType, SimpleNamespace
@@ -60,6 +62,35 @@ def reader_module(name):
     return mod
 pg.reader_module = reader_module
 sys.exit(pg.main(sys.argv[3:]))
+"""
+
+
+# predict-gate close, or records-check --backfill-receipts, with a receipt padded past 131,072 bytes and, as on
+# Linux (MAX_ARG_STRLEN), any environment string longer than that refused with E2BIG (BK50)
+LARGE_RECEIPT = """
+import errno, importlib.util, os, subprocess, sys
+from pathlib import Path
+MAX = 131_072
+real_run = subprocess.run
+def run(*a, **k):
+    if any(len(v.encode()) > MAX for v in (k.get("env") or os.environ).values()):
+        raise OSError(errno.E2BIG, os.strerror(errno.E2BIG))
+    return real_run(*a, **k)
+subprocess.run = run
+def load(name, file):
+    spec = importlib.util.spec_from_file_location(name, Path(sys.argv[1]) / file)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+tool = sys.argv[2]
+mod = load("tool", "predict-gate.py" if tool == "close" else "records-check.py")
+pg = mod if tool == "close" else mod.pg
+real_receipt = pg.close_receipt
+def close_receipt(*a, **k):
+    r = real_receipt(*a, **k)
+    return r if r is None else dict(r, findings={**r["findings"], "padding": [["p" * (MAX + 1)]]})
+pg.close_receipt = close_receipt
+sys.exit(mod.main(sys.argv[3:]))
 """
 
 
@@ -225,6 +256,50 @@ class Local(rf.Project):
         shutil.rmtree(self.repo / "runs")  # every run folder gone: the open one's drivers leave, the closed one's stay
         computed, families = self.drivers()
         self.assertEqual((computed["runFolders"], computed["driverFiles"]), (1, 1))
+
+    # BK51: a receipt with a malformed inner part is refused by records-check's shape check, so every reader reads
+    # the folder as for a close with no receipt: a refusal or a fallback read, never a traceback
+    def malformed(self, **part):
+        """W-1 closed with serious findings and a driver; each reader's answer; then the receipt's part made wrong."""
+        self.local_flow()
+        self.write(self.rec(), {"review/findings-fix2.md": SERIOUS, "drivers/measure.py": DRIVER})
+        rc, out = self.gate("close", "W-1")
+        self.assertEqual(rc, 0, out)
+        before = self.door(), self.drivers(), self.health()
+        edit_receipt(self, **part)
+        return before
+
+    def test_records_check_refuses_a_receipt_with_a_malformed_part(self):
+        bad_file = {"path": "x", "name": "x", "lines": 1, "refused": 0}
+        self.malformed()
+        ledger = self.ledger.read_text()
+        for part in ({"ground": {REC: {}}}, {"ground": {REC: {"files": [["review"]], "serious": []}}},
+                     {"drivers": {REC: {"files": [bad_file], "skipped": {}}}},
+                     {"drivers": {REC: {"files": [dict(bad_file, tokens="not base64!")], "skipped": {}}}},
+                     {"drivers": {REC: {"files": [], "skipped": {"unreadable": "x"}}}},
+                     {"findings": {REC: "src/app/main.py"}}, {"findings": {REC: [[1]]}}):
+            with self.subTest(part=part):
+                self.ledger.write_text(ledger)
+                edit_receipt(self, **part)
+                state, why = self.close_of()
+                self.assertEqual(state, "not-its-record")
+                self.assertIn(f"has the wrong type of: {next(iter(part))}", why)
+
+    def test_the_door_reads_the_folder_when_the_ground_part_is_malformed(self):
+        (door, _, _) = self.malformed(ground={REC: {}})
+        after = self.door()  # bakehouse_ground run_folders: KeyError 'files' before BK51
+        self.assertEqual(after["ground"]["paths"][0]["findings"], door["ground"]["paths"][0]["findings"])
+
+    def test_driver_signal_reads_the_folder_when_the_drivers_part_is_malformed(self):
+        (_, (computed, families), _) = self.malformed(
+            drivers={REC: {"files": [{"path": "x", "name": "x", "lines": 1, "refused": 0}], "skipped": {}}})
+        got, fams = self.drivers()  # no "tokens": KeyError before BK51
+        self.assertEqual((got["runFolders"], got["driverFiles"]), (computed["runFolders"], computed["driverFiles"]))
+        self.assertEqual(fams, families)
+
+    def test_health_signal_reads_the_folder_when_the_findings_part_is_malformed(self):
+        (_, _, health) = self.malformed(findings={REC: [[1, 2]]})
+        self.assertEqual(self.health(), health)  # tokens that are not text: TypeError before BK51
 
     def second_round(self):
         """A later sealed round of W-1, in its own record folder REC2, with a review."""
@@ -400,9 +475,115 @@ class Local(rf.Project):
                 w = self.records_check()["workOrders"]["W-1"]
                 self.assertEqual(w["close"], "not-its-record")
                 self.assertEqual(w["folders"], [REC])  # judged from the folder, not from the receipt
-        # the limit: close's whole receipt under close's purpose is close's own shape, so it reads closed
+        # BK49 catches this case: close's whole receipt under close's purpose, with no sha256 in its note
         self.ops_event("work-order-closed", json.dumps(real), "work order closed behind the predicted-moves gate")
+        self.assertEqual(self.records_check()["workOrders"]["W-1"]["close"], "hash-mismatch")
+
+    # BK49: in local mode a close with a receipt is judged by every check its files still allow
+    def hand_close(self, note, receipt=None):
+        """A hand-written work-order-closed event with close's purpose and a well-shaped receipt."""
+        p = subprocess.run([str(RUNTIME / "ops-event.sh"), "work-order-closed", "W-1",
+                            "work order closed behind the predicted-moves gate", "-", "-", "0", "-", "-", "done", note],
+                           capture_output=True, text=True, cwd=self.repo,
+                           env=dict(self.env, OPS_REPO=str(self.repo), OPS_RECEIPT=json.dumps(receipt or MINIMAL)))
+        self.assertEqual(p.returncode, 0, p.stderr)
+
+    def close_of(self):
+        """W-1's close state and the close flag's what, from records-check."""
+        reg = self.records_check()
+        what = [w for f in reg["flags"] if f["workOrder"] == "W-1" and f["rule"] == "close" for w in f["what"]]
+        return reg["workOrders"]["W-1"]["close"], " ".join(what)
+
+    def sha(self, name):
+        return f"runs/{REC}/{name} sha256:{hashlib.sha256(self.rec(name).read_bytes()).hexdigest()}"
+
+    def refused_record(self, measured=rf.PASS_M):
+        """W-1's record, never sealed, so close refuses it."""
+        self.write(self.rec(), {"moves.prediction.json": rf.GOOD_P, "moves.baseline.json": rf.BASE_M})
+        self.commit("W-1: the change", {"src/app/main.py": "v = 2\n"})
+        self.write(self.rec(), {"moves.measured.json": measured})
+        rc, out = self.gate("close", "W-1")
+        self.assertEqual(rc, 1, out)
+
+    def test_a_hand_written_receipt_close_with_no_sha256_is_a_hash_mismatch(self):  # the blind review's probe (F1)
+        self.refused_record()
+        self.assertEqual(self.records_check()["workOrders"]["W-1"]["close"], "not-closed")
+        self.hand_close("closed by hand")
+        self.assertEqual(self.close_of(), ("hash-mismatch", "the latest work-order-closed event carries no sha256"))
+
+    def test_a_receipt_close_hashing_a_file_outside_its_folders_is_not_its_record(self):
+        self.refused_record()
+        self.write(self.repo / "runs" / "elsewhere", {"x.json": {}})
+        digest = hashlib.sha256((self.repo / "runs" / "elsewhere" / "x.json").read_bytes()).hexdigest()
+        self.hand_close(f"runs/elsewhere/x.json sha256:{digest}")
+        state, why = self.close_of()
+        self.assertEqual(state, "not-its-record")
+        self.assertIn("outside this work order's record folders: runs/elsewhere/x.json", why)
+
+    def test_a_carried_file_that_still_exists_is_rehashed(self):
+        self.local_flow()
+        rc, out = self.gate("close", "W-1")
+        self.assertEqual(rc, 0, out)
+        self.rec("moves.measured.json").write_text(json.dumps(rf.FAIL_M))  # changed after close
+        state, why = self.close_of()
+        self.assertEqual(state, "hash-mismatch")
+        self.assertIn(f"does not match runs/{REC}/moves.measured.json", why)
+
+    def test_a_carried_pair_that_still_exists_goes_through_the_gates_check(self):
+        self.refused_record(measured=rf.FAIL_M)
+        self.hand_close("; ".join(self.sha(n) for n in ("moves.prediction.json", "moves.baseline.json",
+                                                         "moves.measured.json")))
+        state, why = self.close_of()
+        self.assertEqual(state, "not-its-record")
+        self.assertIn("predict-gate's own check refuses a pair", why)
+
+    def test_a_carried_file_that_is_gone_is_skipped(self):
+        self.refused_record(measured=rf.FAIL_M)
+        self.hand_close("; ".join(self.sha(n) for n in ("moves.prediction.json", "moves.baseline.json",
+                                                         "moves.measured.json")))
+        self.rec("moves.measured.json").unlink()  # the failing pair can no longer be checked: skipped, not refused
         self.assertEqual(self.records_check()["workOrders"]["W-1"]["close"], "closed")
+
+    def large(self, *argv):
+        return self.run_tool(["python3", "-c", LARGE_RECEIPT, str(RUNTIME), *argv])
+
+    def left_receipt_files(self):
+        return sorted(Path(self.env.get("TMPDIR") or tempfile.gettempdir()).glob("ops-receipt-*"))
+
+    def test_a_receipt_past_the_environment_string_cap_is_recorded(self):  # BK50
+        self.local_flow()
+        before = self.left_receipt_files()
+        rc, out = self.large("close", "close", "W-1")
+        self.assertEqual(rc, 0, out)
+        self.assertNotIn("Argument list too long", out)
+        r = self.closed()[-1]["receipt"]
+        self.assertGreater(len(json.dumps(r).encode()), 131_072)
+        self.assertEqual(r["findings"]["padding"], [["p" * 131_073]])
+        self.assertEqual(r["folders"], [REC])
+        self.assertEqual(self.left_receipt_files(), before)  # the temporary file is removed after the write
+
+    def test_a_backfilled_receipt_past_the_environment_string_cap_is_recorded(self):  # BK50
+        self.local_flow()
+        _, ts = self.close_before_receipts()
+        before = self.left_receipt_files()
+        rc, out = self.large("backfill", "--repo", str(self.repo), "--as-of", "2026-11-10", "--since",
+                             "2026-11-01", "--backfill-receipts", "--write")
+        self.assertEqual(rc, 0, out)
+        ev = [e for e in self.events() if e["kind"] == "close-receipt"][-1]
+        self.assertEqual(ev["close"], ts)
+        self.assertEqual(ev["receipt"]["findings"]["padding"], [["p" * 131_073]])
+        self.assertEqual(self.left_receipt_files(), before)
+
+    def test_a_receipt_by_file_goes_only_on_a_work_order_closed_event(self):  # BK50: as by OPS_RECEIPT
+        f = self.t / "receipt.json"
+        f.write_text("{}")
+        before = self.ledger.read_text() if self.ledger.exists() else ""
+        p = subprocess.run([str(RUNTIME / "ops-event.sh"), "note", "W-1", "x", "-", "-", "0", "-", "-", "done", "x"],
+                           capture_output=True, text=True, cwd=self.repo,
+                           env=dict(self.env, OPS_REPO=str(self.repo), OPS_RECEIPT_FILE=str(f)))
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("a receipt is written only on a work-order-closed or close-receipt event, not on note", p.stderr)
+        self.assertEqual(self.ledger.read_text() if self.ledger.exists() else "", before)
 
     def test_a_receipt_goes_only_on_a_work_order_closed_event(self):
         before = self.ledger.read_text() if self.ledger.exists() else ""
