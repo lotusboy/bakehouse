@@ -1543,7 +1543,7 @@ with a higher stop line, and asks the agent to name in its report what is left u
   through). It comes once per stop line given: one marker per agent, line and count of the parent's messages
   that set a line, in the machine folder (`stop-line-notice/<agent id>-<line>-<count>`), created once and never
   rewritten, so two tool calls at once give one notice, and a raised or lowered line, even back to a value
-  noticed before, gives a new one. A marker that cannot be written gives no notice. The report tools get none. That a dispatched agent receives the text
+  noticed before, gives a new one. A marker that cannot be written gives no notice. At the agent's final stop (not a send-back) its own markers are deleted, and any marker older than 7 days is swept. The report tools get none. That a dispatched agent receives the text
   is read from the harness's PreToolUse schema (Claude Code 2.1.330), not yet seen live.
 
 - The tools that send a report, SubagentHandback and SendMessage, are let through past the stop line
@@ -1591,7 +1591,7 @@ with a higher stop line, and asks the agent to name in its report what is left u
   that finds no file says so in one line, `no start-up file for <id>`, and its row and exit code are as
   before (a `SPEND_TS` backfill does not print it). At a dispatch, when the role has a measured median, or
   the prompt has a line of its own `Predicted tokens: <tokens>`, the note compares the stop line with that
-  median (else 32,600) plus the predicted tokens (else 30,000) and names both figures. With neither, the note
+  median (else the median over every measured agent, else 32,600) plus the predicted tokens (else 30,000) and names both figures. With neither, the note
   is the one above. The PM's prompts carry no `Predicted tokens:` line: an agent reads a figure in its
   prompt as a budget, so the PM states its prediction to the owner instead.
 
