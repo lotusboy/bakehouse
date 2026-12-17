@@ -559,6 +559,13 @@ class Local(rf.Project):
         self.hand_close(f"runs/{REC}/invented.json sha256:" + "0" * 64)
         self.assertEqual(self.close_of()[0], "hash-mismatch")
 
+    def test_a_receipt_step_that_does_not_fit_the_step_form_is_not_its_step(self):  # review F2, probe p2
+        self.refused_record(measured=rf.FAIL_M)
+        self.hand_close("runs/made-up-step/x.json sha256:" + "0" * 64, dict(MINIMAL, steps=["made-up-step"]))
+        state, why = self.close_of()
+        self.assertEqual(state, "not-its-record")
+        self.assertIn("outside this work order's record folders: runs/made-up-step/x.json", why)
+
     def test_a_carried_file_that_is_gone_is_skipped(self):
         self.refused_record(measured=rf.FAIL_M)
         self.hand_close("; ".join(self.sha(n) for n in ("moves.prediction.json", "moves.baseline.json",

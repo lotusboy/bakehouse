@@ -1536,10 +1536,12 @@ def build(binding: dict, ledger: Path | None, repo: Path, a, contracts: dict, pr
                 # judged at close: their checks and the sealed baselines; time and code from here. The files close
                 # hashes and the step folders come from the folders still on disk, found by name, never from the
                 # receipt alone, which a hand-written close chooses (BK49 fix round 1); a folder that is gone is
-                # known only from the receipt
+                # known only from the receipt. A receipt step whose name does not fit the work order's step form is
+                # no step of it (F2); a correctly formed step that is gone cannot be proved here (a named limit)
                 present = sorted(f for f, ids in ctx.folder_ids.items() if wo.casefold() in ids)
                 need, measured_at = close_need(ctx, wo, present)[0], _time(rcpt.get("measuredAt"))
-                steps = steps | {f for f in present if step_name(ctx.form, wo).fullmatch(f)}
+                form = step_name(ctx.form, wo)
+                steps = {f for f in steps if form.fullmatch(f)} | {f for f in present if form.fullmatch(f)}
                 sealed_close = (True, stale_code, rcpt.get("baselines")) if sealed_wo else (False, None)
             else:
                 need, measured_at = close_need(ctx, wo, folders)

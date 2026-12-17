@@ -143,7 +143,11 @@ well-shaped receipt passes that check. In local mode records-check then judges t
 files still allow (BK49): a note with no sha256, not overridden, reads `hash-mismatch`; a hashed file outside
 the work order's folders reads `not-its-record`; each hashed file that still exists is hashed again and its pair
 goes through predict-gate's own check; a file that is gone is skipped, so a deleted folder is no mismatch.
-That the other readers trust a well-shaped receipt in every mode is a
+The files close hashes and the step folders are taken from the work order's folders still on disk, whatever the
+receipt lists, so a note that leaves out a file that still exists reads `hash-mismatch`; a receipt step whose
+name does not fit the work order's step form is no step of it. A local folder is never in git, so a correctly
+named step folder that is gone cannot be proved: that is a named limit, and checking close's own ledger commit
+is the proper fix (BACKLOG 43). That the other readers trust a well-shaped receipt in every mode is a
 named limit. The
 receipt is final: a file written, after the close, into a folder the receipt lists is
 read by no reader, so a re-check after a close goes in its own folder. A folder of the work order the receipt
