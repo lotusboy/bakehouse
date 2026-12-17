@@ -1271,6 +1271,7 @@ SITE_GATES = [
     ("agent-roles.py", "pre_tool_use", "", "dispatch:record-name"),  # 0.18.11 (owner's yes 1 Dec 17:25)
     ("agent-roles.py", "pre_tool_use", "", "dispatch:role-table"),
     ("agent-roles.py", "pre_tool_use", "", "dispatch:role-unresolved"),
+    ("agent-roles.py", "pre_tool_use", "", "dispatch:stop-line"),  # BK52 (owner's yes 17 Dec, d20261217-4da184)
     ("agent-roles.py", "prediction_stop", "", "stop:prediction"),
     ("agent-roles.py", "prediction_stop", "", "stop:seal"),
     (
@@ -1676,7 +1677,8 @@ class TestGateIds(unittest.TestCase):
         # BK8: was 84, now 85 with decision:stamp-not-a-time (owner's yes 6 Dec, d20261206-963ddc)
         # BK23: was 85, now 87 with spend:stamp-not-a-time and predict-gate:seal-off-branch (owner's yes 8 Dec, d20261208-9536b9)
         # BK40: was 87, now 88 with predict-gate:seal-mode-off (owner's yes 15 Dec, d20261215-2598bf)
-        self.assertEqual(len(code), 88)  # 0.17.0: was 75, now 76 with dispatch:door (owner's yes 13:42). 51, plus V12b's new id, V12c's predict-gate:anchor and stop:seal, less decision:questions-ref (R0), plus dispatch:role-table (R0.1 S6), plus R1's 12 (unattended mode, assumed answers, spend:headroom), plus R1 fix1's 4 (unattended-on, unattended-config, assumed-agreed, assumed-blind), plus 0.7.2's assumed-category and categories-config
+        # BK52: was 88, now 89 with dispatch:stop-line (owner's yes 17 Dec, d20261217-4da184)
+        self.assertEqual(len(code), 89)  # 0.17.0: was 75, now 76 with dispatch:door (owner's yes 13:42). 51, plus V12b's new id, V12c's predict-gate:anchor and stop:seal, less decision:questions-ref (R0), plus dispatch:role-table (R0.1 S6), plus R1's 12 (unattended mode, assumed answers, spend:headroom), plus R1 fix1's 4 (unattended-on, unattended-config, assumed-agreed, assumed-blind), plus 0.7.2's assumed-category and categories-config
 
     def test_no_refusal_in_decision_or_spend_is_without_a_gate(self):
         """Every fail() outside resolve_project passes a gate id, so a refusal added without one fails here."""

@@ -909,6 +909,20 @@ def pre_tool_use(d):
         return {"hookSpecificOutput": {"hookEventName": "PreToolUse",
                                        "permissionDecision": "deny",
                                        "permissionDecisionReason": reason}}
+    # BK52: a dispatch the brief check reads (d's own subagent_type, before the role: rewrite above) whose prompt has
+    # no stop line the stop-line hook reads would run with no limit, unseen: refused, an unreadable line too
+    sl = stop_line_module() if brief_dispatch(d) else None
+    if sl and sl.stop_line(before) is None:
+        said = "has a Stop line the stop-line hook cannot read as tokens" if sl.STOP_LABEL.search(before) else (
+            "has no Stop line")
+        reason = (f"bakehouse agent-roles: this team dispatch's prompt {said}, so the agent would run with no limit. "
+                  "Write it in the dispatch prompt on a line of its own, as `Stop line: 90,000` or `Stop line: 90k` "
+                  "(a line only in a brief file is not read), and dispatch again.")
+        log(f"DENY {reason}")
+        refusal_event("dispatch:stop-line", reason, before, cwd)
+        return {"hookSpecificOutput": {"hookEventName": "PreToolUse",
+                                       "permissionDecision": "deny",
+                                       "permissionDecisionReason": reason}}
     if not r and role_entry:
         # an agent no table lists takes only the dispatched role's model
         r = {"model": role_entry.get("model")}
@@ -1707,9 +1721,10 @@ def stop_room_note(d):
 BRIEF_BYTES = 1_000_000  # the most of a named brief file the brief check reads (fix round 1, F8)
 
 
-def brief_note(d):
-    """BK32: one warning line naming what a team brief still holds (the module's header, "the brief check"); else
-    None. It never refuses or changes the dispatch."""
+def brief_dispatch(d):
+    """(the prompt, its `Brief:` match or None) when the brief check reads this dispatch, else None: BK32's test,
+    shared with BK52's stop-line deny in pre_tool_use. d is the hook's input as sent: its subagent_type is the
+    dispatch's original one."""
     if d.get("hook_event_name") != "PreToolUse" or d.get("tool_name") != "Agent":
         return None
     prompt = (d.get("tool_input") or {}).get("prompt")
@@ -1723,6 +1738,16 @@ def brief_note(d):
     # that name, R0.1 S6 #2), from a repo with a binding
     if not (st.startswith("role:") or team_roles.role_of(st, tables(), users_at(cwd))[0]) or not bound(cwd):
         return None
+    return prompt, named
+
+
+def brief_note(d):
+    """BK32: one warning line naming what a team brief still holds (the module's header, "the brief check"); else
+    None. It never refuses or changes the dispatch."""
+    got = brief_dispatch(d)
+    if got is None:
+        return None
+    prompt, named = got
     texts = [("the prompt", prompt)]
     if named:
         path = Path(os.path.expanduser(named.group(1)))
