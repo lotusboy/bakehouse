@@ -1651,8 +1651,9 @@ def keep_start_up(d):
 
 
 def role_start_up(d):
-    """(the dispatch's role, (its median measured start-up, how many agents) or None) from the spend ledger of the
-    dispatch's project (BK5), through spend.py's one median; (None, None) when it cannot be read."""
+    """(the dispatch's role, (its median measured start-up, how many agents) or None, whether that median is the
+    role's own) from the spend ledger of the dispatch's project (BK5), through spend.py's one median; a role with none
+    measured gets the median over every row with a start-up (BK52); (None, None, False) when it cannot be read."""
     try:
         import contextlib
         import io
@@ -1661,25 +1662,26 @@ def role_start_up(d):
         cwd = d.get("cwd") or os.getcwd()
         role = st.split(":")[-1] if st.startswith("role:") else team_roles.role_of(st, tables(), users_at(cwd))[0]
         if not role:
-            return None, None
+            return None, None, False
         project = locator.find(cwd, {k: v for k, v in os.environ.items() if k != "CLAUDE_PROJECT_DIR"})
         if project is None:
-            return role, None
+            return role, None, False
         with contextlib.redirect_stderr(io.StringIO()):  # a line that is not JSON is skipped here, unsaid
             rows = spend.agents(spend.read_events(project))
-        return role, spend.start_up_medians(rows).get(role)
+        own = spend.start_up_medians(rows).get(role)
+        return role, own or spend.start_up_medians(rows, all_kinds=True).get(None), own is not None
     except Exception as e:  # noqa: BLE001 - the note falls back to START_LOAD
         log(f"ERROR start-up median: {e!r}")
-        return None, None
+        return None, None, False
 
 
 def stop_room_note(d):
     """One line telling the user that an agent dispatch's stop line leaves less than STOP_ROOM tokens above an
     agent's start load (0.18.27), read as the stop-line hook reads it (runtime/stop-line.py); else None. It never
     refuses or changes the dispatch. BK5: when the dispatch's role has a measured start-up (its median over the
-    spend ledger's rows), or the prompt has a `Predicted tokens:` line, the line is compared with that start-up (else
-    START_LOAD) plus the predicted tokens (else STOP_ROOM), and the note names both figures. With neither, the note
-    is the one above, word for word."""
+    spend ledger's rows; BK52: else the median over every row with one), or the prompt has a `Predicted tokens:`
+    line, the line is compared with that start-up (else START_LOAD) plus the predicted tokens (else STOP_ROOM), and
+    the note names both figures. With neither, the note is the one above, which names START_LOAD's date (BK52)."""
     if d.get("hook_event_name") != "PreToolUse" or d.get("tool_name") != "Agent":
         return None
     prompt = (d.get("tool_input") or {}).get("prompt")
@@ -1693,17 +1695,19 @@ def stop_room_note(d):
                 "`Stop line: 90k`. The dispatch goes ahead.")
     if line is None:
         return None
-    role, measured = role_start_up(d)
+    role, measured, own = role_start_up(d)
     predicted = sl.stop_line(prompt, sl.PREDICTED)
     if measured is not None or predicted is not None:
         start = measured[0] if measured else START_LOAD
         need = start + (predicted if predicted is not None else STOP_ROOM)
         if line >= need:
             return None
-        start_said = (f"the {role} role's median start-up, {start:,} (measured on {measured[1]} agent"
-                      f"{'s' if measured[1] != 1 else ''})" if measured
-                      else f"an agent's start load, about {START_LOAD:,} (no {role or 'such'} agent's start-up is "
-                           "measured yet)")
+        agents = f"measured on {measured[1]} agent{'s' if measured[1] != 1 else ''}" if measured else None
+        start_said = (f"the {role} role's median start-up, {start:,} ({agents})" if measured and own
+                      else f"the median start-up of every agent in the spend ledger, {start:,} ({agents}; no {role} "
+                           "agent's start-up is measured yet)" if measured
+                      else f"an agent's start load, about {START_LOAD:,}, measured 2026-12-03 (no {role or 'such'} "
+                           "agent's start-up is measured yet)")
         room_said = (f"the brief's predicted tokens, {predicted:,}" if predicted is not None
                      else f"{STOP_ROOM:,} for the agent's own work")
         return (f"bakehouse: the dispatch prompt's stop line, {line:,}, is under {need:,}: {start_said} plus "
@@ -1713,9 +1717,9 @@ def stop_room_note(d):
     room = line - START_LOAD
     left = f"leaves about {room:,} tokens" if room > 0 else "leaves no tokens"
     return (f"bakehouse: the dispatch prompt's stop line, {line:,}, {left} above an agent's start load (about "
-            f"{START_LOAD:,}: its instructions and tools). A line under {START_LOAD + STOP_ROOM:,} leaves less than "
-            f"{STOP_ROOM:,} for the agent's own work, so it may stop before it writes its records. The dispatch "
-            "goes ahead.")
+            f"{START_LOAD:,}: its instructions and tools), measured 2026-12-03. A line under "
+            f"{START_LOAD + STOP_ROOM:,} leaves less than {STOP_ROOM:,} for the agent's own work, so it may stop "
+            "before it writes its records. The dispatch goes ahead.")
 
 
 BRIEF_BYTES = 1_000_000  # the most of a named brief file the brief check reads (fix round 1, F8)

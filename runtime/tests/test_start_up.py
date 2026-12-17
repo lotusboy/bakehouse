@@ -148,12 +148,25 @@ class StartUp(ttr.Fixture):
                 self.assertNotIn("stop line", msg)
 
     def test_a_role_with_no_measured_start_up_falls_back_to_start_load(self):
+        # BK52: was START_LOAD; now the median over every agent's start-up in the ledger (owner's yes 17 Dec,
+        # d20261217-4da184)
         self.seed("reviewer", 30_000)
         msg = self.dispatch("Build it.\nStop line: 50,000\n")
         self.assertIn(
+            "bakehouse: the dispatch prompt's stop line, 50,000, is under 60,000: the median start-up of every agent "
+            "in the spend ledger, 30,000 (measured on 1 agent; no engineer agent's start-up is measured yet) plus "
+            "30,000 for the agent's own work. The agent may stop before it writes its records. The dispatch goes "
+            "ahead.", msg)
+
+    def test_with_an_empty_ledger_the_note_falls_back_to_start_load_and_its_date(self):  # BK52
+        self.records.joinpath("spend").mkdir(parents=True, exist_ok=True)
+        self.records.joinpath("spend", "ledger.jsonl").write_text("")
+        msg = self.dispatch("Build it.\nStop line: 50,000\n")
+        self.assertIn(
             "bakehouse: the dispatch prompt's stop line, 50,000, leaves about 17,400 tokens above an agent's start "
-            "load (about 32,600: its instructions and tools). A line under 62,600 leaves less than 30,000 for the "
-            "agent's own work, so it may stop before it writes its records. The dispatch goes ahead.", msg)
+            "load (about 32,600: its instructions and tools), measured 2026-12-03. A line under 62,600 leaves less "
+            "than 30,000 for the agent's own work, so it may stop before it writes its records. The dispatch goes "
+            "ahead.", msg)
 
 
 if __name__ == "__main__":
