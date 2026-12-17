@@ -147,7 +147,7 @@ class StartUp(ttr.Fixture):
                 msg = self.dispatch(f"Build it.\nPredicted tokens: 60,000\nStop line: {line}\n")
                 self.assertNotIn("stop line", msg)
 
-    def test_a_role_with_no_measured_start_up_falls_back_to_start_load(self):
+    def test_a_role_with_no_measured_start_up_falls_back_to_the_median_over_every_agent(self):
         # BK52: was START_LOAD; now the median over every agent's start-up in the ledger (owner's yes 17 Dec,
         # d20261217-4da184)
         self.seed("reviewer", 30_000)
