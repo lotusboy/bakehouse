@@ -274,6 +274,7 @@ class Local(rf.Project):
         self.malformed()
         ledger = self.ledger.read_text()
         for part in ({"ground": {REC: {}}}, {"ground": {REC: {"files": [["review"]], "serious": []}}},
+                     {"ground": {REC: {"files": [], "serious": [["a", "b", "c"]]}}},  # review F6: 4 strings each
                      {"drivers": {REC: {"files": [bad_file], "skipped": {}}}},
                      {"drivers": {REC: {"files": [dict(bad_file, tokens="not base64!")], "skipped": {}}}},
                      {"drivers": {REC: {"files": [], "skipped": {"unreadable": "x"}}}},
