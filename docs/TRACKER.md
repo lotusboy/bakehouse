@@ -1081,3 +1081,31 @@ PM fix (the owner's yes, d20261217-da7e55, after the engineer's report): the eng
 fix round 1 (the owner's yes, d20261217-d83307): F5 .team/binding.json routes test_stop_line_none_note.py for agent-roles.py (mutant M6 survived without it).
 result gates: suite pass at 67d2f14 (170 files, 2,646 tests, 0 failed, 0 skipped, HOME and TMPDIR new empty folders, 2026-12-17 20:46); unit pass (fix round 1's touched files); home-scan pass (CI's redaction scan, run locally).
 done: BK53 done, 2026-12-17; merged by pull request #36 (d22606e), with BK49, BK50 and BK51; closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
+
+## BK54: the step-back fires from a work order's real round count, and its round is a setting
+
+id: BK54
+need: the re-check and step-back triggers fire from a work order's real number of rounds even when no ask passes --fix-round, and the round at which the step-back fires is a project setting.
+evidence: the first project's PM's change request, 2026-12-17 22:57 (approved by its owner, its ledger d20261217-592a3a): one work order went through 4 rounds in one evening with 0 asks carrying a fixRound and review folders named review/ and review-r2/, so the door's fix_rounds and decision.py both saw round 0 and no trigger fired, while the re-check found a P1 in code the previous round wrote. runtime/decision.py:546 and :563 hard-code the step-back at round 3.
+layer: runtime/bakehouse_door.py fix_rounds and runtime/decision.py's triggers: one round count, read by both.
+gates: unit, suite, home-scan
+expected: (1) one function gives a work order's round count: the highest of its fixRound asks in the decision ledger, its engineer runs that come after a review of it (the spend ledger's agent rows, a new or resumed engineer), and its review folder names (findings-fixN.md, and review-rN/ folders); (2) the door's troubled count and decision.sh ask's triggers read that count, so with no --fix-round given, a work order at round 2 fires re-check and one at the step-back round fires step-back; (3) the decision config gains stepBackRound, default 3, and decision.py's hard-coded 3 reads it; a project's own decision config can set it (the first project will set 2); (4) tests for each source of the count, for the setting, and for a work order whose asks carry --fix-round, which counts as before; (5) docs/PROJECT-TEAM.md and docs/TOOLS.md say so.
+mustNotMove: every released test key; the trigger texts; with stepBackRound 3 and rounds fed by --fix-round, the triggers fire as today; no new gate id. A released test that sees a trigger fire where it did not before is an andon for the owner, not an edit.
+decided: owner, 2026-12-17 23:52 ("Can you start the next batch", on BACKLOG 44 items 1 and 2, the first project's PM's change request).
+serves: every work order with more than one round, in the 2 projects that use bakehouse; the first project's work order that reached 4 rounds unflagged.
+ground: "runtime/bakehouse_door.py" "runtime/decision.py" "runtime/decision-config.json" "runtime/rules.json" "runtime/tests/" "docs/PROJECT-TEAM.md" "docs/TOOLS.md" "docs/TRACKER.md"
+branch: fix/BK54-BK55-rounds-ground (shared with BK55)
+
+## BK55: the door checks a work order's ground against the Python import graph
+
+id: BK55
+need: before a work order's engineer runs, the door names every Python module in the binding's code roots that imports a ground .py file and is not in the ground, and records no route until each one is in the ground or on the work order's `not touched:` line with a reason.
+evidence: the first project's PM's change request, 2026-12-17 23:03 (approved by its owner, its ledger d20261217-b33d10): 5 ground misses on 17 Dec, each an engineer stop and a resend, because the ground named the files that name the changed code and missed the files that use it; a regex for one module's importers found 1 of 3, an ast import scan found 3 of 3. Its interim stdlib script was sent as input.
+layer: runtime/bakehouse_door.py, where the door reads the ground.
+gates: unit, suite, home-scan
+expected: (1) an ast import scan, stdlib only, relative imports resolved, over the binding's code roots, lists for each ground .py file the modules that import it; (2) with --task, an importer neither in the ground nor named on the work order's `not touched:` line (`not touched: "<path>": <why>`) is printed and the door records no route and exits non-zero, so the engineer's dispatch stays refused; (3) a ground folder counts every .py file in it; (4) the output says that non-code consumers (schemas, fixtures) and modules loaded by file path are not checked; (5) tests for each, docs/PROJECT-TEAM.md says so.
+mustNotMove: the door's route and output for a work order whose ground has no importer outside it; every released test key; no new gate id. A released door test that now sees the refusal is an andon for the owner, not an edit.
+decided: owner, 2026-12-17 23:52 ("Can you start the next batch", on BACKLOG 45, the first project's PM's change request).
+serves: every work order whose ground holds a Python module, in the 2 projects that use bakehouse; 5 ground misses in the first project on 17 Dec. bakehouse's own runtime loads its modules by file path, so it is reached little here.
+ground: "runtime/bakehouse_door.py" "runtime/tests/" "docs/PROJECT-TEAM.md" "docs/TRACKER.md"
+branch: fix/BK54-BK55-rounds-ground (shared with BK54)
