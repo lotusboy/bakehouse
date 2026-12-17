@@ -1703,7 +1703,7 @@ def stop_room_note(d):
     spend ledger's rows; BK52: else the median over every row with one), or the prompt has a `Predicted tokens:`
     line, the line is compared with that start-up (else START_LOAD) plus the predicted tokens (else STOP_ROOM), and
     the note names both figures. With neither, the note is the one above, which names START_LOAD's date (BK52).
-    BK53: a team dispatch (team_dispatch) whose prompt has no Stop line, and that the dispatch:stop-line deny lets
+    BK53: a team dispatch (bound_team_dispatch) whose prompt has no Stop line, and that the dispatch:stop-line deny lets
     through, gets a note that it runs with no limit, naming the form `Stop line: 90,000`."""
     if d.get("hook_event_name") != "PreToolUse" or d.get("tool_name") != "Agent":
         return None
@@ -1719,7 +1719,7 @@ def stop_room_note(d):
     if line is None:
         # BK53: a team dispatch whose prompt has no Stop line and names no brief (so the dispatch:stop-line deny lets
         # it through) runs with no limit: said, not silent
-        if team_dispatch(d) is None:
+        if bound_team_dispatch(d) is None:
             return None
         return ("bakehouse: this team dispatch's prompt has no Stop line, so the agent runs with no limit. To set one, "
                 "write it in the dispatch prompt on a line of its own, as `Stop line: 90,000` or `Stop line: 90k`. "
@@ -1754,7 +1754,7 @@ def stop_room_note(d):
 BRIEF_BYTES = 1_000_000  # the most of a named brief file the brief check reads (fix round 1, F8)
 
 
-def team_dispatch(d):
+def bound_team_dispatch(d):
     """The prompt when d is a PreToolUse Agent dispatch of bakehouse's team from a repo with a binding, else None:
     brief_dispatch's test without its brief-marker part (BK53, stop_room_note). d is the hook's input as sent."""
     if d.get("hook_event_name") != "PreToolUse" or d.get("tool_name") != "Agent":
@@ -1772,7 +1772,7 @@ def team_dispatch(d):
 
 def brief_dispatch(d):
     """(the prompt, its `Brief:` match or None) when the brief check reads this dispatch, else None: BK32's test,
-    shared with BK52's stop-line deny in pre_tool_use: a team dispatch (team_dispatch) whose prompt names a brief
+    shared with BK52's stop-line deny in pre_tool_use: a team dispatch (bound_team_dispatch) whose prompt names a brief
     file, a `Work order <id>:` line or a Record folder line. d is the hook's input as sent: its subagent_type is the
     dispatch's original one."""
     prompt = (d.get("tool_input") or {}).get("prompt")
@@ -1781,7 +1781,7 @@ def brief_dispatch(d):
     named = BRIEF_FILE.search(prompt)
     if not (named or WORK_ORDER.search(prompt) or RECORD_LABEL.search(prompt)):
         return None
-    return (prompt, named) if team_dispatch(d) is not None else None
+    return (prompt, named) if bound_team_dispatch(d) is not None else None
 
 
 def brief_note(d):
