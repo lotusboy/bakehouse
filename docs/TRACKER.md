@@ -1017,6 +1017,7 @@ record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-17-BK49-ste
 fix round 1 (the owner's yes, d20261217-d83307): F4 ops_event returns `cannot write the close receipt` for a receipt UTF-8 cannot hold, not a traceback.
 result gates: suite pass at 67d2f14 (170 files, 2,646 tests, 0 failed, 0 skipped, HOME and TMPDIR new empty folders, 2026-12-17 20:46); unit pass (fix round 1's touched files); home-scan pass (CI's redaction scan, run locally).
 fix round 2 (the owner's yes, d20261217-5ed6cd): N1 a receipt file that cannot be written says `cannot write the close receipt`, not `cannot run ops-event.sh`.
+done: BK50 done, 2026-12-17; merged by pull request #36 (d22606e), with BK49, BK51 and BK53; closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
 
 ## BK51: a receipt's inner parts are checked, so a malformed part is refused, not a crash
 
