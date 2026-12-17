@@ -1065,3 +1065,4 @@ branch: fix/BK49-BK53-receipts-stop-notes (shared with BK49, BK50 and BK51)
 route: normal (bakehouse door --task BK53, 2026-12-17 17:10); one engineer builds BK49, BK50, BK51 and BK53, one reviewer reviews them (the owner's go, d20261217-125ed8).
 BASE: c52748e
 record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-17-BK49-step1-review (shared with BK49; its own folder holds a pointer)
+PM fix (the owner's yes, d20261217-da7e55, after the engineer's report): the engineer's new team test shadowed on_pre_tool_use's own team_dispatch, so a clone needing setup let a team dispatch through (9 test_team_roles failures); renamed bound_team_dispatch. The named andon: test_team_roles test_non_string_model_is_ignored, test_m22_prompt_append_added_once and test_m25_model_approved_keeps_the_model now see the note for a prompt with no Stop line; each fixture prompt gains a Stop line and nothing else (mustNotMove excepts these three).
