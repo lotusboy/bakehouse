@@ -1629,6 +1629,27 @@ def let_stop_past_the_line(out, d):
                              f"{out.get('reason', '')}"}
 
 
+MARK_DAYS = 7  # BK52: a stop-line mark older than this is swept (inference: no agent runs for a week)
+
+
+def clear_stop_line_marks(d):
+    """BK52: at an agent's final stop, its stop-line marks (stop-line.py notice_due's stop-line-notice/<agent>-<line>-
+    <count> and spend_closing_commit's stop-line-commit/<agent>, in the machine folder) are deleted, and any mark in
+    either folder older than MARK_DAYS is swept. Never at a send-back: the marks hold its once-only notice and closing
+    commit while it works on."""
+    agent = re.sub(r"[^\w.-]", "_", str(d["agent_id"])) if d.get("agent_id") else None  # stop-line.py's name
+    old = time.time() - MARK_DAYS * 86_400
+    for kind in ("stop-line-notice", "stop-line-commit"):
+        folder = MACHINE / kind
+        if not folder.is_dir():
+            continue
+        for f in folder.iterdir():
+            mine = agent is not None and (f.name == agent if kind == "stop-line-commit"
+                                          else re.fullmatch(re.escape(agent) + r"-\d+-\d+", f.name) is not None)
+            if mine or f.stat().st_mtime < old:
+                f.unlink(missing_ok=True)
+
+
 def keep_start_up(d):
     """BK5: at SubagentStop, the agent's start-up (its tokens at its transcript's first usage record, read by
     stop-line.py) is kept in the machine folder under its agent id, for `spend.sh record` to put on its row. It
@@ -1811,6 +1832,11 @@ def main():
             keep_start_up(d)
         except Exception as e:  # noqa: BLE001 - the start-up is a measure; it never changes the stop
             log(f"ERROR start-up: {e!r}")
+    if d.get("hook_event_name") == "SubagentStop" and not (isinstance(out, dict) and out.get("decision") == "block"):
+        try:  # BK52: a final stop only, after let_stop_past_the_line; a sent-back agent keeps its marks
+            clear_stop_line_marks(d)
+        except Exception as e:  # noqa: BLE001 - housekeeping: it never changes what the hook returns
+            log(f"ERROR stop-line marks: {e!r}")
     try:
         out = with_note(out, stale_note(d))
     except Exception as e:  # the warning never breaks a dispatch
