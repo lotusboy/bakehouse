@@ -269,11 +269,13 @@ def stop_line(text, pattern=STOP):
 def prompt_at(lines):
     """The index in `lines` of the dispatch prompt: the first record of type "user" whose message has content (a
     record with no type, as tests write line 1, counts as "user"); records of any other type before it are skipped,
-    such as the harness's "attachment" records (queued_command) that can open a transcript (BK42). None when there
-    is no such record."""
+    such as the harness's "attachment" records (queued_command) that can open a transcript (BK42). A record with a
+    top-level "isMeta": true or a toolUseResult key is never the prompt (BK52). None when there is no such record."""
     for i, raw in enumerate(lines):
         try:
             r = json.loads(raw)
+            if r.get("isMeta") is True or "toolUseResult" in r:
+                continue
             if r.get("type", "user") == "user" and r["message"]["content"]:
                 return i
         except (ValueError, KeyError, TypeError, AttributeError):

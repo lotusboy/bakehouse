@@ -107,6 +107,21 @@ class Attachments(unittest.TestCase):
         empty = {"type": "user", "message": {"role": "user", "content": ""}}
         self.assertEqual(self.sl.brief(self.lines([empty] + ATTACHED + [prompt()])), PROMPT)
 
+    # BK52: a meta record or a tool result before the prompt is never read as the prompt
+    META = {"type": "user", "isMeta": True, "message": {"role": "user", "content": "Stop line: 5,000"}}
+    RESULT = {"type": "user", "toolUseResult": {"stdout": "x"},
+              "message": {"role": "user", "content": "Stop line: 7,000"}}
+
+    def test_a_user_record_with_is_meta_true_is_not_the_prompt(self):
+        self.assertIsNone(self.sl.prompt_at(self.lines([self.META])))
+
+    def test_a_user_record_with_a_tool_use_result_is_not_the_prompt(self):
+        self.assertIsNone(self.sl.prompt_at(self.lines([dict(self.RESULT, isMeta=False)])))
+
+    def test_the_prompt_after_meta_and_tool_result_records_is_read(self):
+        lines = self.lines([self.META, self.RESULT] + ATTACHED + [prompt(), usage(10)])
+        self.assertEqual((self.sl.prompt_at(lines), self.sl.brief(lines), self.sl.line(lines)), (7, PROMPT, 60_000))
+
     def test_a_prompt_on_line_1_reads_as_today(self):
         lines = self.lines([prompt(), usage(10)] + ATTACHED)
         self.assertEqual((self.sl.brief(lines), self.sl.line(lines)), (PROMPT, 60_000))

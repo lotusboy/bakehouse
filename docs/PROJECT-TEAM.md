@@ -1529,7 +1529,8 @@ record's input, cache creation, cache read and output tokens add up to the figur
 the agent finishes. When the dispatch prompt has a line `Stop line: <tokens>` (`90,000`, `90000` or `90k`,
 then a space or the line's end) and that total is at or past it, the tool call is denied. Other forms
 (`1.5k`, `120.000`, `90 000`, `**Stop line:** 90,000`) are not read as a number, and the agent-roles hook
-says so at the dispatch (0.18.36). The reason gives both figures and tells the agent
+says so at the dispatch (0.18.36), or refuses it when it is a team dispatch with a brief (BK52).
+The reason gives both figures and tells the agent
 to send its findings so far, and to say what is left undone. It also says the agent's parent can continue it
 with a higher stop line, and asks the agent to name in its report what is left undone and what it would do next
 (BK27).
@@ -1542,7 +1543,7 @@ with a higher stop line, and asks the agent to name in its report what is left u
   through). It comes once per stop line given: one marker per agent, line and count of the parent's messages
   that set a line, in the machine folder (`stop-line-notice/<agent id>-<line>-<count>`), created once and never
   rewritten, so two tool calls at once give one notice, and a raised or lowered line, even back to a value
-  noticed before, gives a new one. A marker that cannot be written gives no notice. The report tools get none. That a dispatched agent receives the text
+  noticed before, gives a new one. A marker that cannot be written gives no notice. At an agent's final stop, any marker older than 7 days is swept; an agent's fresh markers stay, so a resumed agent keeps its one notice and one closing commit. The report tools get none. That a dispatched agent receives the text
   is read from the harness's PreToolUse schema (Claude Code 2.1.330), not yet seen live.
 
 - The tools that send a report, SubagentHandback and SendMessage, are let through past the stop line
@@ -1566,7 +1567,8 @@ with a higher stop line, and asks the agent to name in its report what is left u
   (0.18.36).
 
 - The line goes in the dispatch prompt itself. A stop line only in a brief file the prompt points to is not
-  read. A later message from the agent's parent (SendMessage) with a `Stop line:` line of its own replaces it,
+  read, and a team dispatch with a brief and no line the hook reads is refused (`dispatch:stop-line`, BK52).
+  A later message from the agent's parent (SendMessage) with a `Stop line:` line of its own replaces it,
   raised or lowered, and the latest one wins (BK4). The hook knows a parent's message by the transcript line's
   type `user`, string content and `origin.kind` `coordinator`, a harness field it does not document; a tool
   result, a task notification or a file the agent reads never sets the line. A parent's line that does not read as
@@ -1589,7 +1591,7 @@ with a higher stop line, and asks the agent to name in its report what is left u
   that finds no file says so in one line, `no start-up file for <id>`, and its row and exit code are as
   before (a `SPEND_TS` backfill does not print it). At a dispatch, when the role has a measured median, or
   the prompt has a line of its own `Predicted tokens: <tokens>`, the note compares the stop line with that
-  median (else 32,600) plus the predicted tokens (else 30,000) and names both figures. With neither, the note
+  median (else the median over every measured agent, else 32,600) plus the predicted tokens (else 30,000) and names both figures. With neither, the note
   is the one above. The PM's prompts carry no `Predicted tokens:` line: an agent reads a figure in its
   prompt as a budget, so the PM states its prediction to the owner instead.
 
@@ -1962,6 +1964,7 @@ refusals can be counted per tool and per check. The event is ops-event.sh's, wit
 | `dispatch:findings-name` | agent-roles.py (PreToolUse) | a reviewer's brief names a file starting `findings` that no review round declares (record-contracts.json, rounds), such as `findings.fix1.md`; the reason names the declared pair |
 | `dispatch:record-name` | agent-roles.py (PreToolUse) | a change engineer's brief names a `Record folder:` that does not match the binding's reviewName for its `Work order <id>:` (with `{n}` as 1), the only name close finds a record by (predict-gate.py record_name); the reason names the folder close looks for (0.18.11) |
 | `dispatch:door` | agent-roles.py (PreToolUse) | a change engineer's dispatch (`role:change:engineer`, or the change engineer by its plain name) with a `Work order <id>:` line while the project's ops ledger holds no `door` event for that id (commands/change.md step 4.3: `bakehouse door --task <id>` records it), in a project whose ledger holds a door event for any work order (one that has never run the door is not gated). The ledger files are read once, both records formats, with no git (finding the records worktree may use git). A ledger file that cannot be read, or no records found, lets the dispatch pass with one message. A line that is not JSON is skipped: with no door event for the id among the other lines the dispatch is refused, the reason naming that line's file; with one it passes. An architect, a reviewer, a dispatch with no `Work order` line and a later engineer on a work order that has a door event (a fix round) are not gated |
+| `dispatch:stop-line` | agent-roles.py (PreToolUse) | a dispatch the brief check reads (a `role:` dispatch, or an agent a role table lists, from a repo with a binding, whose prompt names a brief file, a `Work order <id>:` line or a `Record folder:` line) whose prompt has no `Stop line:` the stop-line hook reads, or one it cannot read as tokens; the reason names the form `Stop line: 90,000` and says a line only in a brief file is not read (BK52) |
 | `stop:prediction` | agent-roles.py (SubagentStop) | a change job stops with no machine prediction |
 | `stop:seal` | agent-roles.py (SubagentStop) | a change job stops with a moves file whose bytes no seal in its project's ops ledger names (sent back once) |
 | `stop:run-record` | agent-roles.py (SubagentStop) | a role with `run_record` stops without writing its record |

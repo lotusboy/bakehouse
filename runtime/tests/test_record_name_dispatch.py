@@ -16,7 +16,7 @@ GATE = "dispatch:record-name"
 
 class Checks:
     def engineer(self, folder, wo="T7"):
-        return self.hook(self.pre("role:change:engineer", f"Work order {wo}: x\nRecord folder: {folder}/\n"))
+        return self.hook(self.pre("role:change:engineer", f"Work order {wo}: x\nRecord folder: {folder}/\nStop line: 90,000\n"))
 
     def gates(self):
         return [e["gate"] for e in self.refusals()]
@@ -37,7 +37,7 @@ class Checks:
         self.assertNotIn(GATE, self.gates())
 
     def test_a_reviewer_brief_is_not_checked(self):
-        p = self.hook(self.pre("role:reviewer", f"Review T7.\nRecord folder: {self.runs / '2026-11-28-T7-wo2-review'}/\n"))
+        p = self.hook(self.pre("role:reviewer", f"Review T7.\nRecord folder: {self.runs / '2026-11-28-T7-wo2-review'}/\nStop line: 90,000\n"))
         self.assertNotIn(GATE, self.gates())
 
 

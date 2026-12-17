@@ -677,6 +677,7 @@ Serves: [tracker: the item's serves: line]. The FIRST line of your prediction an
 a count of what the change touches or is judged on, in scope against out of scope; the result also
 says what moved in a live output, as a number ("nothing" is said plainly).
 Record folder: [tree mode: {root}/ + binding.reviews + binding.reviewName; records mode: {records}/runs/ + binding.reviewName; filled: a full path, in ~/ form; this line holds the path only, in backticks if it has a space; notes go on the next line]
+Stop line: [PM: tokens, a backstop above the role's start-up plus its work, as `Stop line: 90,000`; a team dispatch whose prompt has a brief and no readable Stop line is refused]
 Record commits: [tree mode: "commit record files with git, by path"; records mode: "commit record files with `bakehouse record commit <the record folder> -m <message>`, the trailers (Prediction-approved, Co-Authored-By) together in the last -m, each on its own line"]
 Gate (predicted moves): every gate in [binding.gates.predictedMoves.gates, resolved: each gate's id,
 command, pass and when]. The gates that prove the need: [work order: gates].
@@ -779,6 +780,7 @@ driver scripts only from a drivers* folder directly inside a run's record folder
 same script written again in run after run. A driver takes its output paths as full paths: a relative one
 resolves against the folder the driver runs in.
 Record folder: [tree mode: {root}/ + binding.reviews + binding.reviewName; records mode: {records}/runs/ + binding.reviewName; filled: a full path, in ~/ form; this line holds the path only, in backticks if it has a space; notes go on the next line]
+Stop line: [PM: tokens, a backstop above the role's start-up plus its work, as `Stop line: 90,000`; a team dispatch whose prompt has a brief and no readable Stop line is refused]
 Write contract.md first, then each pass file as you finish it, then findings.md, into
 that record folder. Round: [PM: "the first review: findings.md and
 mutations.json" | "the re-check of fix round <N>: findings-fix<N>.md and mutations-fix<N>.json,

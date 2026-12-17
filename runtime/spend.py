@@ -208,14 +208,15 @@ def start_up_of(agent):
     return n if isinstance(n, int) and not isinstance(n, bool) and n > 0 else None
 
 
-def start_up_medians(rows):
+def start_up_medians(rows, all_kinds=False):
     """{kind: (the median start-up of its rows that hold one, how many)}: the one median, read by spend.sh report
-    and by the agent-roles hook's stop-line note (BK5)."""
+    and by the agent-roles hook's stop-line note (BK5). With all_kinds, every such row counts under the one key None:
+    the note's fallback for a role with none measured (BK52)."""
     by = defaultdict(list)
     for r in rows:
         n = r.get("startUp")
         if isinstance(n, int) and not isinstance(n, bool) and n > 0:
-            by[str(r.get("kind"))].append(n)
+            by[None if all_kinds else str(r.get("kind"))].append(n)
     return {k: (round(statistics.median(v)), len(v)) for k, v in by.items()}
 
 

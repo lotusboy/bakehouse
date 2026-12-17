@@ -131,7 +131,7 @@ class ChangeJob(run_folders.Project):
                 f"Gate (predicted moves): predicted-moves. Write moves.prediction.json before your first edit.\n"
                 f"Commits: one job each; end each with this trailer: {TRAILER}\n"
                 f"{extra}"
-                f"Report: result line, moves against the prediction, gates, commits. Budget: 10k.")
+                f"Report: result line, moves against the prediction, gates, commits. Budget: 10k.\nStop line: 90,000")
 
     # ---------- step 1: the dispatch ----------
 
