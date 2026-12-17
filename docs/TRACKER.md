@@ -989,6 +989,10 @@ mustNotMove: tree and records mode outcomes; a real local-mode close whose folde
 decided: owner, 2026-12-16 18:48 (d20261216-7f28e8: docs-only round 3 on BK47, the code fix logged as its own work order).
 serves: every project that uses runs mode "local" (today the first project only).
 ground: "runtime/records-check.py" "runtime/tests/" "docs/PROJECT-TEAM.md" "docs/PREDICT-GATE.md" "docs/TRACKER.md"
+branch: fix/BK49-BK53-receipts-stop-notes (shared with BK49, BK50, BK51 and BK53; the owner's batch, d20261217-657628)
+route: normal (bakehouse door --task BK49, 2026-12-17 17:10); one engineer builds BK49, BK50, BK51 and BK53, one reviewer reviews them (the owner's go, d20261217-125ed8).
+BASE: c52748e
+record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-17-BK49-step1-review
 
 ## BK50: close's receipt reaches ops-event.sh by file, not one environment variable
 
@@ -1002,6 +1006,10 @@ mustNotMove: the event's receipt field and its shape; ops-event.sh's refusal of 
 decided: owner, 2026-12-16 18:48 (d20261216-7f28e8).
 serves: every project with large receipts on Linux (none measured today).
 ground: "runtime/predict-gate.py" "runtime/ops-event.sh" "runtime/records-check.py" "runtime/tests/" "docs/TRACKER.md"
+branch: fix/BK49-BK53-receipts-stop-notes (shared with BK49, BK50, BK51 and BK53; the owner's batch, d20261217-657628)
+route: normal (bakehouse door --task BK50, 2026-12-17 17:10); one engineer builds BK49, BK50, BK51 and BK53, one reviewer reviews them (the owner's go, d20261217-125ed8).
+BASE: c52748e
+record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-17-BK49-step1-review (shared with BK49; its own folder holds a pointer)
 
 ## BK51: a receipt's inner parts are checked, so a malformed part is refused, not a crash
 
@@ -1015,6 +1023,10 @@ mustNotMove: every well-formed receipt reads as now; every released test key.
 decided: owner, 2026-12-16 18:48 (d20261216-7f28e8).
 serves: every project that writes receipts (both).
 ground: "runtime/records-check.py" "runtime/bakehouse_ground.py" "runtime/driver-signal.py" "runtime/health-signal.py" "runtime/tests/" "docs/TRACKER.md"
+branch: fix/BK49-BK53-receipts-stop-notes (shared with BK49, BK50, BK51 and BK53; the owner's batch, d20261217-657628)
+route: normal (bakehouse door --task BK51, 2026-12-17 17:10); one engineer builds BK49, BK50, BK51 and BK53, one reviewer reviews them (the owner's go, d20261217-125ed8).
+BASE: c52748e
+record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-17-BK49-step1-review (shared with BK49; its own folder holds a pointer)
 
 ## BK52: stop lines: a team dispatch with no Stop line, the prompt read past meta records, a measured start-load fallback, marks removed
 
@@ -1036,3 +1048,20 @@ fix round 1 (the owner's yes, d20261217-a0a74c, after the first review: P1 1, P2
 result gates: unit pass (the engineer's 103 files, 1,655 tests; fix round 1's touched files); suite pass at 7927983 (169 files, 2,609 tests, 0 failed, HOME and TMPDIR new empty folders, 2026-12-17 12:44); home-scan pass (CI's redaction scan, run locally).
 fix round 2 (the owner's yes, d20261217-00d4f6, after the owner's blind review: LOW 1, NOTE 2): F1 the 4 brief templates in commands/change.md and commands/refactor.md gain a Stop line line (ground adds "commands/change.md" "commands/refactor.md"); N2 the need line says what fix round 1 built; N1 (a role: dispatch with an inline brief and no line runs unseen) logged in the backlog, not built here. Built by the PM.
 done: BK52 done, 2026-12-17; merged by pull request #34 (a04907a); closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
+
+## BK53: a team dispatch with no Stop line and no brief line gets a note, not silence
+
+id: BK53
+need: a team dispatch from a repository with a binding whose prompt has no Stop line the stop-line hook reads, and that the dispatch:stop-line deny does not reach (its prompt names no brief file, Work order line or Record folder line), goes ahead with a one-line note saying it runs with no limit, instead of nothing.
+evidence: the owner's blind review of pull request #34, N1 (2026-12-17 13:12): role:reviewer with the prompt "Review PR 34 on branch fix/x. Read docs/TRACKER.md, BK52." in a bound repo goes ahead and nothing about a stop line is shown, because runtime/agent-roles.py stop_room_note returns None when the prompt has no line (BACKLOG 42).
+layer: runtime/agent-roles.py, the dispatch notes (stop_room_note), beside BK52's deny.
+gates: unit, suite, home-scan
+expected: (1) a PreToolUse Agent dispatch that is the team's (a role: dispatch, or an agent a role table lists, from a repository with a binding), that the dispatch:stop-line deny lets through, and whose prompt has no Stop line, gets one note naming the form `Stop line: 90,000` and saying the dispatch goes ahead with no limit; (2) no note for general-purpose, a fork, an unbound repository, or a prompt with a readable line; (3) tests for each.
+mustNotMove: the dispatch:stop-line deny's scope and reason; the unreadable-line note's text; no new gate id; every released test key. A released test that asserts no output for a team dispatch with no Stop line, and would now see the note, is an andon for the owner, not an edit.
+decided: owner, 2026-12-17 13:13 (d20261217-00d4f6: log N1 to the backlog) and 2026-12-17 17:07 (d20261217-657628: batch it as BK53 with BK49 to BK51).
+serves: every team dispatch with its brief written in the prompt, in the 2 projects that use bakehouse.
+ground: "runtime/agent-roles.py" "runtime/tests/" "docs/PROJECT-TEAM.md" "docs/TRACKER.md"
+branch: fix/BK49-BK53-receipts-stop-notes (shared with BK49, BK50 and BK51)
+route: normal (bakehouse door --task BK53, 2026-12-17 17:10); one engineer builds BK49, BK50, BK51 and BK53, one reviewer reviews them (the owner's go, d20261217-125ed8).
+BASE: c52748e
+record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-17-BK49-step1-review (shared with BK49; its own folder holds a pointer)
