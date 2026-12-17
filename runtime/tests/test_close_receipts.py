@@ -277,7 +277,9 @@ class Local(rf.Project):
                      {"drivers": {REC: {"files": [bad_file], "skipped": {}}}},
                      {"drivers": {REC: {"files": [dict(bad_file, tokens="not base64!")], "skipped": {}}}},
                      {"drivers": {REC: {"files": [], "skipped": {"unreadable": "x"}}}},
-                     {"findings": {REC: "src/app/main.py"}}, {"findings": {REC: [[1]]}}):
+                     {"findings": {REC: "src/app/main.py"}}, {"findings": {REC: [[1]]}},
+                     {"flags": [{}]}, {"flags": [{"rule": "r", "folders": "x"}]},  # KeyError, then a str read as a list
+                     {"kill": {"x": 5}}, {"kill": {"x": {"unit": [1]}}}):  # AttributeError, then an unpack error
             with self.subTest(part=part):
                 self.ledger.write_text(ledger)
                 edit_receipt(self, **part)
@@ -537,6 +539,26 @@ class Local(rf.Project):
         self.assertEqual(state, "not-its-record")
         self.assertIn("predict-gate's own check refuses a pair", why)
 
+    # BK49 fix round 1 (review F1): the files close hashes in a folder still on disk must be carried, whatever the
+    # receipt lists; the reviewer's probes p3 and p1 read closed before it
+    def one_true_sha256(self, receipt=None):
+        self.refused_record(measured=rf.FAIL_M)
+        self.hand_close(self.sha("moves.baseline.json"), receipt)
+        state, why = self.close_of()
+        self.assertEqual(state, "hash-mismatch")
+        self.assertIn(f"does not carry the sha256 of runs/{REC}/moves.measured.json", why)
+
+    def test_a_receipt_close_carrying_one_true_sha256_of_a_present_folder_is_a_hash_mismatch(self):
+        self.one_true_sha256()
+
+    def test_a_receipt_that_lists_the_present_folder_does_not_hide_it(self):  # the architect's point
+        self.one_true_sha256(dict(MINIMAL, folders=[REC], steps=[REC]))
+
+    def test_a_receipt_close_carrying_an_invented_pair_in_a_present_folder_is_a_hash_mismatch(self):
+        self.refused_record(measured=rf.FAIL_M)
+        self.hand_close(f"runs/{REC}/invented.json sha256:" + "0" * 64)
+        self.assertEqual(self.close_of()[0], "hash-mismatch")
+
     def test_a_carried_file_that_is_gone_is_skipped(self):
         self.refused_record(measured=rf.FAIL_M)
         self.hand_close("; ".join(self.sha(n) for n in ("moves.prediction.json", "moves.baseline.json",
@@ -584,6 +606,19 @@ class Local(rf.Project):
         self.assertNotEqual(p.returncode, 0)
         self.assertIn("a receipt is written only on a work-order-closed or close-receipt event, not on note", p.stderr)
         self.assertEqual(self.ledger.read_text() if self.ledger.exists() else "", before)
+
+    def test_a_receipt_utf8_cannot_hold_is_refused_with_its_cause(self):  # BK50 fix round 1 (review F4)
+        before = self.left_receipt_files()
+        code = ("import importlib.util, sys\nfrom pathlib import Path\n"
+                "spec = importlib.util.spec_from_file_location('pg', Path(sys.argv[1]) / 'predict-gate.py')\n"
+                "pg = importlib.util.module_from_spec(spec); spec.loader.exec_module(pg)\n"
+                "print(pg.ops_event(Path(sys.argv[2]), 'work-order-closed', 'W-1', 'x', 0, 'n',\n"
+                "                   receipt={'ground': {'f': 'site \\udce9'}}))\n")
+        p = subprocess.run(["python3", "-c", code, str(RUNTIME), str(self.repo)], capture_output=True, text=True,
+                           env=self.env)
+        self.assertEqual(p.returncode, 0, p.stderr)  # a UnicodeEncodeError traceback before the fix
+        self.assertIn("cannot write the close receipt:", p.stdout)
+        self.assertEqual(self.left_receipt_files(), before)  # the temporary file is still removed
 
     def test_a_receipt_goes_only_on_a_work_order_closed_event(self):
         before = self.ledger.read_text() if self.ledger.exists() else ""

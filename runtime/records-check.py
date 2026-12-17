@@ -892,7 +892,10 @@ def close_state(events, read: Reader, own: list, need: set, last: datetime | Non
     type: receipt_problem) is not-its-record; a hand-written event with close's purpose and a well-shaped receipt
     passes that check, and in local mode this branch judges it by every check its files still allow (BK49): a note
     with no sha256, not overridden, is hash-mismatch; the foreign check runs on its pairs; each carried file that
-    exists is hashed again and its pair goes through gate_fails; a file that is gone is skipped."""
+    exists is hashed again and its pair goes through gate_fails; a file that is gone is skipped; and need, which
+    build() takes from the step folders still on disk, found by name, whatever the receipt lists, must be carried
+    (BK49 fix round 1: a note that leaves out a file close hashes in a folder still there, while that file still
+    exists, is hash-mismatch)."""
     at = [i for i, e in enumerate(events or []) if e.get("kind") == CLOSED_KIND]
     if not at:
         return "not-closed", None
@@ -908,7 +911,7 @@ def close_state(events, read: Reader, own: list, need: set, last: datetime | Non
         return "not-its-record", ("the latest work-order-closed event says OVERRIDDEN, and no gate-refused event "
                                   f"from `predict-gate.sh close` (purpose \"{CLOSE_REFUSED}\") of this work order "
                                   "comes after its previous close and before it")
-    if receipt:
+    if receipt and not local:
         need = []
     if not pairs and not overridden and (local or not receipt):
         return "hash-mismatch", "the latest work-order-closed event carries no sha256"
@@ -918,6 +921,7 @@ def close_state(events, read: Reader, own: list, need: set, last: datetime | Non
                                   f"record folders: {', '.join(foreign)} (a close hashes only files in its step folders)")
     if receipt and local:  # BK49: each carried file that still exists is judged; one that is gone is skipped
         pairs = [(p, h) for p, h in pairs if read.at_ref(p) is not None]
+        need = {p for p in need if read.at_ref(p) is not None}  # fix round 1: a needed file that is gone, too
     bad = [p for p, h in pairs if read.sha_at_ref(p) != h]
     if bad:
         return "hash-mismatch", f"the latest work-order-closed event's sha256 does not match {', '.join(bad)}"
@@ -1234,8 +1238,12 @@ def _tokens_ok(digest) -> bool:
 
 # BK51: a receipt's inner parts, each as its reader reads it, so a malformed part is refused here (receipt_of then
 # reads no receipt, and each reader reads its folders as for a close with none), never a reader's traceback.
-# findings: health-signal; ground: bakehouse_ground run_folders and serious_findings; drivers: driver-signal
+# findings: health-signal; ground: bakehouse_ground run_folders and serious_findings; drivers: driver-signal;
+# kill: records-check build and close's carry, {mutations file: {gate label: [killed, survived]}}
 RECEIPT_PARTS = {
+    "kill": lambda v: isinstance(v, dict) and all(
+        isinstance(g, str) and isinstance(n, list) and len(n) == 2 and all(type(c) is int for c in n)
+        for g, n in v.items()),
     "findings": lambda v: isinstance(v, list) and all(_strs(t) for t in v),
     "ground": lambda v: isinstance(v, dict) and isinstance(v.get("files"), list)
     and all(_strs(x, 2) for x in v["files"]) and isinstance(v.get("serious"), list)
@@ -1248,6 +1256,12 @@ RECEIPT_PARTS = {
 }
 
 
+def _flag_ok(f) -> bool:
+    """A receipt flag as records-check build and close's carry read it: a rule, and folders and what lines or None."""
+    return isinstance(f, dict) and isinstance(f.get("rule"), str) and all(
+        f.get(k) is None or _strs(f[k]) for k in ("folders", "what"))
+
+
 def shape_problem(ev: dict) -> str | None:
     """Why an event's receipt lacks a key of RECEIPT_KEYS or has one of another type, or one of RECEIPT_PARTS whose
     inner shape is not the one its reader reads (BK51), or None."""
@@ -1255,7 +1269,7 @@ def shape_problem(ev: dict) -> str | None:
     if not isinstance(r, dict):
         return f"the latest {ev.get('kind')} event's receipt is not a JSON object"
     bad = [k for k, t in RECEIPT_KEYS.items() if k not in r or not isinstance(r[k], t)
-           or t is list and not all(isinstance(x, dict if k == "flags" else str) for x in r[k])
+           or t is list and not all(_flag_ok(x) if k == "flags" else isinstance(x, str) for x in r[k])
            or k in RECEIPT_PARTS and not all(isinstance(f, str) and RECEIPT_PARTS[k](v) for f, v in r[k].items())]
     if bad:
         return f"the latest {ev.get('kind')} event's receipt lacks, or has the wrong type of: {', '.join(bad)}"
@@ -1519,8 +1533,13 @@ def build(binding: dict, ledger: Path | None, repo: Path, a, contracts: dict, pr
             sealed_wo, sealed_evs, _ = pg.sealed_state(ledger, wo, seal_scan) if owned else (False, [], [])
             stale_code = pg.sealed_stale(repo, ref, sealed_evs, roots, wo, tracker["id"])[1] if sealed_wo else None
             if rcpt is not None:
-                # judged at close: the files it hashed, their checks and the sealed baselines; time and code from here
-                need, measured_at = set(), _time(rcpt.get("measuredAt"))
+                # judged at close: their checks and the sealed baselines; time and code from here. The files close
+                # hashes and the step folders come from the folders still on disk, found by name, never from the
+                # receipt alone, which a hand-written close chooses (BK49 fix round 1); a folder that is gone is
+                # known only from the receipt
+                present = sorted(f for f, ids in ctx.folder_ids.items() if wo.casefold() in ids)
+                need, measured_at = close_need(ctx, wo, present)[0], _time(rcpt.get("measuredAt"))
+                steps = steps | {f for f in present if step_name(ctx.form, wo).fullmatch(f)}
                 sealed_close = (True, stale_code, rcpt.get("baselines")) if sealed_wo else (False, None)
             else:
                 need, measured_at = close_need(ctx, wo, folders)

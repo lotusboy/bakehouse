@@ -482,6 +482,8 @@ def ops_event(repo: Path, kind: str, task: str, purpose: str, count, note: str, 
                            capture_output=True, text=True, env=env)
     except OSError as e:
         return f"cannot run ops-event.sh: {e.strerror}"
+    except ValueError as e:  # a receipt text UTF-8 cannot hold (a lone surrogate): refused with its cause, no traceback
+        return f"cannot write the close receipt: {e}"
     finally:
         if held:
             try:
