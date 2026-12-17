@@ -1,7 +1,7 @@
 """BK52: stop-line.py writes one mark per agent, line and count under the machine folder's stop-line-notice/ and one
-per agent under stop-line-commit/, and nothing deleted them. At SubagentStop the agent-roles hook deletes the stopping
-agent's marks, only at a final stop (a sent-back agent keeps them: they hold its once-only notice and closing commit),
-and sweeps marks in both folders older than 7 days. Standard library only; every test builds a scratch project
+per agent under stop-line-commit/, and nothing deleted them. At an agent's final SubagentStop the agent-roles hook
+sweeps marks in both folders older than 7 days; an agent's fresh marks stay, sent back or stopped (review F2: a parent
+may resume it). Standard library only; every test builds a scratch project
 (test_team_roles' Fixture).
 python3 -m unittest runtime/tests/test_stop_line_marks.py
 """
@@ -31,10 +31,10 @@ class StopLineMarks(ttr.Fixture):
                 os.utime(f, (t, t))
         return made
 
-    def test_a_final_stop_deletes_the_agents_marks(self):
-        mine = self.marks("a1")
+    def test_a_final_stop_keeps_the_agents_fresh_marks(self):
+        mine = self.marks("a1")  # a parent may resume it: its once-only notice and closing commit hold (review F2)
         self.assertEqual(self.stop(cwd=str(self.other), agent_id="a1"), "")  # nothing to check: a final stop
-        self.assertEqual([f for f in mine if f.exists()], [])
+        self.assertEqual([f for f in mine if f.exists()], mine)
 
     def test_a_sent_back_agent_keeps_its_marks(self):
         mine = self.marks("a1")

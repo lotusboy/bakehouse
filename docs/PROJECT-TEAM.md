@@ -1543,7 +1543,7 @@ with a higher stop line, and asks the agent to name in its report what is left u
   through). It comes once per stop line given: one marker per agent, line and count of the parent's messages
   that set a line, in the machine folder (`stop-line-notice/<agent id>-<line>-<count>`), created once and never
   rewritten, so two tool calls at once give one notice, and a raised or lowered line, even back to a value
-  noticed before, gives a new one. A marker that cannot be written gives no notice. At the agent's final stop (not a send-back) its own markers are deleted, and any marker older than 7 days is swept. The report tools get none. That a dispatched agent receives the text
+  noticed before, gives a new one. A marker that cannot be written gives no notice. At an agent's final stop, any marker older than 7 days is swept; an agent's fresh markers stay, so a resumed agent keeps its one notice and one closing commit. The report tools get none. That a dispatched agent receives the text
   is read from the harness's PreToolUse schema (Claude Code 2.1.330), not yet seen live.
 
 - The tools that send a report, SubagentHandback and SendMessage, are let through past the stop line

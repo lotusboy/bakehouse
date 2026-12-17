@@ -1632,22 +1632,22 @@ def let_stop_past_the_line(out, d):
 MARK_DAYS = 7  # BK52: a stop-line mark older than this is swept (inference: no agent runs for a week)
 
 
-def clear_stop_line_marks(d):
-    """BK52: at an agent's final stop, its stop-line marks (stop-line.py notice_due's stop-line-notice/<agent>-<line>-
-    <count> and spend_closing_commit's stop-line-commit/<agent>, in the machine folder) are deleted, and any mark in
-    either folder older than MARK_DAYS is swept. Never at a send-back: the marks hold its once-only notice and closing
-    commit while it works on."""
-    agent = re.sub(r"[^\w.-]", "_", str(d["agent_id"])) if d.get("agent_id") else None  # stop-line.py's name
+def sweep_stop_line_marks():
+    """BK52: any stop-line mark (stop-line.py notice_due's stop-line-notice/<agent>-<line>-<count> and
+    spend_closing_commit's stop-line-commit/<agent>, in the machine folder) older than MARK_DAYS is deleted. An
+    agent's own fresh marks stay, even at its final stop: a parent may resume it, and the marks hold its once-only
+    notice and closing commit (review F2). A mark another process removes first is skipped (review F4)."""
     old = time.time() - MARK_DAYS * 86_400
     for kind in ("stop-line-notice", "stop-line-commit"):
         folder = MACHINE / kind
         if not folder.is_dir():
             continue
         for f in folder.iterdir():
-            mine = agent is not None and (f.name == agent if kind == "stop-line-commit"
-                                          else re.fullmatch(re.escape(agent) + r"-\d+-\d+", f.name) is not None)
-            if mine or f.stat().st_mtime < old:
-                f.unlink(missing_ok=True)
+            try:
+                if f.stat().st_mtime < old:
+                    f.unlink(missing_ok=True)
+            except FileNotFoundError:
+                continue
 
 
 def keep_start_up(d):
@@ -1833,8 +1833,8 @@ def main():
         except Exception as e:  # noqa: BLE001 - the start-up is a measure; it never changes the stop
             log(f"ERROR start-up: {e!r}")
     if d.get("hook_event_name") == "SubagentStop" and not (isinstance(out, dict) and out.get("decision") == "block"):
-        try:  # BK52: a final stop only, after let_stop_past_the_line; a sent-back agent keeps its marks
-            clear_stop_line_marks(d)
+        try:  # BK52: at a final stop only, after let_stop_past_the_line
+            sweep_stop_line_marks()
         except Exception as e:  # noqa: BLE001 - housekeeping: it never changes what the hook returns
             log(f"ERROR stop-line marks: {e!r}")
     try:
