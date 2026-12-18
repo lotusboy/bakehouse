@@ -653,6 +653,24 @@ Resolution checks these levels in order. At each level the key `<job>:<role>` is
    plugin's agent here. The machine folder is outside the plugin, so an update never overwrites it.
 3. The shipped table, `runtime/agent-roles.json`.
 
+The binding level also sets the model and the `prompt_append`, as the owner's table does, so a project can run a
+role on its own model without editing the shipped table. Its entry takes the table form, for example
+`"architect": {"providers": ["bakehouse:architect"], "model": "fable"}`, or names only a model,
+`"architect": {"model": "fable"}`. Each of the two fields is read on its own: when the binding's entry gives it as
+text that is not empty, that text is used, before the owner's table and the shipped table; otherwise the next table's
+value is used. A binding `prompt_append` replaces the table's one; it is not added to it. The binding's entry
+applies only when the agent that runs is one of its own providers, or when the entry names no providers (it has no
+`providers`, or an empty list). A `providers` that is not a list, for example a string, names no agent, so its entry
+sets nothing. An entry whose providers are all not installed sets nothing for the agent that runs instead (the
+owner's ruling, 2026-12-18). The fallback case follows the same rule: a review role that falls to `general-purpose`,
+or an agent no table lists, takes the model of the role's entry in the owner's table, else the shipped table's, and
+the binding entry that applies then sets its own fields over it, one by one. A plain dispatch by agent
+name, in a repository with a binding, takes a binding entry only for an agent the owner's table or the shipped table
+lists, and then only the binding's entry under that same role name, by the same rule. A parent the tables list does
+not change that. The run record and the nested model ceiling still come from the owner's table and the shipped table.
+The binding is a file in the repository, so its `prompt_append` adds text to the prompt of every agent dispatched
+there, in a cloned or another party's repository too.
+
 A review role never falls to the session that did the work: with no match it goes to
 `general-purpose`. `runtime/team_roles.py` is the one implementation of these rules;
 `runtime/agent-roles.py` enforces them as hooks and logs every change to

@@ -749,6 +749,30 @@ def broken_tables(cwd, binding):
     return out
 
 
+def binding_applies(e, picked):
+    """BK56: the owner's ruling (d20261218-a7b267), the one test of it, for the role: path, its fallback and the plain
+    path: a binding roles entry e sets the model and prompt_append only when picked (the caller found the agent that
+    runs among e's own providers) or when e is model-only: it has no "providers" key, or an empty list. Any other
+    "providers" (a string, a number, a list naming no agent that runs) sets nothing."""
+    return isinstance(e, dict) and (picked or e.get("providers", []) == [])
+
+
+def binding_entry(spec, res, binding):
+    """BK56: the binding roles entry whose model and prompt_append a role: dispatch of spec takes, or None. Keys as
+    resolve() reads them, `<job>:<role>` first. An entry applies only when resolve picked its own provider (res is
+    resolve's result), or when it names no providers (a model-only entry): an entry whose providers are all
+    uninstalled sets nothing for the agent that runs instead (the owner's ruling, d20261218-a7b267)."""
+    roles = binding.get("roles") if isinstance(binding, dict) else None
+    if not isinstance(roles, dict):
+        return None
+    job, _, role = spec.rpartition(":")
+    for key in ([f"{job}:{role}", role] if job else [role]):
+        e = roles.get(key)
+        if binding_applies(e, res["where"] == "binding roles" and res["key"] == key):
+            return e
+    return None
+
+
 def pre_tool_use(d):
     # The shipped table is the plugin's own: one that cannot be used is a bug in the plugin. The dispatch passes
     # unchanged, never read as naming no such role (R0.1 B-N2), and the user is told (R0.1 S6 #3).
@@ -765,6 +789,7 @@ def pre_tool_use(d):
     users = users_at(cwd)
     notes = []
     role_entry = None
+    own = None  # BK56: the binding's own entry for this dispatch, which sets its model and prompt_append
     binding = None
 
     mark = False
@@ -807,7 +832,10 @@ def pre_tool_use(d):
         ti["subagent_type"] = st = res["agent"]
         src = "fallback, no level matched" if res["fallback"] else f"{res['where']} key '{res['key']}'"
         notes.append(f"role:{spec} -> {st} ({src})")
-        role_entry = res["entry"]
+        own = binding_entry(spec, res, binding)
+        # the fallback's entry is the personal and shipped tables' (resolve over them, in its order); the binding's
+        # own entry is applied field by field by the overlay below, as on every dispatch (d20261218-df5728)
+        role_entry = team_roles.resolve(spec, lvls[1:], ())["entry"]
         mark = spec in prediction_jobs()
         engineer = st in change_engineers(binding, cwd)
     elif st not in team_roles.BUILT_IN and prediction_jobs():
@@ -926,6 +954,18 @@ def pre_tool_use(d):
     if not r and role_entry:
         # an agent no table lists takes only the dispatched role's model
         r = {"model": role_entry.get("model")}
+    if not (by_role or renamed) and binding and rname:
+        # a plain dispatch of an agent the personal or shipped table lists: only the binding's entry under that same
+        # role key (rname), and only under the ruling; a listed parent or the prediction branch is never enough
+        roles = binding.get("roles")
+        e = roles.get(rname) if isinstance(roles, dict) else None
+        if binding_applies(e, any(team_roles.is_agent(st, p, users) for p in team_roles.providers(e))):
+            own = e
+    # BK56: the binding's own entry sets the model and prompt_append, each field before the personal and shipped
+    # tables' when it is non-empty text (binding_entry says when an entry is the dispatch's own)
+    over = {k: own[k] for k in ("model", "prompt_append") if isinstance((own or {}).get(k), str) and own[k]}
+    if over:
+        r = {**(r or {}), **over}
     if r:
         want = r.get("model")
         if isinstance(want, str) and want and ti.get("model") != want and APPROVED not in (ti.get("description") or ""):
