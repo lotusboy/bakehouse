@@ -407,6 +407,10 @@ class TestBK56BindingSetsTheModel(Fixture):
         out = self.go("role:architect")
         self.assertEqual((out["subagent_type"], out["model"]), ("bakehouse:architect", "fable"))
 
+    def test_fix1_n1_model_only_entry_applies_to_a_plain_dispatch(self):
+        self.binding({"architect": {"model": "fable"}})
+        self.assertEqual(self.go("bakehouse:architect")["model"], "fable")
+
     def test_e3_non_text_model_is_ignored_and_the_next_tables_applies(self):
         for bad in (7, "", ["fable"], None):
             self.binding({"architect": {"providers": self.ARCH, "model": bad}})
