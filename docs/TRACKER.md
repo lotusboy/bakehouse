@@ -1140,3 +1140,4 @@ branch: fix/BK56-binding-role-model
 route: look-around (bakehouse door --task BK56, 2026-12-18 12:39); an architect look, then one engineer, then one reviewer (the owner's go, d20261218-b33c80).
 BASE: 942fb73
 record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-18-BK56-step1-review
+architect look (2026-12-18, records f4768ef): the change belongs in pre_tool_use (runtime/agent-roles.py:898-928), as a per-field overlay of the binding entry's model and prompt_append; tables() stays as it is. The owner's ruling on the open case (d20261218-a7b267): a binding entry's model and prompt_append apply only when the binding entry's own provider was picked, or when the entry names no providers (a model-only entry); a binding entry whose providers are all uninstalled sets nothing for the agent that runs instead. Not covered: a plain dispatch of an agent that only the binding lists (reading the binding there would be a new refusal surface).
