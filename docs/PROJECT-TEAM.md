@@ -2156,6 +2156,22 @@ raise (`raised from <route>: <why>`). A change engineer's dispatch with a `Work 
 while the ops ledger holds no door event for that id (`dispatch:door`, [Gate refusals](#gate-refusals)), once the
 project has run the door for any work order.
 
+**The ground's importers (BK55).** Before it gives a route, the door scans the binding's code roots for Python
+modules that import a ground `.py` file (a ground folder counts every `.py` file in it). The scan is stdlib `ast`:
+`import X` gives X, `from X import a` gives X and X.a, and a relative import is resolved against the file's own
+package. A module's name is its dotted path from the code root that holds it (a package's `__init__.py` is the
+package). It reads the files git tracks and the new ones it does not ignore. Each importer outside the ground is
+printed after the route's lines, `door: imports: <importer> imports <ground file>, and is not in the ground`, then
+one line saying what is not checked: non-code consumers (schemas, fixtures) and modules loaded by file path (and
+how many files did not parse). With `--json` these lines go to stderr. A ground with no importer outside it
+prints as before. With `--task`, an importer is accepted when the work order's item names it on a
+`not touched: "<path>": <why>` line (one or more pairs on a line, and any number of lines, read from the copy the
+`ground:` line is read from; a path with no why is not accepted), and its line ends `: not touched (<why>)`. Any
+other importer is a refusal: the door prints the lines, records no route and exits 2, so the engineer's dispatch
+stays refused (`dispatch:door`) until each importer is in the ground or on the `not touched:` line. Without
+`--task` (paths given) the door prints the importers and changes nothing else. Its limits: no `importlib` or
+attribute use is seen, and a re-export through an `__init__.py` makes the package the importer.
+
 ## How bakehouse's tools are designed
 
 For whoever adds a tool or changes one.
