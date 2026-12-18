@@ -832,8 +832,10 @@ def pre_tool_use(d):
         ti["subagent_type"] = st = res["agent"]
         src = "fallback, no level matched" if res["fallback"] else f"{res['where']} key '{res['key']}'"
         notes.append(f"role:{spec} -> {st} ({src})")
-        role_entry = res["entry"]
         own = binding_entry(spec, res, binding)
+        # the fallback's entry (resolve's first in level order) skips a binding entry the ruling excludes: the
+        # binding's own entry when one applies, else the personal and shipped levels' entry, in resolve's order
+        role_entry = own if own is not None else team_roles.resolve(spec, lvls[1:], ())["entry"]
         mark = spec in prediction_jobs()
         engineer = st in change_engineers(binding, cwd)
     elif st not in team_roles.BUILT_IN and prediction_jobs():

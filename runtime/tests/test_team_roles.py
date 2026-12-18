@@ -452,6 +452,18 @@ class TestBK56BindingSetsTheModel(Fixture):
         self.assertEqual(out["model"], "sonnet")
         self.assertIn('"decision": "block"', self.stop())
 
+    def test_fix1_f1_the_fallback_skips_an_entry_the_ruling_excludes(self):
+        self.uninstall("reviewer")
+        self.binding({"reviewer": {"providers": ["no-such"], "model": "fable", "prompt_append": "BOUND"}})
+        out = self.go("role:reviewer")  # the review fallback takes the shipped reviewer entry's model
+        self.assertEqual((out["subagent_type"], out["model"]), ("general-purpose", "opus"))
+        self.assertNotIn("BOUND", out["prompt"])
+        self.install("other-agent")
+        self.binding({"review:architect": {"providers": ["no-such"], "model": "fable"},
+                      "architect": {"providers": ["other-agent"]}})
+        out = self.go("role:review:architect")  # its own picked entry names no model: none is set
+        self.assertEqual((out["subagent_type"], out.get("model")), ("other-agent", None))
+
     def test_fix1_f4_a_providers_that_is_not_a_list_is_not_model_only(self):
         for bad in ("no-such", "bakehouse:architect", 7, [7], None):
             self.binding({"architect": {"providers": bad, "model": "fable", "prompt_append": "BOUND"}})
