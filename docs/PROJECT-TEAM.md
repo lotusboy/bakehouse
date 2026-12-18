@@ -1776,7 +1776,10 @@ that comes after a review opens a round when no engineer row has followed that r
 reviewer row in the spend ledger, or a `findings*.md` file in its run folders on disk, at the time the file
 was last written. A run is placed by its record time, so an engineer recorded after its reviewer, or a
 findings file edited after the fix engineer, is placed wrong (a known limit). So the resumes of one
-engineer with no review between them are one run, and two engineers
+engineer with no review between them are one run. A round pairs an engineer run with a review of the same
+step (the owner's ruling, 18 Dec): a spend row names no step, so for a work order whose run folders name more
+than one step (`{n}` of the binding's `reviewName`, a refactor) the spend rows count no round, and its rounds
+come from its asks and its folder names; a change job (one step) counts as above. And two engineers
 after one review are one round. On an ask with `--fix-round N` the round is N, or the count from the run
 folders and the spend ledger when that is higher, and the triggers refuse as the table says. On an ask with
 `--task` and no `--fix-round`, the triggers print and are recorded in `triggers`, and they refuse nothing; a
@@ -2162,8 +2165,12 @@ project has run the door for any work order.
 **The ground's importers (BK55).** Before it gives a route, the door scans the binding's code roots for Python
 modules that import a ground `.py` file (a ground folder counts every `.py` file in it). The scan is stdlib `ast`:
 `import X` gives X, `from X import a` gives X and X.a, each with every package above it (`import a.b` runs
-`a/__init__.py`, so it imports `a` too), and a relative import is resolved against the file's own package. A module's name is its dotted path from the code root that holds it (a package's `__init__.py` is the
-package). It reads the files git tracks and the new ones it does not ignore. Each importer outside the ground is
+`a/__init__.py`, so it imports `a` too), and a relative import is resolved against the file's own package. A module's name is its dotted path from the repository root, and from every folder between the root
+and its code root (the owner's ruling, 18 Dec: `runtime/x.py` under the code root `runtime/` is both `runtime.x`
+and `x`; the door errs towards naming too many, as a false refusal is cleared with a `not touched:` line and a
+missed importer is silent); a package's `__init__.py` is the package. An extensionless file in a code root
+whose first line is a Python shebang is scanned as an importer (it has no module name). A warning Python gives
+while parsing a file is not printed. It reads the files git tracks and the new ones it does not ignore. Each importer outside the ground is
 printed after the route's lines, `door: imports: <importer> imports <ground file>, and is not in the ground`, then
 one line saying what is not checked: non-code consumers (schemas, fixtures) and modules loaded by file path (and
 how many files did not parse). With `--task`, a file in the code roots that does not parse is named in that line
@@ -2171,7 +2178,9 @@ even when no importer is found, as it could be one; it is named, not refused, an
 named limit). With `--json` these lines go to stderr. A ground with no importer outside it prints as before (with
 `--task`, when no file fails to parse). With `--task`, an importer is accepted when the work order's item names it on a
 `not touched: "<path>": <why>` line (one or more pairs on a line, and any number of lines, read from the copy the
-`ground:` line is read from; a path with no why is not accepted), and its line ends `: not touched (<why>)`. Any
+`ground:` line is read from; a path with no why is not accepted; an entry that is `.`, empty, absolute or out
+by `..` is printed as not a path inside the repository and covers nothing), and its line ends
+`: not touched (<why>)`. Any
 other importer is a refusal: the door prints the lines, records no route and exits 2, so the engineer's dispatch
 stays refused (`dispatch:door`) until each importer is in the ground or on the `not touched:` line. Without
 `--task` (paths given) the door prints the importers and changes nothing else. Its limits: no `importlib` or
