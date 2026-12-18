@@ -1100,6 +1100,7 @@ BASE: b88d71c
 record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-17-BK54-step1-review
 fix round 1 (the owner's yes, d20261218-1f98a0, after the review: P1 2, P2 6, P3 2): F4 a review-rN folder counts as round N-1, as findings-fixN.md does; F5 a spend --correct row is not an engineer run; F9 tests for the plain-ask and step-back-refusal rules; F3 .team/binding.json routes the two new test files (outside the ground line as written).
 fix round 2 (the owner's rulings, d20261218-a56c22, after a blind re-check: HIGH 2, MEDIUM 1, LOW 2, NOTE 2): expected (1) changes: a round pairs an engineer run with a review of the same step; spend rows name no step, so a work order with more than one step folder counts its rounds from its asks and folder names only, and a one-step change job counts as before. Named limits: a run is placed by its record time, so rows recorded late or out of order can miscount; a findings file's time is reset by a checkout or a sync. A project whose reviewName has no {n} is never multi-step.
+done: BK54 done, 2026-12-18; merged by pull request #38 (5a861f0), with BK55; closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
 
 ## BK55: the door checks a work order's ground against the Python import graph
 
