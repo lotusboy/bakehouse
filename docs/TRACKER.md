@@ -1135,5 +1135,5 @@ expected: (1) a dispatch whose agent a binding's roles entry lists takes that en
 mustNotMove: every released test key; the shipped and personal tables' behaviour where the binding has no entry for the role; the dispatch:role-table refusal for a binding whose roles cannot be used; no new gate id. A released test that sees a different model is an andon for the owner, not an edit.
 decided: owner, 2026-12-18 12:37 ("yes, start BACKLOG 46").
 serves: every project that wants a role on its own model; the first project's architect role today.
-ground: "runtime/agent-roles.py" "runtime/team_roles.py" "runtime/tests/" "docs/PROJECT-TEAM.md" "docs/TRACKER.md"
+ground: "runtime/agent-roles.py" "runtime/tests/" "docs/PROJECT-TEAM.md" "docs/TRACKER.md"
 branch: fix/BK56-binding-role-model
