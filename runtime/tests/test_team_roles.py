@@ -503,6 +503,11 @@ class TestBK56BindingSetsTheModel(Fixture):
         out = self.go("role:review:architect")
         self.assertEqual((out["subagent_type"], out["model"]), ("bakehouse:architect", "opus"))
 
+    def test_fix1_f5_two_model_only_entries_the_job_qualified_key_wins(self):
+        self.binding({"review:architect": {"model": "sonnet"}, "architect": {"model": "fable"}})
+        out = self.go("role:review:architect")
+        self.assertEqual((out["subagent_type"], out["model"]), ("bakehouse:architect", "sonnet"))
+
 
 class TestPredictionRecord(Fixture):
     """A role:change:engineer may not stop until its record folder holds a prediction that parses."""
