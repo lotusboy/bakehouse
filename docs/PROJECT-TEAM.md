@@ -659,11 +659,15 @@ role on its own model without editing the shipped table. Its entry takes the tab
 `"architect": {"model": "fable"}`. Each of the two fields is read on its own: when the binding's entry gives it as
 text that is not empty, that text is used, before the owner's table and the shipped table; otherwise the next table's
 value is used. A binding `prompt_append` replaces the table's one; it is not added to it. The binding's entry
-applies only when the agent that runs is one of its own providers, or when the entry names no providers. An entry
-whose providers are all not installed sets nothing for the agent that runs instead (the owner's ruling,
-2026-12-18). A plain dispatch by agent name takes the binding entry that lists that agent, in a repository with a
-binding, for an agent the owner's table or the shipped table lists. The run record and the nested model ceiling
-still come from the owner's table and the shipped table.
+applies only when the agent that runs is one of its own providers, or when the entry names no providers (it has no
+`providers`, or an empty list). A `providers` that is not a list, for example a string, names no agent, so its entry
+sets nothing. An entry whose providers are all not installed sets nothing for the agent that runs instead (the
+owner's ruling, 2026-12-18). The fallback case follows the same rule: a review role that falls to `general-purpose`,
+or an agent no table lists, takes the model of the role's first entry that applies, and skips the excluded one; with
+no binding entry that applies, that is the owner's table's entry, else the shipped table's. A plain dispatch by agent
+name, in a repository with a binding, takes a binding entry only for an agent the owner's table or the shipped table
+lists, and then only the binding's entry under that same role name, by the same rule. A parent the tables list does
+not change that. The run record and the nested model ceiling still come from the owner's table and the shipped table.
 
 A review role never falls to the session that did the work: with no match it goes to
 `general-purpose`. `runtime/team_roles.py` is the one implementation of these rules;
