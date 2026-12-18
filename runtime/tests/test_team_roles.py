@@ -497,6 +497,12 @@ class TestBK56BindingSetsTheModel(Fixture):
         self.binding({"architect": {"providers": [], "model": "fable"}})
         self.assertEqual(self.go("role:architect")["model"], "fable")
 
+    def test_fix1_f5_an_uninstalled_job_entry_above_the_picked_bare_entry_sets_nothing(self):
+        self.binding({"review:architect": {"providers": ["no-such"], "model": "fable"},
+                      "architect": {"providers": self.ARCH}})
+        out = self.go("role:review:architect")
+        self.assertEqual((out["subagent_type"], out["model"]), ("bakehouse:architect", "opus"))
+
 
 class TestPredictionRecord(Fixture):
     """A role:change:engineer may not stop until its record folder holds a prediction that parses."""
