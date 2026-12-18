@@ -1137,3 +1137,6 @@ decided: owner, 2026-12-18 12:37 ("yes, start BACKLOG 46").
 serves: every project that wants a role on its own model; the first project's architect role today.
 ground: "runtime/agent-roles.py" "runtime/tests/" "docs/PROJECT-TEAM.md" "docs/TRACKER.md"
 branch: fix/BK56-binding-role-model
+route: look-around (bakehouse door --task BK56, 2026-12-18 12:39); an architect look, then one engineer, then one reviewer (the owner's go, d20261218-b33c80).
+BASE: 942fb73
+record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-18-BK56-step1-review
