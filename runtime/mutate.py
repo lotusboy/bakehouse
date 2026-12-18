@@ -107,6 +107,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
 import uuid
 from pathlib import Path
 
@@ -653,6 +654,27 @@ def run_limits(todo):
     return limit
 
 
+def slow_warning(took, todo):
+    """BK57: the warning printed after the controls pass when the runs still to come (each probe and each mutant
+    costs its route's control time, took: {control argv: seconds}) would pass TIMEOUT, an agent's tool call; None when
+    they stay within it. The run goes on either way."""
+    cost = {}
+    for _, argv_ in dict.fromkeys((m["file"], tuple(m["argv"])) for m in todo):
+        cost[argv_] = cost.get(argv_, 0) + took[argv_]
+    for m in todo:
+        cost[tuple(m["argv"])] = cost.get(tuple(m["argv"]), 0) + took[tuple(m["argv"])]
+    est = sum(cost.values())
+    if est <= TIMEOUT:
+        return None
+    route = max(cost, key=cost.get)
+    probes = len(dict.fromkeys((m["file"], tuple(m["argv"])) for m in todo))
+    return (f"mutate: warning: the runs still to come ({probes} probe(s) and {len(todo)} mutant(s)) take about "
+            f"{est:.0f} s at the controls' measured times, past the {TIMEOUT} s an agent's tool call allows. The "
+            f"route: {' '.join(route)} (its control took {took[route]:.1f} s). Fixes: run mutate.sh in the "
+            "background; or set the route's entry `command` (for example a parallel runner) and its `timeout` in "
+            "the binding's mutation.tests. The run goes on.")
+
+
 def batch(a) -> int:
     p = plan(a)
     if p["work"] is not None:
@@ -698,19 +720,27 @@ def batch(a) -> int:
         # a run's limit: its mutant's entry timeout, else the block's; a control or probe shared by entries gets the
         # longest of theirs
         limit = run_limits(p["todo"])
+        took = {}  # BK57: each control's time, on a monotonic clock
         for i, argv_ in enumerate(dict.fromkeys(tuple(m["argv"]) for m in p["todo"])):
             d = copy(tar, work, f"control-{i}", snaps)
+            t0 = time.monotonic()
             code, tail = run(list(argv_), d, p["env"], limit[argv_])
+            took[argv_] = time.monotonic() - t0
             remove(d)
             if code != 0:
                 print(
-                    f"mutate: refused: the control (unmutated {p['sha'][:12]}) fails: {' '.join(argv_)}: {tail} "
+                    f"mutate: refused: the control (unmutated {p['sha'][:12]}) "
+                    + ("timed out" if code is None else f"fails (exit {code})")
+                    + f": {' '.join(argv_)}: {tail} "
                     "(the copy is a `git archive` of the commit, with no .git and no uncommitted files, so a test "
                     "that needs either fails here)",
                     file=sys.stderr,
                 )
                 return 2
             print(f"control ok: {' '.join(argv_)}")
+        warn = slow_warning(took, p["todo"])
+        if warn:
+            print(warn, file=sys.stderr)
         # per file: the load check when `loads` names it (an extra check: it shows where the `loads` command
         # finds the file, not where the tests' own runner does), then always the probe
         loads = p["loads"]
