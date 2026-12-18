@@ -547,9 +547,9 @@ def check_grounding(a, cfg):
     # the asks' own rounds are left out of it (they are below it, or the ask is refused), so a round fed by
     # --fix-round alone fires as before; with none, the count is the whole one and the triggers refuse nothing
     if a.task:
-        spent, runs = spend_rows(project), run_folders_of(project)
-        n = max(a.fix_round, rounds(runs, [], spent).get(a.task.lower(), 0)) if a.fix_round is not None else \
-            rounds(runs, events, spent).get(a.task.lower(), 0)
+        spent, (runs, multi) = spend_rows(project), run_folders_of(project)
+        n = max(a.fix_round, rounds(runs, [], spent, multi).get(a.task.lower(), 0)) if a.fix_round is not None \
+            else rounds(runs, events, spent, multi).get(a.task.lower(), 0)
         step = step_back_round(project)
     if a.recheck:
         if not a.task or a.fix_round is not None:
@@ -741,7 +741,7 @@ def when(ts):
     return t if t.tzinfo else t.astimezone()
 
 
-def rounds(runs, events, spent=()) -> dict:
+def rounds(runs, events, spent=(), multistep=()) -> dict:
     """{work order (lower case): its round count} (BK54): the one count the door's trouble rules and decision.sh ask's
     triggers read. The highest of
       - its asks' fixRound (events: decision ledger rows);
@@ -753,6 +753,10 @@ def rounds(runs, events, spent=()) -> dict:
         reviewer row, or a findings*.md file in its run folders on disk (at the time the file was last written). So
         the resumes of one engineer with no review between them are one run (same-hour resumes included), and two
         engineers after one review are one round. At the same second the engineer row comes first.
+    A round pairs an engineer run with a review of the same step (the owner's ruling, d20261218-a56c22). A spend row
+    names no step, so for a work order in multistep (multi_step: run folders of more than one step, a refactor) the
+    spend rows count nothing, and its rounds come from its asks and its folder names; a change job (one step) counts
+    as before.
     A row, folder or name that does not read counts nothing: a row that is not an object, a ts that is not a time, a
     task that is not text, a round that is not a whole number above 0."""
     out = {}
@@ -790,7 +794,8 @@ def rounds(runs, events, spent=()) -> dict:
             line.setdefault(wo.lower(), []).extend(reviews)
     for r in spent:
         if not (isinstance(r, dict) and r.get("event") == "agent" and r.get("kind") in ("engineer", "reviewer")
-                and isinstance(r.get("task"), str) and r["task"]) or r.get("corrects"):
+                and isinstance(r.get("task"), str) and r["task"]) or r.get("corrects") \
+                or r["task"].lower() in multistep:  # fix2 H2: step n's engineer is no fix of step n-1's review
             continue  # a --correct row fixes a figure, so it is no run (as looks() reads it, 0.18.42)
         # shortcut: a run is placed by its record time, so an engineer recorded after its reviewer, or a findings file
         # edited after the fix engineer, places it wrong; upgrade if the spend ledger gains a run's start time
@@ -808,18 +813,41 @@ def rounds(runs, events, spent=()) -> dict:
     return out
 
 
+def multi_step(runs, binding) -> set:
+    """The work orders (lower case) whose run folders name more than one step: the step number {n} of the binding's
+    reviewName (default {date}-{id}-step{n}-review, as records-check reads it) in each folder's name (rounds'
+    multistep, BK54 fix2). A reviewName that is not text, or names no {n}, gives none."""
+    import bakehouse_ground as ground  # lazy, as run_folders_of
+    form = (binding.get("reviewName") if isinstance(binding, dict) else None) or "{date}-{id}-step{n}-review"
+    if not isinstance(form, str) or "{n}" not in form:
+        return set()
+    steps = {}
+    for wo, _, folder, _, _ in runs:
+        if not isinstance(wo, str) or not isinstance(folder, str):
+            continue
+        try:
+            m = ground.records_check.step_name(form, wo, n="([0-9]+)").fullmatch(os.path.basename(folder))
+        except re.error:
+            continue
+        if m:
+            steps.setdefault(wo.lower(), set()).add(int(m.group(1)))
+    return {wo for wo, s in steps.items() if len(s) > 1}
+
+
 def run_folders_of(project):
-    """The project's run folders as bakehouse_ground reads them (rounds' runs), or [] when they cannot be read (a
-    binding that does not read, no tracker id, git failing): the round count then reads the other sources."""
+    """(the project's run folders as bakehouse_ground reads them (rounds' runs), multi_step of them), or ([], set())
+    when they cannot be read (a binding that does not read, no tracker id, git failing): the round count then reads
+    the other sources."""
     import subprocess
     import bakehouse_ground as ground  # lazy: only an ask on a work order reads run folders
     try:
         binding = json.loads(project.binding.read_text(encoding="utf-8"))
         rx = ground.records_check.id_search(binding["tracker"]["id"])
-        return ground.run_folders(project, binding, rx, ground.kept_runs(project, binding, rx))[0]
+        runs = ground.run_folders(project, binding, rx, ground.kept_runs(project, binding, rx))[0]
+        return runs, multi_step(runs, binding)
     except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.CalledProcessError,
             ground.records_check.BadInput):
-        return []
+        return [], set()
 
 
 def spend_rows(project):

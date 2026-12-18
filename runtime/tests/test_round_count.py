@@ -83,6 +83,24 @@ class Rounds(unittest.TestCase):
                  row("engineer", "T7", "2026-12-17T16:05:00+00:00", "e9")]  # a second engineer, same round
         self.assertEqual(decision.rounds([], [], spent), {"t7": 1})
 
+    def test_a_refactor_s_steps_are_no_rounds(self):  # fix2 H2: E,R,E,R,E,R,E over 4 steps counts 0
+        runs = [("T7", date(2026, 12, 17), f"runs/2026-12-17-T7-step{n}-review", {}, False) for n in (1, 2, 3, 4)]
+        multi = decision.multi_step(runs, {"reviewName": "{date}-{id}-step{n}-review"})
+        self.assertEqual(multi, {"t7"})
+        spent = [row("engineer", "T7", "2026-12-17T10:00:00+00:00", "e1")]
+        for i in (1, 2, 3):
+            spent += [row("reviewer", "T7", f"2026-12-17T1{2 * i - 1}:00:00+00:00", f"r{i}"),
+                      row("engineer", "T7", f"2026-12-17T1{2 * i}:00:00+00:00", f"e{i + 1}")]
+        self.assertEqual(decision.rounds(runs, [], spent, multi), {})
+        self.assertEqual(decision.multi_step(runs[:1], {}), set(), "one step: a change job, counted as before")
+
+    def test_one_step_with_a_fix_engineer_after_its_review_counts_1(self):  # fix2 H2
+        runs = [("T7", date(2026, 12, 17), "runs/2026-12-17-T7-step1-review", {}, False)]
+        spent = [row("engineer", "T7", "2026-12-17T10:00:00+00:00", "e1"),
+                 row("reviewer", "T7", "2026-12-17T11:00:00+00:00", "r1"),
+                 row("engineer", "T7", "2026-12-17T12:00:00+00:00", "e2")]
+        self.assertEqual(decision.rounds(runs, [], spent, decision.multi_step(runs, {})), {"t7": 1})
+
     def test_no_review_no_round(self):
         spent = [row("engineer", "T7", "2026-12-17T10:00:00+00:00", "e1"),
                  row("engineer", "T7", "2026-12-17T12:00:00+00:00", "e2")]
@@ -157,6 +175,14 @@ class Triggers(test_outcome_prompt.Ask):
         self.review_folder(".")
         (self.work / "runs" / "2026-01-01-T7-step1-review" / "findings-fix2.md").write_text("# Findings\n")
         self.assertIn(RECHECK + "fix round 2 of T7", self.ask().stderr)
+
+    def test_a_refactor_s_steps_fire_nothing(self):  # fix2 H2: four step folders, engineers after reviews
+        for n in (1, 2, 3, 4):
+            (self.work / "runs" / f"2026-01-01-T7-step{n}-review").mkdir(parents=True, exist_ok=True)
+        self.rounds_by_spend(3)
+        p = self.ask()
+        self.assertNotIn(RECHECK, p.stderr)
+        self.assertEqual(self.rows()[-1]["triggers"], [])
 
     def test_another_work_order_s_rounds_do_not_count(self):
         self.rounds_by_spend(3)
