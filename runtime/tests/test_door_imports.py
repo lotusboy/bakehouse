@@ -21,10 +21,13 @@ class Scan(unittest.TestCase):
     """The pieces: module names, the names a file imports, the not touched: line."""
 
     def test_module_names_follow_the_code_roots(self):
-        self.assertEqual(door.modules_of("src/pkg/core.py", ["src"]), [("pkg.core", False)])
-        self.assertEqual(door.modules_of("src/pkg/__init__.py", ["src/"]), [("pkg", True)])
+        # fix2 H1 (the owner's ruling): from the repository root, and from every folder down to the code root
+        self.assertEqual(door.modules_of("src/pkg/core.py", ["src"]), [("src.pkg.core", False), ("pkg.core", False)])
+        self.assertEqual(door.modules_of("src/pkg/__init__.py", ["src/"]), [("src.pkg", True), ("pkg", True)])
         self.assertEqual(door.modules_of("src/a.py", ["."]), [("src.a", False)])
-        self.assertEqual(door.modules_of("lib/a.py", ["src"]), [])
+        self.assertEqual(door.modules_of("a/b/x.py", ["a/b"]), [("a.b.x", False), ("b.x", False), ("x", False)])
+        self.assertEqual(door.modules_of("lib/a.py", ["src"]), [("lib.a", False)])
+        self.assertEqual(door.modules_of("bin/tool", ["bin"]), [])
         self.assertEqual(door.modules_of("src/records-check.py", ["src"]), [], "loaded by file path only")
 
     def test_imported_names(self):
@@ -90,6 +93,40 @@ class DoorImports(test_door.Door):
         found, _ = door.importers(self.repo, ["src"], ["src/pkg/__init__.py"])
         self.assertEqual({k: sorted(v) for k, v in found.items()},
                          {"src/pkg/__init__.py": ["src/lazy.py", "src/pkg/user.py"]})
+
+    def test_names_from_the_repository_root_are_found(self):  # fix2 H1
+        self.write("app/__init__.py", "")
+        self.write("app/models.py", "X = 1\n")
+        self.write("app/views.py", "from app.models import X\n")
+        self.write("tests/test_m.py", "import app.models as m\n")
+        found, _ = door.importers(self.repo, ["app/", "tests/"], ["app/models.py"])
+        self.assertEqual({k: sorted(v) for k, v in found.items()},
+                         {"app/models.py": ["app/views.py", "tests/test_m.py"]})
+        found, _ = door.importers(self.repo, ["app/", "tests/"], ["app/__init__.py"])
+        self.assertEqual({k: sorted(v) for k, v in found.items()},
+                         {"app/__init__.py": ["app/views.py", "tests/test_m.py"]})
+
+    def test_a_syntax_warning_never_reaches_stderr(self):  # fix2 M1
+        self.write("src/rx.py", 'import pkg.core\nPATTERN = "\\d+"\n')
+        p = self.run_door("src/pkg/core.py")
+        self.assertEqual((p.returncode, p.stderr), (0, ""))
+        self.assertIn("door: imports: src/rx.py imports src/pkg/core.py", p.stdout)
+
+    def test_a_python_script_with_no_extension_is_scanned(self):  # fix2 L2 (a)
+        self.write("src/tool", "#!/usr/bin/env python3\nimport pkg.core\n")
+        self.write("src/notes", "import pkg.core\n")  # no shebang: not Python
+        found, _ = door.importers(self.repo, ["src"], ["src/pkg/core.py"])
+        self.assertEqual(sorted(found["src/pkg/core.py"]), ["src/lazy.py", "src/pkg/user.py", "src/tool"])
+
+    def test_a_not_touched_entry_outside_the_repository_covers_nothing(self):  # fix2 L2 (b)
+        self.tracker('- id: A7\n- ground: "src/pkg/core.py"\n- not touched: ".": all; " ": blank; "../x": up; '
+                     '"/abs": absolute\n- not touched: "src/pkg/user.py": its own package\n')
+        p = self.run_door("--task", "A7")
+        self.assertEqual(p.returncode, 2, p.stdout)
+        self.assertIn("door: imports: src/lazy.py imports src/pkg/core.py, and is not in the ground\n", p.stdout)
+        for n in (".", "../x", "/abs"):
+            self.assertIn(f'door: imports: not touched: "{n}" is not a path inside the repository', p.stdout)
+        self.assertEqual(self.doors(), [])
 
     def test_a_file_that_does_not_parse_is_named_not_read(self):
         self.write("src/broken.py", "def f(:\n")

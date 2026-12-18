@@ -128,13 +128,17 @@ or git cannot read the commits: nothing is named.
 
 The ground's importers (BK55): before the route, the door lists, for each ground .py file (a ground folder: every .py
 file under it), the files in the code roots outside the ground that import it (importers: an ast scan, relative
-imports resolved; a module's name is its dotted path from its code root). Each is printed after the route's lines,
+imports resolved; a module's name is its dotted path from the repository root and from every folder down to its
+code root, the owner's ruling; an extensionless Python-shebang file in a code root is scanned as an importer; a
+parse warning is not printed). Each is printed after the route's lines,
 `door: imports: <importer> imports <ground file>, and is not in the ground`, then one line saying that non-code
 consumers (schemas, fixtures) and modules loaded by file path are not checked, naming any file in the code roots that
 does not parse (with --task, with no importer too: it could be one; it is named, not refused); with --json, on
-stderr. No importer outside the ground (and with --task no file that does not parse): nothing is printed, as before. With --task, an importer the work order's item names on a
+stderr. No importer outside the ground (and with --task no file that does not parse): nothing is printed, as before.
+With --task, an importer the work order's item names on a
 `not touched: "<path>": <why>` line (item_not_touched, read from the copy its ground: line is read from) is
-accepted, its line ending ": not touched (<why>)"; any other importer is a refusal: the lines are printed, no route
+accepted, its line ending ": not touched (<why>)" (an entry ".", empty, absolute or out by .. is printed and covers
+nothing); any other importer is a refusal: the lines are printed, no route
 is printed or recorded, exit 2.
 
 Exit codes as `bakehouse ground`: 0; 1 the ops ledger is broken (the rest is printed) or git failed; 2 bad usage, a
@@ -154,6 +158,7 @@ import shlex
 import signal
 import subprocess
 import sys
+import warnings
 from datetime import date, datetime
 
 import bakehouse_ground as ground
@@ -196,10 +201,10 @@ def asks(project, until):
     return [e for e in out if decision.when(e.get("ts")) and decision.when(e.get("ts")).timestamp() <= until]
 
 
-def fix_rounds(runs, events, spent=()) -> dict:
+def fix_rounds(runs, events, spent=(), multistep=()) -> dict:
     """{work order (lower case): its round count}: decision.rounds (BK54), the count decision.sh ask's triggers read
     too: asks' fixRound, findings-fixN.md and review-rN names, and engineer runs after a review (spent)."""
-    return decision.rounds(runs, events, spent)
+    return decision.rounds(runs, events, spent, multistep)
 
 
 def altitude(events, here) -> list:
@@ -298,20 +303,23 @@ def item_not_touched(text, wo):
 
 
 def modules_of(f, roots):
-    """[(module name, is a package)] of a repository-relative .py file: its dotted path from each code root that holds
-    it, a package's __init__.py named as the package. A path part that is not a Python name gives none (such a file
-    is loaded by its path, which the scan does not see)."""
-    out = []
+    """[(module name, is a package)] of a repository-relative .py file: its dotted path from the repository root, and
+    from every folder between the root and each code root that holds it (the owner's ruling, d20261218-a56c22:
+    runtime/x.py under the code root runtime/ is both runtime.x and x; the door errs towards naming too many). A
+    package's __init__.py is named as the package. A name with a part that is not a Python name is not given (such a
+    file is loaded by its path, which the scan does not see); a file that is not .py has none."""
+    if not f.endswith(".py"):
+        return []
+    parts = f[:-3].split("/")
+    pkg = parts[-1] == "__init__"
+    parts = parts[:-1] if pkg else parts
+    starts = {0}
     for r in roots:
         r = os.path.normpath(r)
-        if not ground.under(f, r) or not f.endswith(".py"):
-            continue
-        parts = (f if r == "." else f[len(r) + 1:])[:-3].split("/")
-        pkg = parts[-1] == "__init__"
-        parts = parts[:-1] if pkg else parts
-        if parts and all(x.isidentifier() for x in parts):
-            out.append((".".join(parts), pkg))
-    return out
+        if r != "." and ground.under(f, r):
+            starts.update(range(1, len(r.split("/")) + 1))
+    return [(".".join(parts[i:]), pkg) for i in sorted(starts)
+            if parts[i:] and all(x.isidentifier() for x in parts[i:])]
 
 
 def imported(tree, mods) -> set:
@@ -344,26 +352,44 @@ def importers(root, roots, paths):
     shortcut: names follow the code roots and __init__.py, as the first project's interim scan did; no importlib or
     attribute use, and a re-export through an __init__.py makes the package the importer; upgrade if a project's
     misses come from those. CalledProcessError when git fails."""
-    def listed(*where):
+    def script(f):
+        """An extensionless file whose first line is a Python shebang (bin/bakehouse is one): an importer, no module."""
+        if "." in f.rsplit("/", 1)[-1]:
+            return False
+        try:
+            with open(Path(root) / f, "rb") as h:
+                first = h.readline(200)
+        except OSError:
+            return False
+        return first.startswith(b"#!") and b"python" in first
+
+    def listed(*where, scripts=False):
         out = ground.git_out(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *where)
-        return [f for f in dict.fromkeys(os.fsdecode(out).split("\0")) if f.endswith(".py")]
+        return [f for f in dict.fromkeys(os.fsdecode(out).split("\0"))
+                if f.endswith(".py") or (scripts and f and script(f))]
     mine = dict.fromkeys(f for p in paths for f in ([p] if p.endswith(".py") else []) + listed(p))
-    wanted = {m: f for f in mine for m, _ in modules_of(f, roots)}
+    wanted = {}  # a module name: the ground files that have it (two roots can give one name)
+    for f in mine:
+        for m, _ in modules_of(f, roots):
+            wanted.setdefault(m, []).append(f)
     found, unread = {}, []
-    for f in listed(*roots) if wanted else ():
+    for f in listed(*roots, scripts=True) if wanted else ():
         if any(ground.under(f, p) for p in paths):
             continue
         try:
-            tree = ast.parse((Path(root) / f).read_bytes(), filename=f)
+            with warnings.catch_warnings():  # fix2 M1: a SyntaxWarning ("\d" in a string) never reaches stderr
+                warnings.simplefilter("ignore")
+                tree = ast.parse((Path(root) / f).read_bytes(), filename=f)
         except FileNotFoundError:  # in git's index, gone from the working tree: imports nothing
             continue
         except (OSError, SyntaxError, ValueError, RecursionError, MemoryError):  # ValueError: a null byte
             unread.append(f)
             continue
         for m in sorted(imported(tree, modules_of(f, roots)) & set(wanted)):
-            found.setdefault(wanted[m], [])
-            if f not in found[wanted[m]]:
-                found[wanted[m]].append(f)
+            for g in wanted[m]:
+                found.setdefault(g, [])
+                if f not in found[g]:
+                    found[g].append(f)
     return found, unread
 
 
@@ -707,10 +733,15 @@ def main(argv, root) -> int:
     except subprocess.CalledProcessError as e:
         print(f"bakehouse door: git failed: {os.fsdecode(e.stderr).strip()}", file=sys.stderr)
         return 1
+    # fix2 L2: an entry that is ".", empty, absolute or out by .. is no path in the repository: printed, covers nothing
+    malformed = [n for n in accepted if n == "." or os.path.isabs(n) or n == ".." or n.startswith("../")]
+    accepted = {n: why for n, why in accepted.items() if n not in malformed}
     outside = [(f, g, next((accepted[n] for n in accepted if ground.under(f, n)), None))
                for g, fs in imps.items() for f in fs]
     shown = [f"door: imports: {f} imports {g}, and is not in the ground" + (f": not touched ({why})" if why else "")
              for f, g, why in outside]
+    shown += [f'door: imports: not touched: "{n}" is not a path inside the repository (".", empty, absolute or out by'
+              " ..): it covers nothing" for n in malformed]
     # said with an importer; with --task also with a file not parsed (fix1 F1, narrowed to --task by the owner,
     # d20261218-7eda56): named, not refused. Paths alone with no importer outside print as before
     if shown or (unread and a.leave_out):
@@ -744,6 +775,7 @@ def main(argv, root) -> int:
     since = datetime.fromtimestamp(t).astimezone().isoformat(timespec="seconds") if t is not None else None
 
     spend_rows = spend.read_events(project)  # the round count's engineer runs and reviews (BK54)
+    multi = decision.multi_step(runs, binding)  # fix2 H2: a refactor's steps are no rounds (all its folders, any day)
 
     def counted(t):
         """(troubled, finders, rounds, altitude) counted from t: asks and spend rows recorded at or after it, run folders dated on
@@ -758,7 +790,7 @@ def main(argv, root) -> int:
         spent = [r for r in spend_rows if isinstance(r, dict) and decision.when(r.get("ts"))
                  and max(now - cfg["days"] * 86400, t or 0) <= decision.when(r.get("ts")).timestamp()
                  <= (until if until is not None else float("inf"))]
-        rounds = fix_rounds([r for r in runs if r[0] in here and r[1] >= first], lately, spent)
+        rounds = fix_rounds([r for r in runs if r[0] in here and r[1] >= first], lately, spent, multi)
         return troubled(here, rounds, serious, first), finders, rounds, altitude(asked, here)
 
     drift = binding_drift(project, binding)  # the binding now: --as-of does not change it
