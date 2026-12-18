@@ -954,10 +954,13 @@ def pre_tool_use(d):
     if not r and role_entry:
         # an agent no table lists takes only the dispatched role's model
         r = {"model": role_entry.get("model")}
-    if not (by_role or renamed) and binding:
-        # a plain dispatch: the binding's entry listing this agent (the binding read above, as a table lists it)
+    if not (by_role or renamed) and binding and rname:
+        # a plain dispatch of an agent the personal or shipped table lists: only the binding's entry under that same
+        # role key (rname), and only under the ruling; a listed parent or the prediction branch is never enough
         roles = binding.get("roles")
-        own = team_roles.role_of(st, [roles if isinstance(roles, dict) else {}], users)[1]
+        e = roles.get(rname) if isinstance(roles, dict) else None
+        if binding_applies(e, any(team_roles.is_agent(st, p, users) for p in team_roles.providers(e))):
+            own = e
     # BK56: the binding's own entry sets the model and prompt_append, each field before the personal and shipped
     # tables' when it is non-empty text (binding_entry says when an entry is the dispatch's own)
     over = {k: own[k] for k in ("model", "prompt_append") if isinstance((own or {}).get(k), str) and own[k]}

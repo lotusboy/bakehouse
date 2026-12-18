@@ -452,6 +452,10 @@ class TestBK56BindingSetsTheModel(Fixture):
         self.assertEqual(out["model"], "sonnet")
         self.assertIn('"decision": "block"', self.stop())
 
+    def from_reviewer(self, st):
+        return self.dispatch(st, agent_type="reviewer", tool_input={"subagent_type": st, "description": "x",
+                                                                    "prompt": "p\nStop line: 90,000\n"})
+
     def test_fix1_f1_the_fallback_skips_an_entry_the_ruling_excludes(self):
         self.uninstall("reviewer")
         self.binding({"reviewer": {"providers": ["no-such"], "model": "fable", "prompt_append": "BOUND"}})
@@ -463,6 +467,25 @@ class TestBK56BindingSetsTheModel(Fixture):
                       "architect": {"providers": ["other-agent"]}})
         out = self.go("role:review:architect")  # its own picked entry names no model: none is set
         self.assertEqual((out["subagent_type"], out.get("model")), ("other-agent", None))
+
+    def test_fix1_f2_a_listed_parent_does_not_give_a_plain_dispatch_the_bindings_entry(self):
+        self.install("other-agent")
+        self.binding({"architect": {"providers": ["other-agent"], "model": "fable", "prompt_append": "BOUND"}})
+        self.assertIsNone(self.go("other-agent"))
+        out = self.from_reviewer("other-agent")  # the reviewer's nested_model ceiling only
+        self.assertEqual((out["subagent_type"], out["model"]), ("other-agent", "sonnet"))
+        self.assertNotIn("BOUND", out["prompt"])
+        self.binding({"reviewer": {"providers": ["general-purpose"], "model": "haiku"}})
+        self.assertEqual(self.from_reviewer("general-purpose")["model"], "sonnet")
+        self.assertIsNone(self.go("general-purpose"))
+
+    def test_fix1_f3_a_plain_dispatch_takes_only_its_own_roles_entry(self):
+        self.binding({"reviewer": {"providers": self.ARCH + ["bakehouse:reviewer"], "model": "haiku"}})
+        self.assertEqual(self.go("bakehouse:architect")["model"], "opus")
+        self.assertEqual(self.go("role:architect")["model"], "opus")
+        self.binding({"reviewer": {"providers": self.ARCH, "model": "haiku"},
+                      "architect": {"providers": self.ARCH, "model": "sonnet"}})  # its own key, not the first listed
+        self.assertEqual(self.go("bakehouse:architect")["model"], "sonnet")
 
     def test_fix1_f4_a_providers_that_is_not_a_list_is_not_model_only(self):
         for bad in ("no-such", "bakehouse:architect", 7, [7], None):
