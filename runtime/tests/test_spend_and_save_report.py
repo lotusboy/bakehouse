@@ -251,6 +251,17 @@ class Spend(Scratch):
         self.assertIn("argument --kind: invalid choice: 'intern'", p.stderr)
         self.assertIn("'reader'", p.stderr)
 
+    def test_bk57_the_one_of_hints_name_the_binding_roles(self):
+        # BK57 review F3: a first record with no --kind is told the kinds this project takes, its binding's included
+        self.bind_roles({"reader": {"providers": ["own:reader"]}, "agent": {}})
+        p = self.run_("record", "--agent", "h1", "--label", "j", "--tokens", "5", *self.RESULT, ok=False)
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("give --kind, one of ", p.stderr)
+        self.assertIn("reader", p.stderr.split("one of ", 1)[1])
+        self.assertIn("and this project's binding roles", p.stderr)
+        self.assertNotIn(" agent,", p.stderr.split("one of ", 1)[1])
+        self.assertFalse(self.spent.exists())
+
     def test_bk57_a_binding_key_with_a_job_part_gives_its_role_part(self):
         self.bind_roles({"review:reader": {"providers": ["own:reader"]}})
         self.rec("rd1", 5, "--kind", "reader")

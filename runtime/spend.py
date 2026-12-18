@@ -505,6 +505,10 @@ def cmd_record(a):
         a.record_parser.error(f"argument --kind: invalid choice: {a.kind!r} (choose from "
                               + ", ".join(repr(k) for k in known) + ")")
     label = name_of(project)
+    # the kinds a new first record may take here, for the "one of" hints: the shipped ones and the binding's roles
+    # (BK57 review F3)
+    bkinds = binding_kinds(project)
+    offer = ", ".join(sorted((set(KINDS) | bkinds) - OLD_ROWS_ONLY))
     ev = read_events(project)
     if os.environ.get("SPEND_TS") and not a.note:
         fail("a backfilled row (SPEND_TS set) needs --note naming where the figure came from", "spend:backfill-note")
@@ -548,12 +552,13 @@ def cmd_record(a):
             fail("a first record states the tool's result, not only its cost: give "
                  + ", ".join("--" + m.replace("_", "-") for m in missing)
                  + ("; and it names the role the agent ran as: give --kind, one of "
-                    + ", ".join(k for k in KINDS if k not in OLD_ROWS_ONLY) if no_kind else ""),
+                    + offer if no_kind else ""),
                  "spend:first-record")
     if no_kind:
         fail("a first record names the role the agent ran as: give --kind, one of "
-             + ", ".join(k for k in KINDS if k not in OLD_ROWS_ONLY)
-             + " (runtime/agent-roles.json: its roles and spend_kinds)", "spend:kind-required")
+             + offer
+             + " (runtime/agent-roles.json: its roles and spend_kinds"
+             + (", and this project's binding roles" if bkinds else "") + ")", "spend:kind-required")
     earlier = [r for r in agents(ev) if r["agent"] == a.agent]
     kept = earlier[-1].get("kind") if a.correct and earlier else None
     if a.kind is None:
@@ -564,7 +569,7 @@ def cmd_record(a):
     if a.kind in OLD_ROWS_ONLY and a.kind != kept and not os.environ.get("SPEND_TS"):
         fail(f"--kind {a.kind} names no role, so a new record may not take it (it stays on old rows, backfilled "
              "rows and corrections that keep it): give the role the agent ran as, one of "
-             + ", ".join(k for k in KINDS if k not in OLD_ROWS_ONLY), "spend:kind-not-a-role")
+             + offer, "spend:kind-not-a-role")
     row = {"ts": stamp(), "event": "agent", "agent": a.agent, "label": a.label, "tokens": a.tokens,
            "wave": a.wave, "kind": a.kind, "source": a.source, "task": a.task, "model": a.model,
            "note": a.note, "corrects": bool(a.correct), "backfilled": bool(os.environ.get("SPEND_TS")),
