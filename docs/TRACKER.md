@@ -1123,3 +1123,17 @@ fix round 2 (the owner's rulings, d20261218-a56c22): expected (1) changes: a mod
 rounds stopped (the owner's yes, d20261218-96cf13, after the round-2 blind re-check: HIGH 0, MEDIUM 0, LOW 2, NOTE 2). Named limits: a ground file outside every code root is named from the repository root, so an importer of a same-named module in a code root can be a false refusal, cleared by a not-touched line; with a code root of ".", a file under src/ is named from the repository root only, so an import through a src-layout name is missed; an empty not-touched entry is skipped, not printed. Logged for later: the door can block reading a FIFO behind a code-root symlink.
 owner's blind review of pull request #38 (HIGH 0, MEDIUM 0, LOW 1, NOTE 1), fixed at the owner's ask (d20261218-c35320): a replay (--as-of) names the importers from today's tree and refuses nothing; a plain ask's re-check and step-back lines say no flag is needed.
 done: BK55 done, 2026-12-18; merged by pull request #38 (5a861f0), with BK54; closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
+
+## BK56: a binding's roles set the role's model, as the personal table does
+
+id: BK56
+need: a project's binding `roles` entry with a `model` (for example "architect": {"providers": ["bakehouse:architect"], "model": "fable"}) sets that role's model at dispatch, and its prompt_append, as an entry in the personal agent-roles.json does, so a project can run a role on its own model without editing the shipped table.
+evidence: the first project's PM's request, 2026-12-18 08:48 (its owner's yes d20261218-a087e4): its architects run on Fable by the owner's standing rule since 16 Dec, which today needs an edit to the shipped runtime/agent-roles.json in its local copy. PM probe at 942fb73 (0.18.61): a binding roles entry {"architect": {"providers": ["bakehouse:architect"], "model": "fable"}} dispatches role:architect as bakehouse:architect on opus, and a model-only entry also gives opus. runtime/agent-roles.py tables() lists the personal and shipped tables only, so the binding's roles choose the agent (team_roles.levels) but never its model or prompt_append.
+layer: runtime/agent-roles.py tables() and its callers: the role tables a dispatch's rules are read from.
+gates: unit, suite, home-scan
+expected: (1) a dispatch whose agent a binding's roles entry lists takes that entry's model and prompt_append, before the personal and shipped tables; (2) a role: dispatch whose binding entry names only a model takes it; (3) a binding entry's model that is not text is ignored, as a personal one is (the dispatch keeps the next table's model); (4) a dispatch from a folder with no binding, and a binding with no roles, behave as before; (5) tests for each; docs/PROJECT-TEAM.md "Roles" says the binding level sets the model too.
+mustNotMove: every released test key; the shipped and personal tables' behaviour where the binding has no entry for the role; the dispatch:role-table refusal for a binding whose roles cannot be used; no new gate id. A released test that sees a different model is an andon for the owner, not an edit.
+decided: owner, 2026-12-18 12:37 ("yes, start BACKLOG 46").
+serves: every project that wants a role on its own model; the first project's architect role today.
+ground: "runtime/agent-roles.py" "runtime/team_roles.py" "runtime/tests/" "docs/PROJECT-TEAM.md" "docs/TRACKER.md"
+branch: fix/BK56-binding-role-model
