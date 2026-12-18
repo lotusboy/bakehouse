@@ -118,6 +118,14 @@ class DoorImports(test_door.Door):
         found, _ = door.importers(self.repo, ["src"], ["src/pkg/core.py"])
         self.assertEqual(sorted(found["src/pkg/core.py"]), ["src/lazy.py", "src/pkg/user.py", "src/tool"])
 
+    def test_a_replay_names_the_importers_and_refuses_nothing(self):  # the owner's blind review of #38, F1
+        self.tracker('- id: A7\n- ground: "src/pkg/core.py"\n')
+        self.assertEqual(self.run_door("--task", "A7").returncode, 2)  # today: refused
+        p = self.run_door("--task", "A7", "--as-of", "2099-01-01T12:00:00")
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertIn("door: imports: src/pkg/user.py imports src/pkg/core.py, and is not in the ground", p.stdout)
+        self.assertEqual(self.doors(), [])  # a replay records no route
+
     def test_a_not_touched_entry_outside_the_repository_covers_nothing(self):  # fix2 L2 (b)
         self.tracker('- id: A7\n- ground: "src/pkg/core.py"\n- not touched: ".": all; " ": blank; "../x": up; '
                      '"/abs": absolute\n- not touched: "src/pkg/user.py": its own package\n')

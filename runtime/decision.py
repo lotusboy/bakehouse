@@ -568,11 +568,15 @@ def check_grounding(a, cfg):
     if a.task and not a.recheck:  # a --recheck ask is the re-check of a round: it opens none
         if n >= 2:
             fired.append(trigger("re-check", f"fix round {n} of {a.task}: a second round means the design"
-                                             " may be wrong; re-check at the source first (--rechecked)"))
+                                             " may be wrong; re-check at the source first (--rechecked)"
+                                             + ("" if a.fix_round is not None else
+                                                " (no flag needed: this ask opens no round)")))
         if n >= step or (a.fix_round is not None and len(asked) >= 2):
             fired.append(trigger("step-back", f"{a.task} is at fix round {n} (rounds asked so far:"
                                               f" {sorted(asked) or 'none'}): step back across the whole problem"
-                                              " first (--stepped-back)"))
+                                              " first (--stepped-back)"
+                                              + ("" if a.fix_round is not None else
+                                                 " (no flag needed: this ask opens no round)")))
     plan = altitude(a, events)
     if a.fix_round is not None:
         # a fix is what the asker declares with --fix-round, not a word in the question (item 13)

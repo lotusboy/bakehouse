@@ -158,7 +158,7 @@ class Triggers(test_outcome_prompt.Ask):
         self.rounds_by_spend(2)
         p = self.ask()
         self.assertIn(RECHECK + "fix round 2 of T7: a second round means the design may be wrong; re-check at the"
-                      " source first (--rechecked)\n", p.stderr)
+                      " source first (--rechecked) (no flag needed: this ask opens no round)\n", p.stderr)
         self.assertNotIn(STEP, p.stderr)
         self.assertEqual(self.rows()[-1]["triggers"], ["re-check"])
         self.assertIsNone(self.rows()[-1]["fixRound"])
@@ -168,7 +168,7 @@ class Triggers(test_outcome_prompt.Ask):
         p = self.ask()
         self.assertIn(RECHECK + "fix round 3 of T7", p.stderr)
         self.assertIn(STEP + "T7 is at fix round 3 (rounds asked so far: none): step back across the whole problem"
-                      " first (--stepped-back)\n", p.stderr)
+                      " first (--stepped-back) (no flag needed: this ask opens no round)\n", p.stderr)
         self.assertEqual(self.rows()[-1]["triggers"], ["re-check", "step-back"])
 
     def test_round_2_by_findings_fix_name_fires_re_check(self):

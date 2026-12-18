@@ -139,7 +139,8 @@ With --task, an importer the work order's item names on a
 `not touched: "<path>": <why>` line (item_not_touched, read from the copy its ground: line is read from) is
 accepted, its line ending ": not touched (<why>)" (an entry ".", absolute or out by .. is printed and covers
 nothing; an empty one is skipped); any other importer is a refusal: the lines are printed, no route
-is printed or recorded, exit 2.
+is printed or recorded, exit 2. A replay (--as-of) names the importers from today's tree and refuses nothing, as the
+door's other checks of today's state do.
 
 Exit codes as `bakehouse ground`: 0; 1 the ops ledger is broken (the rest is printed) or git failed; 2 bad usage, a
 binding without tracker.id or code roots, a door setting that is not a whole number, or with --task an importer
@@ -749,7 +750,8 @@ def main(argv, root) -> int:
                      "path" + (f"; {len(unread)} file{'s' if len(unread) != 1 else ''} in the code roots could not be"
                                f" parsed: {', '.join(unread[:5])}" + (" ..." if len(unread) > 5 else "")
                                if unread else ""))
-    refused = [f for f, _, why in outside if not why] if a.leave_out else []
+    # a replay (--as-of) names the importers from today's tree and refuses nothing (the owner's blind review of #38)
+    refused = [f for f, _, why in outside if not why] if a.leave_out and until is None else []
     if refused:
         print("\n".join(shown), file=sys.stderr if a.json else sys.stdout)
         sys.stdout.flush()
