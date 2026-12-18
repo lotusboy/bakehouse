@@ -66,7 +66,7 @@ QUOTED = re.compile(r"(?<!\w)'[^']*'(?!\w)|\"[^\"]*\"|\u2018[^\u2019]*\u2019|\u2
 BANDS = ((0.0, 0.5), (0.5, 0.7), (0.7, 0.8), (0.8, 0.9), (0.9, 1.0001))
 STEP_BACK_ROUND = 3  # stepBackRound's default, when a project's value does not read (decision-config.json says 3)
 FIX = re.compile(r"findings-fix([0-9]+)\.md")  # the re-check of fix round N (agents/reviewer.md)
-REVIEW_ROUND = re.compile(r"review-r([0-9]+)")  # a review folder of round N, as the first project names them
+REVIEW_ROUND = re.compile(r"review-r([0-9]+)")  # review N, as the first project names them: round N-1 (fix1 F4)
 
 
 _PROJECT = None  # the project resolve_project found, for the refusal event
@@ -746,9 +746,9 @@ def rounds(runs, events, spent=()) -> dict:
     triggers read. The highest of
       - its asks' fixRound (events: decision ledger rows);
       - its run folders' names (runs: bakehouse_ground.run_folders' (work order, date, folder, files, disk)): N of a
-        findings-fixN.md file, N of a folder review-rN;
+        findings-fixN.md file, N-1 of a folder review-rN (review N: both name the review after round N);
       - its engineer runs that come after a review (spent: spend ledger rows). Its reviews and its engineer rows
-        (event agent, kind engineer: a new engineer's row, or a resumed one's --correct row) are taken oldest first;
+        (event agent, kind engineer; a --correct row is no run) are taken oldest first;
         an engineer row that comes after a review no engineer row has followed yet opens a round. A review is a
         reviewer row, or a findings*.md file in its run folders on disk (at the time the file was last written). So
         the resumes of one engineer with no review between them are one run (same-hour resumes included), and two
@@ -780,15 +780,20 @@ def rounds(runs, events, spent=()) -> dict:
             if isinstance(k, tuple) and len(k) == 2 and all(isinstance(x, str) for x in k):
                 names += [k[1], *k[0].split("/")]
         for n in names:
-            m = FIX.fullmatch(n) or REVIEW_ROUND.fullmatch(n)
+            m = FIX.fullmatch(n)
             if m:
                 seen(wo, int(m.group(1)))
+            m = REVIEW_ROUND.fullmatch(n)
+            if m:  # review-rN is review N, after fix round N-1; findings-fixN.md is review N+1, after round N
+                seen(wo, int(m.group(1)) - 1)
         if isinstance(wo, str):
             line.setdefault(wo.lower(), []).extend(reviews)
     for r in spent:
         if not (isinstance(r, dict) and r.get("event") == "agent" and r.get("kind") in ("engineer", "reviewer")
-                and isinstance(r.get("task"), str) and r["task"]):
-            continue
+                and isinstance(r.get("task"), str) and r["task"]) or r.get("corrects"):
+            continue  # a --correct row fixes a figure, so it is no run (as looks() reads it, 0.18.42)
+        # shortcut: a run is placed by its record time, so an engineer recorded after its reviewer, or a findings file
+        # edited after the fix engineer, places it wrong; upgrade if the spend ledger gains a run's start time
         t = when(r.get("ts"))
         if t is not None:
             line.setdefault(r["task"].lower(), []).append((t.timestamp(), r["kind"] == "reviewer"))

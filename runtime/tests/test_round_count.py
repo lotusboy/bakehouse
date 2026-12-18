@@ -52,20 +52,28 @@ class Rounds(unittest.TestCase):
     def test_findings_fix_n_and_review_r_n_names(self):
         self.assertEqual(decision.rounds([self.folder("findings.md", "findings-fix2.md")], []), {"t7": 2})
         self.assertEqual(decision.rounds([self.folder("review/findings.md", "review-r3/findings.md")], []),
-                         {"t7": 3})
+                         {"t7": 2}, "fix1: review-rN is round N-1, as findings-fixN.md names review N+1")
+        self.assertEqual(decision.rounds([("T7", date(2026, 12, 17), "x", {("review-r1", "findings.md"): None}, False)],
+                                         []), {}, "review-r1 is the first review: round 0")
 
     def test_names_read_from_git_or_a_receipt(self):
         run = ("T7", date(2026, 12, 17), "runs/x", {("review-r2", "findings.md"): None, ("", "findings.md"): "o"},
                False)
-        self.assertEqual(decision.rounds([run], []), {"t7": 2})
+        self.assertEqual(decision.rounds([run], []), {"t7": 1})
 
     def test_engineer_runs_after_a_review(self):
         spent = [row("engineer", "T7", "2026-12-17T10:00:00+00:00", "e1"),
                  row("reviewer", "T7", "2026-12-17T11:00:00+00:00", "r1"),
-                 row("engineer", "T7", "2026-12-17T12:00:00+00:00", "e1", corrects=True),  # resumed: round 1
+                 row("engineer", "T7", "2026-12-17T12:00:00+00:00", "e3"),  # a new engineer: round 1
                  row("reviewer", "T7", "2026-12-17T13:00:00+00:00", "r2"),
                  row("engineer", "T7", "2026-12-17T14:00:00+00:00", "e2")]  # a new engineer: round 2
         self.assertEqual(decision.rounds([], [], spent), {"t7": 2})
+
+    def test_a_correct_row_is_not_an_engineer_run(self):
+        spent = [row("engineer", "T7", "2026-12-17T10:00:00+00:00", "e1"),
+                 row("reviewer", "T7", "2026-12-17T11:00:00+00:00", "r1"),
+                 row("engineer", "T7", "2026-12-17T12:00:00+00:00", "e1", corrects=True)]  # a figure fixed
+        self.assertEqual(decision.rounds([], [], spent), {})
 
     def test_resumes_with_no_review_between_are_one_run(self):
         spent = [row("reviewer", "T7", "2026-12-17T11:00:00+00:00", "r1"),
@@ -138,7 +146,7 @@ class Triggers(test_outcome_prompt.Ask):
         self.assertIsNone(self.rows()[-1]["fixRound"])
 
     def test_round_3_by_review_folder_fires_step_back(self):
-        self.review_folder("review", "review-r3")
+        self.review_folder("review", "review-r4")
         p = self.ask()
         self.assertIn(RECHECK + "fix round 3 of T7", p.stderr)
         self.assertIn(STEP + "T7 is at fix round 3 (rounds asked so far: none): step back across the whole problem"
@@ -178,12 +186,27 @@ class Triggers(test_outcome_prompt.Ask):
         self.assertIn(STEP + "T7 is at fix round 3", p.stderr)
 
     def test_a_round_from_another_source_raises_a_fix_round_ask(self):
-        self.review_folder("review-r2")
+        self.review_folder("review-r3")
         p = self.ask("--fix-round", "1", "--layer", "in", "--owners", "1", "--area", "reader",
                      "--upstream", "opened the source rows first", ok=False)
         self.assertIn(RECHECK + "fix round 2 of T7", p.stderr)
         self.assertIn("fix round 2 of T7: give --rechecked", p.stderr)
         self.assertEqual(self.refusals()[-1]["gate"], "decision:rechecked")
+
+    def test_a_plain_ask_with_two_rounds_asked_does_not_fire_step_back(self):  # fix1 F9, mutant R4
+        self.round_(1)
+        self.round_(2)
+        p = self.ask()
+        self.assertEqual(self.rows()[-1]["triggers"], ["re-check"])
+        self.assertNotIn(STEP, p.stderr)
+
+    def test_the_step_back_refusal_reads_a_count_from_another_source(self):  # fix1 F9, mutant R6
+        self.rounds_by_spend(3)
+        why = "opened the source rows first"
+        p = self.ask("--fix-round", "1", "--layer", "in", "--owners", "1", "--area", "reader", "--upstream", why,
+                     "--rechecked", why, ok=False)
+        self.assertIn(STEP + "T7 is at fix round 3", p.stderr)
+        self.assertEqual(self.refusals()[-1]["gate"], "decision:stepped-back")
 
     # ---------- stepBackRound ----------
 
@@ -269,7 +292,7 @@ class DoorRounds(test_door.Door):
 
     def test_a_review_r_n_folder_counts(self):
         self.commit("A1: x", "src/a.py")
-        run = self.repo / "notes" / "done" / f"{self.day(1)}-A1-review" / "review-r2"
+        run = self.repo / "notes" / "done" / f"{self.day(1)}-A1-review" / "review-r3"
         run.mkdir(parents=True)
         (run / "findings.md").write_text("# Findings\n")
         self.assertEqual(self.route("src/a.py"), ("look-around", ["look-fix-round"]))
