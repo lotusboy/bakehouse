@@ -30,8 +30,8 @@ class Scan(unittest.TestCase):
     def test_imported_names(self):
         tree = ast.parse("import a.b\nfrom c import d\nfrom . import e\nfrom ..f import g\n"
                          "def lazy():\n    import h\n")
-        self.assertEqual(door.imported(tree, [("pkg.sub.mod", False)]),
-                         {"a.b", "c", "c.d", "pkg.sub", "pkg.sub.e", "pkg.f", "pkg.f.g", "h"})
+        self.assertEqual(door.imported(tree, [("pkg.sub.mod", False)]),  # fix1 F6: each package on the way
+                         {"a", "a.b", "c", "c.d", "pkg", "pkg.sub", "pkg.sub.e", "pkg.f", "pkg.f.g", "h"})
         self.assertEqual(door.imported(ast.parse("from . import x\n"), [("pkg", True)]), {"pkg", "pkg.x"})
         self.assertEqual(door.imported(ast.parse("from ... import x\n"), [("m", False)]), set(),
                          "a relative import above the top package resolves to nothing")
@@ -82,7 +82,14 @@ class DoorImports(test_door.Door):
         self.write("src/pkg/deep/more.py", "y = 2\n")  # new, not yet tracked: counted
         self.write("src/deep_user.py", "from pkg.deep.more import y\n")
         found, _ = door.importers(self.repo, ["src"], ["src/pkg"])
-        self.assertEqual(found, {"src/pkg/core.py": ["src/lazy.py"], "src/pkg/deep/more.py": ["src/deep_user.py"]})
+        self.assertEqual({k: sorted(v) for k, v in found.items()},
+                         {"src/pkg/core.py": ["src/lazy.py"], "src/pkg/deep/more.py": ["src/deep_user.py"],
+                          "src/pkg/__init__.py": ["src/deep_user.py", "src/lazy.py"]})
+
+    def test_a_package_init_has_the_importers_of_its_submodules(self):  # fix1 F6
+        found, _ = door.importers(self.repo, ["src"], ["src/pkg/__init__.py"])
+        self.assertEqual({k: sorted(v) for k, v in found.items()},
+                         {"src/pkg/__init__.py": ["src/lazy.py", "src/pkg/user.py"]})
 
     def test_a_file_that_does_not_parse_is_named_not_read(self):
         self.write("src/broken.py", "def f(:\n")
@@ -92,6 +99,35 @@ class DoorImports(test_door.Door):
         p = self.run_door("src/pkg/core.py")
         self.assertIn("2 files in the code roots could not be parsed: ", p.stdout)
         self.assertNotIn("Traceback", p.stderr)
+
+    def test_a_file_that_does_not_parse_is_named_with_no_other_importer(self):  # fix1 F1
+        self.write("src/broken.py", "import pkg.core\ndef f(:\n")
+        self.tracker('- id: A7\n- ground: "src/pkg" "src/lazy.py"\n')
+        p = self.run_door("--task", "A7")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(p.stdout.splitlines()[1:], [NOT_CHECKED + "; 1 file in the code roots could not be parsed:"
+                                                     " src/broken.py"])
+
+    def test_not_touched_is_read_from_the_ground_line_s_copy_only(self):  # fix1 F2
+        self.git(self.repo, "checkout", "-q", "-b", "other")
+        self.tracker('- id: A7\n- ground: "src/pkg/core.py"\n- not touched: "src/lazy.py": stale\n'
+                     '- not touched: "src/pkg/user.py": stale\n')
+        self.git(self.repo, "add", "docs/BACKLOG.md")
+        self.git(self.repo, "commit", "-q", "-m", "tracker on a branch")
+        self.git(self.repo, "checkout", "-q", "main")
+        self.tracker('- id: A7\n- ground: "src/pkg/core.py"\n')
+        p = self.run_door("--task", "A7")
+        self.assertEqual(p.returncode, 2, p.stdout)
+        self.assertNotIn("stale", p.stdout)
+        self.assertEqual(self.doors(), [])
+
+    def test_a_not_touched_folder_covers_the_files_under_it(self):  # fix1 F10, mutant I2
+        self.tracker('- id: A7\n- ground: "src/pkg/core.py"\n- not touched: "src/pkg": its own package\n'
+                     '- not touched: "src/lazy.py": reads x\n')
+        p = self.run_door("--task", "A7")
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertIn("door: imports: src/pkg/user.py imports src/pkg/core.py, and is not in the ground: not touched"
+                      " (its own package)", p.stdout)
 
     def test_task_with_an_importer_outside_is_refused_and_records_no_route(self):
         self.tracker('- id: A7\n- ground: "src/pkg/core.py"\n')

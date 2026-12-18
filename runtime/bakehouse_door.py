@@ -15,10 +15,10 @@ it, so the line is written before the door runs.
 A work order "here" changed the paths in the window. A troubled work order is a work order here that, inside the
 window, reached a fix round of 2 or more, or has a run folder with a serious review finding. Its fix round is its round
 count (decision.rounds, BK54; decision.sh ask's triggers read the same count): the highest of the --fix-round of its
-asks, the N of a findings-fixN.md or a folder review-rN in its run folders, and its engineer runs that come after a
-review (the spend ledger's engineer rows, a new or resumed engineer, each after a reviewer row or a findings file
-written since the last one counted; spend rows recorded in the window). Inside the window: the ask recorded in the
-window; the run folder dated in the window.
+asks, the N of a findings-fixN.md or N-1 of a folder review-rN in its run folders (both name the review after round
+N), and its engineer runs that come after a review (the spend ledger's engineer rows, not a --correct row, each
+after a reviewer row or a findings file written since the last one counted; spend rows recorded in the window).
+Inside the window: the ask recorded in the window; the run folder dated in the window.
 
 look-around when any one of these holds:
   look-visits     lookVisits or more troubled work orders here
@@ -130,8 +130,9 @@ The ground's importers (BK55): before the route, the door lists, for each ground
 file under it), the files in the code roots outside the ground that import it (importers: an ast scan, relative
 imports resolved; a module's name is its dotted path from its code root). Each is printed after the route's lines,
 `door: imports: <importer> imports <ground file>, and is not in the ground`, then one line saying that non-code
-consumers (schemas, fixtures) and modules loaded by file path are not checked; with --json, on stderr. No importer
-outside the ground: nothing is printed, as before. With --task, an importer the work order's item names on a
+consumers (schemas, fixtures) and modules loaded by file path are not checked, naming any file in the code roots that
+does not parse (with no importer too: it could be one); with --json, on stderr. No importer outside the ground and
+no file that does not parse: nothing is printed, as before. With --task, an importer the work order's item names on a
 `not touched: "<path>": <why>` line (item_not_touched, read from the copy its ground: line is read from) is
 accepted, its line ending ": not touched (<why>)"; any other importer is a refusal: the lines are printed, no route
 is printed or recorded, exit 2.
@@ -256,7 +257,7 @@ def ground_line(project, binding, wo, read=None):
         paths = read((project.root / tracker).read_text(encoding="utf-8", errors="replace"), wo)
     except OSError:
         paths = None
-    if paths:
+    if paths is not None:  # fix1 F2: read gives None to pass a copy by; an empty not-touched {} is that copy's
         return paths, "the working tree"
     refs = ground.git_out(project.root, "for-each-ref", "--sort=-committerdate", "--format=%(refname)",
                           "refs/heads", "refs/remotes").decode("utf-8", "surrogateescape").split()
@@ -268,7 +269,7 @@ def ground_line(project, binding, wo, read=None):
         except subprocess.CalledProcessError:
             continue
         paths = read(text, wo)
-        if paths:
+        if paths is not None:
             return paths, ref
     return None, (f"{wo} has no ground: line in {tracker}, in the working tree or on any branch: write it first, the "
                   "files or folders the change is expected to touch (commands/change.md, the work order)")
@@ -315,7 +316,8 @@ def modules_of(f, roots):
 
 def imported(tree, mods) -> set:
     """The module names a parsed file imports, anywhere in it (a lazy import too): `import X` gives X; `from X import
-    a` gives X and X.a; a relative import is resolved against the package of each of the file's names (mods)."""
+    a` gives X and X.a; each with every package above it (import a.b gives a too); a relative import is resolved
+    against the package of each of the file's names (mods)."""
     names = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
@@ -330,7 +332,8 @@ def imported(tree, mods) -> set:
                 if b:
                     names.add(b)
                 names.update(f"{b}.{x.name}" if b else x.name for x in node.names)
-    return names
+    # fix1 F6: importing a.b.c runs a/__init__.py and a/b/__init__.py first, so each package on the way is imported
+    return names | {n.rsplit(".", k)[0] for n in names for k in range(1, n.count(".") + 1)}
 
 
 def importers(root, roots, paths):
@@ -708,7 +711,7 @@ def main(argv, root) -> int:
                for g, fs in imps.items() for f in fs]
     shown = [f"door: imports: {f} imports {g}, and is not in the ground" + (f": not touched ({why})" if why else "")
              for f, g, why in outside]
-    if shown:  # said only with an importer: a ground with none outside it prints as before
+    if shown or unread:  # said with an importer or a file not parsed (fix1 F1); a clean scan prints as before
         shown.append("door: imports: not checked: non-code consumers (schemas, fixtures) and modules loaded by file "
                      "path" + (f"; {len(unread)} file{'s' if len(unread) != 1 else ''} in the code roots could not be"
                                f" parsed: {', '.join(unread[:5])}" + (" ..." if len(unread) > 5 else "")
