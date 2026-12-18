@@ -663,8 +663,10 @@ applies only when the agent that runs is one of its own providers, or when the e
 `providers`, or an empty list). A `providers` that is not a list, for example a string, names no agent, so its entry
 sets nothing. An entry whose providers are all not installed sets nothing for the agent that runs instead (the
 owner's ruling, 2026-12-18). The fallback case follows the same rule: a review role that falls to `general-purpose`,
-or an agent no table lists, takes the model of the role's entry in the owner's table, else the shipped table's, and
-the binding entry that applies then sets its own fields over it, one by one. A plain dispatch by agent
+or an agent no table lists, reads the model from the owner's table and the shipped table field by field: it takes the
+first model that is text that is not empty, in the owner's table first, then the shipped one (the `<job>:<role>` key
+first in each). An entry with no model, or a model that is not text, leaves the next entry's model (BK57). The binding
+entry that applies then sets its own fields over it, one by one. A plain dispatch by agent
 name, in a repository with a binding, takes a binding entry only for an agent the owner's table or the shipped table
 lists, and then only the binding's entry under that same role name, by the same rule. A parent the tables list does
 not change that. The run record and the nested model ceiling still come from the owner's table and the shipped table.
