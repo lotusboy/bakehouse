@@ -137,8 +137,8 @@ does not parse (with --task, with no importer too: it could be one; it is named,
 stderr. No importer outside the ground (and with --task no file that does not parse): nothing is printed, as before.
 With --task, an importer the work order's item names on a
 `not touched: "<path>": <why>` line (item_not_touched, read from the copy its ground: line is read from) is
-accepted, its line ending ": not touched (<why>)" (an entry ".", empty, absolute or out by .. is printed and covers
-nothing); any other importer is a refusal: the lines are printed, no route
+accepted, its line ending ": not touched (<why>)" (an entry ".", absolute or out by .. is printed and covers
+nothing; an empty one is skipped); any other importer is a refusal: the lines are printed, no route
 is printed or recorded, exit 2.
 
 Exit codes as `bakehouse ground`: 0; 1 the ops ledger is broken (the rest is printed) or git failed; 2 bad usage, a
@@ -733,14 +733,14 @@ def main(argv, root) -> int:
     except subprocess.CalledProcessError as e:
         print(f"bakehouse door: git failed: {os.fsdecode(e.stderr).strip()}", file=sys.stderr)
         return 1
-    # fix2 L2: an entry that is ".", empty, absolute or out by .. is no path in the repository: printed, covers nothing
+    # fix2 L2: an entry that is ".", absolute or out by .. is no path in the repository: printed, covers nothing
     malformed = [n for n in accepted if n == "." or os.path.isabs(n) or n == ".." or n.startswith("../")]
     accepted = {n: why for n, why in accepted.items() if n not in malformed}
     outside = [(f, g, next((accepted[n] for n in accepted if ground.under(f, n)), None))
                for g, fs in imps.items() for f in fs]
     shown = [f"door: imports: {f} imports {g}, and is not in the ground" + (f": not touched ({why})" if why else "")
              for f, g, why in outside]
-    shown += [f'door: imports: not touched: "{n}" is not a path inside the repository (".", empty, absolute or out by'
+    shown += [f'door: imports: not touched: "{n}" is not a path inside the repository (".", absolute or out by'
               " ..): it covers nothing" for n in malformed]
     # said with an importer; with --task also with a file not parsed (fix1 F1, narrowed to --task by the owner,
     # d20261218-7eda56): named, not refused. Paths alone with no importer outside print as before

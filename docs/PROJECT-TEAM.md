@@ -2178,8 +2178,8 @@ even when no importer is found, as it could be one; it is named, not refused, an
 named limit). With `--json` these lines go to stderr. A ground with no importer outside it prints as before (with
 `--task`, when no file fails to parse). With `--task`, an importer is accepted when the work order's item names it on a
 `not touched: "<path>": <why>` line (one or more pairs on a line, and any number of lines, read from the copy the
-`ground:` line is read from; a path with no why is not accepted; an entry that is `.`, empty, absolute or out
-by `..` is printed as not a path inside the repository and covers nothing), and its line ends
+`ground:` line is read from; a path with no why is not accepted; an entry that is `.`, absolute or out
+by `..` is printed as not a path inside the repository and covers nothing; an empty entry is skipped), and its line ends
 `: not touched (<why>)`. Any
 other importer is a refusal: the door prints the lines, records no route and exits 2, so the engineer's dispatch
 stays refused (`dispatch:door`) until each importer is in the ground or on the `not touched:` line. Without
