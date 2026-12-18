@@ -1159,3 +1159,4 @@ decided: owner, 2026-12-18 22:06 ("Yes" to one batch of BACKLOG 50, 51, 52 and 5
 serves: (A) every role: fallback where the owner's table has an entry for the role with no model (one probed case: role:reviewer); (B) every run of a project's own agent role (2 per file in the first project's step); (C) every review whose mutation route is the whole suite (3 reviews in the first project on 18 December); (D) every CI failure of that helper (1 on 18 December).
 ground: "runtime/agent-roles.py" "runtime/spend.py" "runtime/mutate.py" "runtime/tests/" "docs/PROJECT-TEAM.md" "docs/TRACKER.md"
 branch: fix/BK57-small-fixes
+not touched: "runtime/bakehouse_door.py": uses only spend.read_events, which BK57 does not change; "runtime/decision.py": uses only spend.read_events and spend.agents, which BK57 does not change
