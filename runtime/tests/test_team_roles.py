@@ -538,13 +538,16 @@ class TestBK56BindingSetsTheModel(Fixture):
         # no model, no binding entry: the fallback takes the shipped table's model, not none
         self.uninstall("reviewer")
         for entry in ({"providers": ["bakehouse:reviewer"]}, {"providers": ["bakehouse:reviewer"], "model": 7},
-                      {"model": ""}):
+                      {"model": ""}, {}):  # {}: an empty entry (BK57 review F1)
             self.personal({"reviewer": entry})
             out = self.go("role:reviewer")
             self.assertEqual((out["subagent_type"], out["model"]), ("general-purpose", "opus"), entry)
         self.personal({"review:reviewer": {"providers": ["bakehouse:reviewer"]}, "reviewer": {"model": "sonnet"}})
         out = self.go("role:review:reviewer")  # the job-qualified key first, then the bare key, in the owner's table
         self.assertEqual((out["subagent_type"], out["model"]), ("general-purpose", "sonnet"))
+        # the job-qualified key's model wins over the bare key's in the same table (BK57 review F6)
+        self.personal({"review:reviewer": {"model": "sonnet"}, "reviewer": {"model": "haiku"}})
+        self.assertEqual(self.go("role:review:reviewer")["model"], "sonnet")
         self.personal({"reviewer": {"model": "haiku"}})  # a first entry with a text model is unchanged
         self.assertEqual(self.go("role:reviewer")["model"], "haiku")
 

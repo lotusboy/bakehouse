@@ -966,7 +966,7 @@ def pre_tool_use(d):
         return {"hookSpecificOutput": {"hookEventName": "PreToolUse",
                                        "permissionDecision": "deny",
                                        "permissionDecisionReason": reason}}
-    if not r and role_entry:
+    if not r and role_entry is not None:  # an empty entry {} is an entry too (BK57 review F1)
         # an agent no table lists takes only the dispatched role's model: the first text one in the tables (BK57)
         r = {"model": table_model(spec, lvls[1:])}
     if not (by_role or renamed) and binding and rname:
