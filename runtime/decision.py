@@ -64,6 +64,9 @@ GUESS_LABEL = re.compile(r"\bguess\s*:", re.I)
 # A word inside quotation marks is named, not used: "refuses the word 'should'" asserts nothing.
 QUOTED = re.compile(r"(?<!\w)'[^']*'(?!\w)|\"[^\"]*\"|\u2018[^\u2019]*\u2019|\u201c[^\u201d]*\u201d")
 BANDS = ((0.0, 0.5), (0.5, 0.7), (0.7, 0.8), (0.8, 0.9), (0.9, 1.0001))
+STEP_BACK_ROUND = 3  # stepBackRound's default, when a project's value does not read (decision-config.json says 3)
+FIX = re.compile(r"findings-fix([0-9]+)\.md")  # the re-check of fix round N (agents/reviewer.md)
+REVIEW_ROUND = re.compile(r"review-r([0-9]+)")  # a review folder of round N, as the first project names them
 
 
 _PROJECT = None  # the project resolve_project found, for the refusal event
@@ -203,6 +206,18 @@ def why_below(project):
     if isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 <= v <= 1:
         fail(f'"whyBelow" in {project.decision_config} is not a number from 0 to 1: fix it there',
              "decision:why-below-config")
+    return v
+
+
+def step_back_round(project):
+    """The fix round at which the step-back trigger fires ("stepBackRound", BK54; 3 by default; a project's own
+    decision config overrides it, as whyBelow). A value that is not a whole number of 1 or more is not read: one note
+    names it and the default is used (a refusal would need a gate id of its own)."""
+    v = config(project).get("stepBackRound")
+    if isinstance(v, bool) or not isinstance(v, int) or v < 1:
+        print(f'decision: note: "stepBackRound" in {project.decision_config} is {v!r}, not a whole number of 1 or'
+              f" more; the default {STEP_BACK_ROUND} is used", file=sys.stderr)
+        return STEP_BACK_ROUND
     return v
 
 
@@ -523,9 +538,19 @@ def check_grounding(a, cfg):
         if hits:
             fail(f"the question uses {', '.join(repr(h) for h in hits)}: an inference. Check it at the"
                  " source, or label that sentence with 'guess:'", "decision:inference")
-    events = read_events(resolve_project(a.repo)) if a.task else []
-    asked = {e.get("fixRound") for e in events if e.get("kind") == "ask"
-             and (e.get("task") or "").lower() == (a.task or "").lower() and e.get("fixRound")}
+    project = resolve_project(a.repo) if a.task else None
+    events = read_events(project) if a.task else []
+    asked = {e.get("fixRound") for e in events if isinstance(e, dict) and e.get("kind") == "ask"
+             and str(e.get("task") or "").lower() == (a.task or "").lower()
+             and isinstance(e.get("fixRound"), int) and not isinstance(e.get("fixRound"), bool) and e["fixRound"] > 0}
+    # BK54: the round is the work order's round count (rounds), and --fix-round when it is higher. With --fix-round,
+    # the asks' own rounds are left out of it (they are below it, or the ask is refused), so a round fed by
+    # --fix-round alone fires as before; with none, the count is the whole one and the triggers refuse nothing
+    if a.task:
+        spent, runs = spend_rows(project), run_folders_of(project)
+        n = max(a.fix_round, rounds(runs, [], spent).get(a.task.lower(), 0)) if a.fix_round is not None else \
+            rounds(runs, events, spent).get(a.task.lower(), 0)
+        step = step_back_round(project)
     if a.recheck:
         if not a.task or a.fix_round is not None:
             fail("--recheck needs --task and no --fix-round: it reviews a fix round, it does not open one",
@@ -540,11 +565,12 @@ def check_grounding(a, cfg):
         # every trigger that applies prints before the first refusal, so one try shows them all
         fired.append(trigger("upstream", f"fix round {a.fix_round} of {a.task}: check what feeds the failing step"
                                          " first (--upstream)"))
-        if a.fix_round >= 2:
-            fired.append(trigger("re-check", f"fix round {a.fix_round} of {a.task}: a second round means the design"
+    if a.task and not a.recheck:  # a --recheck ask is the re-check of a round: it opens none
+        if n >= 2:
+            fired.append(trigger("re-check", f"fix round {n} of {a.task}: a second round means the design"
                                              " may be wrong; re-check at the source first (--rechecked)"))
-        if a.fix_round >= 3 or len(asked) >= 2:
-            fired.append(trigger("step-back", f"{a.task} is at fix round {a.fix_round} (rounds asked so far:"
+        if n >= step or (a.fix_round is not None and len(asked) >= 2):
+            fired.append(trigger("step-back", f"{a.task} is at fix round {n} (rounds asked so far:"
                                               f" {sorted(asked) or 'none'}): step back across the whole problem"
                                               " first (--stepped-back)"))
     plan = altitude(a, events)
@@ -557,11 +583,11 @@ def check_grounding(a, cfg):
         if asked and a.fix_round <= max(asked):
             fail(f"{a.task} already has fix round(s) {sorted(asked)}; this one is round {max(asked) + 1}."
                  " A question inside a round needs no --fix-round.", "decision:fix-round-number")
-        if a.fix_round >= 2 and not meaningful(a.rechecked):
-            fail(f"fix round {a.fix_round} of {a.task}: give --rechecked, what you re-checked at the source"
+        if n >= 2 and not meaningful(a.rechecked):
+            fail(f"fix round {n} of {a.task}: give --rechecked, what you re-checked at the source"
                  " before proposing another round (a second round means the design may be wrong)", "decision:rechecked")
-        if (a.fix_round >= 3 or len(asked) >= 2) and not meaningful(a.stepped_back):
-            fail(f"{a.task} is at fix round {a.fix_round} (rounds asked so far: {sorted(asked) or 'none'}):"
+        if (n >= step or len(asked) >= 2) and not meaningful(a.stepped_back):
+            fail(f"{a.task} is at fix round {n} (rounds asked so far: {sorted(asked) or 'none'}):"
                  " give --stepped-back, the step-back you did first — what you re-checked at the source across"
                  " the whole problem, and why another round beats re-designing (owner, 2026-10-15)",
                  "decision:stepped-back")
@@ -713,6 +739,91 @@ def when(ts):
     except ValueError:
         return None
     return t if t.tzinfo else t.astimezone()
+
+
+def rounds(runs, events, spent=()) -> dict:
+    """{work order (lower case): its round count} (BK54): the one count the door's trouble rules and decision.sh ask's
+    triggers read. The highest of
+      - its asks' fixRound (events: decision ledger rows);
+      - its run folders' names (runs: bakehouse_ground.run_folders' (work order, date, folder, files, disk)): N of a
+        findings-fixN.md file, N of a folder review-rN;
+      - its engineer runs that come after a review (spent: spend ledger rows). Its reviews and its engineer rows
+        (event agent, kind engineer: a new engineer's row, or a resumed one's --correct row) are taken oldest first;
+        an engineer row that comes after a review no engineer row has followed yet opens a round. A review is a
+        reviewer row, or a findings*.md file in its run folders on disk (at the time the file was last written). So
+        the resumes of one engineer with no review between them are one run (same-hour resumes included), and two
+        engineers after one review are one round. At the same second the engineer row comes first.
+    A row, folder or name that does not read counts nothing: a row that is not an object, a ts that is not a time, a
+    task that is not text, a round that is not a whole number above 0."""
+    out = {}
+
+    def seen(wo, n):
+        if isinstance(wo, str) and wo and isinstance(n, int) and not isinstance(n, bool) and n > 0:
+            out[wo.lower()] = max(n, out.get(wo.lower(), 0))
+    for e in events:
+        if isinstance(e, dict):
+            seen(str(e.get("task") or ""), e.get("fixRound"))
+    line = {}  # work order (lower case): [(time, is a review)]
+    for wo, _, folder, files, disk in runs:
+        names, reviews = [], []
+        for at, dirs, ns in os.walk(folder) if disk else ():
+            names += dirs + ns
+            for n in ns:
+                if n.startswith("findings") and n.endswith(".md"):
+                    try:
+                        reviews.append((os.stat(os.path.join(at, n)).st_mtime, True))
+                    except OSError:  # gone since the walk: no time
+                        pass
+        # shortcut: a findings file read from git or a close receipt has no time, so it counts by its name only;
+        # upgrade if a work order's reviews are often only in git (a lane not on this disk)
+        for k in files or {}:
+            if isinstance(k, tuple) and len(k) == 2 and all(isinstance(x, str) for x in k):
+                names += [k[1], *k[0].split("/")]
+        for n in names:
+            m = FIX.fullmatch(n) or REVIEW_ROUND.fullmatch(n)
+            if m:
+                seen(wo, int(m.group(1)))
+        if isinstance(wo, str):
+            line.setdefault(wo.lower(), []).extend(reviews)
+    for r in spent:
+        if not (isinstance(r, dict) and r.get("event") == "agent" and r.get("kind") in ("engineer", "reviewer")
+                and isinstance(r.get("task"), str) and r["task"]):
+            continue
+        t = when(r.get("ts"))
+        if t is not None:
+            line.setdefault(r["task"].lower(), []).append((t.timestamp(), r["kind"] == "reviewer"))
+    for wo, times in line.items():
+        n, reviewed = 0, False
+        for _, review in sorted(times):
+            if review:
+                reviewed = True
+            elif reviewed:
+                n, reviewed = n + 1, False
+        seen(wo, n)
+    return out
+
+
+def run_folders_of(project):
+    """The project's run folders as bakehouse_ground reads them (rounds' runs), or [] when they cannot be read (a
+    binding that does not read, no tracker id, git failing): the round count then reads the other sources."""
+    import subprocess
+    import bakehouse_ground as ground  # lazy: only an ask on a work order reads run folders
+    try:
+        binding = json.loads(project.binding.read_text(encoding="utf-8"))
+        rx = ground.records_check.id_search(binding["tracker"]["id"])
+        return ground.run_folders(project, binding, rx, ground.kept_runs(project, binding, rx))[0]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.CalledProcessError,
+            ground.records_check.BadInput):
+        return []
+
+
+def spend_rows(project):
+    """The spend ledger's rows (spend.read_events), or [] when it cannot be read."""
+    import spend  # lazy: only an ask on a work order reads the spend ledger
+    try:
+        return spend.read_events(project)
+    except (OSError, ValueError):  # UnicodeDecodeError is a ValueError
+        return []
 
 
 def stamp_time(ts):

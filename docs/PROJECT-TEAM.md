@@ -1763,8 +1763,24 @@ decision: <name> trigger: <why>
 |---|---|---|
 | `upstream` | a fix round (`--fix-round N`) | `--upstream` |
 | `re-check` | fix round 2 or later | `--rechecked` |
-| `step-back` | fix round 3 or later, or a third round asked | `--stepped-back` |
+| `step-back` | fix round `stepBackRound` or later (3 by default), or a third round asked | `--stepped-back` |
 | `altitude` | a change with `--layer out`, or `--owners` 2 or more | `--architect-option`, or a recorded architect run |
+
+**The round count (BK54).** The re-check and step-back triggers read the work order's round count, so they
+fire when no ask passes `--fix-round`. The count is the highest of: the `--fix-round` of its asks in the
+decision ledger; the N of a `findings-fixN.md` file or a `review-rN/` folder in its run folders; and its
+engineer runs that come after a review. For that last one, its spend ledger rows of kind engineer (a new
+engineer, or a resumed one's `--correct` row) and its reviews are taken oldest first, and an engineer row
+that comes after a review opens a round when no engineer row has followed that review yet. A review is a
+reviewer row in the spend ledger, or a `findings*.md` file in its run folders on disk, at the time the file
+was last written. So the resumes of one engineer with no review between them are one run, and two engineers
+after one review are one round. On an ask with `--fix-round N` the round is N, or the count from the run
+folders and the spend ledger when that is higher, and the triggers refuse as the table says. On an ask with
+`--task` and no `--fix-round`, the triggers print and are recorded in `triggers`, and they refuse nothing; a
+`--recheck` ask fires neither. The door's troubled count reads the same count (decision.py's `rounds`).
+`stepBackRound` is in the decision config (`runtime/decision-config.json`, 3); a project sets its own in
+`.team/decision-config.json`, as it sets `whyBelow`. A value that is not a whole number of 1 or more is not
+read: one note names it and 3 is used.
 
 The ask event records `triggers`: the names that fired, in that order (`altitude-cluster` after
 `altitude` at a cluster), or an empty list. An older ask event without the field reads as before. A
@@ -2072,7 +2088,9 @@ At step 4.3 of the change job the PM runs `bakehouse door --task <id>`, which re
 three routes, and the route is the work order's care level: how much care it gets.
 
 A work order "here" changed the paths in the window. A **troubled** work order is one here that, in the
-window, asked a fix round of 2 or more or has a run folder with a serious review finding (ANDON, P0 or P1).
+window, reached a fix round of 2 or more (its round count, "Decision triggers": asks, run folder names, and
+engineer runs after a review, from spend rows recorded in the window) or has a run folder with a serious
+review finding (ANDON, P0 or P1).
 Only troubled work orders count.
 
 - **look-around**: the area has been troubled lately (`lookVisits` or more troubled work orders, serious

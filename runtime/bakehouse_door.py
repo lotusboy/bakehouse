@@ -13,8 +13,11 @@ it, so the line is written before the door runs.
 --task leaves that work order out of every count, as `ground --not` does. The window is the setting `days`.
 
 A work order "here" changed the paths in the window. A troubled work order is a work order here that, inside the
-window, asked a fix round of 2 or more (the highest --fix-round of its asks, or the highest N of a findings-fixN.md in
-its run folders), or has a run folder with a serious review finding. Inside the window: the ask recorded in the
+window, reached a fix round of 2 or more, or has a run folder with a serious review finding. Its fix round is its round
+count (decision.rounds, BK54; decision.sh ask's triggers read the same count): the highest of the --fix-round of its
+asks, the N of a findings-fixN.md or a folder review-rN in its run folders, and its engineer runs that come after a
+review (the spend ledger's engineer rows, a new or resumed engineer, each after a reviewer row or a findings file
+written since the last one counted; spend rows recorded in the window). Inside the window: the ask recorded in the
 window; the run folder dated in the window.
 
 look-around when any one of these holds:
@@ -149,7 +152,6 @@ import locator
 import spend
 
 SETTINGS = ("days", "lookVisits", "lookFindingOrders", "lookFixRound", "fastMaxFiles", "fastMaxVisits")
-FIX = re.compile(r"findings-fix([0-9]+)\.md")
 HERE = Path(__file__).resolve().parent
 WRITE_S = 10  # the door event's write: a writer that hangs is cut, and the route stands
 RANK = {"fast": 0, "normal": 1, "look-around": 2}  # a work order keeps the highest: never recorded lower
@@ -182,22 +184,10 @@ def asks(project, until):
     return [e for e in out if decision.when(e.get("ts")) and decision.when(e.get("ts")).timestamp() <= until]
 
 
-def fix_rounds(runs, events) -> dict:
-    """{work order (lower case): the highest fix round seen}: from asks' fixRound and from findings-fixN.md names."""
-    out = {}
-
-    def seen(wo, n):
-        if wo and isinstance(n, int) and not isinstance(n, bool) and n > 0:
-            out[wo.lower()] = max(n, out.get(wo.lower(), 0))
-    for e in events:
-        seen(str(e.get("task") or ""), e.get("fixRound"))
-    for wo, _, folder, files, disk in runs:
-        names = [n for _, _, ns in os.walk(folder) for n in ns] if disk else []
-        for n in names + [n for _, n in (files or {})]:
-            m = FIX.fullmatch(n)
-            if m:
-                seen(wo, int(m.group(1)))
-    return out
+def fix_rounds(runs, events, spent=()) -> dict:
+    """{work order (lower case): its round count}: decision.rounds (BK54), the count decision.sh ask's triggers read
+    too: asks' fixRound, findings-fixN.md and review-rN names, and engineer runs after a review (spent)."""
+    return decision.rounds(runs, events, spent)
 
 
 def altitude(events, here) -> list:
@@ -619,8 +609,10 @@ def main(argv, root) -> int:
     t = max(covered.values()) if covered else None  # the latest architect look here: trouble counts from it
     since = datetime.fromtimestamp(t).astimezone().isoformat(timespec="seconds") if t is not None else None
 
+    spend_rows = spend.read_events(project)  # the round count's engineer runs and reviews (BK54)
+
     def counted(t):
-        """(troubled, finders, rounds, altitude) counted from t: asks recorded at or after it, run folders dated on
+        """(troubled, finders, rounds, altitude) counted from t: asks and spend rows recorded at or after it, run folders dated on
         or after its day; t None: the whole window, as 0.16.1."""
         first = start if t is None else max(start, date.fromtimestamp(t))
         asked = events if t is None else [e for e in events if decision.when(e.get("ts"))
@@ -629,7 +621,10 @@ def main(argv, root) -> int:
         finders = list(dict.fromkeys(f[0] for f in sorted(mine, key=lambda f: f[1], reverse=True)))
         lately = [e for e in asked if e.get("task") and decision.when(e.get("ts"))
                   and decision.when(e.get("ts")).timestamp() >= max(now - cfg["days"] * 86400, t or 0)]
-        rounds = fix_rounds([r for r in runs if r[0] in here and r[1] >= first], lately)
+        spent = [r for r in spend_rows if isinstance(r, dict) and decision.when(r.get("ts"))
+                 and max(now - cfg["days"] * 86400, t or 0) <= decision.when(r.get("ts")).timestamp()
+                 <= (until if until is not None else float("inf"))]
+        rounds = fix_rounds([r for r in runs if r[0] in here and r[1] >= first], lately, spent)
         return troubled(here, rounds, serious, first), finders, rounds, altitude(asked, here)
 
     drift = binding_drift(project, binding)  # the binding now: --as-of does not change it
