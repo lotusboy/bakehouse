@@ -749,6 +749,14 @@ def broken_tables(cwd, binding):
     return out
 
 
+def binding_applies(e, picked):
+    """BK56: the owner's ruling (d20261218-a7b267), the one test of it, for the role: path, its fallback and the plain
+    path: a binding roles entry e sets the model and prompt_append only when picked (the caller found the agent that
+    runs among e's own providers) or when e is model-only: it has no "providers" key, or an empty list. Any other
+    "providers" (a string, a number, a list naming no agent that runs) sets nothing."""
+    return isinstance(e, dict) and (picked or e.get("providers", []) == [])
+
+
 def binding_entry(spec, res, binding):
     """BK56: the binding roles entry whose model and prompt_append a role: dispatch of spec takes, or None. Keys as
     resolve() reads them, `<job>:<role>` first. An entry applies only when resolve picked its own provider (res is
@@ -760,8 +768,7 @@ def binding_entry(spec, res, binding):
     job, _, role = spec.rpartition(":")
     for key in ([f"{job}:{role}", role] if job else [role]):
         e = roles.get(key)
-        if isinstance(e, dict) and (not team_roles.providers(e)
-                                    or (res["where"] == "binding roles" and res["key"] == key)):
+        if binding_applies(e, res["where"] == "binding roles" and res["key"] == key):
             return e
     return None
 

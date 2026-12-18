@@ -452,6 +452,16 @@ class TestBK56BindingSetsTheModel(Fixture):
         self.assertEqual(out["model"], "sonnet")
         self.assertIn('"decision": "block"', self.stop())
 
+    def test_fix1_f4_a_providers_that_is_not_a_list_is_not_model_only(self):
+        for bad in ("no-such", "bakehouse:architect", 7, [7], None):
+            self.binding({"architect": {"providers": bad, "model": "fable", "prompt_append": "BOUND"}})
+            for st in ("role:architect", "bakehouse:architect"):
+                out = self.go(st)
+                self.assertEqual((out["subagent_type"], out["model"]), ("bakehouse:architect", "opus"), (bad, st))
+                self.assertNotIn("BOUND", out["prompt"], (bad, st))
+        self.binding({"architect": {"providers": [], "model": "fable"}})
+        self.assertEqual(self.go("role:architect")["model"], "fable")
+
 
 class TestPredictionRecord(Fixture):
     """A role:change:engineer may not stop until its record folder holds a prediction that parses."""
