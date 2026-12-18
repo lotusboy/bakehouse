@@ -512,6 +512,13 @@ class TestBK56BindingSetsTheModel(Fixture):
         out = self.go("role:review:architect")
         self.assertEqual((out["subagent_type"], out["model"]), ("bakehouse:architect", "sonnet"))
 
+    def test_fix1_an_empty_job_entry_applies_and_sets_no_model(self):
+        # {} is model-only and applies, so the fallback does not reach the tables' model (as at 942fb73)
+        self.install("other-agent")
+        self.binding({"review:architect": {}, "architect": {"providers": ["other-agent"]}})
+        out = self.go("role:review:architect")
+        self.assertEqual((out["subagent_type"], out.get("model")), ("other-agent", None))
+
 
 class TestPredictionRecord(Fixture):
     """A role:change:engineer may not stop until its record folder holds a prediction that parses."""
