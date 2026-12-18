@@ -108,6 +108,13 @@ class DoorImports(test_door.Door):
         self.assertEqual(p.stdout.splitlines()[1:], [NOT_CHECKED + "; 1 file in the code roots could not be parsed:"
                                                      " src/broken.py"])
 
+    def test_paths_alone_with_an_unparsed_file_and_no_importer_print_as_before(self):  # fix1 F1, narrowed
+        self.write("src/broken.py", "import pkg.core\ndef f(:\n")
+        p = self.run_door("src/pkg", "src/lazy.py")
+        self.assertEqual((p.returncode, p.stderr), (0, ""))
+        self.assertEqual(len(p.stdout.splitlines()), 1, p.stdout)
+        self.assertNotIn("imports", p.stdout)
+
     def test_not_touched_is_read_from_the_ground_line_s_copy_only(self):  # fix1 F2
         self.git(self.repo, "checkout", "-q", "-b", "other")
         self.tracker('- id: A7\n- ground: "src/pkg/core.py"\n- not touched: "src/lazy.py": stale\n'

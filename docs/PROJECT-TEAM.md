@@ -2166,9 +2166,10 @@ modules that import a ground `.py` file (a ground folder counts every `.py` file
 package). It reads the files git tracks and the new ones it does not ignore. Each importer outside the ground is
 printed after the route's lines, `door: imports: <importer> imports <ground file>, and is not in the ground`, then
 one line saying what is not checked: non-code consumers (schemas, fixtures) and modules loaded by file path (and
-how many files did not parse). A file in the code roots that does not parse is named in that line even when
-no importer is found, as it could be one. With `--json` these lines go to stderr. A ground with no importer
-outside it and no file that does not parse prints as before. With `--task`, an importer is accepted when the work order's item names it on a
+how many files did not parse). With `--task`, a file in the code roots that does not parse is named in that line
+even when no importer is found, as it could be one; it is named, not refused, and the route is given as before (a
+named limit). With `--json` these lines go to stderr. A ground with no importer outside it prints as before (with
+`--task`, when no file fails to parse). With `--task`, an importer is accepted when the work order's item names it on a
 `not touched: "<path>": <why>` line (one or more pairs on a line, and any number of lines, read from the copy the
 `ground:` line is read from; a path with no why is not accepted), and its line ends `: not touched (<why>)`. Any
 other importer is a refusal: the door prints the lines, records no route and exits 2, so the engineer's dispatch

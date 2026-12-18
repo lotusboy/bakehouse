@@ -131,8 +131,8 @@ file under it), the files in the code roots outside the ground that import it (i
 imports resolved; a module's name is its dotted path from its code root). Each is printed after the route's lines,
 `door: imports: <importer> imports <ground file>, and is not in the ground`, then one line saying that non-code
 consumers (schemas, fixtures) and modules loaded by file path are not checked, naming any file in the code roots that
-does not parse (with no importer too: it could be one); with --json, on stderr. No importer outside the ground and
-no file that does not parse: nothing is printed, as before. With --task, an importer the work order's item names on a
+does not parse (with --task, with no importer too: it could be one; it is named, not refused); with --json, on
+stderr. No importer outside the ground (and with --task no file that does not parse): nothing is printed, as before. With --task, an importer the work order's item names on a
 `not touched: "<path>": <why>` line (item_not_touched, read from the copy its ground: line is read from) is
 accepted, its line ending ": not touched (<why>)"; any other importer is a refusal: the lines are printed, no route
 is printed or recorded, exit 2.
@@ -711,7 +711,9 @@ def main(argv, root) -> int:
                for g, fs in imps.items() for f in fs]
     shown = [f"door: imports: {f} imports {g}, and is not in the ground" + (f": not touched ({why})" if why else "")
              for f, g, why in outside]
-    if shown or unread:  # said with an importer or a file not parsed (fix1 F1); a clean scan prints as before
+    # said with an importer; with --task also with a file not parsed (fix1 F1, narrowed to --task by the owner,
+    # d20261218-7eda56): named, not refused. Paths alone with no importer outside print as before
+    if shown or (unread and a.leave_out):
         shown.append("door: imports: not checked: non-code consumers (schemas, fixtures) and modules loaded by file "
                      "path" + (f"; {len(unread)} file{'s' if len(unread) != 1 else ''} in the code roots could not be"
                                f" parsed: {', '.join(unread[:5])}" + (" ..." if len(unread) > 5 else "")
