@@ -469,8 +469,8 @@ class TestBK56BindingSetsTheModel(Fixture):
         self.install("other-agent")
         self.binding({"review:architect": {"providers": ["no-such"], "model": "fable"},
                       "architect": {"providers": ["other-agent"]}})
-        out = self.go("role:review:architect")  # its own picked entry names no model: none is set
-        self.assertEqual((out["subagent_type"], out.get("model")), ("other-agent", None))
+        out = self.go("role:review:architect")  # its own picked entry names no model: the table's model stays
+        self.assertEqual((out["subagent_type"], out.get("model")), ("other-agent", "opus"))
 
     def test_fix1_f2_a_listed_parent_does_not_give_a_plain_dispatch_the_bindings_entry(self):
         self.install("other-agent")
@@ -512,12 +512,26 @@ class TestBK56BindingSetsTheModel(Fixture):
         out = self.go("role:review:architect")
         self.assertEqual((out["subagent_type"], out["model"]), ("bakehouse:architect", "sonnet"))
 
-    def test_fix1_an_empty_job_entry_applies_and_sets_no_model(self):
-        # {} is model-only and applies, so the fallback does not reach the tables' model (as at 942fb73)
+    def test_fix1_an_empty_job_entry_applies_and_keeps_the_tables_model(self):
+        # {} applies and sets no field, so the fallback keeps the tables' model (field by field, d20261218-df5728)
         self.install("other-agent")
         self.binding({"review:architect": {}, "architect": {"providers": ["other-agent"]}})
         out = self.go("role:review:architect")
-        self.assertEqual((out["subagent_type"], out.get("model")), ("other-agent", None))
+        self.assertEqual((out["subagent_type"], out.get("model")), ("other-agent", "opus"))
+
+    def test_fix2_the_fallback_reads_a_binding_entry_field_by_field(self):
+        # the owner's review of PR #40, F1: an entry with only prompt_append, or a model that is not text, keeps
+        # the table's model on the fallback path
+        for entry in ({"prompt_append": "RULES"}, {"model": 7}, {"model": ""}):
+            self.binding({"code-review": entry})
+            out = self.go("role:code-review")
+            self.assertEqual((out["subagent_type"], out["model"]), ("general-purpose", "sonnet"), entry)
+            self.assertEqual("RULES" in out["prompt"], "prompt_append" in entry, entry)
+        self.uninstall("reviewer")
+        for entry in ({"prompt_append": "RULES"}, {"model": 7}):
+            self.binding({"reviewer": entry})
+            out = self.go("role:reviewer")
+            self.assertEqual((out["subagent_type"], out["model"]), ("general-purpose", "opus"), entry)
 
 
 class TestPredictionRecord(Fixture):
