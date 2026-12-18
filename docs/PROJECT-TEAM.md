@@ -1768,12 +1768,15 @@ decision: <name> trigger: <why>
 
 **The round count (BK54).** The re-check and step-back triggers read the work order's round count, so they
 fire when no ask passes `--fix-round`. The count is the highest of: the `--fix-round` of its asks in the
-decision ledger; the N of a `findings-fixN.md` file or a `review-rN/` folder in its run folders; and its
-engineer runs that come after a review. For that last one, its spend ledger rows of kind engineer (a new
-engineer, or a resumed one's `--correct` row) and its reviews are taken oldest first, and an engineer row
+decision ledger; the N of a `findings-fixN.md` file, or N-1 of a `review-rN/` folder, in its run folders
+(`review-r2/` and `findings-fix1.md` both name the second review, the one after fix round 1); and its
+engineer runs that come after a review. For that last one, its spend ledger rows of kind engineer (a
+`--correct` row fixes a figure and is no run) and its reviews are taken oldest first, and an engineer row
 that comes after a review opens a round when no engineer row has followed that review yet. A review is a
 reviewer row in the spend ledger, or a `findings*.md` file in its run folders on disk, at the time the file
-was last written. So the resumes of one engineer with no review between them are one run, and two engineers
+was last written. A run is placed by its record time, so an engineer recorded after its reviewer, or a
+findings file edited after the fix engineer, is placed wrong (a known limit). So the resumes of one
+engineer with no review between them are one run, and two engineers
 after one review are one round. On an ask with `--fix-round N` the round is N, or the count from the run
 folders and the spend ledger when that is higher, and the triggers refuse as the table says. On an ask with
 `--task` and no `--fix-round`, the triggers print and are recorded in `triggers`, and they refuse nothing; a
@@ -2158,13 +2161,14 @@ project has run the door for any work order.
 
 **The ground's importers (BK55).** Before it gives a route, the door scans the binding's code roots for Python
 modules that import a ground `.py` file (a ground folder counts every `.py` file in it). The scan is stdlib `ast`:
-`import X` gives X, `from X import a` gives X and X.a, and a relative import is resolved against the file's own
-package. A module's name is its dotted path from the code root that holds it (a package's `__init__.py` is the
+`import X` gives X, `from X import a` gives X and X.a, each with every package above it (`import a.b` runs
+`a/__init__.py`, so it imports `a` too), and a relative import is resolved against the file's own package. A module's name is its dotted path from the code root that holds it (a package's `__init__.py` is the
 package). It reads the files git tracks and the new ones it does not ignore. Each importer outside the ground is
 printed after the route's lines, `door: imports: <importer> imports <ground file>, and is not in the ground`, then
 one line saying what is not checked: non-code consumers (schemas, fixtures) and modules loaded by file path (and
-how many files did not parse). With `--json` these lines go to stderr. A ground with no importer outside it
-prints as before. With `--task`, an importer is accepted when the work order's item names it on a
+how many files did not parse). A file in the code roots that does not parse is named in that line even when
+no importer is found, as it could be one. With `--json` these lines go to stderr. A ground with no importer
+outside it and no file that does not parse prints as before. With `--task`, an importer is accepted when the work order's item names it on a
 `not touched: "<path>": <why>` line (one or more pairs on a line, and any number of lines, read from the copy the
 `ground:` line is read from; a path with no why is not accepted), and its line ends `: not touched (<why>)`. Any
 other importer is a refusal: the door prints the lines, records no route and exits 2, so the engineer's dispatch
