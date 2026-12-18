@@ -7,6 +7,33 @@ CI's Tag Release job tags the merge commit `vX.Y.Z` (message `vX.Y.Z — <title>
 "bakehouse X.Y.Z", whose notes are the line "bakehouse X.Y.Z: <title>" and then the section. With no section for the
 version, the job refuses and tags nothing. Releases before 0.18.52 have their notes on their tags and GitHub Releases.
 
+## [0.18.61] — the step-back fires from a work order's real rounds; the door checks the ground against the import graph
+
+Two work orders (BK54, BK55) on one pull request (#38), built in the owner's fast running mode: an engineer agent, a
+two-pass review by an agent, two fix rounds by the engineer with the owner's two rulings between them, two blind
+re-checks by agents, a blind review by the owner fixed properly by the PM, and the whole suite at merge. Each closed,
+and passed close --merged, under the running mode with no override.
+
+1. One round count for a work order, read by the door and by `decision.sh ask` (BK54). It is the highest of: the
+   asks' fixRound; the review folder names (`findings-fixN.md` counts N, `review-rN/` counts N-1); and engineer runs
+   that come after a review of the same step. Spend rows name no step, so a work order with more than one step folder
+   (a refactor) counts its rounds from its asks and folder names only; a one-step change job counts as before. So the
+   re-check and step-back triggers fire even when no ask passes `--fix-round`; on a plain ask they print and are
+   recorded, refuse nothing, and say no flag is needed.
+2. The step-back round is a decision-config setting, `stepBackRound`, default 3; a project's own decision config can
+   set it (BK54).
+3. The door checks a work order's ground against the Python import graph (BK55). For each ground `.py` file it scans
+   the binding's code roots with `ast` and lists the files that import it. A module is named from the repository root
+   and from every folder down to its code root; a package's `__init__` gets its submodules' importers; extensionless
+   scripts with a Python shebang are scanned. With `--task`, an importer outside the ground and not on the work
+   order's `not touched: "<path>": <why>` line (read from the same tracker copy as the ground line) makes the door
+   print it, record no route and exit 2. Without `--task`, or on a replay (`--as-of`), the importers are named and
+   nothing is refused; with no importer outside the ground the output is as before.
+
+Named limits: an unreadable file is named under `--task`, not refused; a ground file outside every code root can give
+a false refusal, cleared by a `not touched:` line; with a code root of `.`, a src-layout name is not seen; spend rows
+recorded late or out of order can miscount a round.
+
 ## [0.18.60] — local-mode receipt closes checked; receipts by file; every receipt part shape-checked; a no-Stop-line note
 
 Four work orders (BK49, BK50, BK51, BK53) on one pull request (#36), built in the owner's fast running mode: an
