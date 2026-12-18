@@ -1763,8 +1763,30 @@ decision: <name> trigger: <why>
 |---|---|---|
 | `upstream` | a fix round (`--fix-round N`) | `--upstream` |
 | `re-check` | fix round 2 or later | `--rechecked` |
-| `step-back` | fix round 3 or later, or a third round asked | `--stepped-back` |
+| `step-back` | fix round `stepBackRound` or later (3 by default), or a third round asked | `--stepped-back` |
 | `altitude` | a change with `--layer out`, or `--owners` 2 or more | `--architect-option`, or a recorded architect run |
+
+**The round count (BK54).** The re-check and step-back triggers read the work order's round count, so they
+fire when no ask passes `--fix-round`. The count is the highest of: the `--fix-round` of its asks in the
+decision ledger; the N of a `findings-fixN.md` file, or N-1 of a `review-rN/` folder, in its run folders
+(`review-r2/` and `findings-fix1.md` both name the second review, the one after fix round 1); and its
+engineer runs that come after a review. For that last one, its spend ledger rows of kind engineer (a
+`--correct` row fixes a figure and is no run) and its reviews are taken oldest first, and an engineer row
+that comes after a review opens a round when no engineer row has followed that review yet. A review is a
+reviewer row in the spend ledger, or a `findings*.md` file in its run folders on disk, at the time the file
+was last written. A run is placed by its record time, so an engineer recorded after its reviewer, or a
+findings file edited after the fix engineer, is placed wrong (a known limit). So the resumes of one
+engineer with no review between them are one run. A round pairs an engineer run with a review of the same
+step (the owner's ruling, 18 Dec): a spend row names no step, so for a work order whose run folders name more
+than one step (`{n}` of the binding's `reviewName`, a refactor) the spend rows count no round, and its rounds
+come from its asks and its folder names; a change job (one step) counts as above. And two engineers
+after one review are one round. On an ask with `--fix-round N` the round is N, or the count from the run
+folders and the spend ledger when that is higher, and the triggers refuse as the table says. On an ask with
+`--task` and no `--fix-round`, the triggers print and are recorded in `triggers`, and they refuse nothing; a
+`--recheck` ask fires neither. The door's troubled count reads the same count (decision.py's `rounds`).
+`stepBackRound` is in the decision config (`runtime/decision-config.json`, 3); a project sets its own in
+`.team/decision-config.json`, as it sets `whyBelow`. A value that is not a whole number of 1 or more is not
+read: one note names it and 3 is used.
 
 The ask event records `triggers`: the names that fired, in that order (`altitude-cluster` after
 `altitude` at a cluster), or an empty list. An older ask event without the field reads as before. A
@@ -2072,7 +2094,9 @@ At step 4.3 of the change job the PM runs `bakehouse door --task <id>`, which re
 three routes, and the route is the work order's care level: how much care it gets.
 
 A work order "here" changed the paths in the window. A **troubled** work order is one here that, in the
-window, asked a fix round of 2 or more or has a run folder with a serious review finding (ANDON, P0 or P1).
+window, reached a fix round of 2 or more (its round count, "Decision triggers": asks, run folder names, and
+engineer runs after a review, from spend rows recorded in the window) or has a run folder with a serious
+review finding (ANDON, P0 or P1).
 Only troubled work orders count.
 
 - **look-around**: the area has been troubled lately (`lookVisits` or more troubled work orders, serious
@@ -2137,6 +2161,30 @@ neither the route nor the exit code: the door prints the `ops-event.sh` line tha
 raise (`raised from <route>: <why>`). A change engineer's dispatch with a `Work order <id>:` line is refused
 while the ops ledger holds no door event for that id (`dispatch:door`, [Gate refusals](#gate-refusals)), once the
 project has run the door for any work order.
+
+**The ground's importers (BK55).** Before it gives a route, the door scans the binding's code roots for Python
+modules that import a ground `.py` file (a ground folder counts every `.py` file in it). The scan is stdlib `ast`:
+`import X` gives X, `from X import a` gives X and X.a, each with every package above it (`import a.b` runs
+`a/__init__.py`, so it imports `a` too), and a relative import is resolved against the file's own package. A module's name is its dotted path from the repository root, and from every folder between the root
+and its code root (the owner's ruling, 18 Dec: `runtime/x.py` under the code root `runtime/` is both `runtime.x`
+and `x`; the door errs towards naming too many, as a false refusal is cleared with a `not touched:` line and a
+missed importer is silent); a package's `__init__.py` is the package. An extensionless file in a code root
+whose first line is a Python shebang is scanned as an importer (it has no module name). A warning Python gives
+while parsing a file is not printed. It reads the files git tracks and the new ones it does not ignore. Each importer outside the ground is
+printed after the route's lines, `door: imports: <importer> imports <ground file>, and is not in the ground`, then
+one line saying what is not checked: non-code consumers (schemas, fixtures) and modules loaded by file path (and
+how many files did not parse). With `--task`, a file in the code roots that does not parse is named in that line
+even when no importer is found, as it could be one; it is named, not refused, and the route is given as before (a
+named limit). With `--json` these lines go to stderr. A ground with no importer outside it prints as before (with
+`--task`, when no file fails to parse). With `--task`, an importer is accepted when the work order's item names it on a
+`not touched: "<path>": <why>` line (one or more pairs on a line, and any number of lines, read from the copy the
+`ground:` line is read from; a path with no why is not accepted; an entry that is `.`, absolute or out
+by `..` is printed as not a path inside the repository and covers nothing; an empty entry is skipped), and its line ends
+`: not touched (<why>)`. Any
+other importer is a refusal: the door prints the lines, records no route and exits 2, so the engineer's dispatch
+stays refused (`dispatch:door`) until each importer is in the ground or on the `not touched:` line. Without
+`--task` (paths given) the door prints the importers and changes nothing else. Its limits: no `importlib` or
+attribute use is seen, and a re-export through an `__init__.py` makes the package the importer.
 
 ## How bakehouse's tools are designed
 

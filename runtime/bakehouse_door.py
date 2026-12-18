@@ -13,9 +13,12 @@ it, so the line is written before the door runs.
 --task leaves that work order out of every count, as `ground --not` does. The window is the setting `days`.
 
 A work order "here" changed the paths in the window. A troubled work order is a work order here that, inside the
-window, asked a fix round of 2 or more (the highest --fix-round of its asks, or the highest N of a findings-fixN.md in
-its run folders), or has a run folder with a serious review finding. Inside the window: the ask recorded in the
-window; the run folder dated in the window.
+window, reached a fix round of 2 or more, or has a run folder with a serious review finding. Its fix round is its round
+count (decision.rounds, BK54; decision.sh ask's triggers read the same count): the highest of the --fix-round of its
+asks, the N of a findings-fixN.md or N-1 of a folder review-rN in its run folders (both name the review after round
+N), and its engineer runs that come after a review (the spend ledger's engineer rows, not a --correct row, each
+after a reviewer row or a findings file written since the last one counted; spend rows recorded in the window).
+Inside the window: the ask recorded in the window; the run folder dated in the window.
 
 look-around when any one of these holds:
   look-visits     lookVisits or more troubled work orders here
@@ -123,14 +126,31 @@ then "and <n> more"), inside the cut, before the running mode. It refuses nothin
 without it. JSON keeps its keys (a released test pins them), so with --json only the note says it. No default branch,
 or git cannot read the commits: nothing is named.
 
+The ground's importers (BK55): before the route, the door lists, for each ground .py file (a ground folder: every .py
+file under it), the files in the code roots outside the ground that import it (importers: an ast scan, relative
+imports resolved; a module's name is its dotted path from the repository root and from every folder down to its
+code root, the owner's ruling; an extensionless Python-shebang file in a code root is scanned as an importer; a
+parse warning is not printed). Each is printed after the route's lines,
+`door: imports: <importer> imports <ground file>, and is not in the ground`, then one line saying that non-code
+consumers (schemas, fixtures) and modules loaded by file path are not checked, naming any file in the code roots that
+does not parse (with --task, with no importer too: it could be one; it is named, not refused); with --json, on
+stderr. No importer outside the ground (and with --task no file that does not parse): nothing is printed, as before.
+With --task, an importer the work order's item names on a
+`not touched: "<path>": <why>` line (item_not_touched, read from the copy its ground: line is read from) is
+accepted, its line ending ": not touched (<why>)" (an entry ".", absolute or out by .. is printed and covers
+nothing; an empty one is skipped); any other importer is a refusal: the lines are printed, no route
+is printed or recorded, exit 2. A replay (--as-of) names the importers from today's tree and refuses nothing, as the
+door's other checks of today's state do.
+
 Exit codes as `bakehouse ground`: 0; 1 the ops ledger is broken (the rest is printed) or git failed; 2 bad usage, a
-binding without tracker.id or code roots, or a door setting that is not a whole number; 3 no team here; 4 setup
-needed.
+binding without tracker.id or code roots, a door setting that is not a whole number, or with --task an importer
+outside the ground and not on the `not touched:` line; 3 no team here; 4 setup needed.
 """
 
 from __future__ import annotations
 
 import argparse
+import ast
 import json
 import os
 from pathlib import Path
@@ -139,6 +159,7 @@ import shlex
 import signal
 import subprocess
 import sys
+import warnings
 from datetime import date, datetime
 
 import bakehouse_ground as ground
@@ -149,7 +170,6 @@ import locator
 import spend
 
 SETTINGS = ("days", "lookVisits", "lookFindingOrders", "lookFixRound", "fastMaxFiles", "fastMaxVisits")
-FIX = re.compile(r"findings-fix([0-9]+)\.md")
 HERE = Path(__file__).resolve().parent
 WRITE_S = 10  # the door event's write: a writer that hangs is cut, and the route stands
 RANK = {"fast": 0, "normal": 1, "look-around": 2}  # a work order keeps the highest: never recorded lower
@@ -182,22 +202,10 @@ def asks(project, until):
     return [e for e in out if decision.when(e.get("ts")) and decision.when(e.get("ts")).timestamp() <= until]
 
 
-def fix_rounds(runs, events) -> dict:
-    """{work order (lower case): the highest fix round seen}: from asks' fixRound and from findings-fixN.md names."""
-    out = {}
-
-    def seen(wo, n):
-        if wo and isinstance(n, int) and not isinstance(n, bool) and n > 0:
-            out[wo.lower()] = max(n, out.get(wo.lower(), 0))
-    for e in events:
-        seen(str(e.get("task") or ""), e.get("fixRound"))
-    for wo, _, folder, files, disk in runs:
-        names = [n for _, _, ns in os.walk(folder) for n in ns] if disk else []
-        for n in names + [n for _, n in (files or {})]:
-            m = FIX.fullmatch(n)
-            if m:
-                seen(wo, int(m.group(1)))
-    return out
+def fix_rounds(runs, events, spent=(), multistep=()) -> dict:
+    """{work order (lower case): its round count}: decision.rounds (BK54), the count decision.sh ask's triggers read
+    too: asks' fixRound, findings-fixN.md and review-rN names, and engineer runs after a review (spent)."""
+    return decision.rounds(runs, events, spent, multistep)
 
 
 def altitude(events, here) -> list:
@@ -243,17 +251,19 @@ def item_ground(text, wo):
     return None
 
 
-def ground_line(project, binding, wo):
+def ground_line(project, binding, wo, read=None):
     """(the paths of wo's `ground:` line, where it was read), or (None, why): the tracker file in the working tree
-    first, else the newest branch tip (committer date) whose copy has the item with a line."""
+    first, else the newest branch tip (committer date) whose copy has the item with a line. read: what is read from a
+    copy of the tracker (default item_ground); a copy where it gives None is passed by."""
+    read = read or item_ground
     tracker = binding.get("tracker", {}).get("file") if isinstance(binding.get("tracker"), dict) else None
     if not isinstance(tracker, str) or not tracker:
         return None, "the binding has no tracker.file, so a work order's ground: line cannot be read: give the paths"
     try:
-        paths = item_ground((project.root / tracker).read_text(encoding="utf-8", errors="replace"), wo)
+        paths = read((project.root / tracker).read_text(encoding="utf-8", errors="replace"), wo)
     except OSError:
         paths = None
-    if paths:
+    if paths is not None:  # fix1 F2: read gives None to pass a copy by; an empty not-touched {} is that copy's
         return paths, "the working tree"
     refs = ground.git_out(project.root, "for-each-ref", "--sort=-committerdate", "--format=%(refname)",
                           "refs/heads", "refs/remotes").decode("utf-8", "surrogateescape").split()
@@ -264,11 +274,124 @@ def ground_line(project, binding, wo):
             text = ground.git_out(project.root, "show", f"{ref}:{tracker}").decode("utf-8", "replace")
         except subprocess.CalledProcessError:
             continue
-        paths = item_ground(text, wo)
-        if paths:
+        paths = read(text, wo)
+        if paths is not None:
             return paths, ref
     return None, (f"{wo} has no ground: line in {tracker}, in the working tree or on any branch: write it first, the "
                   "files or folders the change is expected to touch (commands/change.md, the work order)")
+
+
+def item_not_touched(text, wo):
+    """{path: why} from the `not touched:` lines of the item whose `id:` field is wo (as item_ground reads the
+    item; every such line counts): `not touched: "<path>": <why>`, one or more on a line. Quoted with " or `; a path
+    with no why is not read. None when the item has no ground: line (so ground_line reads the copy the ground came
+    from), else a dict, empty when there is no such line."""
+    if not item_ground(text, wo):
+        return None
+    field = re.compile(r"^[\s>*\-]*id:\s*`?([^\s`]+)`?\s*$", re.I)
+    out, mine = {}, False
+    for line in text.splitlines():
+        m = field.match(line)
+        if m:
+            mine = m.group(1).lower() == wo.lower()
+            continue
+        g = re.match(r"^[\s>*\-]*not touched:\s*(.*)$", line, re.I) if mine else None
+        for path, why in re.findall(r'"([^"]+)"\s*:\s*([^"]*)', g.group(1).replace("`", '"')) if g else ():
+            why = why.strip(" \t;,")
+            if path.strip() and why:
+                out[os.path.normpath(path.strip())] = why
+    return out
+
+
+def modules_of(f, roots):
+    """[(module name, is a package)] of a repository-relative .py file: its dotted path from the repository root, and
+    from every folder between the root and each code root that holds it (the owner's ruling, d20261218-a56c22:
+    runtime/x.py under the code root runtime/ is both runtime.x and x; the door errs towards naming too many). A
+    package's __init__.py is named as the package. A name with a part that is not a Python name is not given (such a
+    file is loaded by its path, which the scan does not see); a file that is not .py has none."""
+    if not f.endswith(".py"):
+        return []
+    parts = f[:-3].split("/")
+    pkg = parts[-1] == "__init__"
+    parts = parts[:-1] if pkg else parts
+    starts = {0}
+    for r in roots:
+        r = os.path.normpath(r)
+        if r != "." and ground.under(f, r):
+            starts.update(range(1, len(r.split("/")) + 1))
+    return [(".".join(parts[i:]), pkg) for i in sorted(starts)
+            if parts[i:] and all(x.isidentifier() for x in parts[i:])]
+
+
+def imported(tree, mods) -> set:
+    """The module names a parsed file imports, anywhere in it (a lazy import too): `import X` gives X; `from X import
+    a` gives X and X.a; each with every package above it (import a.b gives a too); a relative import is resolved
+    against the package of each of the file's names (mods)."""
+    names = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            names.update(x.name for x in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            bases = [node.module] if not node.level else []
+            for m, pkg in mods if node.level else ():
+                up = m.split(".") if pkg else m.split(".")[:-1]
+                if node.level - 1 <= len(up):
+                    bases.append(".".join(up[:len(up) - node.level + 1] + ([node.module] if node.module else [])))
+            for b in bases:
+                if b:
+                    names.add(b)
+                names.update(f"{b}.{x.name}" if b else x.name for x in node.names)
+    # fix1 F6: importing a.b.c runs a/__init__.py and a/b/__init__.py first, so each package on the way is imported
+    return names | {n.rsplit(".", k)[0] for n in names for k in range(1, n.count(".") + 1)}
+
+
+def importers(root, roots, paths):
+    """BK55: ({a ground .py file: [the files in the code roots, outside the ground, that import it]}, [the files in
+    the code roots that could not be parsed]). The ground's .py files: each path that is one, and every .py file under
+    a path that is a folder. A file imports a ground file when the names it imports (imported) hold one of the ground
+    file's module names (modules_of). The files: those git tracks, and new ones it does not ignore. Reads only.
+    shortcut: names follow the code roots and __init__.py, as the first project's interim scan did; no importlib or
+    attribute use, and a re-export through an __init__.py makes the package the importer; upgrade if a project's
+    misses come from those. CalledProcessError when git fails."""
+    def script(f):
+        """An extensionless file whose first line is a Python shebang (bin/bakehouse is one): an importer, no module."""
+        if "." in f.rsplit("/", 1)[-1]:
+            return False
+        try:
+            with open(Path(root) / f, "rb") as h:
+                first = h.readline(200)
+        except OSError:
+            return False
+        return first.startswith(b"#!") and b"python" in first
+
+    def listed(*where, scripts=False):
+        out = ground.git_out(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *where)
+        return [f for f in dict.fromkeys(os.fsdecode(out).split("\0"))
+                if f.endswith(".py") or (scripts and f and script(f))]
+    mine = dict.fromkeys(f for p in paths for f in ([p] if p.endswith(".py") else []) + listed(p))
+    wanted = {}  # a module name: the ground files that have it (two roots can give one name)
+    for f in mine:
+        for m, _ in modules_of(f, roots):
+            wanted.setdefault(m, []).append(f)
+    found, unread = {}, []
+    for f in listed(*roots, scripts=True) if wanted else ():
+        if any(ground.under(f, p) for p in paths):
+            continue
+        try:
+            with warnings.catch_warnings():  # fix2 M1: a SyntaxWarning ("\d" in a string) never reaches stderr
+                warnings.simplefilter("ignore")
+                tree = ast.parse((Path(root) / f).read_bytes(), filename=f)
+        except FileNotFoundError:  # in git's index, gone from the working tree: imports nothing
+            continue
+        except (OSError, SyntaxError, ValueError, RecursionError, MemoryError):  # ValueError: a null byte
+            unread.append(f)
+            continue
+        for m in sorted(imported(tree, modules_of(f, roots)) & set(wanted)):
+            for g in wanted[m]:
+                found.setdefault(g, [])
+                if f not in found[g]:
+                    found[g].append(f)
+    return found, unread
 
 
 def care_limits(binding) -> dict:
@@ -603,6 +726,40 @@ def main(argv, root) -> int:
         # project config that is not an object (decision.merge)
         print(f"bakehouse door: the door settings ({project.decision_config} over the defaults): {e}", file=sys.stderr)
         return 2
+    try:  # BK55: the ground's .py files and their importers outside it, before any route
+        imps, unread = importers(project.root, found[3], paths)
+        # an importer on the work order's `not touched:` line, read from the copy its ground: line is read from
+        accepted = (ground_line(project, binding, a.leave_out, read=item_not_touched)[0] or {}) \
+            if a.leave_out and imps else {}
+    except subprocess.CalledProcessError as e:
+        print(f"bakehouse door: git failed: {os.fsdecode(e.stderr).strip()}", file=sys.stderr)
+        return 1
+    # fix2 L2: an entry that is ".", absolute or out by .. is no path in the repository: printed, covers nothing
+    malformed = [n for n in accepted if n == "." or os.path.isabs(n) or n == ".." or n.startswith("../")]
+    accepted = {n: why for n, why in accepted.items() if n not in malformed}
+    outside = [(f, g, next((accepted[n] for n in accepted if ground.under(f, n)), None))
+               for g, fs in imps.items() for f in fs]
+    shown = [f"door: imports: {f} imports {g}, and is not in the ground" + (f": not touched ({why})" if why else "")
+             for f, g, why in outside]
+    shown += [f'door: imports: not touched: "{n}" is not a path inside the repository (".", absolute or out by'
+              " ..): it covers nothing" for n in malformed]
+    # said with an importer; with --task also with a file not parsed (fix1 F1, narrowed to --task by the owner,
+    # d20261218-7eda56): named, not refused. Paths alone with no importer outside print as before
+    if shown or (unread and a.leave_out):
+        shown.append("door: imports: not checked: non-code consumers (schemas, fixtures) and modules loaded by file "
+                     "path" + (f"; {len(unread)} file{'s' if len(unread) != 1 else ''} in the code roots could not be"
+                               f" parsed: {', '.join(unread[:5])}" + (" ..." if len(unread) > 5 else "")
+                               if unread else ""))
+    # a replay (--as-of) names the importers from today's tree and refuses nothing (the owner's blind review of #38)
+    refused = [f for f, _, why in outside if not why] if a.leave_out and until is None else []
+    if refused:
+        print("\n".join(shown), file=sys.stderr if a.json else sys.stdout)
+        sys.stdout.flush()
+        print(f"bakehouse door: {len(set(refused))} importer{'s' if len(set(refused)) != 1 else ''} of the ground's "
+              f".py files {'are' if len(set(refused)) != 1 else 'is'} outside the ground and not on {a.leave_out}'s "
+              f"`not touched:` line: add each to its ground: line, or name it on a line `not touched: \"<path>\": "
+              "<why>`; no route is recorded", file=sys.stderr)
+        return 2
     try:
         s, serious, runs, why = ground.gather(*found, cfg["days"], a.leave_out, until)
         files = file_count(project.root, paths)
@@ -619,8 +776,11 @@ def main(argv, root) -> int:
     t = max(covered.values()) if covered else None  # the latest architect look here: trouble counts from it
     since = datetime.fromtimestamp(t).astimezone().isoformat(timespec="seconds") if t is not None else None
 
+    spend_rows = spend.read_events(project)  # the round count's engineer runs and reviews (BK54)
+    multi = decision.multi_step(runs, binding)  # fix2 H2: a refactor's steps are no rounds (all its folders, any day)
+
     def counted(t):
-        """(troubled, finders, rounds, altitude) counted from t: asks recorded at or after it, run folders dated on
+        """(troubled, finders, rounds, altitude) counted from t: asks and spend rows recorded at or after it, run folders dated on
         or after its day; t None: the whole window, as 0.16.1."""
         first = start if t is None else max(start, date.fromtimestamp(t))
         asked = events if t is None else [e for e in events if decision.when(e.get("ts"))
@@ -629,7 +789,10 @@ def main(argv, root) -> int:
         finders = list(dict.fromkeys(f[0] for f in sorted(mine, key=lambda f: f[1], reverse=True)))
         lately = [e for e in asked if e.get("task") and decision.when(e.get("ts"))
                   and decision.when(e.get("ts")).timestamp() >= max(now - cfg["days"] * 86400, t or 0)]
-        rounds = fix_rounds([r for r in runs if r[0] in here and r[1] >= first], lately)
+        spent = [r for r in spend_rows if isinstance(r, dict) and decision.when(r.get("ts"))
+                 and max(now - cfg["days"] * 86400, t or 0) <= decision.when(r.get("ts")).timestamp()
+                 <= (until if until is not None else float("inf"))]
+        rounds = fix_rounds([r for r in runs if r[0] in here and r[1] >= first], lately, spent, multi)
         return troubled(here, rounds, serious, first), finders, rounds, altitude(asked, here)
 
     drift = binding_drift(project, binding)  # the binding now: --as-of does not change it
@@ -672,6 +835,8 @@ def main(argv, root) -> int:
     if to_record and not a.json:
         sys.stdout.flush()  # printed first, then recorded
         unrecorded = record(project.root, a.leave_out, logged, note)
+    if shown:  # BK55: after the route's lines; with --json, on stderr
+        print("\n".join(shown), file=sys.stderr if a.json else sys.stdout)
     if unrecorded:
         print(f"bakehouse door: the route was not recorded ({unrecorded}); record it: ops-event.sh door "
               f"{a.leave_out} door - - - - - {logged} {shlex.quote(note)}", file=sys.stderr)
