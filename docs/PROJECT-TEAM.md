@@ -1932,7 +1932,10 @@ refusals can be counted per tool and per check. The event is ops-event.sh's, wit
   name one; a correction keeps the kind of the row it corrects, and, with no `--task`, its task (0.17.1), so a
   count by work order still finds the corrected total. `agent` names no role, so its entry says
   `"newRecords": false`: a new first record may not take it, while old rows, backfilled rows and
-  corrections that keep it still carry it.
+  corrections that keep it still carry it. A role key in the project's binding `roles` is a kind for that
+  project's records too, new first records included (BK57); a key with a job part, such as `review:reader`, gives
+  the part after its last colon, `reader`. A binding that cannot be read adds no kinds, and a binding role named
+  `agent` does not lift the refusal of `agent`.
 
 | gate | tool | refuses when |
 |---|---|---|

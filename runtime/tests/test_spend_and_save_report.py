@@ -230,6 +230,52 @@ class Spend(Scratch):
         self.assertIn("wave w2 was closed at", p.stderr)
 
 
+    def bind_roles(self, roles):
+        (self.work / ".team" / "binding.json").write_text(json.dumps(dict(self.binding, roles=roles)))
+
+    def kind_rows(self):
+        return [json.loads(x)["kind"] for x in self.spent.read_text().splitlines() if '"agent"' in x]
+
+    def test_bk57_b1_a_binding_role_is_a_spend_kind_for_that_project(self):
+        p = self.rec("rd0", 5, "--kind", "reader", ok=False)  # no binding role yet: argparse's own error
+        self.assertEqual(p.returncode, 2)
+        self.assertIn("argument --kind: invalid choice: 'reader'", p.stderr)
+        self.assertIn("usage: spend.sh record", p.stderr)
+        self.assertFalse(self.spent.exists())
+        self.bind_roles({"reader": {"providers": ["own:reader"]}})
+        self.rec("rd1", 5, "--kind", "reader")  # a new first record
+        self.rec("rd1", 6, "--correct")
+        self.assertEqual(self.kind_rows(), ["reader", "reader"])
+        p = self.rec("rd2", 5, "--kind", "intern", ok=False)
+        self.assertEqual(p.returncode, 2)
+        self.assertIn("argument --kind: invalid choice: 'intern'", p.stderr)
+        self.assertIn("'reader'", p.stderr)
+
+    def test_bk57_a_binding_key_with_a_job_part_gives_its_role_part(self):
+        self.bind_roles({"review:reader": {"providers": ["own:reader"]}})
+        self.rec("rd1", 5, "--kind", "reader")
+        self.assertEqual(self.kind_rows(), ["reader"])
+        self.assertEqual(self.rec("rd2", 5, "--kind", "review:reader", ok=False).returncode, 2)
+
+    def test_bk57_a_binding_role_named_agent_does_not_lift_its_refusal(self):
+        self.bind_roles({"agent": {"providers": ["own:agent"]}, "review:agent": {}})
+        p = self.rec("ag1", 5, "--kind", "agent", ok=False)
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("--kind agent names no role", p.stderr)
+        self.assertFalse(self.spent.exists())
+
+    def test_bk57_a_binding_that_cannot_be_read_changes_nothing(self):
+        for roles in (["reader"], "reader", None):
+            self.bind_roles(roles)
+            self.assertEqual(self.rec("rd1", 5, "--kind", "reader", ok=False).returncode, 2, roles)
+        (self.work / ".team" / "binding.json").write_text('{"roles": {"reader": {}}')  # not JSON: no kinds added
+        p = self.rec("rd1", 5, "--kind", "reader", ok=False)
+        self.assertEqual(p.returncode, 2, p.stderr)
+        self.assertIn("invalid choice: 'reader'", p.stderr)
+        self.rec("en1", 5, "--kind", "engineer")
+        self.assertEqual(self.kind_rows(), ["engineer"])
+
+
 class SaveReport(unittest.TestCase):
     BODY = ("# Report\n\nTabs\tkept,  double  spaces, trailing space \n"
             "CRLF line\r\nunicode: £1,234.56 — “quotes” ✓\n\n\n```\n  code\n```\nno final newline").encode("utf-8")
