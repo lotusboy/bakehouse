@@ -7,6 +7,36 @@ CI's Tag Release job tags the merge commit `vX.Y.Z` (message `vX.Y.Z — <title>
 "bakehouse X.Y.Z", whose notes are the line "bakehouse X.Y.Z: <title>" and then the section. With no section for the
 version, the job refuses and tags nothing. Releases before 0.18.52 have their notes on their tags and GitHub Releases.
 
+## [0.18.62] — a project's binding sets a role's model and prompt_append
+
+One work order (BK56) on one pull request (#40), built in the owner's fast running mode: an architect look before the
+build and the owner's ruling on it, an engineer agent, a two-pass review by an agent, a fix round with a recheck by
+an agent, a blind review by the owner fixed in a second round, the owner's re-check, and the whole suite at merge. It
+closed, and passed close --merged, under the running mode with no override.
+
+1. A project's binding `roles` entry sets the dispatched role's model and prompt_append, as the owner's own table
+   does, so a project can run a role on its own model without editing the shipped table. The entry takes the table
+   form, `"architect": {"providers": ["bakehouse:architect"], "model": "fable"}`, or names only a model,
+   `"architect": {"model": "fable"}`. Each field is read on its own: non-empty text in the binding wins over the
+   owner's table and the shipped table; otherwise the next table's value is used. A binding prompt_append replaces
+   the table's one.
+2. The owner's ruling decides when a binding entry applies: only when its own provider is the agent that runs, or
+   when it names no providers (no `providers`, or an empty list). An entry whose providers are all not installed sets
+   nothing; a `providers` that is not a list, for example a string, sets nothing. One function applies this on a
+   `role:` dispatch, on its fallback agent, and on a plain dispatch.
+3. A role's fallback agent (a review role that falls to general-purpose, or an agent no table lists) starts from the
+   owner's table's entry, else the shipped table's, and a binding entry that applies sets its own fields over it.
+4. A plain dispatch by agent name takes a binding entry only for an agent the owner's table or the shipped table
+   lists, and only the binding's entry under that same role name. Who dispatched it does not matter.
+5. Unchanged: the run record, the nested model ceiling, the prediction marker, the `dispatch:role-table` refusal, the
+   `[model-approved]` override, and every dispatch whose binding has no entry for the role.
+
+A repository's binding is a file in that repository, so its prompt_append adds text to the prompt of every agent
+dispatched there, in a cloned or another party's repository too.
+
+Named limits: a plain dispatch of an agent that only the binding lists takes nothing from the binding; a binding
+`change:engineer` entry does not reach a plain `bakehouse:engineer` dispatch, whose table key is `engineer`.
+
 ## [0.18.61] — the step-back fires from a work order's real rounds; the door checks the ground against the import graph
 
 Two work orders (BK54, BK55) on one pull request (#38), built in the owner's fast running mode: an engineer agent, a
