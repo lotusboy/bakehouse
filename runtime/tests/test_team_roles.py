@@ -374,6 +374,85 @@ class TestReview(Fixture):
         self.assertEqual(log.count("is outside the repository"), 2)
 
 
+class TestBK56BindingSetsTheModel(Fixture):
+    """BK56: a binding roles entry sets the dispatched role's model and prompt_append, per field, before the personal
+    and shipped tables, only when its own provider was picked or it names no providers (d20261218-a7b267)."""
+
+    ARCH = ["bakehouse:architect"]
+
+    def go(self, st, cwd=None, **ti):
+        return self.dispatch(st, cwd=cwd, tool_input={"subagent_type": st, "description": "x",
+                                                      "prompt": "p\nStop line: 90,000\n", **ti})
+
+    def test_e1_binding_entry_sets_model_and_prompt_append_before_the_tables(self):
+        self.personal({"architect": {"providers": self.ARCH, "model": "haiku"}})
+        self.binding({"architect": {"providers": self.ARCH, "model": "fable", "prompt_append": "BOUND"}})
+        out = self.go("role:architect")
+        self.assertEqual((out["subagent_type"], out["model"]), ("bakehouse:architect", "fable"))
+        self.assertIn("[bakehouse:agent-roles]\nBOUND", out["prompt"])
+
+    def test_e1_job_qualified_key_first(self):
+        self.binding({"review:architect": {"providers": self.ARCH, "model": "sonnet"},
+                      "architect": {"providers": self.ARCH, "model": "fable"}})
+        self.assertEqual(self.go("role:review:architect")["model"], "sonnet")
+        self.assertEqual(self.go("role:architect")["model"], "fable")
+
+    def test_e1_plain_dispatch_in_a_bound_repo_takes_the_bindings_model(self):
+        self.binding({"architect": {"providers": self.ARCH, "model": "fable"}})
+        self.assertEqual(self.go("bakehouse:architect")["model"], "fable")
+        self.assertIsNone(self.go("bakehouse:architect", cwd=self.other))  # no binding: unchanged
+
+    def test_e2_model_only_entry_applies_to_a_role_dispatch(self):
+        self.binding({"architect": {"model": "fable"}})
+        out = self.go("role:architect")
+        self.assertEqual((out["subagent_type"], out["model"]), ("bakehouse:architect", "fable"))
+
+    def test_e3_non_text_model_is_ignored_and_the_next_tables_applies(self):
+        for bad in (7, "", ["fable"], None):
+            self.binding({"architect": {"providers": self.ARCH, "model": bad}})
+            self.assertEqual(self.go("role:architect")["model"], "opus", bad)
+            self.personal({"architect": {"providers": self.ARCH, "model": "haiku"}})
+            self.assertEqual(self.go("role:architect")["model"], "haiku", bad)
+            (self.machine / "agent-roles.json").unlink()
+
+    def test_e4_no_binding_or_no_roles_entry_behaves_as_before(self):
+        self.assertEqual(self.go("role:architect", cwd=self.other)["model"], "opus")
+        self.assertIsNone(self.go("bakehouse:architect", cwd=self.other))
+        for b in ({"owned": True}, {"owned": True, "roles": {}},
+                  {"owned": True, "roles": {"engineer": {"providers": ["bakehouse:engineer"], "model": "fable"}}}):
+            self.bpath.write_text(json.dumps(b))
+            self.assertEqual(self.go("role:architect")["model"], "opus", b)
+            self.assertEqual(self.go("bakehouse:architect")["model"], "opus", b)
+
+    def test_ruling_an_uninstalled_providers_entry_sets_nothing(self):
+        self.binding({"architect": {"providers": ["no-such-agent"], "model": "fable", "prompt_append": "BOUND"}})
+        out = self.go("role:architect")
+        self.assertEqual((out["subagent_type"], out["model"]), ("bakehouse:architect", "opus"))
+        self.assertNotIn("BOUND", out["prompt"])
+
+    def test_binding_prompt_append_replaces_the_tables_and_is_added_once(self):
+        self.personal({"architect": {"providers": self.ARCH, "prompt_append": "PERSONAL"}})
+        self.binding({"architect": {"providers": self.ARCH, "prompt_append": "BOUND"}})
+        out = self.go("role:architect")
+        self.assertEqual(out["prompt"].count("BOUND"), 1)
+        self.assertNotIn("PERSONAL", out["prompt"])
+        again = self.go("bakehouse:architect", prompt=out["prompt"])
+        self.assertEqual((again or out)["prompt"].count("BOUND"), 1)
+
+    def test_model_approved_keeps_the_dispatched_model(self):
+        self.binding({"architect": {"providers": self.ARCH, "model": "fable"}})
+        out = self.go("bakehouse:architect", model="opus", description="x [model-approved]")
+        self.assertEqual((out or {"model": "opus"})["model"], "opus")
+
+    def test_nested_ceiling_and_run_record_stay_the_tables(self):
+        self.binding({"reviewer": {"providers": ["bakehouse:reviewer"], "model": "haiku", "nested_model": "opus",
+                                   "run_record": False}})
+        out = self.dispatch("general-purpose", agent_type="reviewer",
+                            tool_input={"subagent_type": "general-purpose", "model": "opus", "prompt": "p"})
+        self.assertEqual(out["model"], "sonnet")
+        self.assertIn('"decision": "block"', self.stop())
+
+
 class TestPredictionRecord(Fixture):
     """A role:change:engineer may not stop until its record folder holds a prediction that parses."""
 
