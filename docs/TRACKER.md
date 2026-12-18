@@ -1160,6 +1160,7 @@ serves: (A) every role: fallback where the owner's table has an entry for the ro
 ground: "runtime/agent-roles.py" "runtime/spend.py" "runtime/mutate.py" "runtime/tests/" "docs/PROJECT-TEAM.md" "docs/TRACKER.md"
 branch: fix/BK57-small-fixes
 not touched: "runtime/bakehouse_door.py": uses only spend.read_events, which BK57 does not change; "runtime/decision.py": uses only spend.read_events and spend.agents, which BK57 does not change
-route: look-around (bakehouse door --task BK57, 2026-12-18 22:20: an altitude trigger on BK56's ask); one architect look (with BACKLOG 49's design look, the owner's yes d20261218-94f373), then one engineer, then one reviewer.
+route: look-around (bakehouse door --task BK57, 2026-12-18 22:08: an altitude trigger on BK56's ask); one architect look (with BACKLOG 49's design look, the owner's yes d20261218-94f373), then one engineer, then one reviewer.
 BASE: 682345f
 record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-18-BK57-step1-review
+architect look (2026-12-18, records architect-report.md): A to D each sit in their owning layer. B keeps argparse's exit-2 text for an unknown kind, so no released test moves; a binding key's kind is its role part. BACKLOG 49 needs its own work order and owner rulings (recommendation: a `Repo:` line decided at dispatch, confidence 0.60).
