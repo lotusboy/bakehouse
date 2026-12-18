@@ -653,6 +653,18 @@ Resolution checks these levels in order. At each level the key `<job>:<role>` is
    plugin's agent here. The machine folder is outside the plugin, so an update never overwrites it.
 3. The shipped table, `runtime/agent-roles.json`.
 
+The binding level also sets the model and the `prompt_append`, as the owner's table does, so a project can run a
+role on its own model without editing the shipped table. Its entry takes the table form, for example
+`"architect": {"providers": ["bakehouse:architect"], "model": "fable"}`, or names only a model,
+`"architect": {"model": "fable"}`. Each of the two fields is read on its own: when the binding's entry gives it as
+text that is not empty, that text is used, before the owner's table and the shipped table; otherwise the next table's
+value is used. A binding `prompt_append` replaces the table's one; it is not added to it. The binding's entry
+applies only when the agent that runs is one of its own providers, or when the entry names no providers. An entry
+whose providers are all not installed sets nothing for the agent that runs instead (the owner's ruling,
+2026-12-18). A plain dispatch by agent name takes the binding entry that lists that agent, in a repository with a
+binding, for an agent the owner's table or the shipped table lists. The run record and the nested model ceiling
+still come from the owner's table and the shipped table.
+
 A review role never falls to the session that did the work: with no match it goes to
 `general-purpose`. `runtime/team_roles.py` is the one implementation of these rules;
 `runtime/agent-roles.py` enforces them as hooks and logs every change to
