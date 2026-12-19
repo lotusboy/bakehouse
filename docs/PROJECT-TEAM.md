@@ -597,6 +597,11 @@ The binding can name runs that must never run in parallel: `gates.oneAtATime` ([
 4. Close it as the job says: `predict-gate.sh close <id>` before the pull request, then, after the merge
    into the default branch, `predict-gate.sh close <id> --merged` (`/bakehouse:change` steps 9 and 10).
 
+**A lane review's record folder.** A review run in a lane names its record folder in the dispatch prompt itself,
+not only in a brief file, on one `Record folder:` line with the full path on that same line. In tree mode that is
+the lane clone's folder; in records mode it is the records worktree's runs/ folder. The lane clone has run
+`bakehouse setup --pointer <main clone>` (step 2 above).
+
 ### Two product branches that follow one branch (`mainFollows`)
 
 Some projects keep two product branches and one shared branch, usually `main`. The rule is:
