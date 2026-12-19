@@ -1,0 +1,111 @@
+"""Work order BK58, from the first project: four lane reviews whose dispatch prompts had no one-line full-path
+`Record folder:` line were told at stop to write their record "at the repository root", and copied it into the main
+checkout; one dispatch with `Record folder:` alone on its line and the path on the next was refused without saying
+what form the line takes. Pinned here: the stop names the folder it means as a full path and says why it was not
+decided at dispatch; the form refusal says the path goes on the label's line; and today's behaviour for a set-up
+lane clone (its full path is allowed at dispatch, and the stop checks the record there). Uses test_gate_events'
+scratch project and hook helpers; only the tests defined here run from this file.
+"""
+
+import json
+import shutil
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+
+import test_gate_events as ge
+
+TOP = Path(__file__).resolve().parent.parent.parent
+NOT_DECIDED = ("No record folder was decided at dispatch, because the dispatch prompt had no one-line full-path "
+               "`Record folder:` line; a run in another clone (a lane clone) names that clone's folder on that line.")
+
+
+class Helpers:
+    hook = ge.TestRefusalsWriteOneEvent.hook
+    home = ge.TestRefusalsWriteOneEvent.home
+    pre = ge.TestRefusalsWriteOneEvent.pre
+    sent = ge.TestRefusalsWriteOneEvent.sent
+    stop = ge.TestRefusalsWriteOneEvent.stop
+    verdict = ge.TestRefusalsWriteOneEvent.verdict
+
+    def undecided_stop(self):
+        """A reviewer stop whose prompt has no `Record folder:` line: (verdict, block reason)."""
+        p = self.hook(self.stop("reviewer", "Review W1.\nStop line: 90,000\n", "r"))
+        out = json.loads(p.stdout) if p.stdout.strip() else {}
+        return self.verdict(p), out.get("reason", "")
+
+    def assert_undecided_names(self, folder):
+        v, why = self.undecided_stop()
+        self.assertEqual(v, "block", why)
+        self.assertEqual([e["gate"] for e in self.refusals()], ["stop:run-record"])
+        self.assertIn(f"write {folder}/<YYYY-MM-DD>-<subject>-<protocol>/", why)
+        self.assertIn(NOT_DECIDED, why)
+        self.assertNotIn("at the repository root", why)
+        self.assertIn("requires a run record", why)
+        self.assertIn("with contract.md and findings.md", why)
+        return why
+
+
+class TreeMode(Helpers, ge.Scratch):
+    def test_an_undecided_stop_names_the_reviews_folder_as_a_full_path(self):
+        self.assert_undecided_names(self.work / "runs")
+
+    def test_a_record_folder_line_with_its_path_on_the_next_line_says_where_the_path_goes(self):
+        rv = self.work / "runs" / "2026-12-19-T7-step1-review"
+        p = self.hook(self.pre("role:reviewer", f"Review T7.\nRecord folder:\n{rv}/\nStop line: 90,000\n"))
+        self.assertEqual(self.verdict(p), "deny", p.stdout + p.stderr)
+        self.assertEqual([e["gate"] for e in self.refusals()], ["dispatch:record-folder"])
+        self.assertIn("is not in the form the record check reads", p.stdout)
+        self.assertIn("the full path goes on the same line as the label, `Record folder: ~/<path>/`", p.stdout)
+
+    def test_a_set_up_lane_clones_full_path_is_allowed_and_its_record_is_checked_there(self):
+        """Today's behaviour, pinned (architect look and repro, 2026-12-19): a lane clone with its binding and
+        `bakehouse setup --pointer <main clone>` run; a role:reviewer line naming a folder in it is allowed, and
+        the stop reads the record in the lane clone, never in the main checkout."""
+        lane = self.root / "work-lane1"
+        subprocess.run(["git", "clone", "-q", str(self.work), str(lane)], check=True, capture_output=True)
+        (lane / ".team").mkdir()
+        shutil.copy(self.work / ".team" / "binding.json", lane / ".team" / "binding.json")
+        r = subprocess.run([sys.executable, str(TOP / "bin" / "bakehouse"), "setup", "--pointer", str(self.work)],
+                           cwd=str(lane), capture_output=True, text=True, env=dict(self.env, HOME=str(self.home())))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        name = "2026-12-19-T7-step1-review"
+        folder, main = lane / "runs" / name, self.work / "runs" / name
+        p = self.hook(self.pre("role:reviewer", f"Review T7.\nRecord folder: {folder}/\nStop line: 90,000\n"))
+        self.assertEqual(self.verdict(p), "allow", p.stdout + p.stderr)
+        sent = json.loads(p.stdout)["hookSpecificOutput"]["updatedInput"]["prompt"]
+        # a gate test present only in the lane clone, as on a lane's unmerged branch
+        (lane / "tests").mkdir()
+        (lane / "tests" / "test_only_in_lane.py").write_text("import unittest\n")
+
+        def write(at):
+            (at / "review").mkdir(parents=True)
+            (at / "review" / "findings.md").write_text("F1\n")
+            (at / "review" / "mutations.json").write_text(json.dumps(
+                [{"id": "m1", "mutation": "x", "site": "a.py:1", "gate": "tests/test_only_in_lane.py",
+                  "verdict": "killed"}]))
+            (at / "contract.md").write_text("c\n")
+
+        write(main)  # the main checkout's folder of the same name is not the one decided
+        p = self.hook(self.stop("reviewer", sent, "r"))
+        self.assertEqual(self.verdict(p), "block", p.stdout + p.stderr)
+        self.assertIn(f"{folder}/", p.stdout)
+        write(folder)
+        p = self.hook(self.stop("reviewer", sent, "r2"))
+        self.assertEqual(self.verdict(p), "none", p.stdout + p.stderr)
+
+
+class RecordsMode(Helpers, ge.Scratch):
+    def setUp(self):
+        super().setUp()
+        self.binding.pop("reviews")  # records mode: run folders are runs/ in the records worktree
+        (self.work / ".team" / "binding.json").write_text(json.dumps(self.binding))
+
+    def test_an_undecided_stop_names_the_records_runs_folder_as_a_full_path(self):
+        why = self.assert_undecided_names(self.records / "runs")
+        self.assertIn("in the records worktree", why)
+
+
+if __name__ == "__main__":
+    unittest.main()
