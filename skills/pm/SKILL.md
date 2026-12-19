@@ -190,7 +190,7 @@ model for that one dispatch, and only with the owner's yes.
   4. Match the care to how hard the change is to undo. A gated change that touches no owner data and no
      contract may move fast. A contract, a ruling file or a pinned output moves slowly, with the owner.
 - **Name the trigger that fired.** When `decision.sh ask` prints a trigger line (`decision: <name>
-  trigger: <why>`, for upstream, re-check, step-back or altitude), the message to the owner says which
+  trigger: <why>`, for upstream, re-check, step-back, fix-of-fix, outside-ground, pm-cause or altitude), the message to the owner says which
   trigger fired and why, in plain words. For the altitude trigger it presents the options with the
   architect check among them. The same holds at review findings: a fix round for a finding outside the
   owning layer, or for one rule that two places own, is asked with `--layer`, `--owners` and `--area`

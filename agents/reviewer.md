@@ -148,5 +148,9 @@ Origin: earlier A12
   followed by the work order id when known; `Origin: elsewhere` when another layer or repository owns
   it. BASE is the first commit of the brief's Diff line. Run it to tell `this` from `earlier`; when you
   did not, write `Origin: this, not checked against BASE`.
+- `Origin: this, round N` when a commit of the work order's fix round N put it there. A fix round's
+  commits name the round in their subject (`<id> fix round N: ...`). A build the PM made after an
+  andon is the round its fix-round ask numbers. Use `Origin: this` for the first build. The fix-round
+  ask reads the round: a finding in code an earlier round wrote fires its fix-of-fix trigger.
 
 Disposition is not yours: leave it to whoever commissioned the review. Never edit code.

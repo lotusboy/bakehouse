@@ -459,6 +459,19 @@ round N saves its filled brief first, as step 6.1 does, as `brief.engineer.fix<N
   Only the ask that opens the round gives `--fix-round N`; a question inside the round gives none.
   When the tool prints a trigger line, the PM names the trigger to the owner, with the architect check
   among the options for the altitude trigger.
+- Each fix round's commits name the round in their subject: `{id} fix round N: ...`. A build the PM
+  makes after an andon is the round its fix-round ask numbers. The reviewer's `Origin: this, round N`
+  is read from these subjects.
+- The owner's own blind review of the pull request has a findings file too. Before asking its fix
+  round, the PM writes its findings to `findings.blind-review.md` in the record folder, in the
+  reviewer's finding shape: a `## <id> (<severity>): <what>` heading, a `Site:` line and an `Origin:`
+  line. The owner's severity words (HIGH, MEDIUM, LOW, NOTE) stay as the owner wrote them.
+- Three triggers on the fix-round ask read the findings files (`findings.md` and
+  `findings.blind-review.md`) and refuse the ask until `--stepped-back` is given:
+  - `fix-of-fix`: a finding whose Origin is `this, round K`, in code an earlier fix round wrote;
+  - `outside-ground`: findings in 2 or more files git tracks, outside the work order's `ground:` line;
+  - `pm-cause`: the ask gives `--pm-cause <decision id or commit>`, because the finding came in with a
+    PM decision or workaround. The PM gives it whenever that is so.
 - A fix that moves an output the approved prediction did not name is a new prediction, and goes to
   the owner first (step 6.2). It is written as its own round (see "A round").
 - Each fix round commits its prediction file before its first code edit, as step 6.1 does.
