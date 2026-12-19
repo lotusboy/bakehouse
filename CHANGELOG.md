@@ -7,6 +7,30 @@ CI's Tag Release job tags the merge commit `vX.Y.Z` (message `vX.Y.Z — <title>
 "bakehouse X.Y.Z", whose notes are the line "bakehouse X.Y.Z: <title>" and then the section. With no section for the
 version, the job refuses and tags nothing. Releases before 0.18.52 have their notes on their tags and GitHub Releases.
 
+## [0.18.65] — a reviewer dispatched with no Record folder line is refused
+
+One work order (BK60) on one pull request (#47), built in the owner's fast running mode: an architect look, an
+engineer agent that stopped on an andon (the owner ruled on the released tests it moved), the build finished by the
+PM, a two-pass review by an agent, two fix rounds by the PM, the whole suite at merge, and a blind review by the owner
+with two LOW findings, fixed before the merge. It closed, and passed close --merged, under the running mode with no
+override.
+
+1. A reviewer (a role with `run_record`) dispatched with no line labelled as a record folder is refused at dispatch,
+   with the gate id `dispatch:record-folder`, where the stop would check its record: a binding the owner owns, or one
+   that names a reviews folder, whose run folders resolve. The refusal names the line to add,
+   `Record folder: ~/<path>/`, and where the folder goes (the reviews folder, or the records runs/ folder). Before,
+   such a dispatch went ahead and its stop checked the session's own checkout, the wrong repository for a review run in
+   a lane clone.
+2. Unchanged: a reviewer with a one-line full-path line; any dispatch from a repository with no binding, or whose
+   binding demands no record; plain agent types; change engineers (they keep their own fallback).
+3. The stop and the refusal read one rule for when a record is demanded (record_demanded) and where it can be read
+   (record_place); the stop's behaviour is unchanged.
+4. PROJECT-TEAM.md says so, in "The record folder line" and the gate table.
+
+Named limits: a personal-table review role with no line is still not refused outside a binding that demands a record,
+though its stop checks the session's checkout; a reviewer dispatch with a line makes several project-locator calls,
+so a very slow locator can run out the hook's 30 s budget.
+
 ## [0.18.64] — two messages and one warning (a lane review's record folder, ops lines no commit holds)
 
 Two work orders (BK58, BK59) on two pull requests (#44, #45), built in the owner's fast running mode: for each, an
