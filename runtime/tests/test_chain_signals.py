@@ -72,10 +72,10 @@ class ChainSignals(test_outcome_prompt.Ask):
 
     def test_the_owner_s_blind_review_file_is_read_and_marks_and_case_are_allowed(self):
         self.findings("## F1 (P3): a finding\n- **Site:** runtime/decision.py:5\n- **Origin:** This, Round 2\n",
-                      name="findings.blind-review.md")
+                      name="blind-review.md")
         err = self.refused(self.round_(1, ok=False))
         self.assertIn(FIX_OF_FIX + f"fix round 1 of T7: findings in code an earlier fix round wrote (F1 in {RUN}/"
-                      "findings.blind-review.md, Site runtime/decision.py:5, written by fix round 2)", err)
+                      "blind-review.md, Site runtime/decision.py:5, written by fix round 2)", err)
 
     def test_origins_that_name_no_round_fire_nothing(self):
         self.round_(1)
@@ -152,10 +152,10 @@ class ChainSignals(test_outcome_prompt.Ask):
     def test_the_blind_review_file_is_read_whatever_its_severity_word(self):
         self.findings("## F1 (LOW): a finding\nSite: runtime/decision.py:5\nOrigin: this, round 1\n\n"
                       "## N1 (NOTE): a note\nSite: runtime/decision.py:9\nOrigin: this, round 1\n",
-                      name="findings.blind-review.md")
+                      name="blind-review.md")
         err = self.refused(self.round_(1, ok=False))
-        self.assertIn(f"F1 in {RUN}/findings.blind-review.md, Site runtime/decision.py:5, written by fix round 1, N1 in"
-                      f" {RUN}/findings.blind-review.md, Site runtime/decision.py:9, written by fix round 1)", err)
+        self.assertIn(f"F1 in {RUN}/blind-review.md, Site runtime/decision.py:5, written by fix round 1, N1 in"
+                      f" {RUN}/blind-review.md, Site runtime/decision.py:9, written by fix round 1)", err)
 
     def test_the_reviewer_s_file_is_read_as_written(self):
         self.findings(finding("F1", "runtime/decision.py:5", "this, round 1", severity="LOW"))

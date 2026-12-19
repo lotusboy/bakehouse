@@ -67,7 +67,7 @@ BANDS = ((0.0, 0.5), (0.5, 0.7), (0.7, 0.8), (0.8, 0.9), (0.9, 1.0001))
 STEP_BACK_ROUND = 3  # stepBackRound's default, when a project's value does not read (decision-config.json says 3)
 FIX = re.compile(r"findings-fix([0-9]+)\.md")  # the re-check of fix round N (agents/reviewer.md)
 REVIEW_ROUND = re.compile(r"review-r([0-9]+)")  # review N, as the first project names them: round N-1 (fix1 F4)
-CHAIN_FILES = ("findings.md", "findings.blind-review.md")  # BK61: the reviewer's, and the owner's blind review's
+CHAIN_FILES = ("findings.md", "blind-review.md")  # BK61: the reviewer's, and the owner's blind review's
 OWNER_SEVERITY = re.compile(r"^( {0,3}#{1,6}\s.*?)\b(?:HIGH|MEDIUM|LOW|NOTE)\b", re.M)  # BK61: owner_words
 ROUND_ORIGIN = re.compile(r"this\s*,\s*round\s+([0-9]+)(?!\w|\.\d)", re.I)  # BK61: Origin: this, round K
 
@@ -904,9 +904,9 @@ def chain_findings(project, runs, task) -> list:
 
 def owner_words(where, text):
     """BK61: the owner's blind review writes HIGH, MEDIUM, LOW or NOTE where the reviewer writes P0 to P3. The chain
-    signals read only a finding's id, Site and Origin, so in findings.blind-review.md a heading's owner word is read
+    signals read only a finding's id, Site and Origin, so in blind-review.md a heading's owner word is read
     as a severity (P3), and findings_in then reads the finding; every other file is read as written."""
-    if not where.endswith("/findings.blind-review.md"):
+    if not where.endswith("/blind-review.md"):
         return text
     return OWNER_SEVERITY.sub(r"\1P3", text)
 
