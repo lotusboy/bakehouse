@@ -7,6 +7,30 @@ CI's Tag Release job tags the merge commit `vX.Y.Z` (message `vX.Y.Z — <title>
 "bakehouse X.Y.Z", whose notes are the line "bakehouse X.Y.Z: <title>" and then the section. With no section for the
 version, the job refuses and tags nothing. Releases before 0.18.52 have their notes on their tags and GitHub Releases.
 
+## [0.18.64] — two messages and one warning (a lane review's record folder, ops lines no commit holds)
+
+Two work orders (BK58, BK59) on two pull requests (#44, #45), built in the owner's fast running mode: for each, an
+engineer agent, a two-pass review by an agent, a fix round by the PM, the whole suite at merge, and a blind review by
+the owner with one LOW finding, fixed before the merge. Both closed, and passed close --merged, under the running mode
+with no override.
+
+1. A reviewer that stops with no run record, and whose dispatch decided no record folder, is told where to write it:
+   in tree mode, the run folder in the checkout, named as a full path. It is also told why no folder was decided: the
+   dispatch prompt had no one-line full-path `Record folder:` line, or it had one but the dispatch has no record of
+   deciding it. A reviewer that worked in another clone (a lane clone) is told not to copy its record into this
+   checkout, but to leave it in its clone and say where. In records mode, the message adds that a lane names this
+   records runs/ folder on that line too. A message for a decided folder is unchanged.
+2. A `Record folder:` line whose path is on the next line is refused, as before; the refusal now says the full path
+   goes on the same line as the label. PROJECT-TEAM.md's "Lanes" says a lane review's dispatch prompt carries that line.
+3. `bakehouse sync` names this writer's ops lines that no commit holds, after its result line (a failed one too), with
+   `bakehouse record ops` as the command that commits them. A sync moves commits only, so before, those lines stayed on
+   a machine with no word said. Exit codes and every other output are unchanged; records format 1 prints nothing new.
+   GETTING-STARTED.md gains "Leaving a machine" (`bakehouse record ops`, then `bakehouse sync`), and its two lines that
+   said sync prints no `bakehouse sync:` line now give the line it prints.
+
+Named limits: the sync line names `bakehouse record ops` even while sealed lines are loose, which that command
+refuses with its own reason; a committed ops file with no final newline counts one line more.
+
 ## [0.18.63] — four small fixes (the fallback's model, a binding's spend kinds, a slow mutation route, a CI flake's cause)
 
 One work order (BK57) on one pull request (#42), built in the owner's fast running mode: the door's look-around route
