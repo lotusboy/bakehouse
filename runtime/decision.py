@@ -68,6 +68,7 @@ STEP_BACK_ROUND = 3  # stepBackRound's default, when a project's value does not 
 FIX = re.compile(r"findings-fix([0-9]+)\.md")  # the re-check of fix round N (agents/reviewer.md)
 REVIEW_ROUND = re.compile(r"review-r([0-9]+)")  # review N, as the first project names them: round N-1 (fix1 F4)
 CHAIN_FILES = ("findings.md", "findings.blind-review.md")  # BK61: the reviewer's, and the owner's blind review's
+OWNER_SEVERITY = re.compile(r"^( {0,3}#{1,6}\s.*?)\b(?:HIGH|MEDIUM|LOW|NOTE)\b", re.M)  # BK61: owner_words
 ROUND_ORIGIN = re.compile(r"this\s*,\s*round\s+([0-9]+)(?!\w|\.\d)", re.I)  # BK61: Origin: this, round K
 
 
@@ -599,11 +600,12 @@ def check_grounding(a, cfg):
                  " before proposing another round (a second round means the design may be wrong)", "decision:rechecked")
         back = n >= step or len(asked) >= 2
         if (back or chain) and not meaningful(a.stepped_back):
-            # one refusal names every reason: the round count's (today's words), then each chain signal's (BK61)
-            why = [f"{a.task} is at fix round {n} (rounds asked so far: {sorted(asked) or 'none'})"] if back else []
-            why += [f"the {name} trigger fired on fix round {a.fix_round} of {a.task} ({what})"
-                    for name, _, what in chain]
-            fail("; ".join(why) + ":"
+            # one refusal names every reason: the round count's (today's words, first, so the gate census in
+            # test_gate_events still reads them as this refusal's message), then each chain signal's (BK61)
+            fail((f"{a.task} is at fix round {n} (rounds asked so far: {sorted(asked) or 'none'})" if back else "")
+                 + ("; " if back and chain else "")
+                 + "; ".join(f"the {name} trigger fired on fix round {a.fix_round} of {a.task} ({what})"
+                             for name, _, what in chain) + ":"
                  " give --stepped-back, the step-back you did first — what you re-checked at the source across"
                  " the whole problem, and why another round beats re-designing (owner, 2026-10-15)",
                  "decision:stepped-back")
@@ -897,14 +899,23 @@ def chain_findings(project, runs, task) -> list:
         blobs = ground.read_objects(project.root, list(dict.fromkeys(oid for *_, oid in wanted)))
         texts += [(wo, where, blobs[oid]) for wo, where, oid in wanted if oid in blobs]
     return [(where, f) for wo, where, data in texts
-            for f in ground.findings_in(data.decode("utf-8-sig", "surrogateescape"), wo)]
+            for f in ground.findings_in(owner_words(where, data.decode("utf-8-sig", "surrogateescape")), wo)]
 
 
-def site_path(text):
-    """BK61: the path a Site line names, the line up to a space, a backtick or a line number (as bakehouse_ground's
-    site cuts it, without its check against git); None for no path or `none`."""
-    word = re.split(r"[\s`]", text or "", maxsplit=1)[0].split(":", 1)[0].rstrip(",;.")
-    return None if not word or word.lower() == "none" else os.path.normpath(word)
+def owner_words(where, text):
+    """BK61: the owner's blind review writes HIGH, MEDIUM, LOW or NOTE where the reviewer writes P0 to P3. The chain
+    signals read only a finding's id, Site and Origin, so in findings.blind-review.md a heading's owner word is read
+    as a severity (P3), and findings_in then reads the finding; every other file is read as written."""
+    if not where.endswith("/findings.blind-review.md"):
+        return text
+    return OWNER_SEVERITY.sub(r"\1P3", text)
+
+
+def site_path(text, had):
+    """BK61: the file a Site line names, cut as bakehouse_ground's site cuts it, when it is one of had (the files git
+    tracks in the repository); None otherwise, so a Site in prose ("Site: the brief") or `none` names no file."""
+    import bakehouse_ground as ground  # lazy, as run_folders_of
+    return ground.site(text or "", had) or None
 
 
 def ground_paths(project, task):
@@ -929,8 +940,10 @@ def chain_signals(a, project, runs) -> list:
     import bakehouse_ground as ground  # lazy, as run_folders_of
     try:
         found = chain_findings(project, runs, a.task)
+        had = set(ground.git_out(project.root, "ls-files", "-z").decode("utf-8", "surrogateescape").split("\0")) \
+            if found else set()
     except (OSError, ValueError, subprocess.CalledProcessError):
-        found = []
+        found, had = [], set()
     out, head, step = [], f"fix round {a.fix_round} of {a.task}", "step back across the whole problem first" \
                                                                      " (--stepped-back)"
     fixes = [(where, f, int(m.group(1))) for where, f in found
@@ -939,7 +952,7 @@ def chain_signals(a, project, runs) -> list:
         what = ", ".join(f"{f['id']} in {where}, Site {f.get('site') or 'none'}, written by fix round {k}"
                          for where, f, k in fixes)
         out.append(("fix-of-fix", f"{head}: findings in code an earlier fix round wrote ({what}); {step}", what))
-    sites = sorted({p for _, f in found if (p := site_path(f.get("site", ""))) is not None})
+    sites = sorted({p for _, f in found if (p := site_path(f.get("site", ""), had)) is not None})
     paths = ground_paths(project, a.task) if len(sites) >= 2 else None
     if paths:
         roots = [os.path.normpath(p) for p in paths]

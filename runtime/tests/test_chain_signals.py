@@ -36,6 +36,13 @@ class ChainSignals(test_outcome_prompt.Ask):
         t.write_text(f"## T7: a work order\n\nid: T7\nneed: a need\n{line}\n\n## T8: another\n\nid: T8\n"
                      'ground: "lib/"\n')
 
+    def track(self, *paths):
+        """The files a Site may name: only a file git tracks counts (a Site in prose names none)."""
+        for rel in paths:
+            (self.work / rel).parent.mkdir(parents=True, exist_ok=True)
+            (self.work / rel).write_text("x\n")
+        self.git("add", "--", *paths)
+
     def spend(self, *rows):
         p = self.records / "spend" / "ledger.jsonl"
         p.parent.mkdir(parents=True, exist_ok=True)
@@ -109,6 +116,7 @@ class ChainSignals(test_outcome_prompt.Ask):
 
     def test_outside_ground_fires_refuses_and_passes_with_a_step_back(self):
         self.ground()
+        self.track("runtime/agent-roles.py", "lib/b.py", "docs/X.md")
         self.findings(finding("F1", "runtime/agent-roles.py:877", "this"), finding("F2", "lib/b.py", "this"),
                       finding("F3", "docs/X.md:3", "this"))
         err = self.refused(self.round_(1, ok=False))
@@ -122,12 +130,36 @@ class ChainSignals(test_outcome_prompt.Ask):
 
     def test_inside_the_ground_or_one_file_outside_fires_nothing(self):
         self.ground()
+        self.track("runtime/decision.py", "docs/a/b.md", "lib/b.py")
         self.findings(finding("F1", "runtime/decision.py:3", "this"), finding("F2", "docs/a/b.md", "this"),
                       finding("F3", "lib/b.py:1", "this"), finding("F4", "`lib/b.py` line 9", "this"),
                       finding("F5", "none", "this"))
         p = self.round_(1)
         self.assertNotIn(OUTSIDE, p.stderr)
         self.assertEqual(self.rows()[-1]["triggers"], ["upstream"])
+
+    def test_a_site_that_names_no_tracked_file_counts_for_nothing(self):
+        self.ground()
+        self.track("lib/b.py")
+        self.findings(finding("F1", "the brief, its third line", "this"), finding("F2", "lib/b.py:4", "this"),
+                      finding("F3", "lib/gone.py:2", "this"))
+        p = self.round_(1)
+        self.assertNotIn(OUTSIDE, p.stderr)
+        self.track("lib/gone.py")
+        self.assertIn(OUTSIDE + "fix round 2 of T7: findings sit in 2 files outside the work order's ground:"
+                      " lib/b.py, lib/gone.py;", self.refused(self.round_(2, ok=False)))
+
+    def test_the_blind_review_file_is_read_whatever_its_severity_word(self):
+        self.findings("## F1 (LOW): a finding\nSite: runtime/decision.py:5\nOrigin: this, round 1\n\n"
+                      "## N1 (NOTE): a note\nSite: runtime/decision.py:9\nOrigin: this, round 1\n",
+                      name="findings.blind-review.md")
+        err = self.refused(self.round_(1, ok=False))
+        self.assertIn(f"F1 in {RUN}/findings.blind-review.md, Site runtime/decision.py:5, written by fix round 1, N1 in"
+                      f" {RUN}/findings.blind-review.md, Site runtime/decision.py:9, written by fix round 1)", err)
+
+    def test_the_reviewer_s_file_is_read_as_written(self):
+        self.findings(finding("F1", "runtime/decision.py:5", "this, round 1", severity="LOW"))
+        self.assertNotIn(FIX_OF_FIX, self.round_(1).stderr)
 
     def test_no_ground_line_fires_nothing(self):
         self.ground(line="branch: x")
