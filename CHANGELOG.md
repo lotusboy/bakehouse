@@ -7,6 +7,34 @@ CI's Tag Release job tags the merge commit `vX.Y.Z` (message `vX.Y.Z — <title>
 "bakehouse X.Y.Z", whose notes are the line "bakehouse X.Y.Z: <title>" and then the section. With no section for the
 version, the job refuses and tags nothing. Releases before 0.18.52 have their notes on their tags and GitHub Releases.
 
+## [0.18.66] — a fix round on code an earlier round wrote, or a cause outside the code, needs a step-back first
+
+One work order (BK61) on one pull request (#49), built in the owner's fast running mode: an architect look, an
+engineer agent that stopped on an andon (the gate census read the new refusal's message as empty; no released test
+was edited), the build finished by the PM, a two-pass review by an agent, three fix rounds by the PM, the whole suite
+at merge, and a blind review by the owner with two LOW findings, fixed before the merge. It closed, and passed close
+--merged, under the running mode with no override.
+
+1. A fix-round ask (`decision.sh ask --task <id> --fix-round N`) gains three triggers. Each prints one line, and the
+   ask is refused until `--stepped-back` is given, under the existing gate id `decision:stepped-back` (no new gate id):
+   - `fix-of-fix`: a finding whose Origin is `this, round K` (K below the round asked) sits in code an earlier fix
+     round of the same work order wrote;
+   - `outside-ground`: the findings this work order caused (Origin `this`) name 2 or more files git tracks outside its
+     `ground:` line;
+   - `pm-cause`: the new flag `--pm-cause <decision id or commit>` says the finding came in with a PM decision or
+     workaround; the ask event records it as `pmCause`.
+2. The ask reads every findings round in the work order's run folders, at any depth (`findings.md`, each
+   `findings-fix<N>.md`), and the owner's blind-review file `owner-blind-review.md` from the working tree. It works
+   the same whether a round is built by an agent or by the PM by hand.
+3. Unchanged: every refusal and trigger line that fired before reads word for word as before; an ask with no chain
+   signal, or whose records cannot be read, behaves as before.
+4. Docs: the reviewer's Origin line names the round (`this, round N`); each fix round's commits name the round; the PM
+   writes the owner's blind-review findings to `owner-blind-review.md` in the reviewer's finding shape;
+   PROJECT-TEAM.md's trigger table and gate row, the PM skill and TOOLS.md name the three triggers.
+
+Named limits: the owner's blind-review file is not read from git (a run folder read only from another branch gives
+none); a second engineer andon is not a signal, because no andon is recorded where a tool can count it.
+
 ## [0.18.65] — a reviewer dispatched with no Record folder line is refused
 
 One work order (BK60) on one pull request (#47), built in the owner's fast running mode: an architect look, an
