@@ -7,6 +7,31 @@ CI's Tag Release job tags the merge commit `vX.Y.Z` (message `vX.Y.Z — <title>
 "bakehouse X.Y.Z", whose notes are the line "bakehouse X.Y.Z: <title>" and then the section. With no section for the
 version, the job refuses and tags nothing. Releases before 0.18.52 have their notes on their tags and GitHub Releases.
 
+## [0.18.63] — four small fixes (the fallback's model, a binding's spend kinds, a slow mutation route, a CI flake's cause)
+
+One work order (BK57) on one pull request (#42), built in the owner's fast running mode: the door's look-around route
+(an architect look first), an engineer agent, a two-pass review by an agent, a fix round by the PM, the whole suite at
+merge, and a blind review by the owner with no findings. It closed, and passed close --merged, under the running mode
+with no override.
+
+1. A role's fallback (a review role that falls to general-purpose, or an agent no table lists) takes the first text
+   model in the owner's table, then the shipped one, the `<job>:<role>` key first in each. Before, the owner's first
+   entry was taken whole, so an entry with no model, a model that is not text, or an empty entry `{}` hid the shipped
+   model and the agent ran with none. A binding entry that applies still sets its own fields over it (0.18.62).
+2. A role key in a project's binding `roles` is a spend kind for that project, so `spend.sh record --kind <role>`
+   records a project's own agent under its role. A key with a job part (`review:reader`) gives the part after its
+   last colon (`reader`). An unknown kind still exits 2 with argparse's text; `agent` stays refused for new records;
+   the "one of" hints name the binding's roles too. In a folder with no team, an unknown kind is now refused by the
+   project check (exit 1) first; nothing is written either way.
+3. mutate.sh: a control that fails names its exit code, and one that timed out says "timed out". When the controls'
+   time, counted over the probes and mutants still to run, passes 600 seconds (an agent's tool-call limit), one
+   warning on stderr names the route, the estimate and the fixes (run it in the background, or set the route's entry
+   `command` and `timeout` in the binding's mutation.tests); the run goes on.
+4. A git command that fails in the test helper Scratch raises with git's own error, so a CI failure there names its
+   cause.
+
+Named limit: the slow-run warning names the costliest route only, and does not count the `loads` checks.
+
 ## [0.18.62] — a project's binding sets a role's model and prompt_append
 
 One work order (BK56) on one pull request (#40), built in the owner's fast running mode: an architect look before the
