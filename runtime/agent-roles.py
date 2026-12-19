@@ -1576,12 +1576,14 @@ def subagent_stop(d):
                                        f"{named}/, or in a subfolder of it, as your dispatch prompt describes"
                                        + (f": no file written in this run there matches {' or '.join(want)}." if want
                                           else ".") if named else
-                                       (f"write {shown(Path(checks[-1][0]) / checks[-1][1])}/<YYYY-MM-DD>-<subject>-"
-                                        "<protocol>/" + (" in the records worktree" if mode == "records" else "")
-                                        + " with contract.md and findings.md, as your dispatch prompt describes. "
-                                        "No record folder was decided at dispatch, because the dispatch prompt had "
-                                        "no one-line full-path `Record folder:` line; a run in another clone (a lane "
-                                        "clone) names that clone's folder on that line."))
+                                       (f"write {checks[-1][1]}<YYYY-MM-DD>-<subject>-<protocol>/ in the checkout "
+                                        f"{shown(checks[-1][0])}/" if mode != "records" else
+                                        f"write {shown(checks[-1][0])}/{checks[-1][1]}<YYYY-MM-DD>-<subject>-"
+                                        "<protocol>/ in the records worktree")
+                                       + (" with contract.md and findings.md, as your dispatch prompt describes. "
+                                          "No record folder was decided at dispatch, because the dispatch prompt had "
+                                          "no one-line full-path `Record folder:` line; a run in another clone (a "
+                                          "lane clone) names that clone's folder on that line."))
                                     + fix}, note)
     log(f"RUN-RECORD still missing for {d.get('agent_type')} — let it stop, told the user")
     return with_note({"systemMessage": f"bakehouse agent-roles: {d.get('agent_type')} stopped without writing a record "

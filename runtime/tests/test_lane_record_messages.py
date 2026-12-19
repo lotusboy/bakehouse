@@ -35,11 +35,11 @@ class Helpers:
         out = json.loads(p.stdout) if p.stdout.strip() else {}
         return self.verdict(p), out.get("reason", "")
 
-    def assert_undecided_names(self, folder):
+    def assert_undecided_names(self, write):
         v, why = self.undecided_stop()
         self.assertEqual(v, "block", why)
         self.assertEqual([e["gate"] for e in self.refusals()], ["stop:run-record"])
-        self.assertIn(f"write {folder}/<YYYY-MM-DD>-<subject>-<protocol>/", why)
+        self.assertIn(write, why)
         self.assertIn(NOT_DECIDED, why)
         self.assertNotIn("at the repository root", why)
         self.assertIn("requires a run record", why)
@@ -49,7 +49,8 @@ class Helpers:
 
 class TreeMode(Helpers, ge.Scratch):
     def test_an_undecided_stop_names_the_reviews_folder_as_a_full_path(self):
-        self.assert_undecided_names(self.work / "runs")
+        # the folder as the binding writes it (test_team_roles reads that), then the checkout as a full path
+        self.assert_undecided_names(f"write runs/<YYYY-MM-DD>-<subject>-<protocol>/ in the checkout {self.work}/ ")
 
     def test_a_record_folder_line_with_its_path_on_the_next_line_says_where_the_path_goes(self):
         rv = self.work / "runs" / "2026-12-19-T7-step1-review"
@@ -103,7 +104,8 @@ class RecordsMode(Helpers, ge.Scratch):
         (self.work / ".team" / "binding.json").write_text(json.dumps(self.binding))
 
     def test_an_undecided_stop_names_the_records_runs_folder_as_a_full_path(self):
-        why = self.assert_undecided_names(self.records / "runs")
+        why = self.assert_undecided_names(
+            f"write {self.records / 'runs'}/<YYYY-MM-DD>-<subject>-<protocol>/ in the records worktree with ")
         self.assertIn("in the records worktree", why)
 
 
