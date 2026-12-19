@@ -431,6 +431,17 @@ clone writes its own records files. bakehouse moves them through the `bakehouse-
    take each new id from `bakehouse reserve` before the tracker item is written; the PM does this.
 7. Each lane clone on this machine: `bakehouse setup --pointer <this main clone>`, as on the first.
 
+### Leaving a machine
+
+Before you leave a clone, commit this writer's ops lines, then sync:
+
+```bash
+bakehouse record ops -m "<message>"
+bakehouse sync
+```
+
+A sync moves only commits, so an ops line that no commit holds stays on this machine.
+
 ### Working side by side
 
 bakehouse moves the records at each seal and close, after each decision and spend line, at session
