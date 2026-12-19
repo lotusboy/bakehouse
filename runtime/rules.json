@@ -2210,6 +2210,16 @@
    "enforcer": "prompt",
    "proof": "prompt only: no tool, hook or review brief checks it",
    "note": "BK31 (d20261215-3ac3e9): a PM-built round runs the checks an engineer's dispatch runs"
+  },
+  {
+   "id": "bakehouse-change-91",
+   "file": "commands/change.md",
+   "sentences": [
+    "- Three triggers on the fix-round ask read the findings files (`findings.md`, each `findings-fix<N>.md` and `owner-blind-review.md`) and refuse the ask until `--stepped-back` is given:"
+   ],
+   "enforcer": "code",
+   "proof": "test_chain_signals.ChainSignals.test_fix_of_fix_fires_refuses_and_passes_with_a_step_back",
+   "note": "BK61 (d20261219-2dd6d2): the fix-of-fix, outside-ground and pm-cause triggers"
   }
  ],
  "notRules": [

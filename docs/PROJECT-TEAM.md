@@ -1782,7 +1782,7 @@ Before 0.18.6 a raise was a new wave (close the wave, open one with the new ceil
 
 ### Decision triggers
 
-`decision.sh ask` has four triggers (0.11.0). Each prints one line on stderr whenever its rule
+`decision.sh ask` has seven triggers (four since 0.11.0, three more since BK61). Each prints one line on stderr whenever its rule
 applies, whether the ask passes or is refused:
 
 ```
@@ -1795,6 +1795,9 @@ decision: <name> trigger: <why>
 | `re-check` | fix round 2 or later | `--rechecked` |
 | `step-back` | fix round `stepBackRound` or later (3 by default), or a third round asked | `--stepped-back` |
 | `altitude` | a change with `--layer out`, or `--owners` 2 or more | `--architect-option`, or a recorded architect run |
+| `fix-of-fix` | a fix round, and a finding in the work order's findings files (`findings.md`, each `findings-fix<N>.md`, and `owner-blind-review.md` from the working tree, at any depth in the run folder) has `Origin: this, round K` with K below the round asked: it sits in code an earlier fix round wrote | `--stepped-back` |
+| `outside-ground` | a fix round, and the Site lines of the findings this work order caused (Origin `this`) name 2 or more files git tracks outside the work order's `ground:` line | `--stepped-back` |
+| `pm-cause` | a fix round given `--pm-cause`: the finding came in with a PM decision or workaround | `--stepped-back` |
 
 **The round count (BK54).** The re-check and step-back triggers read the work order's round count, so they
 fire when no ask passes `--fix-round`. The count is the highest of: the `--fix-round` of its asks in the
@@ -1970,7 +1973,7 @@ refusals can be counted per tool and per check. The event is ops-event.sh's, wit
 | `decision:fix-round` | decision.sh | `--fix-round` with no `--task`. A question that says "fix round" with no `--fix-round` is not refused (0.17.2): it is recorded inside the work order's current round, with one note that `--fix-round N` is given only on the ask that opens round N |
 | `decision:fix-round-number` | decision.sh | a round below 1, or a round number already used (the message adds that a question inside a round needs no `--fix-round`) |
 | `decision:rechecked` | decision.sh | fix round 2 or later with no `--rechecked` |
-| `decision:stepped-back` | decision.sh | fix round 3 or later (or a third round asked) with no `--stepped-back` |
+| `decision:stepped-back` | decision.sh | fix round 3 or later (or a third round asked), or a fix round where the fix-of-fix, outside-ground or pm-cause trigger fired, with no `--stepped-back` |
 | `decision:change` | decision.sh | `--change` (or `--fix-round`) without `--task`, `--layer`, `--owners` or `--area`; `--owners` below 1; `--architect-option` that is not one of the options; or `--layer`, `--owners`, `--area` or `--architect-option` without `--change` ("Decision triggers") |
 | `decision:altitude` | decision.sh | the altitude trigger fired, with no `--architect-option` and no architect run recorded for the task since its work order opened and its last altitude ask; or an `--autonomous` ask whose recommendation is not the architect option; or `answer --assumed` on an altitude ask whose recommendation is not its architect option |
 | `decision:altitude-cluster` | decision.sh | a cluster of altitude triggers on one area, with no `--architect-option` |
