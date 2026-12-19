@@ -29,7 +29,7 @@ class NoStopLineNote(ttr.Fixture):
         return (out.get("hookSpecificOutput") or {}).get("permissionDecision"), out.get("systemMessage") or ""
 
     def test_a_team_dispatch_with_no_stop_line_and_no_brief_gets_one_note(self):
-        for st in ("role:code-review", "reviewer"):  # a role: dispatch; an agent the shipped table lists
+        for st in ("role:code-review", "engineer"):  # a role: dispatch; an agent the shipped table lists
             with self.subTest(st=st):
                 decision, said = self.send(st, INLINE)
                 self.assertNotEqual(decision, "deny")
