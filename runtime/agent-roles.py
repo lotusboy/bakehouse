@@ -1582,8 +1582,13 @@ def subagent_stop(d):
                                         "<protocol>/ in the records worktree")
                                        + (" with contract.md and findings.md, as your dispatch prompt describes. "
                                           "No record folder was decided at dispatch, because the dispatch prompt had "
-                                          "no one-line full-path `Record folder:` line; a run in another clone (a "
-                                          "lane clone) names that clone's folder on that line."))
+                                          "no one-line full-path `Record folder:` line"
+                                          + ("; a run in another clone (a lane clone) names this records runs/ "
+                                             "folder on that line too." if mode == "records" else
+                                             ". If you worked in another clone (a lane clone), do not copy your "
+                                             "record here: the gate paths are checked in this checkout, not in "
+                                             "yours. Leave it in your clone and say where in your final message; "
+                                             "the PM names that clone's folder on that line next time.")))
                                     + fix}, note)
     log(f"RUN-RECORD still missing for {d.get('agent_type')} — let it stop, told the user")
     return with_note({"systemMessage": f"bakehouse agent-roles: {d.get('agent_type')} stopped without writing a record "

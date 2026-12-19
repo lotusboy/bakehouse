@@ -18,7 +18,10 @@ import test_gate_events as ge
 
 TOP = Path(__file__).resolve().parent.parent.parent
 NOT_DECIDED = ("No record folder was decided at dispatch, because the dispatch prompt had no one-line full-path "
-               "`Record folder:` line; a run in another clone (a lane clone) names that clone's folder on that line.")
+               "`Record folder:` line")
+LANE_TREE = ("If you worked in another clone (a lane clone), do not copy your record here: the gate paths are checked "
+             "in this checkout, not in yours. Leave it in your clone and say where in your final message")
+LANE_RECORDS = "a run in another clone (a lane clone) names this records runs/ folder on that line too."
 
 
 class Helpers:
@@ -29,14 +32,14 @@ class Helpers:
     stop = ge.TestRefusalsWriteOneEvent.stop
     verdict = ge.TestRefusalsWriteOneEvent.verdict
 
-    def undecided_stop(self):
+    def undecided_stop(self, **extra):
         """A reviewer stop whose prompt has no `Record folder:` line: (verdict, block reason)."""
-        p = self.hook(self.stop("reviewer", "Review W1.\nStop line: 90,000\n", "r"))
+        p = self.hook(self.stop("reviewer", "Review W1.\nStop line: 90,000\n", "r", **extra))
         out = json.loads(p.stdout) if p.stdout.strip() else {}
         return self.verdict(p), out.get("reason", "")
 
-    def assert_undecided_names(self, write):
-        v, why = self.undecided_stop()
+    def assert_undecided_names(self, write, **extra):
+        v, why = self.undecided_stop(**extra)
         self.assertEqual(v, "block", why)
         self.assertEqual([e["gate"] for e in self.refusals()], ["stop:run-record"])
         self.assertIn(write, why)
@@ -50,7 +53,24 @@ class Helpers:
 class TreeMode(Helpers, ge.Scratch):
     def test_an_undecided_stop_names_the_reviews_folder_as_a_full_path(self):
         # the folder as the binding writes it (test_team_roles reads that), then the checkout as a full path
-        self.assert_undecided_names(f"write runs/<YYYY-MM-DD>-<subject>-<protocol>/ in the checkout {self.work}/ ")
+        why = self.assert_undecided_names(
+            f"write runs/<YYYY-MM-DD>-<subject>-<protocol>/ in the checkout {self.work}/ ")
+        self.assertIn(LANE_TREE, why)
+        self.assertNotIn(LANE_RECORDS, why)
+
+    def test_the_checkout_is_the_stop_root_in_home_form_from_a_subfolder(self):
+        """BK58 fix round 1 (F2): with the checkout under HOME the message names it as ~/..., and a stop whose cwd is
+        a subfolder still names the checkout's root, not the cwd."""
+        h = self.home()
+        for n in (".claude", "plugin"):
+            shutil.copytree(h / n, self.root / n)
+        self.home = lambda: self.root
+        sub = self.work / "sub"
+        sub.mkdir()
+        rel = self.work.relative_to(self.root).as_posix()
+        why = self.assert_undecided_names(
+            f"write runs/<YYYY-MM-DD>-<subject>-<protocol>/ in the checkout ~/{rel}/ ", cwd=str(sub))
+        self.assertNotIn(str(self.work), why)
 
     def test_a_record_folder_line_with_its_path_on_the_next_line_says_where_the_path_goes(self):
         rv = self.work / "runs" / "2026-12-19-T7-step1-review"
@@ -107,6 +127,8 @@ class RecordsMode(Helpers, ge.Scratch):
         why = self.assert_undecided_names(
             f"write {self.records / 'runs'}/<YYYY-MM-DD>-<subject>-<protocol>/ in the records worktree with ")
         self.assertIn("in the records worktree", why)
+        self.assertIn(LANE_RECORDS, why)
+        self.assertNotIn(LANE_TREE, why)
 
 
 if __name__ == "__main__":
