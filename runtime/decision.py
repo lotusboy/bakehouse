@@ -67,9 +67,10 @@ BANDS = ((0.0, 0.5), (0.5, 0.7), (0.7, 0.8), (0.8, 0.9), (0.9, 1.0001))
 STEP_BACK_ROUND = 3  # stepBackRound's default, when a project's value does not read (decision-config.json says 3)
 FIX = re.compile(r"findings-fix([0-9]+)\.md")  # the re-check of fix round N (agents/reviewer.md)
 REVIEW_ROUND = re.compile(r"review-r([0-9]+)")  # review N, as the first project names them: round N-1 (fix1 F4)
-CHAIN_FILES = ("findings.md", "blind-review.md")  # BK61: the reviewer's, and the owner's blind review's
+CHAIN_FINDINGS = re.compile(r"findings(?:-fix[0-9]+)?\.md")  # BK61: the reviewer's findings.md and each re-check's
+OWNER_FILE = "owner-blind-review.md"  # BK61: the owner's blind review, read from the working tree only (BACKLOG 65)
 OWNER_SEVERITY = re.compile(r"^( {0,3}#{1,6}\s.*?)\b(?:HIGH|MEDIUM|LOW|NOTE)\b", re.M)  # BK61: owner_words
-ROUND_ORIGIN = re.compile(r"this\s*,\s*round\s+([0-9]+)(?!\w|\.\d)", re.I)  # BK61: Origin: this, round K
+ROUND_ORIGIN = re.compile(r"this\s*,?\s*(?:fix\s+)?round\s+([0-9]+)(?!\w|\.\d)", re.I)  # BK61: this, round K
 
 
 _PROJECT = None  # the project resolve_project found, for the refusal event
@@ -879,22 +880,29 @@ def spend_rows(project):
 
 def chain_findings(project, runs, task) -> list:
     """BK61: [(where: its run folder's name and the file's, a finding as bakehouse_ground's findings_in gives it)] from
-    CHAIN_FILES in each of task's run folders (runs: run_folders_of's). A folder on disk is read there, else from
-    git, as the round count reads it; a folder read from a close receipt, or a file that does not read, gives none."""
+    each of task's run folders (runs: run_folders_of's): findings.md and every re-check's findings-fixN.md, and the
+    owner's OWNER_FILE. A folder on disk is read there, else its findings files from git, as the round count reads
+    them; OWNER_FILE is read from the working tree only, where the PM writes it (git's listing holds findings files
+    only: BACKLOG 65). A folder read from a close receipt, or a file that does not read, gives none."""
     import bakehouse_ground as ground  # lazy, as run_folders_of
     texts, wanted = [], []
     for wo, _, folder, files, disk in runs:
         if not isinstance(wo, str) or wo.lower() != task.lower() or disk is None or not isinstance(folder, str):
             continue
-        for n in CHAIN_FILES:
-            where = (wo, f"{os.path.basename(folder)}/{n}")
-            if disk and Path(folder, n).is_file():
+        try:
+            names = sorted(n for n in os.listdir(folder) if CHAIN_FINDINGS.fullmatch(n) or n == OWNER_FILE) \
+                if disk else []
+        except OSError:
+            names = []
+        for n in names:
+            if Path(folder, n).is_file():
                 try:
-                    texts.append((*where, Path(folder, n).read_bytes()))
+                    texts.append((wo, f"{os.path.basename(folder)}/{n}", Path(folder, n).read_bytes()))
                 except OSError:
                     pass
-            elif isinstance(files, dict) and isinstance(files.get(("", n)), str):
-                wanted.append((*where, files[("", n)]))
+        if not disk and isinstance(files, dict):
+            wanted += [(wo, f"{os.path.basename(folder)}/{n}", oid) for (at, n), oid in sorted(files.items())
+                       if at == "" and CHAIN_FINDINGS.fullmatch(n) and isinstance(oid, str)]
     if wanted:
         blobs = ground.read_objects(project.root, list(dict.fromkeys(oid for *_, oid in wanted)))
         texts += [(wo, where, blobs[oid]) for wo, where, oid in wanted if oid in blobs]
@@ -904,9 +912,9 @@ def chain_findings(project, runs, task) -> list:
 
 def owner_words(where, text):
     """BK61: the owner's blind review writes HIGH, MEDIUM, LOW or NOTE where the reviewer writes P0 to P3. The chain
-    signals read only a finding's id, Site and Origin, so in blind-review.md a heading's owner word is read
+    signals read only a finding's id, Site and Origin, so in owner-blind-review.md a heading's owner word is read
     as a severity (P3), and findings_in then reads the finding; every other file is read as written."""
-    if not where.endswith("/blind-review.md"):
+    if not where.endswith("/owner-blind-review.md"):
         return text
     return OWNER_SEVERITY.sub(r"\1P3", text)
 
@@ -947,7 +955,7 @@ def chain_signals(a, project, runs) -> list:
     out, head, step = [], f"fix round {a.fix_round} of {a.task}", "step back across the whole problem first" \
                                                                      " (--stepped-back)"
     fixes = [(where, f, int(m.group(1))) for where, f in found
-             if (m := ROUND_ORIGIN.match(f.get("origin", ""))) and int(m.group(1)) >= 1]
+             if (m := ROUND_ORIGIN.match(f.get("origin", ""))) and 1 <= int(m.group(1)) < a.fix_round]
     if fixes:
         what = ", ".join(f"{f['id']} in {where}, Site {f.get('site') or 'none'}, written by fix round {k}"
                          for where, f, k in fixes)

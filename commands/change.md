@@ -463,13 +463,14 @@ round N saves its filled brief first, as step 6.1 does, as `brief.engineer.fix<N
   makes after an andon is the round its fix-round ask numbers. The reviewer's `Origin: this, round N`
   is read from these subjects.
 - The owner's own blind review of the pull request has a findings file too. Before asking its fix
-  round, the PM writes its findings to `blind-review.md` in the record folder, in the
+  round, the PM writes its findings to `owner-blind-review.md` in the record folder, in the
   reviewer's finding shape: a `## <id> (<severity>): <what>` heading, a `Site:` line and an `Origin:`
   line. The owner's severity words (HIGH, MEDIUM, LOW, NOTE) stay as the owner wrote them.
   Its name is not a `findings*.md` name, because the records contract owes a mutations file for each
-  of those.
-- Three triggers on the fix-round ask read the findings files (`findings.md` and
-  `blind-review.md`) and refuse the ask until `--stepped-back` is given:
+  of those. The tool reads it from the working tree only, so the PM writes it in the checkout it asks
+  the fix round from.
+- Three triggers on the fix-round ask read the findings files (`findings.md`, each `findings-fix<N>.md` and
+  `owner-blind-review.md`) and refuse the ask until `--stepped-back` is given:
   - `fix-of-fix`: a finding whose Origin is `this, round K`, in code an earlier fix round wrote;
   - `outside-ground`: findings in 2 or more files git tracks, outside the work order's `ground:` line;
   - `pm-cause`: the ask gives `--pm-cause <decision id or commit>`, because the finding came in with a

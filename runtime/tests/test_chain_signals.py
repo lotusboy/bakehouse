@@ -71,11 +71,41 @@ class ChainSignals(test_outcome_prompt.Ask):
         self.assertEqual(self.rows()[-1]["triggers"], ["upstream", "re-check", "fix-of-fix"])
 
     def test_the_owner_s_blind_review_file_is_read_and_marks_and_case_are_allowed(self):
-        self.findings("## F1 (P3): a finding\n- **Site:** runtime/decision.py:5\n- **Origin:** This, Round 2\n",
-                      name="blind-review.md")
-        err = self.refused(self.round_(1, ok=False))
-        self.assertIn(FIX_OF_FIX + f"fix round 1 of T7: findings in code an earlier fix round wrote (F1 in {RUN}/"
-                      "blind-review.md, Site runtime/decision.py:5, written by fix round 2)", err)
+        self.round_(1)
+        self.findings("## F1 (P3): a finding\n- **Site:** runtime/decision.py:5\n- **Origin:** This, Round 1\n",
+                      name="owner-blind-review.md")
+        err = self.refused(self.round_(2, ok=False))
+        self.assertIn(FIX_OF_FIX + f"fix round 2 of T7: findings in code an earlier fix round wrote (F1 in {RUN}/"
+                      "owner-blind-review.md, Site runtime/decision.py:5, written by fix round 1)", err)
+
+    def test_a_re_check_s_findings_file_is_read(self):
+        self.round_(1)
+        self.findings(finding("F1", "runtime/decision.py:12", "this"))
+        self.findings(finding("G1", "runtime/decision.py:40", "this, round 1"), name="findings-fix1.md")
+        err = self.refused(self.round_(2, ok=False))
+        self.assertIn(f"(G1 in {RUN}/findings-fix1.md, Site runtime/decision.py:40, written by fix round 1)", err)
+
+    def test_a_round_at_or_after_the_one_asked_fires_nothing(self):
+        self.round_(1)
+        self.findings(finding("F1", "runtime/decision.py:1", "this, round 2"),
+                      finding("F2", "runtime/decision.py:2", "THIS, ROUND 3"))
+        self.assertNotIn(FIX_OF_FIX, self.round_(2).stderr)
+
+    def test_the_round_may_be_written_as_fix_round_or_without_the_comma(self):
+        self.round_(1)
+        self.round_(2)
+        self.findings(finding("F1", "runtime/decision.py:1", "this, fix round 1"),
+                      finding("F2", "runtime/decision.py:2", "this round 2"))
+        err = self.refused(self.ask("--fix-round", "3", "--layer", "in", "--owners", "1", "--area", "reader",
+                                    "--upstream", WHY, "--rechecked", WHY, ok=False))
+        self.assertIn("F1 in", err)
+        self.assertIn("written by fix round 1, F2 in", err)
+        self.assertIn("written by fix round 2)", err)
+
+    def test_another_markdown_file_in_the_run_folder_is_not_read(self):
+        self.round_(1)
+        self.findings(finding("F1", "runtime/decision.py:1", "this, round 1"), name="notes.md")
+        self.assertNotIn(FIX_OF_FIX, self.round_(2).stderr)
 
     def test_origins_that_name_no_round_fire_nothing(self):
         self.round_(1)
@@ -150,16 +180,18 @@ class ChainSignals(test_outcome_prompt.Ask):
                       " lib/b.py, lib/gone.py;", self.refused(self.round_(2, ok=False)))
 
     def test_the_blind_review_file_is_read_whatever_its_severity_word(self):
+        self.round_(1)
         self.findings("## F1 (LOW): a finding\nSite: runtime/decision.py:5\nOrigin: this, round 1\n\n"
                       "## N1 (NOTE): a note\nSite: runtime/decision.py:9\nOrigin: this, round 1\n",
-                      name="blind-review.md")
-        err = self.refused(self.round_(1, ok=False))
-        self.assertIn(f"F1 in {RUN}/blind-review.md, Site runtime/decision.py:5, written by fix round 1, N1 in"
-                      f" {RUN}/blind-review.md, Site runtime/decision.py:9, written by fix round 1)", err)
+                      name="owner-blind-review.md")
+        err = self.refused(self.round_(2, ok=False))
+        self.assertIn(f"F1 in {RUN}/owner-blind-review.md, Site runtime/decision.py:5, written by fix round 1, N1 in"
+                      f" {RUN}/owner-blind-review.md, Site runtime/decision.py:9, written by fix round 1)", err)
 
     def test_the_reviewer_s_file_is_read_as_written(self):
+        self.round_(1)
         self.findings(finding("F1", "runtime/decision.py:5", "this, round 1", severity="LOW"))
-        self.assertNotIn(FIX_OF_FIX, self.round_(1).stderr)
+        self.assertNotIn(FIX_OF_FIX, self.round_(2).stderr)
 
     def test_no_ground_line_fires_nothing(self):
         self.ground(line="branch: x")

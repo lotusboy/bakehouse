@@ -1795,7 +1795,7 @@ decision: <name> trigger: <why>
 | `re-check` | fix round 2 or later | `--rechecked` |
 | `step-back` | fix round `stepBackRound` or later (3 by default), or a third round asked | `--stepped-back` |
 | `altitude` | a change with `--layer out`, or `--owners` 2 or more | `--architect-option`, or a recorded architect run |
-| `fix-of-fix` | a fix round, and a finding in the work order's findings files (`findings.md`, `blind-review.md`) has `Origin: this, round K`: it sits in code an earlier fix round wrote | `--stepped-back` |
+| `fix-of-fix` | a fix round, and a finding in the work order's findings files (`findings.md`, each `findings-fix<N>.md`, and `owner-blind-review.md` from the working tree) has `Origin: this, round K` with K below the round asked: it sits in code an earlier fix round wrote | `--stepped-back` |
 | `outside-ground` | a fix round, and those findings' Site lines name 2 or more files git tracks outside the work order's `ground:` line | `--stepped-back` |
 | `pm-cause` | a fix round given `--pm-cause`: the finding came in with a PM decision or workaround | `--stepped-back` |
 
