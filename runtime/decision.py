@@ -880,8 +880,8 @@ def spend_rows(project):
 
 def chain_findings(project, runs, task) -> list:
     """BK61: [(where: its run folder's name and the file's, a finding as bakehouse_ground's findings_in gives it)] from
-    each of task's run folders (runs: run_folders_of's): findings.md and every re-check's findings-fixN.md, and the
-    owner's OWNER_FILE. A folder on disk is read there, else its findings files from git, as the round count reads
+    each of task's run folders (runs: run_folders_of's), at any depth: findings.md and every re-check's
+    findings-fixN.md, and the owner's OWNER_FILE. A folder on disk is read there, else its findings files from git, as the round count reads
     them; OWNER_FILE is read from the working tree only, where the PM writes it (git's listing holds findings files
     only: BACKLOG 65). A folder read from a close receipt, or a file that does not read, gives none."""
     import bakehouse_ground as ground  # lazy, as run_folders_of
@@ -889,11 +889,9 @@ def chain_findings(project, runs, task) -> list:
     for wo, _, folder, files, disk in runs:
         if not isinstance(wo, str) or wo.lower() != task.lower() or disk is None or not isinstance(folder, str):
             continue
-        try:
-            names = sorted(n for n in os.listdir(folder) if CHAIN_FINDINGS.fullmatch(n) or n == OWNER_FILE) \
-                if disk else []
-        except OSError:
-            names = []
+        # at any depth, as the stop and the round count read a run folder (the owner's review of #49, F1)
+        names = sorted(os.path.relpath(os.path.join(at, n), folder) for at, _, ns in os.walk(folder)
+                       for n in ns if CHAIN_FINDINGS.fullmatch(n) or n == OWNER_FILE) if disk else []
         for n in names:
             if Path(folder, n).is_file():
                 try:
@@ -901,8 +899,9 @@ def chain_findings(project, runs, task) -> list:
                 except OSError:
                     pass
         if not disk and isinstance(files, dict):
-            wanted += [(wo, f"{os.path.basename(folder)}/{n}", oid) for (at, n), oid in sorted(files.items())
-                       if at == "" and CHAIN_FINDINGS.fullmatch(n) and isinstance(oid, str)]
+            wanted += [(wo, "/".join(x for x in (os.path.basename(folder), at, n) if x), oid)
+                       for (at, n), oid in sorted(files.items())
+                       if isinstance(at, str) and CHAIN_FINDINGS.fullmatch(n) and isinstance(oid, str)]
     if wanted:
         blobs = ground.read_objects(project.root, list(dict.fromkeys(oid for *_, oid in wanted)))
         texts += [(wo, where, blobs[oid]) for wo, where, oid in wanted if oid in blobs]
@@ -960,7 +959,9 @@ def chain_signals(a, project, runs) -> list:
         what = ", ".join(f"{f['id']} in {where}, Site {f.get('site') or 'none'}, written by fix round {k}"
                          for where, f, k in fixes)
         out.append(("fix-of-fix", f"{head}: findings in code an earlier fix round wrote ({what}); {step}", what))
-    sites = sorted({p for _, f in found if (p := site_path(f.get("site", ""), had)) is not None})
+    # only the findings this work order caused (Origin this...) count: an earlier or elsewhere note is not its spread
+    sites = sorted({p for _, f in found if re.match(r"this\b", f.get("origin", ""), re.I)
+                    and (p := site_path(f.get("site", ""), had)) is not None})
     paths = ground_paths(project, a.task) if len(sites) >= 2 else None
     if paths:
         roots = [os.path.normpath(p) for p in paths]

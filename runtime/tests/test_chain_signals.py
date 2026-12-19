@@ -102,6 +102,24 @@ class ChainSignals(test_outcome_prompt.Ask):
         self.assertIn("written by fix round 1, F2 in", err)
         self.assertIn("written by fix round 2)", err)
 
+    def test_findings_files_in_a_subfolder_of_the_run_folder_are_read(self):
+        self.round_(1)
+        d = self.work / "runs" / RUN / "review"
+        d.mkdir(parents=True)
+        (d / "findings.md").write_text(finding("F1", "runtime/decision.py:12", "this, round 1"))
+        (d / "owner-blind-review.md").write_text("## F2 (LOW): x\nSite: runtime/decision.py:20\nOrigin: this, round 1\n")
+        err = self.refused(self.round_(2, ok=False))
+        self.assertIn(f"F1 in {RUN}/review/findings.md, Site runtime/decision.py:12, written by fix round 1", err)
+        self.assertIn(f"F2 in {RUN}/review/owner-blind-review.md, Site runtime/decision.py:20, written by fix round 1",
+                      err)
+
+    def test_findings_this_work_order_did_not_cause_do_not_count_outside_the_ground(self):
+        self.ground()
+        self.track("lib/a.py", "lib/b.py")
+        self.findings(finding("N1", "lib/a.py:3", "earlier (BASE has it)", severity="P3"),
+                      finding("N2", "lib/b.py:9", "elsewhere", severity="P3"))
+        self.assertNotIn(OUTSIDE, self.round_(1).stderr)
+
     def test_another_markdown_file_in_the_run_folder_is_not_read(self):
         self.round_(1)
         self.findings(finding("F1", "runtime/decision.py:1", "this, round 1"), name="notes.md")

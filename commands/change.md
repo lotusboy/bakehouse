@@ -472,7 +472,9 @@ round N saves its filled brief first, as step 6.1 does, as `brief.engineer.fix<N
 - Three triggers on the fix-round ask read the findings files (`findings.md`, each `findings-fix<N>.md` and
   `owner-blind-review.md`) and refuse the ask until `--stepped-back` is given:
   - `fix-of-fix`: a finding whose Origin is `this, round K`, in code an earlier fix round wrote;
-  - `outside-ground`: findings in 2 or more files git tracks, outside the work order's `ground:` line;
+  - each of these files is read wherever it sits in the run folder, in a subfolder too;
+  - `outside-ground`: findings this work order caused (Origin `this`) in 2 or more files git tracks,
+    outside the work order's `ground:` line;
   - `pm-cause`: the ask gives `--pm-cause <decision id or commit>`, because the finding came in with a
     PM decision or workaround. The PM gives it whenever that is so.
 - A fix that moves an output the approved prediction did not name is a new prediction, and goes to
