@@ -72,5 +72,28 @@ class RecordsMode(Helpers, ge.Scratch):
         self.assertIn("the records runs/ folder", why)
 
 
+
+class NotOwned(Helpers, ge.Scratch):
+    """BK60 fix round 2 (review F2): the refusal reads the stop's own rule (record_demanded): a binding the owner does
+    not own demands a record only when it names a reviews folder."""
+
+    def bind(self, **fields):
+        self.binding.pop("reviews")
+        self.binding.update(owned=False, **fields)
+        (self.work / ".team" / "binding.json").write_text(json.dumps(self.binding))
+
+    def test_no_reviews_folder_demands_no_record_so_no_refusal(self):
+        self.bind()
+        got, why = self.answer("role:reviewer", "Review W1.\nStop line: 90,000\n")
+        self.assertNotEqual(got, "deny", why)
+        self.assertEqual(self.refusals(), [])
+
+    def test_a_reviews_folder_demands_one_so_the_refusal_holds(self):
+        self.bind(reviews="runs/")
+        got, why = self.answer("role:reviewer", "Review W1.\nStop line: 90,000\n")
+        self.assertEqual(got, "deny", why)
+        self.assertIn(MISSING, why)
+
+
 if __name__ == "__main__":
     unittest.main()

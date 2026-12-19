@@ -250,6 +250,14 @@ def bound(path, named=False):
     return b
 
 
+def record_demanded(binding, personal=False):
+    """Whether the stop demands a run record of a run-record role, with this binding: the owner's own (personal)
+    table's rule applies everywhere; the shipped table's only in a repository that has opted in with a binding the
+    owner owns, or whose binding names a reviews folder (review 2026-10-11, H1). The dispatch refusal (BK60) and the
+    stop read this one rule."""
+    return bool(personal or (binding and (binding.get("owned") is True or "reviews" in binding)))
+
+
 def refusal_event(gate, reason, prompt, where, keep=False):
     """One gate-refused event for a deny or a block (docs/PROJECT-TEAM.md, "Gate refusals"), in the ledger of
     the project `where` belongs to. keep: kept in agent-roles.log with the reason instead, when no ledger can be
@@ -874,9 +882,10 @@ def pre_tool_use(d):
         bcwd = binding if binding is not None else bound(cwd)
         records = bool(bcwd) and runs_mode(bcwd)[0] == "records"
         dec = dispatch_decision(before, cwd, mark or by_role or bool(bcwd), records)
-        if dec is None and run_record and bcwd and not RECORD_LABEL.search(before or ""):
-            # BK60: a run-record role (a reviewer) dispatched in a bound repository with no record folder line is
-            # refused, so its stop never falls back to the session's checkout
+        if dec is None and run_record and record_demanded(bcwd):
+            # BK60: a run-record role (a reviewer) dispatched in a bound repository whose stop demands its record,
+            # with no record folder line (dispatch_decision is None only then), is refused, so its stop never falls
+            # back to the session's checkout
             dec = "refuse", "the brief has no line labelled as a record folder"
         if dec and dec[0] == "refuse":
             under = (f"the records runs/ folder, {runs_text(bcwd, cwd)}" if records
@@ -1526,7 +1535,7 @@ def subagent_stop(d):
     # that the owner owns (or whose binding names a reviews folder). A rule in the owner's own table
     # is their explicit choice and applies everywhere (review 2026-10-11, H1).
     mode = None
-    if personal or (rbind and (rbind.get("owned") is True or "reviews" in rbind)):
+    if record_demanded(rbind, personal):
         mode, why = runs_mode(rbind) if rbind else ("tree", None)
         folder, why = reviews_folder(rbind, rroot) if mode == "tree" else (None if why else locator.RUNS, why)
         if mode == "records" and folder and not (kind == "repo" and line[4]):
