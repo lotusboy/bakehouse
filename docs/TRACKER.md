@@ -1222,3 +1222,6 @@ decided: owner, 2026-12-19 14:57 ("yes, build the reviewer refusal as BK60", d20
 serves: every review dispatch in a project with a team (26 in this project since 10 Dec, 0 of them without the line; 4 of 4 lane reviews in the first project on 18 Dec without it), so no reviewer's record lands in the wrong repository.
 ground: "runtime/agent-roles.py" "runtime/tests/" "docs/PROJECT-TEAM.md" "docs/TRACKER.md"
 branch: fix/BK60-reviewer-needs-record-folder
+route: look-around (bakehouse door --task BK60, 2026-12-19 15:00: 4 troubled work orders since 2026-12-18 22:11, BK56 to BK59; serious review findings by BK59, BK56, BK57); the look it calls for is the dispatch-lines architect look of 2026-12-19 14:47 and the PM's count (records runs/2026-12-19-B57-look); one engineer, then one reviewer.
+BASE: 2790fbc
+record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-19-BK60-step1-review
