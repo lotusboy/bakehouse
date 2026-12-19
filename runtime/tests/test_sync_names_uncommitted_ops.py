@@ -84,6 +84,16 @@ class UncommittedOps(trs.Base):
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         self.assertIn("bakehouse sync: 2 of this writer's ops lines are in no commit", p.stdout)
 
+    def test_a_byte_that_is_not_utf8_does_not_hide_the_count(self):
+        self.origin_setup()
+        self.add_lines("ops/events/alpha.jsonl", 1)
+        self.commit_ops("ops/events/alpha.jsonl")
+        with (self.records / "ops/events/alpha.jsonl").open("ab") as h:
+            h.write(b'{"kind": "note", "t": "\xff"}\n{"kind": "note"}\n')
+        p = self.run_sync()
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertIn("bakehouse sync: 2 of this writer's ops lines are in no commit", p.stdout)
+
     def test_records_format_1_says_nothing_new(self):
         self.origin_setup(migrate=False)
         self.add_lines("ops/events.jsonl", 3)

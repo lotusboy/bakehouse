@@ -431,12 +431,14 @@ def ops_uncommitted(records) -> int:
         if ops_ledger.committed(path) is None:
             return len(path.read_bytes().splitlines())
         rel = path.resolve().relative_to(Path(records).resolve()).as_posix()
-        # --text: a NUL byte must not make the file binary (--numstat prints "-" for one even with --text)
-        p = git(records, "diff", "--text", "--unified=0", "--no-color", "--no-ext-diff", "HEAD", "--", rel)
+        # --text: a NUL byte must not make the file binary (--numstat prints "-" for one even with --text). Read as
+        # bytes, not through git(): a byte that is not UTF-8 must not stop the count.
+        p = subprocess.run(["git", "-C", str(records), "diff", "--text", "--unified=0", "--no-color", "--no-ext-diff",
+                            "HEAD", "--", rel], capture_output=True, stdin=subprocess.DEVNULL, check=False)
         if p.returncode != 0:
             return 0
-        hunks = p.stdout.split("\n@@", 1)[1] if "\n@@" in p.stdout else ""
-        return sum(1 for x in hunks.splitlines() if x.startswith("+"))
+        hunks = p.stdout.split(b"\n@@", 1)[1] if b"\n@@" in p.stdout else b""
+        return sum(1 for x in hunks.split(b"\n") if x.startswith(b"+"))
     except Exception:  # noqa: BLE001 - never fails sync: a file it cannot count is not named
         return 0
 
