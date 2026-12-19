@@ -60,6 +60,30 @@ class UncommittedOps(trs.Base):
         self.assertEqual(len(p.stdout.splitlines()), 1, p.stdout)
         self.assertIn("bakehouse sync: 2 of this writer's ops lines are in no commit", p.stdout)
 
+    def commit_ops(self, rel):
+        self.rgit("add", "--", rel)
+        self.rgit("commit", "-q", "-m", "ops", "--", rel)
+
+    def test_one_line_added_to_a_committed_file_is_named(self):
+        self.origin_setup()
+        self.add_lines("ops/events/alpha.jsonl", 2)
+        self.commit_ops("ops/events/alpha.jsonl")
+        self.add_lines("ops/events/alpha.jsonl", 1)
+        p = self.run_sync()
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertIn("bakehouse sync: 1 of this writer's ops lines are in no commit", p.stdout)
+
+    def test_a_nul_byte_in_a_committed_file_does_not_hide_the_count(self):
+        self.origin_setup()
+        f = self.records / "ops/events/alpha.jsonl"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(b'{"kind": "note", "n": "\x00"}\n')
+        self.commit_ops("ops/events/alpha.jsonl")
+        self.add_lines("ops/events/alpha.jsonl", 2)
+        p = self.run_sync()
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertIn("bakehouse sync: 2 of this writer's ops lines are in no commit", p.stdout)
+
     def test_records_format_1_says_nothing_new(self):
         self.origin_setup(migrate=False)
         self.add_lines("ops/events.jsonl", 3)

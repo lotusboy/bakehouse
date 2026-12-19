@@ -431,10 +431,12 @@ def ops_uncommitted(records) -> int:
         if ops_ledger.committed(path) is None:
             return len(path.read_bytes().splitlines())
         rel = path.resolve().relative_to(Path(records).resolve()).as_posix()
-        p = git(records, "diff", "--numstat", "HEAD", "--", rel)
+        # --text: a NUL byte must not make the file binary (--numstat prints "-" for one even with --text)
+        p = git(records, "diff", "--text", "--unified=0", "--no-color", "--no-ext-diff", "HEAD", "--", rel)
         if p.returncode != 0:
             return 0
-        return sum(int(x.split("\t")[0]) for x in p.stdout.splitlines() if x.strip())
+        hunks = p.stdout.split("\n@@", 1)[1] if "\n@@" in p.stdout else ""
+        return sum(1 for x in hunks.splitlines() if x.startswith("+"))
     except Exception:  # noqa: BLE001 - never fails sync: a file it cannot count is not named
         return 0
 
