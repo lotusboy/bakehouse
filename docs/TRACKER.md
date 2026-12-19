@@ -1181,3 +1181,6 @@ decided: owner, 2026-12-19 05:43 ("Yes" to d20261219-8dddfd: reproduce the lane-
 serves: every lane review in a project that runs lanes (4 of 4 lane reviews in the first project on 18 December met the stop message; 1 dispatch met the form refusal).
 ground: "runtime/agent-roles.py" "runtime/tests/" "docs/PROJECT-TEAM.md" "docs/TRACKER.md"
 branch: fix/BK58-lane-record-messages
+route: look-around (bakehouse door --task BK58, 2026-12-19 05:46: serious review findings by BK56 and BK57 in these paths); the look it calls for is the BACKLOG 49 follow-up look of 2026-12-19 05:32 and the PM's repro (records runs/2026-12-19-B49-look), counted by the owner's yes (d20261219-84cfa9 A); then one engineer, then one reviewer.
+BASE: ca8308d
+record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-19-BK58-step1-review
