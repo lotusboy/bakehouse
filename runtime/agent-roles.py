@@ -1568,6 +1568,9 @@ def subagent_stop(d):
                                            f"incomplete: {'; '.join(bad)}."}, note)
     if not d.get("stop_hook_active"):
         log(f"RUN-RECORD missing for {d.get('agent_type')} — sent back")
+        # BK58 fix round 2: a prompt that names its folder in full but has no dispatch decision is not told it has
+        # no line (the decision may be from before the check, or past the dispatch log's last lines)
+        has_line = (line_reading(prompt)[0] or "").startswith(("/", "~"))
         refusal_event("stop:run-record", f"bakehouse agent-roles: role '{rname}' requires a run record"
                       + (f" in {named}/" if named else "") + "." + fix, prompt, where)
         return with_note({"decision": "block",
@@ -1581,14 +1584,18 @@ def subagent_stop(d):
                                         f"write {shown(checks[-1][0])}/{checks[-1][1]}<YYYY-MM-DD>-<subject>-"
                                         "<protocol>/ in the records worktree")
                                        + (" with contract.md and findings.md, as your dispatch prompt describes. "
-                                          "No record folder was decided at dispatch, because the dispatch prompt had "
-                                          "no one-line full-path `Record folder:` line"
-                                          + ("; a run in another clone (a lane clone) names this records runs/ "
-                                             "folder on that line too." if mode == "records" else
+                                          + ("No record folder was decided at dispatch: the dispatch prompt names one, "
+                                             "but the dispatch has no record of deciding it (a dispatch from before "
+                                             "that check, or one no longer in the dispatch log)" if has_line else
+                                             "No record folder was decided at dispatch, because the dispatch prompt "
+                                             "had no one-line full-path `Record folder:` line")
+                                          + (("." if has_line else "; a run in another clone (a lane clone) names "
+                                              "this records runs/ folder on that line too.") if mode == "records" else
                                              ". If you worked in another clone (a lane clone), do not copy your "
                                              "record here: the gate paths are checked in this checkout, not in "
-                                             "yours. Leave it in your clone and say where in your final message; "
-                                             "the PM names that clone's folder on that line next time.")))
+                                             "yours. Leave it in your clone and say where in your final message"
+                                             + ("." if has_line else "; the PM names that clone's folder on that "
+                                                "line next time."))))
                                     + fix}, note)
     log(f"RUN-RECORD still missing for {d.get('agent_type')} — let it stop, told the user")
     return with_note({"systemMessage": f"bakehouse agent-roles: {d.get('agent_type')} stopped without writing a record "

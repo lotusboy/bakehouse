@@ -72,6 +72,20 @@ class TreeMode(Helpers, ge.Scratch):
             f"write runs/<YYYY-MM-DD>-<subject>-<protocol>/ in the checkout ~/{rel}/ ", cwd=str(sub))
         self.assertNotIn(str(self.work), why)
 
+    def test_a_prompt_with_the_line_but_no_dispatch_decision_is_not_told_the_line_is_missing(self):
+        """BK58 fix round 2 (the owner's blind review, F1): the prompt names its folder in full, but the dispatch log
+        holds no decision for it (from before the check, or no longer in the log's last lines). The stop still
+        blocks, and its reason says the dispatch has no record of deciding the line, not that the line is missing."""
+        rv = self.work / "runs" / "2026-12-19-T7-step1-review"
+        p = self.hook(self.stop("reviewer", f"Review T7.\nRecord folder: {rv}/\nStop line: 90,000\n", "r"))
+        out = json.loads(p.stdout) if p.stdout.strip() else {}
+        why = out.get("reason", "")
+        self.assertEqual(self.verdict(p), "block", p.stdout + p.stderr)
+        self.assertEqual([e["gate"] for e in self.refusals()], ["stop:run-record"])
+        self.assertNotIn("had no one-line full-path", why)
+        self.assertNotIn("next time", why)
+        self.assertIn("the dispatch has no record of deciding it", why)
+
     def test_a_record_folder_line_with_its_path_on_the_next_line_says_where_the_path_goes(self):
         rv = self.work / "runs" / "2026-12-19-T7-step1-review"
         p = self.hook(self.pre("role:reviewer", f"Review T7.\nRecord folder:\n{rv}/\nStop line: 90,000\n"))
