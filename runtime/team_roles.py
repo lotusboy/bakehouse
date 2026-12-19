@@ -298,8 +298,9 @@ def resolve(spec, lvls, have):
     Returns {agent, where, key, skipped, fallback, entry}: agent is None when the session does it;
     skipped lists (where, key, providers) for each level passed over; fallback is None,
     "general-purpose" or "session". entry is the dispatched role's own table entry (first in
-    level order, job-qualified key first), whatever level matched: a resolved agent that no table
-    lists as a provider takes that entry's model, and nothing else from it."""
+    level order, job-qualified key first), whatever level matched. agent-roles.py reads it only to
+    know the role has an entry: a resolved agent that no table lists as a provider takes the first
+    text model in the tables (agent-roles.py table_model, BK57), not this entry's alone."""
     job, _, role = spec.rpartition(":")
     keys = [f"{job}:{role}", role] if job else [role]
     res = {"agent": None, "where": None, "key": None, "skipped": [], "fallback": None,

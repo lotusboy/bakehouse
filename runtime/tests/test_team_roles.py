@@ -533,6 +533,31 @@ class TestBK56BindingSetsTheModel(Fixture):
             out = self.go("role:reviewer")
             self.assertEqual((out["subagent_type"], out["model"]), ("general-purpose", "opus"), entry)
 
+    def test_bk57_a1_a_personal_entry_with_no_text_model_leaves_the_shipped_model(self):
+        # the owner's re-check of BK56 fix2, NOTE N1: bakehouse:reviewer uninstalled, a personal reviewer entry with
+        # no model, no binding entry: the fallback takes the shipped table's model, not none
+        self.uninstall("reviewer")
+        for entry in ({"providers": ["bakehouse:reviewer"]}, {"providers": ["bakehouse:reviewer"], "model": 7},
+                      {"model": ""}, {}):  # {}: an empty entry (BK57 review F1)
+            self.personal({"reviewer": entry})
+            out = self.go("role:reviewer")
+            self.assertEqual((out["subagent_type"], out["model"]), ("general-purpose", "opus"), entry)
+        self.personal({"review:reviewer": {"providers": ["bakehouse:reviewer"]}, "reviewer": {"model": "sonnet"}})
+        out = self.go("role:review:reviewer")  # the job-qualified key first, then the bare key, in the owner's table
+        self.assertEqual((out["subagent_type"], out["model"]), ("general-purpose", "sonnet"))
+        # the job-qualified key's model wins over the bare key's in the same table (BK57 review F6)
+        self.personal({"review:reviewer": {"model": "sonnet"}, "reviewer": {"model": "haiku"}})
+        self.assertEqual(self.go("role:review:reviewer")["model"], "sonnet")
+        self.personal({"reviewer": {"model": "haiku"}})  # a first entry with a text model is unchanged
+        self.assertEqual(self.go("role:reviewer")["model"], "haiku")
+
+    def test_bk57_a1_an_agent_no_table_lists_takes_the_first_text_model(self):
+        self.install("other-agent")
+        self.binding({"engineer": "other-agent"})
+        self.personal({"engineer": {"providers": ["no-such"]}})
+        out = self.go("role:refactor:engineer")
+        self.assertEqual((out["subagent_type"], out["model"]), ("other-agent", "opus"))
+
 
 class TestPredictionRecord(Fixture):
     """A role:change:engineer may not stop until its record folder holds a prediction that parses."""

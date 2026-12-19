@@ -54,6 +54,20 @@ def kinds():
 
 
 KINDS, OLD_ROWS_ONLY = kinds()
+
+
+def binding_kinds(project):
+    """BK57: the project's own spend kinds, the role keys of its binding's `roles` (a key with a job part,
+    `review:reader`, gives the part after its last colon, `reader`, as the shipped kinds are bare role names). A
+    binding that cannot be read adds no kinds. Read here with json, not through team_roles, so spend.py needs only
+    locator.py beside it."""
+    try:
+        roles = json.loads(project.binding.read_text(encoding="utf-8")).get("roles")
+    except (OSError, ValueError, AttributeError):
+        return frozenset()
+    if not isinstance(roles, dict):
+        return frozenset()
+    return frozenset(k.rpartition(":")[2] for k in roles if k.rpartition(":")[2])
 SOURCES = ("harness", "self-reported", "estimate")
 OUTCOMES = ("as-predicted", "better", "worse", "failed", "stopped")  # stopped: at its stop line, part done (0.18.29)
 WARN, STOP = 0.8, 1.0
@@ -484,7 +498,17 @@ def mirror_to_ops(project, a):
 
 def cmd_record(a):
     project = resolve_project(a.repo, write=True)
+    # BK57: --kind is checked here, once the project is known: the shipped kinds plus its binding's roles; an
+    # unknown kind is argparse's own error (exit 2), as when --kind had choices
+    if a.kind is not None and a.kind not in KINDS and a.kind not in binding_kinds(project):
+        known = sorted(set(KINDS) | binding_kinds(project))
+        a.record_parser.error(f"argument --kind: invalid choice: {a.kind!r} (choose from "
+                              + ", ".join(repr(k) for k in known) + ")")
     label = name_of(project)
+    # the kinds a new first record may take here, for the "one of" hints: the shipped ones and the binding's roles
+    # (BK57 review F3)
+    bkinds = binding_kinds(project)
+    offer = ", ".join(sorted((set(KINDS) | bkinds) - OLD_ROWS_ONLY))
     ev = read_events(project)
     if os.environ.get("SPEND_TS") and not a.note:
         fail("a backfilled row (SPEND_TS set) needs --note naming where the figure came from", "spend:backfill-note")
@@ -528,12 +552,13 @@ def cmd_record(a):
             fail("a first record states the tool's result, not only its cost: give "
                  + ", ".join("--" + m.replace("_", "-") for m in missing)
                  + ("; and it names the role the agent ran as: give --kind, one of "
-                    + ", ".join(k for k in KINDS if k not in OLD_ROWS_ONLY) if no_kind else ""),
+                    + offer if no_kind else ""),
                  "spend:first-record")
     if no_kind:
         fail("a first record names the role the agent ran as: give --kind, one of "
-             + ", ".join(k for k in KINDS if k not in OLD_ROWS_ONLY)
-             + " (runtime/agent-roles.json: its roles and spend_kinds)", "spend:kind-required")
+             + offer
+             + " (runtime/agent-roles.json: its roles and spend_kinds"
+             + (", and this project's binding roles" if bkinds else "") + ")", "spend:kind-required")
     earlier = [r for r in agents(ev) if r["agent"] == a.agent]
     kept = earlier[-1].get("kind") if a.correct and earlier else None
     if a.kind is None:
@@ -544,7 +569,7 @@ def cmd_record(a):
     if a.kind in OLD_ROWS_ONLY and a.kind != kept and not os.environ.get("SPEND_TS"):
         fail(f"--kind {a.kind} names no role, so a new record may not take it (it stays on old rows, backfilled "
              "rows and corrections that keep it): give the role the agent ran as, one of "
-             + ", ".join(k for k in KINDS if k not in OLD_ROWS_ONLY), "spend:kind-not-a-role")
+             + offer, "spend:kind-not-a-role")
     row = {"ts": stamp(), "event": "agent", "agent": a.agent, "label": a.label, "tokens": a.tokens,
            "wave": a.wave, "kind": a.kind, "source": a.source, "task": a.task, "model": a.model,
            "note": a.note, "corrects": bool(a.correct), "backfilled": bool(os.environ.get("SPEND_TS")),
@@ -770,7 +795,9 @@ def main():
     r.add_argument("--tokens", required=True, type=tokens_arg, help="subagent_tokens from the notification: the agent's total so far, not one run's share;"
                    " for a continued agent, record its new total with --correct (its wave gets only what it added)")
     r.add_argument("--wave", help="default: the one open wave, if exactly one is open")
-    r.add_argument("--kind", choices=KINDS, help="the role the agent ran as; required on a first record")
+    r.add_argument("--kind", metavar="{" + ",".join(KINDS) + "}",
+                   help="the role the agent ran as; required on a first record. A role key in the project's binding"
+                   " `roles` is a kind there too")
     r.add_argument("--source", choices=SOURCES, default="harness",
                    help="harness = the notification's figure (default); anything else is flagged as not measured")
     r.add_argument("--task", help="tracker id the agent served")
@@ -785,7 +812,7 @@ def main():
     r.add_argument("--correct", action="store_true", help="replace this agent's earlier row (appends; never edits)")
     r.add_argument("--no-ops", action="store_true", help="do not also write the repo ops ledger's agent-run row")
     r.add_argument("--repo", help="the project's repository folder; default: the current folder")
-    r.set_defaults(fn=cmd_record)
+    r.set_defaults(fn=cmd_record, record_parser=r)
 
     w = sub.add_parser("wave", help="open, close or raise a wave")
     w.add_argument("action", choices=("open", "close", "raise"))

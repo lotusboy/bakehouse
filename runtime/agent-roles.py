@@ -773,6 +773,21 @@ def binding_entry(spec, res, binding):
     return None
 
 
+def table_model(spec, lvls):
+    """BK57: the model the fallback takes from the personal and shipped tables (lvls, resolve()'s levels without the
+    binding): the first model that is text, read entry by entry in resolve()'s order (each table in turn, the
+    `<job>:<role>` key first), so an entry with no model, or a model that is not text, leaves the next one's."""
+    job, _, role = spec.rpartition(":")
+    keys = [f"{job}:{role}", role] if job else [role]
+    for _, table in lvls:
+        for key in keys:
+            e = table.get(key)
+            m = e.get("model") if isinstance(e, dict) else None
+            if isinstance(m, str) and m:
+                return m
+    return None
+
+
 def pre_tool_use(d):
     # The shipped table is the plugin's own: one that cannot be used is a bug in the plugin. The dispatch passes
     # unchanged, never read as naming no such role (R0.1 B-N2), and the user is told (R0.1 S6 #3).
@@ -951,9 +966,9 @@ def pre_tool_use(d):
         return {"hookSpecificOutput": {"hookEventName": "PreToolUse",
                                        "permissionDecision": "deny",
                                        "permissionDecisionReason": reason}}
-    if not r and role_entry:
-        # an agent no table lists takes only the dispatched role's model
-        r = {"model": role_entry.get("model")}
+    if not r and role_entry is not None:  # an empty entry {} is an entry too (BK57 review F1)
+        # an agent no table lists takes only the dispatched role's model: the first text one in the tables (BK57)
+        r = {"model": table_model(spec, lvls[1:])}
     if not (by_role or renamed) and binding and rname:
         # a plain dispatch of an agent the personal or shipped table lists: only the binding's entry under that same
         # role key (rname), and only under the ruling; a listed parent or the prediction branch is never enough

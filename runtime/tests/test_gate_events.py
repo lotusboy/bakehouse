@@ -66,13 +66,16 @@ class Scratch(unittest.TestCase):
         self.tmp.cleanup()
 
     def git(self, *args, repo=None):
-        return subprocess.run(
-            ["git", "-C", str(repo or self.work), *args],
-            capture_output=True,
-            text=True,
-            env=dict(os.environ, **GIT),
-            check=True,
-        )
+        try:
+            return subprocess.run(
+                ["git", "-C", str(repo or self.work), *args],
+                capture_output=True,
+                text=True,
+                env=dict(os.environ, **GIT),
+                check=True,
+            )
+        except subprocess.CalledProcessError as e:  # BK57: the failure shows git's own error, not only the exit
+            raise RuntimeError(f"git {' '.join(args)} exited {e.returncode}: {e.stderr.strip()}") from e
 
     def run_(self, argv, cwd=None, env=None, stdin=None):
         return subprocess.run(
