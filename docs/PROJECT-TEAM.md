@@ -273,9 +273,11 @@ machines then never write the same file, so a plain `git pull` merges their reco
    3. The writer id names a records worktree, not a person. Two people sharing one main clone share
       one id; one person with two main clones has two.
    - `TOOLS.md` is still one file.
-   - The ops files (`ops/events.jsonl` and `ops/events/`) are committed only by the seal anchors and the
-     close's own commit. So an ops line that is neither a seal nor a close (a note, for example) reaches
-     another machine only with that writer's next seal or close.
+   - The ops files (`ops/events.jsonl` and `ops/events/`) are committed by the seal anchors and the
+     close's own commit. At any other time, `bakehouse record ops` commits this writer's ops file. It
+     refuses while the file holds a sealed, revised or retired line that no commit holds (see
+     [TOOLS.md](TOOLS.md)). `bakehouse sync` moves commits only, and it says how many of this writer's
+     ops lines no commit holds.
    - Work-order ids are reserved across machines only when the binding has `tracker.reserve`
      ([Work-order ids reserved before use](#work-order-ids-reserved-before-use)). Without it, two
      machines can still pick the same work order id. Decision ids are not reserved.

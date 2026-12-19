@@ -390,7 +390,8 @@ clone writes its own records files. bakehouse moves them through the `bakehouse-
    bakehouse reserve --start
    ```
 
-5. Check that the records move: `bakehouse sync` prints no `bakehouse sync:` line and exits 0.
+5. Check that the records move: `bakehouse sync` prints `bakehouse sync: the records are level with
+   origin/bakehouse-records` and exits 0.
 
 ### On the new machine
 
@@ -425,11 +426,22 @@ clone writes its own records files. bakehouse moves them through the `bakehouse-
    ```
 
    `bakehouse status` lists the work orders and decisions the other machines have pushed. `bakehouse
-   sync` prints no `bakehouse sync:` line.
+   sync` prints `bakehouse sync: the records are level with origin/bakehouse-records`.
 6. When the binding has `tracker.reserve`, run `bakehouse reserve --start` once here too. When the
    recorded floor already covers this machine's branches, it changes nothing and says so. From then on,
    take each new id from `bakehouse reserve` before the tracker item is written; the PM does this.
 7. Each lane clone on this machine: `bakehouse setup --pointer <this main clone>`, as on the first.
+
+### Leaving a machine
+
+Before you leave a clone, commit this writer's ops lines, then sync:
+
+```bash
+bakehouse record ops -m "<message>"
+bakehouse sync
+```
+
+A sync moves only commits, so an ops line that no commit holds stays on this machine.
 
 ### Working side by side
 
@@ -439,8 +451,9 @@ records go at the next sync. A new reserved id needs the remote.
 
 A sync moves only committed records. Seals, closes and reservations commit themselves. From bakehouse
 0.12.0, decisions and spend lines commit themselves too: `decision.sh` and `spend.sh` commit this
-machine's own file, by path, then sync. There is nothing to commit by hand for them. Leave `ops` to the
-seals and closes. A run folder in the records worktree is committed with `bakehouse record commit`, as
+machine's own file, by path, then sync. There is nothing to commit by hand for them. Seals and closes commit their
+own `ops` lines; commit the other `ops` lines with `bakehouse record ops`, as in "Leaving a machine". `bakehouse
+sync` says how many no commit holds. A run folder in the records worktree is committed with `bakehouse record commit`, as
 before.
 
 What bakehouse does not do yet, and how to work until it does:
