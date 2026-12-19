@@ -67,6 +67,8 @@ BANDS = ((0.0, 0.5), (0.5, 0.7), (0.7, 0.8), (0.8, 0.9), (0.9, 1.0001))
 STEP_BACK_ROUND = 3  # stepBackRound's default, when a project's value does not read (decision-config.json says 3)
 FIX = re.compile(r"findings-fix([0-9]+)\.md")  # the re-check of fix round N (agents/reviewer.md)
 REVIEW_ROUND = re.compile(r"review-r([0-9]+)")  # review N, as the first project names them: round N-1 (fix1 F4)
+CHAIN_FILES = ("findings.md", "findings.blind-review.md")  # BK61: the reviewer's, and the owner's blind review's
+ROUND_ORIGIN = re.compile(r"this\s*,\s*round\s+([0-9]+)(?!\w|\.\d)", re.I)  # BK61: Origin: this, round K
 
 
 _PROJECT = None  # the project resolve_project found, for the refusal event
@@ -431,7 +433,7 @@ def cmd_ask(a):
           "blind": a.blind, "autonomous": a.autonomous, "questionsRef": None,
           "read": [{"path": r, "what": w} for r, w in zip(a.read, read_whats(a))] or None,
           "task": a.task or None, "fixRound": a.fix_round, "rechecked": a.rechecked or None,
-          "upstream": a.upstream or None, "steppedBack": a.stepped_back or None,
+          "upstream": a.upstream or None, "steppedBack": a.stepped_back or None, "pmCause": a.pm_cause or None,
           "recheck": bool(a.recheck), "change": changes(a), "layer": a.layer, "owners": a.owners,
           "area": a.area.strip() if a.area else None, "architectOption": a.architect_option, "triggers": triggers}
     if a.approves is not None:
@@ -565,6 +567,7 @@ def check_grounding(a, cfg):
         # every trigger that applies prints before the first refusal, so one try shows them all
         fired.append(trigger("upstream", f"fix round {a.fix_round} of {a.task}: check what feeds the failing step"
                                          " first (--upstream)"))
+    chain = []  # BK61: (name, why, what) of the fix-of-fix, outside-ground and pm-cause triggers
     if a.task and not a.recheck:  # a --recheck ask is the re-check of a round: it opens none
         if n >= 2:
             fired.append(trigger("re-check", f"fix round {n} of {a.task}: a second round means the design"
@@ -577,6 +580,10 @@ def check_grounding(a, cfg):
                                               " first (--stepped-back)"
                                               + ("" if a.fix_round is not None else
                                                  " (no flag needed: this ask opens no round)")))
+        if a.fix_round is not None:  # BK61: only the ask that opens a round reads the chain signals
+            chain = chain_signals(a, project, runs)
+            for name, why, _ in chain:
+                fired.append(trigger(name, why))
     plan = altitude(a, events)
     if a.fix_round is not None:
         # a fix is what the asker declares with --fix-round, not a word in the question (item 13)
@@ -590,8 +597,13 @@ def check_grounding(a, cfg):
         if n >= 2 and not meaningful(a.rechecked):
             fail(f"fix round {n} of {a.task}: give --rechecked, what you re-checked at the source"
                  " before proposing another round (a second round means the design may be wrong)", "decision:rechecked")
-        if (n >= step or len(asked) >= 2) and not meaningful(a.stepped_back):
-            fail(f"{a.task} is at fix round {n} (rounds asked so far: {sorted(asked) or 'none'}):"
+        back = n >= step or len(asked) >= 2
+        if (back or chain) and not meaningful(a.stepped_back):
+            # one refusal names every reason: the round count's (today's words), then each chain signal's (BK61)
+            why = [f"{a.task} is at fix round {n} (rounds asked so far: {sorted(asked) or 'none'})"] if back else []
+            why += [f"the {name} trigger fired on fix round {a.fix_round} of {a.task} ({what})"
+                    for name, _, what in chain]
+            fail("; ".join(why) + ":"
                  " give --stepped-back, the step-back you did first — what you re-checked at the source across"
                  " the whole problem, and why another round beats re-designing (owner, 2026-10-15)",
                  "decision:stepped-back")
@@ -861,6 +873,84 @@ def spend_rows(project):
         return spend.read_events(project)
     except (OSError, ValueError):  # UnicodeDecodeError is a ValueError
         return []
+
+
+def chain_findings(project, runs, task) -> list:
+    """BK61: [(where: its run folder's name and the file's, a finding as bakehouse_ground's findings_in gives it)] from
+    CHAIN_FILES in each of task's run folders (runs: run_folders_of's). A folder on disk is read there, else from
+    git, as the round count reads it; a folder read from a close receipt, or a file that does not read, gives none."""
+    import bakehouse_ground as ground  # lazy, as run_folders_of
+    texts, wanted = [], []
+    for wo, _, folder, files, disk in runs:
+        if not isinstance(wo, str) or wo.lower() != task.lower() or disk is None or not isinstance(folder, str):
+            continue
+        for n in CHAIN_FILES:
+            where = (wo, f"{os.path.basename(folder)}/{n}")
+            if disk and Path(folder, n).is_file():
+                try:
+                    texts.append((*where, Path(folder, n).read_bytes()))
+                except OSError:
+                    pass
+            elif isinstance(files, dict) and isinstance(files.get(("", n)), str):
+                wanted.append((*where, files[("", n)]))
+    if wanted:
+        blobs = ground.read_objects(project.root, list(dict.fromkeys(oid for *_, oid in wanted)))
+        texts += [(wo, where, blobs[oid]) for wo, where, oid in wanted if oid in blobs]
+    return [(where, f) for wo, where, data in texts
+            for f in ground.findings_in(data.decode("utf-8-sig", "surrogateescape"), wo)]
+
+
+def site_path(text):
+    """BK61: the path a Site line names, the line up to a space, a backtick or a line number (as bakehouse_ground's
+    site cuts it, without its check against git); None for no path or `none`."""
+    word = re.split(r"[\s`]", text or "", maxsplit=1)[0].split(":", 1)[0].rstrip(",;.")
+    return None if not word or word.lower() == "none" else os.path.normpath(word)
+
+
+def ground_paths(project, task):
+    """BK61: the paths of task's `ground:` line, as bakehouse door reads them (ground_line), or None when there is
+    none or it cannot be read."""
+    import subprocess
+    import bakehouse_door as door  # lazy: the door imports decision; only an outside-ground check reads it
+    try:
+        binding = json.loads(project.binding.read_text(encoding="utf-8"))
+        return door.ground_line(project, binding, task)[0]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.CalledProcessError):
+        return None
+
+
+def chain_signals(a, project, runs) -> list:
+    """BK61: the chain signals a fix-round ask (--task and --fix-round) reads, [(trigger name, its line, what it found
+    for the refusal)]. fix-of-fix: a finding in the task's findings files whose Origin is `this, round K` (K 1 or
+    more). outside-ground: their Site paths name 2 or more distinct files under none of the work order's ground:
+    paths (no ground line: none). pm-cause: --pm-cause was given. Records that cannot be read give no fix-of-fix
+    and no outside-ground: the ask behaves as before."""
+    import subprocess
+    import bakehouse_ground as ground  # lazy, as run_folders_of
+    try:
+        found = chain_findings(project, runs, a.task)
+    except (OSError, ValueError, subprocess.CalledProcessError):
+        found = []
+    out, head, step = [], f"fix round {a.fix_round} of {a.task}", "step back across the whole problem first" \
+                                                                     " (--stepped-back)"
+    fixes = [(where, f, int(m.group(1))) for where, f in found
+             if (m := ROUND_ORIGIN.match(f.get("origin", ""))) and int(m.group(1)) >= 1]
+    if fixes:
+        what = ", ".join(f"{f['id']} in {where}, Site {f.get('site') or 'none'}, written by fix round {k}"
+                         for where, f, k in fixes)
+        out.append(("fix-of-fix", f"{head}: findings in code an earlier fix round wrote ({what}); {step}", what))
+    sites = sorted({p for _, f in found if (p := site_path(f.get("site", ""))) is not None})
+    paths = ground_paths(project, a.task) if len(sites) >= 2 else None
+    if paths:
+        roots = [os.path.normpath(p) for p in paths]
+        outside = [s for s in sites if not any(ground.under(s, r) for r in roots)]
+        if len(outside) >= 2:
+            what = f"{len(outside)} files outside the work order's ground: {', '.join(outside)}"
+            out.append(("outside-ground", f"{head}: findings sit in {what}; {step}", what))
+    if a.pm_cause:
+        what = f"the finding came in with a PM decision or workaround: {a.pm_cause}"
+        out.append(("pm-cause", f"{head}: {what}; {step}", what))
+    return out
 
 
 def stamp_time(ts):
@@ -1384,6 +1474,8 @@ def main():
                    help="which fix round of --task this question opens: 1, or fix1 as its files are named")
     s.add_argument("--rechecked", help="for fix round 2+: what you re-checked at the source first")
     s.add_argument("--stepped-back", help="fix round 3+ of a task: the step-back done first")
+    s.add_argument("--pm-cause", help="the PM decision or workaround the finding came in with (its decision id or"
+                   " commit): with --fix-round, the pm-cause trigger fires (BK61)")
     s.add_argument("--recheck", action="store_true",
                    help="this ask reviews a fix round of --task (a re-check); it opens no round")
     s.add_argument("--upstream", help="for a fix: what feeds the failing step, and what you saw when you looked")
