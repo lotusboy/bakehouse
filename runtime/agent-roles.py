@@ -258,6 +258,14 @@ def record_demanded(binding, personal=False):
     return bool(personal or (binding and (binding.get("owned") is True or "reviews" in binding)))
 
 
+def record_place(binding, where):
+    """Whether the binding's run folders resolve, as subagent_stop reads them: a good `runs` (runs_mode) and, in tree
+    mode, a safe `reviews` (reviews_folder). Where they do not, the stop checks no record, so BK60's dispatch refusal
+    does not fire (the owner's blind review of PR #47, F1)."""
+    mode, why = runs_mode(binding)
+    return why is None and (mode != "tree" or reviews_folder(binding, where)[0] is not None)
+
+
 def refusal_event(gate, reason, prompt, where, keep=False):
     """One gate-refused event for a deny or a block (docs/PROJECT-TEAM.md, "Gate refusals"), in the ledger of
     the project `where` belongs to. keep: kept in agent-roles.log with the reason instead, when no ledger can be
@@ -882,10 +890,10 @@ def pre_tool_use(d):
         bcwd = binding if binding is not None else bound(cwd)
         records = bool(bcwd) and runs_mode(bcwd)[0] == "records"
         dec = dispatch_decision(before, cwd, mark or by_role or bool(bcwd), records)
-        if dec is None and run_record and record_demanded(bcwd):
+        if dec is None and run_record and record_demanded(bcwd) and record_place(bcwd, cwd):
             # BK60: a run-record role (a reviewer) dispatched in a bound repository whose stop demands its record,
-            # with no record folder line (dispatch_decision is None only then), is refused, so its stop never falls
-            # back to the session's checkout
+            # in a place the stop can read, with no record folder line (dispatch_decision is None only then), is
+            # refused, so its stop never falls back to the session's checkout
             dec = "refuse", "the brief has no line labelled as a record folder"
         if dec and dec[0] == "refuse":
             under = (f"the records runs/ folder, {runs_text(bcwd, cwd)}" if records

@@ -95,5 +95,20 @@ class NotOwned(Helpers, ge.Scratch):
         self.assertIn(MISSING, why)
 
 
+
+class PlaceNotUsable(Helpers, ge.Scratch):
+    """BK60 fix round 3 (the owner's blind review F1): an owned binding whose run folders do not resolve (an unsafe
+    `reviews`, a bad `runs`) has no record checked at stop, so a reviewer with no line goes ahead, as before BK60."""
+
+    def test_an_unsafe_reviews_or_a_bad_runs_is_not_refused_for_the_line(self):
+        for field, value in (("reviews", "../outside/"), ("runs", "bogus")):
+            with self.subTest(field=field):
+                b = dict(self.binding, **{field: value})
+                (self.work / ".team" / "binding.json").write_text(json.dumps(b))
+                got, why = self.answer("role:reviewer", "Review W1.\nStop line: 90,000\n")
+                self.assertNotIn(MISSING, why)
+                self.assertNotIn("dispatch:record-folder", [e["gate"] for e in self.refusals()])
+
+
 if __name__ == "__main__":
     unittest.main()
