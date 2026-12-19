@@ -59,7 +59,8 @@ class DispatchDoor(test_gate_events.TestRefusalsWriteOneEvent):
 
     def test_an_architect_and_a_reviewer_pass(self):
         for st in ("role:architect", "role:reviewer"):
-            out = self.answer(st, "Work order T7: x\nStop line: 90,000\n")
+            out = self.answer(st, f"Work order T7: x\nRecord folder: {self.work}/runs/2026-01-02-T7-step1-review/\n"
+                                  "Stop line: 90,000\n")
             self.assertNotEqual(self.decision(out), "deny", (st, out))
         self.assertEqual(self.refusals(), [])
 

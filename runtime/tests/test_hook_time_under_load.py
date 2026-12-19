@@ -47,7 +47,7 @@ class TestASlowLocatorAnswers(DecisionFixture):
         # before 0.18.22 this was refused: "did not answer within 2.0 s"
         self.slow_git("sleep 3")
         t0 = time.monotonic()
-        got, text = self.decide("role:reviewer", "Review T7.\n", self.repo)
+        got, text = self.decide("role:architect", "Review T7.\n", self.repo)
         self.assertEqual(got, "ok", text)
         self.assertGreaterEqual(time.monotonic() - t0, 3)
 
