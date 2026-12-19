@@ -217,10 +217,12 @@ class TestGate(Fixture):
         self.install("plugin-review")
         self.personal({"code-review": {"providers": ["plugin-review"], "model": "sonnet",
                                        "run_record": True, "prompt_append": "Run record (required): x"}})
-        out = self.dispatch("role:code-review")
+        out = self.dispatch("role:code-review", tool_input={"subagent_type": "role:code-review", "description": "x",
+                                                             "prompt": f"Review it.\nRecord folder: {self.records}/runs/2026-01-03-T7-x/\nStop line: 90,000\n"})
         self.assertEqual((out["subagent_type"], out["model"]), ("plugin-review", "sonnet"))
         self.assertIn("Run record (required): x", out["prompt"])
-        self.assertEqual(self.dispatch("plugin-review")["model"], "sonnet")
+        self.assertEqual(self.dispatch("plugin-review", tool_input={"subagent_type": "plugin-review", "description": "x",
+            "prompt": f"Review it.\nRecord folder: {self.records}/runs/2026-01-03-T7-x/\nStop line: 90,000\n"})["model"], "sonnet")
 
     def test_unfilled_role_is_denied_and_logged(self):
         self.uninstall("architect")
@@ -1590,8 +1592,10 @@ class TestDispatchDecision(DecisionFixture):
         self.assertEqual(self.decide("role:refactor:engineer", f"Work order T7: x\n{line}", self.repo)[0], "ok")
         self.assertEqual(self.decide("role:design-author", line, self.repo)[0], "ok")
         self.assertNotIn("record", json.dumps(self.logged()))
-        # no line: nothing to decide
-        self.assertEqual(self.decide("role:reviewer", "Review T7.\n", self.repo)[0], "ok")
+        # no line: a run-record role in a bound repository is refused, naming the line to add (BK60)
+        got, why = self.decide("role:reviewer", "Review T7.\n", self.repo)
+        self.assertEqual(got, "DENY")
+        self.assertIn("the brief has no line labelled as a record folder", why)
 
 
 class TestB1SpacedPath(DecisionFixture):
@@ -1971,7 +1975,8 @@ class TestOwnAgentWithABakehouseName(Fixture):
     WO = {"subagent_type": "engineer", "description": "x", "prompt": "Work order T7: x.\nStop line: 90,000"}
 
     def test_without_an_own_agent_the_bare_name_gets_bakehouses_rules(self):
-        self.assertEqual(self.dispatch("reviewer")["model"], "opus")
+        self.assertEqual(self.dispatch("reviewer", tool_input={"subagent_type": "reviewer", "description": "x",
+                                                               "prompt": f"Review it.\nRecord folder: {self.records}/runs/2026-01-03-T7-x/\nStop line: 90,000\n"})["model"], "opus")
         out = self.dispatch("engineer", tool_input=dict(self.WO))
         self.assertEqual(out["model"], "opus")
         self.assertEqual(out["prompt"].splitlines()[-1], "[bakehouse:prediction-record]")
@@ -1991,7 +1996,8 @@ class TestOwnAgentWithABakehouseName(Fixture):
                 self.assertIsNone(self.dispatch("general-purpose", agent_type="reviewer", tool_input={
                     "subagent_type": "general-purpose", "model": "opus", "prompt": "p"}))
                 # the prefixed name is still bakehouse's
-                self.assertEqual(self.dispatch("bakehouse:reviewer")["model"], "opus")
+                self.assertEqual(self.dispatch("bakehouse:reviewer", tool_input={
+                    "subagent_type": "bakehouse:reviewer", "description": "x", "prompt": f"Review it.\nRecord folder: {self.records}/runs/2026-01-03-T7-x/\nStop line: 90,000\n"})["model"], "opus")
             for n in ("reviewer", "engineer"):
                 (where / f"{n}.md").unlink()
 
@@ -2130,7 +2136,9 @@ class TestTheHooksFolder(Fixture):
         self.project_dir = self.repo
         for cwd in (self.repo, self.repo / "sub", self.repo / "sub" / "deeper"):
             with self.subTest(cwd=cwd):
-                self.assertEqual(self.dispatch("role:reviewer", cwd=cwd)["subagent_type"], "bakehouse:reviewer")
+                self.assertEqual(self.dispatch("role:reviewer", cwd=cwd, tool_input={
+                    "subagent_type": "role:reviewer", "description": "x", "prompt": f"Review it.\nRecord folder: {self.records}/runs/2026-01-03-T7-x/\nStop line: 90,000\n"})["subagent_type"],
+                    "bakehouse:reviewer")
                 self.assertEqual(self.dispatch("role:architect", cwd=cwd)["subagent_type"], "bakehouse:architect")
 
     def test_a_project_path_is_compared_resolved_and_whole(self):
@@ -2179,12 +2187,13 @@ class TestTheHooksFolder(Fixture):
         # S16 fix2 ANDON-A (ii): a hook that runs is proof its plugin is on, so the agents in $CLAUDE_PLUGIN_ROOT/agents
         # count as installed, named <plugin name>:<agent name> (the name in .claude-plugin/plugin.json)
         lane = Path(self.tmp.name).resolve() / "repo-lane1"
-        project(lane, {"owned": True, "roles": {}})
+        lane_records = project(lane, {"owned": True, "roles": {}})
         self.project_scope(self.repo)
         self.project_dir = self.repo
-        self.assertEqual(self.dispatch("role:reviewer", cwd=lane)["subagent_type"], "general-purpose")
+        ti = {"subagent_type": "role:reviewer", "description": "x", "prompt": f"Review it.\nRecord folder: {lane_records}/runs/2026-01-03-T7-x/\nStop line: 90,000\n"}
+        self.assertEqual(self.dispatch("role:reviewer", cwd=lane, tool_input=dict(ti))["subagent_type"], "general-purpose")
         self.plugin_root = RUNTIME.parent
-        self.assertEqual(self.dispatch("role:reviewer", cwd=lane)["subagent_type"], "bakehouse:reviewer")
+        self.assertEqual(self.dispatch("role:reviewer", cwd=lane, tool_input=dict(ti))["subagent_type"], "bakehouse:reviewer")
         self.assertEqual(self.dispatch("role:expert", cwd=lane)["subagent_type"], "bakehouse:human-expert")
 
     def test_a_folder_outside_the_repo_takes_the_launch_projects_binding(self):
@@ -2259,7 +2268,7 @@ class TestR03RenamedAgents(DecisionFixture):
 
     def test_b1_the_new_names_and_a_users_own_agent_of_the_old_name_still_pass(self):
         self.assertEqual(self.decide("role:refactor:engineer", "Do it.\n", self.repo)[0], "ok")
-        self.assertEqual(self.decide("bakehouse:reviewer", "Review it.\n", self.repo)[0], "ok")
+        self.assertEqual(self.decide("bakehouse:reviewer", f"Review it.\nRecord folder: {self.rf}/\nStop line: 90,000\n", self.repo)[0], "ok")
         self.install("refactor-engineer")
         self.assertEqual(self.decide("refactor-engineer", "Do it.\n", self.repo), ("ok", "Do it.\n"))
 

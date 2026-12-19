@@ -152,7 +152,7 @@ class BriefCheck(ttr.Fixture):
         self.assertNotIn("the brief holds", json.dumps(out))
 
     def test_a_rewritten_dispatch_keeps_its_rewrite_and_gains_the_line(self):
-        out = self.raw("Work order W-1: {id}.\n", st="role:review:reviewer")
+        out = self.raw("Work order W-1: {id}.\nRecord folder: " + f"{self.records}/runs/2026-01-03-W-1-x/\n", st="role:review:reviewer")
         self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "allow")
         self.assertIn("unfilled {id} (line 1)", out["systemMessage"])
 

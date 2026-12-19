@@ -869,10 +869,15 @@ def pre_tool_use(d):
     # The record folder of an agent the stop checks is decided here, once, from the cwd the PM dispatched
     # from, and logged for its stop; a line that cannot be decided is refused before any work runs.
     decided = None
-    if mark or (team_roles.role_of(st, tabs, users)[1] or {}).get("run_record"):
+    run_record = (team_roles.role_of(st, tabs, users)[1] or {}).get("run_record")
+    if mark or run_record:
         bcwd = binding if binding is not None else bound(cwd)
         records = bool(bcwd) and runs_mode(bcwd)[0] == "records"
         dec = dispatch_decision(before, cwd, mark or by_role or bool(bcwd), records)
+        if dec is None and run_record and bcwd and not RECORD_LABEL.search(before or ""):
+            # BK60: a run-record role (a reviewer) dispatched in a bound repository with no record folder line is
+            # refused, so its stop never falls back to the session's checkout
+            dec = "refuse", "the brief has no line labelled as a record folder"
         if dec and dec[0] == "refuse":
             under = (f"the records runs/ folder, {runs_text(bcwd, cwd)}" if records
                      else "a bound repository's reviews folder")
