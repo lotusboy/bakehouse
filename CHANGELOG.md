@@ -7,6 +7,32 @@ CI's Tag Release job tags the merge commit `vX.Y.Z` (message `vX.Y.Z — <title>
 "bakehouse X.Y.Z", whose notes are the line "bakehouse X.Y.Z: <title>" and then the section. With no section for the
 version, the job refuses and tags nothing. Releases before 0.18.52 have their notes on their tags and GitHub Releases.
 
+## [0.18.67] — five small fixes (the --waves route, the door's scan, mutate's warning, the sync line, a test helper)
+
+One work order (BK62) on one pull request (#51), built in the owner's fast running mode: the door gave look-around,
+so an architect look came first and its four edits went into the work order; an engineer agent built four of the five
+fixes and stopped on an andon at the fifth (the brief's name for a test helper shadowed an inherited method), which
+the PM finished; a two-pass review by an agent (P2 3, P3 2); two fix rounds by the PM; the whole suite at merge; and a
+blind review by the owner with one NOTE, fixed before the merge. BK61's step-back triggers fired on both fix rounds.
+It closed, and passed close --merged, under the running mode with no override.
+
+1. `decision.sh ask --waves` prints a note on stderr when the question is asked: a decision that names waves approves
+   only the over-ceiling close of each named wave, never a raise; a raise needs its own ask with `--approves <the
+   option that names it>` and no `--waves`. `spend.sh wave raise`, refusing such a decision, now names the same route
+   (its text up to "not a raise" is unchanged; the gate id is unchanged). The `--waves` help says it too.
+2. `bakehouse door`'s import scan opens only regular files: a tracked FIFO or a link to `/dev/stdin` no longer blocks
+   it. A `.py` that is not a regular file is listed as unread.
+3. mutate.sh's slow-run warning names every route whose own estimate passes the limit, costliest first, and says how
+   many load checks are still to come. With one route and no load checks, its text is as before.
+4. `bakehouse sync` names `bakehouse record ops` only when record ops would commit the lines. When record ops would
+   refuse the file (a committed line changed or removed, or a sealed line no commit holds), the line gives that
+   reason instead, also when lines were only removed. The count is every line no commit holds, blank ones too; a
+   committed last line with no final newline is no longer counted twice. record ops' refusal texts are unchanged.
+5. A test file's helper is renamed so that a runner that ignores `load_tests` (pytest) runs it with no failures.
+
+Named limit: a committed last line with no final newline can still be extended in place without a refusal from
+record ops (as before; logged for later).
+
 ## [0.18.66] — a fix round on code an earlier round wrote, or a cause outside the code, needs a step-back first
 
 One work order (BK61) on one pull request (#49), built in the owner's fast running mode: an architect look, an
