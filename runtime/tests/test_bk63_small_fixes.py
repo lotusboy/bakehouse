@@ -1,16 +1,94 @@
-"""BK63: four small fixes. (66) record ops and bakehouse sync refuse an ops file whose committed last line, with no
-final newline, has been extended in place. Standard library only.
+"""BK63: four small fixes. (65) the chain signals read owner-blind-review.md from a run folder read from git, and
+nothing else reads it; (66) record ops and bakehouse sync refuse an ops file whose committed last line, with no final
+newline, has been extended in place. Standard library only.
 python3 -m unittest runtime/tests/test_bk63_small_fixes.py
 """
 
+import json
+import os
 import sys
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import bakehouse_ground as ground  # noqa: E402
+import decision  # noqa: E402
+import locator  # noqa: E402
 import ops_ledger  # noqa: E402
-import test_records_sync as trs  # noqa: E402 - a module, so its tests are not collected here again
+import test_ground_git_runs as tgg  # noqa: E402 - modules, so their tests are not collected here again
+import test_records_sync as trs  # noqa: E402
+
+
+class OwnerFileFromGit(unittest.TestCase):
+    """65: a run folder only in git (tree mode, a lane branch) gives its owner-blind-review.md to chain_findings, and
+    to nothing else: the run folders, the findings, the round count and the receipt's files are as without it."""
+
+    setUp, tearDown, git, project, commit, review = (tgg.GroundGitRuns.setUp, tgg.GroundGitRuns.tearDown,
+                                                     tgg.GroundGitRuns.git, tgg.GroundGitRuns.project,
+                                                     tgg.GroundGitRuns.commit, tgg.GroundGitRuns.review)
+
+    OWNER = "## F7 (HIGH): x\nSite: src/a.py:3\nOrigin: this, round 1\n"
+
+    def lane(self, owner):
+        """A3's run folder committed on the branch lane only, with findings.md, and with owner (owner-blind-review.md
+        at its top and in review-r2/, which holds no findings file, and A4's run folder with that file alone) when
+        asked; the working tree is on main."""
+        self.git(self.repo, "switch", "-q", "-c", "lane", "main")
+        run = self.review("A3", tgg.finding("F1", "P1", "src/a.py:4"))
+        if owner:
+            (run / "owner-blind-review.md").write_text(self.OWNER)
+            (run / "review-r2").mkdir()
+            (run / "review-r2" / "owner-blind-review.md").write_text(self.OWNER)
+            (run.parent / run.name.replace("A3", "A4")).mkdir()
+            (run.parent / run.name.replace("A3", "A4") / "owner-blind-review.md").write_text(self.OWNER)
+        self.git(self.repo, "add", "-A")
+        self.git(self.repo, "commit", "-q", "-m", "A3 review")
+        self.git(self.repo, "switch", "-q", "main")
+        self.assertFalse(run.exists())
+        return run
+
+    def read(self):
+        project = locator.find(str(self.repo), {})
+        binding = json.loads(project.binding.read_text(encoding="utf-8"))
+        rx = ground.records_check.id_search(binding["tracker"]["id"])
+        runs = ground.run_folders(project, binding, rx)
+        return project, runs
+
+    def others(self, project, runs):
+        """What every reader but chain_findings makes of the run folders."""
+        rows = runs[0]
+        return (runs[1], [(r[0], r[1], r[2], r[4]) for r in rows], ground.serious_findings(project, rows),
+                decision.rounds(rows, []), decision.multi_step(rows, {}),
+                [{k: v for k, v in (r[3] or {}).items() if k[1] != decision.OWNER_FILE} for r in rows])
+
+    def test_65_chain_findings_reads_the_owner_file_from_git(self):
+        self.lane(owner=True)
+        project, runs = self.read()
+        (run,) = runs[0]
+        self.assertFalse(run[4], "only in git")
+        self.assertIn(("", "owner-blind-review.md"), run[3])
+        self.assertNotIn(("review-r2", "owner-blind-review.md"), run[3], "no findings file in review-r2")
+        found = [(where, f["id"], f.get("origin")) for where, f in decision.chain_findings(project, runs[0], "A3")]
+        self.assertIn((f"{os.path.basename(run[2])}/owner-blind-review.md", "F7", "this, round 1"), found)
+
+    def test_65_every_other_reader_sees_what_it_sees_without_the_owner_file(self):
+        self.lane(owner=False)
+        without = self.others(*self.read())
+        self.git(self.repo, "branch", "-q", "-D", "lane")
+        self.lane(owner=True)
+        project, runs = self.read()
+        self.assertEqual(self.others(project, runs), without)
+        self.assertEqual(without[0], (1, 1))
+        self.assertEqual(decision.rounds(runs[0], []), {})
+
+    def test_65_the_receipt_keeps_findings_files_only(self):
+        run = self.review("A3", tgg.finding("F1", "P1", "src/a.py:4"))
+        rx = ground.records_check.id_search(tgg.TREE["tracker"]["id"])
+        before = ground.receipt_part(run.parent, [run.name], rx)
+        (run / "owner-blind-review.md").write_text(self.OWNER)
+        self.assertEqual(ground.receipt_part(run.parent, [run.name], rx), before)
+        self.assertEqual(before[run.name]["files"], [["", "findings.md"]])
 
 
 class ExtendedLastLine(trs.Base):

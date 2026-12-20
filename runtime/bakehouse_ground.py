@@ -52,6 +52,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 
 import bakehouse_status
+import decision  # OWNER_FILE (BK63, 65): decision imports this module only inside functions
 import locator
 
 _records = importlib.util.spec_from_file_location("records_check", Path(__file__).with_name("records-check.py"))
@@ -153,8 +154,10 @@ def git_run_folders(root, name, tree) -> dict:
     """{a run folder's name: {(its folder in the run folder, its name): its object id}}: the findings files in `name`
     on the refs git_log reads that the working tree's real (not linked) run folder of that name, under `tree`, does
     not have as a file; each from the newest ref tip (committer date) that holds it. A linked folder or file in git
-    is not followed."""
-    prefix, found, listed = os.path.normpath(name) + "/", {}, set()
+    is not followed. BK63 (65): the owner's decision.OWNER_FILE too, for decision.chain_findings, read the same way,
+    and listed only in a folder that holds a findings file listed here, so the run folders, their folders' names
+    (the round count's) and the findings files every other reader keeps are as without it."""
+    prefix, found, listed, owners = os.path.normpath(name) + "/", {}, set(), {}
     for _, oid, ref in ref_tips(root):
         if oid in listed:  # another ref at the same commit: nothing new
             continue
@@ -171,13 +174,17 @@ def git_run_folders(root, name, tree) -> dict:
             mode, kind, blob = meta.split(" ")
             folder, _, rest = path[len(prefix):].partition("/")
             at, _, n = rest.rpartition("/")
-            if not (rest and kind == "blob" and mode in ("100644", "100755") and n.startswith("findings")
-                    and n.endswith(".md")) or (at, n) in found.get(folder, {}):
+            into = owners if n == decision.OWNER_FILE else found
+            if not (rest and kind == "blob" and mode in ("100644", "100755") and (n.startswith("findings")
+                    and n.endswith(".md") or into is owners)) or (at, n) in into.get(folder, {}):
                 continue
             here = Path(tree, folder)
             if here.is_dir() and not here.is_symlink() and Path(here, at, n).is_file():
                 continue
-            found.setdefault(folder, {})[at, n] = blob
+            into.setdefault(folder, {})[at, n] = blob
+    for folder, files in owners.items():
+        held = {at for at, _ in found.get(folder, {})}
+        found.get(folder, {}).update({k: oid for k, oid in files.items() if k[0] in held})
     return found
 
 
