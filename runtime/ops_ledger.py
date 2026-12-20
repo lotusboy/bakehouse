@@ -22,6 +22,7 @@ without prev, and every broken link. Standard library only.
 
 from __future__ import annotations
 
+import collections
 import contextlib
 import hashlib
 import json
@@ -216,6 +217,40 @@ def loose_sealed(path: Path) -> list:
     raw = path.read_bytes() if path.is_file() else b""
     return [x for x in lines_of(raw)
             if x not in held and (parse(x) or {}).get("kind") in SEALED_KINDS]
+
+
+# BK62 (59): why `bakehouse record ops` refuses a writer's ops file (record_ops_check). The one owner of these words:
+# record ops builds its refusals from them, and bakehouse sync prints them (fix round 1, review F2).
+REFUSALS = {
+    "changed": "changes or removes lines its last commit holds, and the ops ledger only grows: put those lines back "
+               "as they were committed",
+    "sealed": "Only an anchor of this file (a seal, revise, retire or seal-code, or a close in records format 2) "
+              "commits such a line, with its Sealed-line trailer, so close can check it: seal that file again once "
+              "the anchor's cause is gone",
+}
+
+
+def rows(raw: bytes) -> list:
+    """BK62 fix round 1 (review F1): every line of raw, blank ones too, as git counts them: split at newline, with no
+    empty last row for a final newline. lines_of drops blank lines, which is right for parsing, not for a count."""
+    out = raw.split(b"\n")
+    return out[:-1] if out[-1] == b"" else out
+
+
+def record_ops_check(path: Path) -> tuple:
+    """BK62 (59): what `bakehouse record ops` (bakehouse_record.py ops_list) finds in a writer's ops file, for it and for
+    bakehouse sync: (how many of its lines no commit holds, by line as rows reads them, blank ones too, each line as
+    often as it occurs, not git's '+' lines, so a committed last line with no final newline is not counted again;
+    why record ops refuses the file, a key of REFUSALS, or None: "changed" when the file does not start with HEAD's
+    bytes, else "sealed" when loose_sealed is not empty; loose_sealed's lines, [] for "changed"). The two checks run
+    in record ops' order. A file HEAD does not hold: every line counts."""
+    head = committed(path) or b""
+    raw = path.read_bytes() if path.is_file() else b""
+    n = sum((collections.Counter(rows(raw)) - collections.Counter(rows(head))).values())
+    if not raw.startswith(head):
+        return n, "changed", []
+    loose = loose_sealed(path)
+    return n, ("sealed" if loose else None), loose
 
 
 def sealed_trailers(path: Path) -> list:

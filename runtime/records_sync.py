@@ -418,29 +418,21 @@ def status(records) -> dict | None:
     return {"upstream": f"{up[0]}/{up[1]}" if up else None, "waiting": waiting, "lastFailure": last_failure(records)}
 
 
-def ops_uncommitted(records) -> int:
-    """BK59: how many lines this writer's ops file (locator.writer_file, as `bakehouse record ops` finds it) has that
-    no commit holds: the lines git counts as added against HEAD, or every line of a file HEAD does not hold. 0 in
-    records format 1, and when the file or git cannot be read: `bakehouse sync` then says nothing more."""
+def ops_uncommitted(records) -> tuple:
+    """BK59: (how many lines this writer's ops file (locator.writer_file, as `bakehouse record ops` finds it) has that
+    no commit holds, why record ops would refuse the file or None); BK62 (59): both from ops_ledger.record_ops_check,
+    record ops' own check, counted by line, not by git's '+' lines. (0, None) in records format 1, and when the file
+    or git cannot be read: `bakehouse sync` then says nothing more."""
     try:
         if locator.records_format(records) != locator.FORMAT:
-            return 0
+            return 0, None
         path = locator.writer_file(records, "ops_ledger")
         if not path.is_file():
-            return 0
-        if ops_ledger.committed(path) is None:
-            return len(path.read_bytes().splitlines())
-        rel = path.resolve().relative_to(Path(records).resolve()).as_posix()
-        # --text: a NUL byte must not make the file binary (--numstat prints "-" for one even with --text). Read as
-        # bytes, not through git(): a byte that is not UTF-8 must not stop the count.
-        p = subprocess.run(["git", "-C", str(records), "diff", "--text", "--unified=0", "--no-color", "--no-ext-diff",
-                            "HEAD", "--", rel], capture_output=True, stdin=subprocess.DEVNULL, check=False)
-        if p.returncode != 0:
-            return 0
-        hunks = p.stdout.split(b"\n@@", 1)[1] if b"\n@@" in p.stdout else b""
-        return sum(1 for x in hunks.split(b"\n") if x.startswith(b"+"))
+            return 0, None
+        n, why, _ = ops_ledger.record_ops_check(path)
+        return n, why
     except Exception:  # noqa: BLE001 - never fails sync: a file it cannot count is not named
-        return 0
+        return 0, None
 
 
 def main(argv, root=None) -> int:
@@ -471,8 +463,15 @@ def main(argv, root=None) -> int:
     r = sync(project.records)
     if r.line:
         print(r.line, file=sys.stderr if r.state == "failed" else sys.stdout)
-    n = ops_uncommitted(project.records)  # after any result, a failed one too: sync moves commits only
-    if n:
+    n, why = ops_uncommitted(project.records)  # after any result, a failed one too: sync moves commits only
+    if why:  # BK62 (59): record ops would refuse the file, so the line names why, not record ops (fix round 1, F3:
+        # also when lines were only removed, n 0)
+        what = (f"{n} of this writer's ops lines are in no commit, so no sync moves them, and no commit can take them "
+                "yet" if n else "no commit can take this writer's ops file as it is")
+        sealed = f"the file holds a sealed line that no commit holds yet. {ops_ledger.REFUSALS['sealed']}"
+        why_ = {"changed": f"the file {ops_ledger.REFUSALS['changed']}", "sealed": sealed}[why]
+        print(f"bakehouse sync: {what}: {why_}")
+    elif n:
         print(f"bakehouse sync: {n} of this writer's ops lines are in no commit, so no sync moves them: "
               "`bakehouse record ops -m \"<message>\"` commits them")
     return 1 if r.state == "failed" else 0
