@@ -847,6 +847,9 @@ def main(argv, root) -> int:
               f"{a.leave_out} door - - - - - {logged} {shlex.quote(note)}", file=sys.stderr)
     if why:
         print(f"bakehouse door: {why}; open work orders are not known", file=sys.stderr)
+    if shown and not a.json:  # BK63 (68): the route again, last, so a long list of imports does not hide it
+        sys.stdout.flush()
+        print(f"door: route {way}: " + text, file=sys.stderr)
     return 1 if why else 0
 
 

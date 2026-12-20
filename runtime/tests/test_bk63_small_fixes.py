@@ -1,6 +1,8 @@
 """BK63: four small fixes. (65) the chain signals read owner-blind-review.md from a run folder read from git, and
 nothing else reads it; (66) record ops and bakehouse sync refuse an ops file whose committed last line, with no final
-newline, has been extended in place. Standard library only.
+newline, has been extended in place; (67) with predictions off, the change reviewer judges the work order's expected
+line, not a prediction file; (68) the door repeats its route as the last line, on stderr, after its import lines.
+Standard library only.
 python3 -m unittest runtime/tests/test_bk63_small_fixes.py
 """
 
@@ -16,6 +18,7 @@ import bakehouse_ground as ground  # noqa: E402
 import decision  # noqa: E402
 import locator  # noqa: E402
 import ops_ledger  # noqa: E402
+import test_door_imports as tdi  # noqa: E402
 import test_ground_git_runs as tgg  # noqa: E402 - modules, so their tests are not collected here again
 import test_records_sync as trs  # noqa: E402
 
@@ -125,3 +128,47 @@ class ExtendedLastLine(trs.Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DoorRouteLast(tdi.DoorImports):
+    """68 (olive's question, 2026-12-20): in a long list of import lines the route scrolls away, so the door says it
+    again, last, on stderr; stdout, --json, a run with no import line and the import refusal are as before."""
+
+    def route_of(self, p):
+        return "door: route " + p.stdout.splitlines()[0][len("door: "):]
+
+    def test_68_the_route_is_the_last_stderr_line_after_import_lines(self):
+        p = self.run_door("src/pkg/core.py")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        lines = p.stdout.splitlines()
+        self.assertTrue(lines[0].startswith("door: fast: "), lines)
+        self.assertEqual(lines[1:], ["door: imports: src/lazy.py imports src/pkg/core.py, and is not in the ground",
+                                     "door: imports: src/pkg/user.py imports src/pkg/core.py, and is not in the ground",
+                                     tdi.NOT_CHECKED])
+        self.assertEqual(p.stderr.splitlines(), [self.route_of(p)])
+
+    def test_68_no_import_line_no_route_line(self):
+        p = self.run_door("src/pkg/user.py")  # nothing imports it
+        self.assertEqual((p.returncode, p.stderr), (0, ""))
+        self.assertEqual(len(p.stdout.splitlines()), 1, p.stdout)
+
+    def test_68_json_prints_no_route_line(self):
+        p = self.run_door("--json", "src/pkg/core.py")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(json.loads(p.stdout)["route"], "fast")
+        self.assertNotIn("door: route", p.stderr)
+
+    def test_68_the_import_refusal_prints_no_route_line(self):
+        self.tracker('- id: A7\n- ground: "src/pkg"\n')
+        p = self.run_door("--task", "A7")
+        self.assertEqual(p.returncode, 2, p.stdout + p.stderr)
+        self.assertNotIn("door: route", p.stdout + p.stderr)
+
+
+def load_tests(loader, tests, pattern):
+    # DoorRouteLast inherits the door's own tests: run only its own here
+    suite = unittest.TestSuite()
+    for cls in (OwnerFileFromGit, ExtendedLastLine):
+        suite.addTests(loader.loadTestsFromTestCase(cls))
+    suite.addTests(DoorRouteLast(n) for n in loader.getTestCaseNames(DoorRouteLast) if n.startswith("test_68_"))
+    return suite

@@ -109,7 +109,9 @@ class DoorImports(test_door.Door):
     def test_a_syntax_warning_never_reaches_stderr(self):  # fix2 M1
         self.write("src/rx.py", 'import pkg.core\nPATTERN = "\\d+"\n')
         p = self.run_door("src/pkg/core.py")
-        self.assertEqual((p.returncode, p.stderr), (0, ""))
+        # BK63 (68, owner's yes d20261220-09bcfa): stderr holds the route line, last, and nothing else
+        route = "door: route " + p.stdout.splitlines()[0][len("door: "):]
+        self.assertEqual((p.returncode, p.stderr), (0, route + "\n"))
         self.assertIn("door: imports: src/rx.py imports src/pkg/core.py", p.stdout)
 
     def test_a_python_script_with_no_extension_is_scanned(self):  # fix2 L2 (a)
