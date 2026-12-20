@@ -8,6 +8,7 @@ python3 -m unittest runtime/tests/test_bk63_small_fixes.py
 
 import json
 import os
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -126,9 +127,6 @@ class ExtendedLastLine(trs.Base):
         self.assertEqual(ops_ledger.record_ops_check(self.f), (0, None, []))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class DoorRouteLast(tdi.DoorImports):
     """68 (olive's question, 2026-12-20): in a long list of import lines the route scrolls away, so the door says it
@@ -164,6 +162,30 @@ class DoorRouteLast(tdi.DoorImports):
         self.assertEqual(p.returncode, 2, p.stdout + p.stderr)
         self.assertNotIn("door: route", p.stdout + p.stderr)
 
+    # fix round 1 (F2): the route is the last line when stdout and stderr share one pipe
+    def test_68_the_route_is_the_last_line_on_one_pipe(self):
+        p = subprocess.run([str(tdi.test_door.BAKEHOUSE), "door", "src/pkg/core.py"], cwd=self.repo,
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=self.env)
+        self.assertEqual(p.returncode, 0, p.stdout)
+        lines = p.stdout.splitlines()
+        self.assertEqual(lines[-1], "door: route " + lines[0][len("door: "):])
+
+    # fix round 1 (F3): a work order that keeps a higher route is told that route last, with the kept note
+    def test_68_the_last_line_names_the_kept_route(self):
+        e = subprocess.run([str(tdi.test_door.ROOT / "runtime" / "ops-event.sh"), "door", "A7", "door", "-", "-", "-",
+                            "-", "-", "look-around", "raised from fast: x"], cwd=self.repo, capture_output=True,
+                           text=True, env={**self.env, "OPS_REPO": str(self.repo)})
+        self.assertEqual(e.returncode, 0, e.stderr)
+        self.tracker('- id: A7\n- ground: "src/pkg/core.py" "src/pkg/user.py"\n'
+                     '- not touched: "src/lazy.py": it reads x and the change keeps x\n')
+        p = self.run_door("--task", "A7")
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        first, keeps = p.stdout.splitlines()[:2]
+        self.assertTrue(first.startswith("door: fast: "), first)
+        self.assertTrue(keeps.startswith("door: kept look-around: the door now gives fast"), keeps)
+        self.assertEqual(p.stderr.splitlines()[-1],
+                         f"door: route look-around: {keeps[len('door: '):]}; {first[len('door: fast: '):]}")
+
 
 class ReviewerClaimWithPredictionsOff(unittest.TestCase):
     """67 (olive's finding, 2026-12-20): with predictions off there is no prediction file, so the reviewer brief's
@@ -190,6 +212,14 @@ class ReviewerClaimWithPredictionsOff(unittest.TestCase):
         self.assertIn("it is the Claim line in your brief, and the work order's need met", text)
         self.assertNotIn("exactly the predicted moves", text)
 
+    def test_67_the_first_line_check_reads_the_engineer_result(self):  # fix round 1 (F1)
+        b = " ".join(self.brief().split())
+        line = b[b.index("[running mode: when `bakehouse mode show` says predictions off, put this line in place of "
+                         "the Claim above"):]
+        self.assertIn("in the Serves line below, judge the engineer's result's first line (its count of what the "
+                      "change touches, in scope against out of scope) in place of the prediction's first line", line)
+
+
 
 def load_tests(loader, tests, pattern):
     # DoorRouteLast inherits the door's own tests: run only its own here
@@ -198,3 +228,7 @@ def load_tests(loader, tests, pattern):
         suite.addTests(loader.loadTestsFromTestCase(cls))
     suite.addTests(DoorRouteLast(n) for n in loader.getTestCaseNames(DoorRouteLast) if n.startswith("test_68_"))
     return suite
+
+
+if __name__ == "__main__":
+    unittest.main()
