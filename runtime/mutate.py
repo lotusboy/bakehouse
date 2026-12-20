@@ -654,10 +654,12 @@ def run_limits(todo):
     return limit
 
 
-def slow_warning(took, todo):
+def slow_warning(took, todo, loads=0):
     """BK57: the warning printed after the controls pass when the runs still to come (each probe and each mutant
     costs its route's control time, took: {control argv: seconds}) would pass TIMEOUT, an agent's tool call; None when
-    they stay within it. The run goes on either way."""
+    they stay within it. The run goes on either way. BK62 (55): it names every route whose own estimate passes
+    TIMEOUT, costliest first (the costliest alone when none does); loads: how many load checks are still to come
+    (batch counts them with its own match), not timed, so the estimate leaves them out."""
     cost = {}
     for _, argv_ in dict.fromkeys((m["file"], tuple(m["argv"])) for m in todo):
         cost[argv_] = cost.get(argv_, 0) + took[argv_]
@@ -666,11 +668,14 @@ def slow_warning(took, todo):
     est = sum(cost.values())
     if est <= TIMEOUT:
         return None
-    route = max(cost, key=cost.get)
+    routes = sorted((r for r in cost if cost[r] > TIMEOUT), key=cost.get, reverse=True) or [max(cost, key=cost.get)]
+    named = "; ".join(f"{' '.join(r)} (its control took {took[r]:.1f} s)" for r in routes)
+    also = (f" {loads} load check(s) run too, after this warning; the estimate leaves their time out." if loads > 0
+            else "")
     probes = len(dict.fromkeys((m["file"], tuple(m["argv"])) for m in todo))
     return (f"mutate: warning: the runs still to come ({probes} probe(s) and {len(todo)} mutant(s)) take about "
             f"{est:.0f} s at the controls' measured times, past the {TIMEOUT} s an agent's tool call allows. The "
-            f"route: {' '.join(route)} (its control took {took[route]:.1f} s). Fixes: run mutate.sh in the "
+            f"route{'s' if len(routes) > 1 else ''}: {named}.{also} Fixes: run mutate.sh in the "
             "background; or set the route's entry `command` (for example a parallel runner) and its `timeout` in "
             "the binding's mutation.tests. The run goes on.")
 
@@ -738,14 +743,17 @@ def batch(a) -> int:
                 )
                 return 2
             print(f"control ok: {' '.join(argv_)}")
-        warn = slow_warning(took, p["todo"])
+        loads = p["loads"]
+        # BK62 (55): which probes get a load check, worked out once, so the warning can count them
+        checked = {(f_, argv_) for f_, argv_ in dict.fromkeys((m["file"], tuple(m["argv"])) for m in p["todo"])
+                   if loads and fnmatch.fnmatchcase(f_, loads["files"])}
+        warn = slow_warning(took, p["todo"], len(checked))
         if warn:
             print(warn, file=sys.stderr)
         # per file: the load check when `loads` names it (an extra check: it shows where the `loads` command
         # finds the file, not where the tests' own runner does), then always the probe
-        loads = p["loads"]
         for f_, argv_ in dict.fromkeys((m["file"], tuple(m["argv"])) for m in p["todo"]):
-            if loads and fnmatch.fnmatchcase(f_, loads["files"]):
+            if (f_, argv_) in checked:
                 d = copy(tar, work, "loads", snaps)
                 code, tail = run([expand(x, p["repo"]) for x in loads["command"]] + [f_], d, p["env"],
                                  limit[(f_, argv_)])
