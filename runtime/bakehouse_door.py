@@ -157,6 +157,7 @@ from pathlib import Path
 import re
 import shlex
 import signal
+import stat
 import subprocess
 import sys
 import warnings
@@ -358,6 +359,8 @@ def importers(root, roots, paths):
         if "." in f.rsplit("/", 1)[-1]:
             return False
         try:
+            if not stat.S_ISREG(os.stat(Path(root) / f).st_mode):  # BK62 (48): a FIFO or a device would block
+                return False
             with open(Path(root) / f, "rb") as h:
                 first = h.readline(200)
         except OSError:
@@ -378,6 +381,8 @@ def importers(root, roots, paths):
         if any(ground.under(f, p) for p in paths):
             continue
         try:
+            if not stat.S_ISREG(os.stat(Path(root) / f).st_mode):  # BK62 (48): a FIFO or a device would block
+                raise OSError(f"{f}: not a regular file")
             with warnings.catch_warnings():  # fix2 M1: a SyntaxWarning ("\d" in a string) never reaches stderr
                 warnings.simplefilter("ignore")
                 tree = ast.parse((Path(root) / f).read_bytes(), filename=f)
