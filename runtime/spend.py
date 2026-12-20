@@ -418,7 +418,7 @@ def owner_decision_problem(project, did, events, what, wave=None):
                 "each needs its own decision")
     if named and wave is None:  # review F1: a decision that names waves approves their closes, never a raise
         return (f"decision {did} names the waves {', '.join(named)}: it approves closing them over their ceilings, not "
-                "a raise: ask the owner a decision for the raise")
+                "a raise: " + decision.WAVES_ROUTE)
     if named and wave not in named:
         return (f"decision {did} names the waves {', '.join(named)}, not wave {wave}: ask the owner a decision that "
                 "names it (decision.sh ask --waves)")

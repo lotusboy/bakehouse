@@ -64,6 +64,8 @@ GUESS_LABEL = re.compile(r"\bguess\s*:", re.I)
 # A word inside quotation marks is named, not used: "refuses the word 'should'" asserts nothing.
 QUOTED = re.compile(r"(?<!\w)'[^']*'(?!\w)|\"[^\"]*\"|\u2018[^\u2019]*\u2019|\u201c[^\u201d]*\u201d")
 BANDS = ((0.0, 0.5), (0.5, 0.7), (0.7, 0.8), (0.8, 0.9), (0.9, 1.0001))
+WAVES_ROUTE = ("a decision that names waves approves only the over-ceiling close of each named wave, never a raise; "
+               "a raise needs its own ask with --approves <the option that names it> and no --waves")  # BK62 (63)
 STEP_BACK_ROUND = 3  # stepBackRound's default, when a project's value does not read (decision-config.json says 3)
 FIX = re.compile(r"findings-fix([0-9]+)\.md")  # the re-check of fix round N (agents/reviewer.md)
 REVIEW_ROUND = re.compile(r"review-r([0-9]+)")  # review N, as the first project names them: round N-1 (fix1 F4)
@@ -442,6 +444,7 @@ def cmd_ask(a):
         ev["approves"] = a.approves
     if a.waves:  # BK9: an approving answer closes each named wave over its ceiling once (spend.sh wave close)
         ev["waves"] = [w.strip() for w in a.waves.split(",") if w.strip()]
+        print(f"decision: note: {WAVES_ROUTE}", file=sys.stderr)  # BK62 (63): told when asked, not at the raise
     if why:
         ev["confidenceWhy"] = why
     if fix:
@@ -1491,7 +1494,8 @@ def main():
     s.add_argument("--task", help="the work order id the question serves")
     s.add_argument("--approves", help="the option that approves a close exception (predict-gate.sh close); one of --option")
     s.add_argument("--waves", help="the waves an over-ceiling close question names, comma-separated (a,b,c): an "
-                   "approving answer closes each of them once (spend.sh wave close <wave> --decision <id>)")
+                   "approving answer closes each of them once (spend.sh wave close <wave> --decision <id>); "
+                   + WAVES_ROUTE)
     s.add_argument("--fix-round", type=fix_round_number,
                    help="which fix round of --task this question opens: 1, or fix1 as its files are named")
     s.add_argument("--rechecked", help="for fix round 2+: what you re-checked at the source first")
