@@ -22,6 +22,7 @@ without prev, and every broken link. Standard library only.
 
 from __future__ import annotations
 
+import collections
 import contextlib
 import hashlib
 import json
@@ -216,6 +217,32 @@ def loose_sealed(path: Path) -> list:
     raw = path.read_bytes() if path.is_file() else b""
     return [x for x in lines_of(raw)
             if x not in held and (parse(x) or {}).get("kind") in SEALED_KINDS]
+
+
+# BK62 (59): why `bakehouse record ops` refuses a writer's ops file, in words bakehouse sync can print (record_ops_check)
+REFUSALS = {
+    "changed": "the file changes or removes lines its last commit holds, and the ops ledger only grows: put those "
+               "lines back as they were committed",
+    "sealed": "the file holds a sealed line that no commit holds yet, and only an anchor of this file (a seal, revise, "
+              "retire or seal-code, or a close in records format 2) commits such a line: seal that file again once "
+              "the anchor's cause is gone",
+}
+
+
+def record_ops_check(path: Path) -> tuple:
+    """BK62 (59): what `bakehouse record ops` (bakehouse_record.py ops_list) finds in a writer's ops file, for it and
+    for bakehouse sync: (how many of its lines no commit holds, by line as lines_of reads them, each line as often as
+    it occurs, not git's '+' lines, so a committed last line with no final newline is not counted again; why record
+    ops refuses the file, a key of REFUSALS, or None: "changed" when the file does not start with HEAD's bytes, else
+    "sealed" when loose_sealed is not empty; loose_sealed's lines, [] for "changed"). The two checks run in record
+    ops' order. A file HEAD does not hold: every line counts."""
+    head = committed(path) or b""
+    raw = path.read_bytes() if path.is_file() else b""
+    n = sum((collections.Counter(lines_of(raw)) - collections.Counter(lines_of(head))).values())
+    if not raw.startswith(head):
+        return n, "changed", []
+    loose = loose_sealed(path)
+    return n, ("sealed" if loose else None), loose
 
 
 def sealed_trailers(path: Path) -> list:

@@ -300,11 +300,10 @@ def ops_list(project):
         path = locator.writer_file(project.records, "ops_ledger")
     except locator.SetupNeeded as e:
         raise Refused(str(e))
-    head = ops_ledger.committed(path) or b""
-    if not (path.read_bytes() if path.is_file() else b"").startswith(head):
+    if ops_ledger.record_ops_check(path)[1] == "changed":  # BK62 (59): the check bakehouse sync reads too
         raise Refused(f"{path} changes or removes lines its last commit holds, and the ops ledger only grows: put "
                       "those lines back as they were committed, then run this again")
-    loose = ops_ledger.loose_sealed(path)
+    loose = ops_ledger.loose_sealed(path)  # record_ops_check's "sealed": the lines, read again (one owner, BK33)
     if loose:
         ev = ops_ledger.parse(loose[0])
         raise Refused(f"{path} holds {len(loose)} sealed line(s) that no commit holds yet (the first: {ev.get('kind')} "
