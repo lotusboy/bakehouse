@@ -219,7 +219,7 @@ def loose_sealed(path: Path) -> list:
             if x not in held and (parse(x) or {}).get("kind") in SEALED_KINDS]
 
 
-# BK62 (59): why `bakehouse record ops` refuses a writer's ops file, in words bakehouse sync can print (record_ops_check)
+# BK62 (59): why `bakehouse record ops` refuses a writer's ops file, in words sync can print (record_ops_check)
 REFUSALS = {
     "changed": "the file changes or removes lines its last commit holds, and the ops ledger only grows: put those "
                "lines back as they were committed",
