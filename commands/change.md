@@ -780,6 +780,11 @@ Engineer's report: [the engineer's report, pasted, or tracker: the engineer's re
 Claim: exactly the moves in the approved prediction, [the Record folder below, filled,
 + binding.gates.predictedMoves.prediction]; every
 must-not-move output byte-identical; the evidence no longer shows the failure.
+  [running mode: when `bakehouse mode show` says predictions off, put this line in place of the Claim above, and
+  read the prediction's first line below as the expected line's first move: "Predictions are off by the running
+  mode <mode> (decision <id>): the claim is that the change makes the moves the work order's expected line names,
+  and no others; every mustNotMove output byte-identical; the evidence no longer shows the failure." Otherwise drop
+  this line and keep the Claim].
 Gate commands: [as given to the engineer, resolved from the binding].
 Prose gates to run and record: [preflight: check 4 ids, read from the binding's gate list, or "none"].
 Known suspects: [the engineer's report: its found-not-fixed list].

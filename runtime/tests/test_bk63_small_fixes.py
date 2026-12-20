@@ -165,10 +165,36 @@ class DoorRouteLast(tdi.DoorImports):
         self.assertNotIn("door: route", p.stdout + p.stderr)
 
 
+class ReviewerClaimWithPredictionsOff(unittest.TestCase):
+    """67 (olive's finding, 2026-12-20): with predictions off there is no prediction file, so the reviewer brief's
+    running-mode line points the Claim at the work order's expected line, as the engineer brief's does for its Gate
+    block; the reviewer agent's own file names the brief's Claim line, not "the predicted moves"."""
+
+    ROOT = Path(__file__).resolve().parents[2]
+
+    def brief(self):
+        text = (self.ROOT / "commands" / "change.md").read_text()
+        return text[text.index("### Reviewer brief"):]
+
+    def test_67_the_reviewer_brief_has_a_predictions_off_claim(self):
+        b = " ".join(self.brief().split())
+        claim = b.index("Claim: exactly the moves in the approved prediction")
+        line = b.index("[running mode: when `bakehouse mode show` says predictions off, put this line in place of the "
+                       "Claim above")
+        self.assertLess(claim, line)
+        self.assertIn("the claim is that the change makes the moves the work order's expected line names, and no "
+                      "others", b[line:])
+
+    def test_67_the_reviewer_agent_names_the_brief_claim_only(self):
+        text = " ".join((self.ROOT / "agents" / "reviewer.md").read_text().split())
+        self.assertIn("it is the Claim line in your brief, and the work order's need met", text)
+        self.assertNotIn("exactly the predicted moves", text)
+
+
 def load_tests(loader, tests, pattern):
     # DoorRouteLast inherits the door's own tests: run only its own here
     suite = unittest.TestSuite()
-    for cls in (OwnerFileFromGit, ExtendedLastLine):
+    for cls in (OwnerFileFromGit, ExtendedLastLine, ReviewerClaimWithPredictionsOff):
         suite.addTests(loader.loadTestsFromTestCase(cls))
     suite.addTests(DoorRouteLast(n) for n in loader.getTestCaseNames(DoorRouteLast) if n.startswith("test_68_"))
     return suite
