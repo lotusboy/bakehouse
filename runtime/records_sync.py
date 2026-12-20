@@ -464,9 +464,13 @@ def main(argv, root=None) -> int:
     if r.line:
         print(r.line, file=sys.stderr if r.state == "failed" else sys.stdout)
     n, why = ops_uncommitted(project.records)  # after any result, a failed one too: sync moves commits only
-    if n and why:  # BK62 (59): record ops would refuse them, so the line names why, not record ops
-        print(f"bakehouse sync: {n} of this writer's ops lines are in no commit, so no sync moves them, and no "
-              f"commit can take them yet: {ops_ledger.REFUSALS[why]}")
+    if why:  # BK62 (59): record ops would refuse the file, so the line names why, not record ops (fix round 1, F3:
+        # also when lines were only removed, n 0)
+        what = (f"{n} of this writer's ops lines are in no commit, so no sync moves them, and no commit can take them "
+                "yet" if n else "no commit can take this writer's ops file as it is")
+        sealed = f"the file holds a sealed line that no commit holds yet. {ops_ledger.REFUSALS['sealed']}"
+        why_ = {"changed": f"the file {ops_ledger.REFUSALS['changed']}", "sealed": sealed}[why]
+        print(f"bakehouse sync: {what}: {why_}")
     elif n:
         print(f"bakehouse sync: {n} of this writer's ops lines are in no commit, so no sync moves them: "
               "`bakehouse record ops -m \"<message>\"` commits them")

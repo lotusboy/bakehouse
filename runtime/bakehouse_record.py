@@ -301,16 +301,13 @@ def ops_list(project):
     except locator.SetupNeeded as e:
         raise Refused(str(e))
     if ops_ledger.record_ops_check(path)[1] == "changed":  # BK62 (59): the check bakehouse sync reads too
-        raise Refused(f"{path} changes or removes lines its last commit holds, and the ops ledger only grows: put "
-                      "those lines back as they were committed, then run this again")
+        raise Refused(f"{path} {ops_ledger.REFUSALS['changed']}, then run this again")
     loose = ops_ledger.loose_sealed(path)  # record_ops_check's "sealed": the lines, read again (one owner, BK33)
     if loose:
         ev = ops_ledger.parse(loose[0])
         raise Refused(f"{path} holds {len(loose)} sealed line(s) that no commit holds yet (the first: {ev.get('kind')} "
-                      f"{ev.get('task')} round {ev.get('round')}, {ev.get('path')}). Only an anchor of this file "
-                      "(a seal, revise, retire or seal-code, or a close in records format 2) commits such a line, "
-                      "with its Sealed-line trailer, so close can check it: seal that file again once "
-                      "the anchor's cause is gone, then run this again")
+                      f"{ev.get('task')} round {ev.get('round')}, {ev.get('path')}). {ops_ledger.REFUSALS['sealed']}, "
+                      "then run this again")
     files = in_records(project, [path])
     return lambda x: x in files
 

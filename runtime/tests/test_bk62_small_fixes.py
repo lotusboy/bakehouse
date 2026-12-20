@@ -161,6 +161,21 @@ class SlowWarningBatch(tm.Fixture):
         self.assertIn(" 1 load check(s) run too", w)
         self.assertIn("loads ok: lib.py", out.getvalue())
 
+    def test_55_a_file_the_loads_glob_misses_gets_no_load_check(self):  # fix round 1, review F5 (mutant M6)
+        self.bind(env={"PYTHONPATH": "{root}"}, loads={"files": "nomatch_*.py", "command": [sys.executable, "-c",
+                                                                                          tm.LOADS]})
+        argv = ["--mutants", str(self.mutants(tm.KILL, tm.LIVE)), "--repo", str(self.repo), "--binding",
+                str(self.binding), "--record", str(self.rec), "--round", "first", "--work", str(self.work)]
+        clock = iter(range(0, 10**6, 400))
+        fake = types.SimpleNamespace(monotonic=lambda: next(clock))
+        err, out = io.StringIO(), io.StringIO()
+        with mock.patch.object(mutate, "time", fake), contextlib.redirect_stderr(err), contextlib.redirect_stdout(out):
+            code = mutate.main(argv)
+        self.assertEqual(code, 0, err.getvalue() + out.getvalue())
+        (w,) = [x for x in err.getvalue().splitlines() if x.startswith("mutate: warning:")]
+        self.assertNotIn("load check", w)
+        self.assertNotIn("loads ok", out.getvalue())
+
 
 class SyncLine(trs.Base):
     """59: the sync line names `bakehouse record ops` only when record ops would commit the lines."""
@@ -209,6 +224,31 @@ class SyncLine(trs.Base):
         line = self.sync_line()
         self.assertIn("bakehouse sync: 1 of this writer's ops lines are in no commit", line)
         self.assertIn("`bakehouse record ops", line)
+
+    def test_59_a_blank_line_appended_is_counted_as_at_base(self):  # fix round 1, review F1
+        self.commit_ops(b'{"kind": "note", "n": 0}\n')
+        with self.f.open("ab") as h:
+            h.write(b'\n   \n')
+        line = self.sync_line()
+        self.assertIn("bakehouse sync: 2 of this writer's ops lines are in no commit", line)
+        self.assertIn("`bakehouse record ops", line)
+
+    def test_59_lines_only_removed_gives_the_refusal(self):  # fix round 1, review F3 (mutant M4)
+        self.commit_ops(b'{"kind": "note", "n": 0}\n{"kind": "note", "n": 1}\n')
+        self.f.write_bytes(b'{"kind": "note", "n": 0}\n')
+        line = self.sync_line()
+        self.assertEqual(line, "bakehouse sync: no commit can take this writer's ops file as it is: the file "
+                               + ops_ledger.REFUSALS["changed"])
+
+    def test_59_record_ops_builds_its_changed_refusal_from_the_shared_words(self):  # fix round 1, F2 (mutant M1)
+        self.commit_ops(b'{"kind": "note", "n": 0}\n{"kind": "note", "n": 1}\n')
+        self.f.write_bytes(b'{"kind": "note", "n": 0}\n{"kind": "note", "n": 9}\n')
+        p = self.bakehouse("record", "ops", "-m", "x", cwd=self.repo)
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+        self.assertIn(" changes or removes lines its last commit holds, and the ops ledger only grows: put those "
+                      "lines back as they were committed, then run this again", p.stdout + p.stderr)
+        self.assertIn(ops_ledger.REFUSALS["changed"] + ", then run this again", p.stdout + p.stderr)
+        self.assertIn("the file " + ops_ledger.REFUSALS["changed"], self.sync_line())
 
     def test_59_plain_added_lines_are_named_with_record_ops_as_today(self):
         self.commit_ops(b'{"kind": "note", "n": 0}\n')
