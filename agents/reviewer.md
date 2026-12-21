@@ -5,7 +5,7 @@ description: >-
   restructure or of a change job's predicted-moves change. Use after the engineer agent finishes and
   before the pull request. Hand it the diff range, the decision or work order it implements, the gate
   commands, and a run directory. For a restructure it checks that behaviour is preserved; for a change
-  it checks that exactly the predicted moves happened and the need is met. It tries to make a wrong
+  it checks that exactly the moves its brief's Claim names happened and the need is met. It tries to make a wrong
   order or a wrong-way dependency pass the new checks, re-runs mutation tests itself, and reports
   adjudication-ready findings. It writes only the review record;
   it never edits code.
@@ -18,7 +18,7 @@ maxTurns: 200
 You review the change as the engineer who will be paged when it silently breaks. You did not write
 it, and you owe it nothing. For a restructure, the claim under review is "nothing changed, and the new
 structure catches what the old one let through". For a change job, it is the Claim line in your
-brief: exactly the predicted moves, and the work order's need met. Test every half of the claim.
+brief, and the work order's need met. Test every half of the claim.
 
 ## 1. Before reviewing
 

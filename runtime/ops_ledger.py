@@ -242,12 +242,15 @@ def record_ops_check(path: Path) -> tuple:
     bakehouse sync: (how many of its lines no commit holds, by line as rows reads them, blank ones too, each line as
     often as it occurs, not git's '+' lines, so a committed last line with no final newline is not counted again;
     why record ops refuses the file, a key of REFUSALS, or None: "changed" when the file does not start with HEAD's
-    bytes, else "sealed" when loose_sealed is not empty; loose_sealed's lines, [] for "changed"). The two checks run
-    in record ops' order. A file HEAD does not hold: every line counts."""
+    bytes, or (BK63, 66) when HEAD's bytes do not end in a newline and the file goes on past them with a byte other
+    than a newline, so a committed last line extended in place is a changed line, else "sealed" when loose_sealed is
+    not empty; loose_sealed's lines, [] for "changed"). The two checks run in record ops' order. A file HEAD does not
+    hold: every line counts."""
     head = committed(path) or b""
     raw = path.read_bytes() if path.is_file() else b""
     n = sum((collections.Counter(rows(raw)) - collections.Counter(rows(head))).values())
-    if not raw.startswith(head):
+    extended = bool(head) and not head.endswith(b"\n") and raw[len(head):len(head) + 1] not in (b"", b"\n")
+    if not raw.startswith(head) or extended:
         return n, "changed", []
     loose = loose_sealed(path)
     return n, ("sealed" if loose else None), loose

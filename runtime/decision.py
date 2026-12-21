@@ -70,7 +70,7 @@ STEP_BACK_ROUND = 3  # stepBackRound's default, when a project's value does not 
 FIX = re.compile(r"findings-fix([0-9]+)\.md")  # the re-check of fix round N (agents/reviewer.md)
 REVIEW_ROUND = re.compile(r"review-r([0-9]+)")  # review N, as the first project names them: round N-1 (fix1 F4)
 CHAIN_FINDINGS = re.compile(r"findings(?:-fix[0-9]+)?\.md")  # BK61: the reviewer's findings.md and each re-check's
-OWNER_FILE = "owner-blind-review.md"  # BK61: the owner's blind review, read from the working tree only (BACKLOG 65)
+OWNER_FILE = "owner-blind-review.md"  # BK61: the owner's blind review; BK63 (65): read from git too
 OWNER_SEVERITY = re.compile(r"^( {0,3}#{1,6}\s.*?)\b(?:HIGH|MEDIUM|LOW|NOTE)\b", re.M)  # BK61: owner_words
 ROUND_ORIGIN = re.compile(r"this\s*,?\s*(?:fix\s+)?round\s+([0-9]+)(?!\w|\.\d)", re.I)  # BK61: this, round K
 
@@ -884,9 +884,9 @@ def spend_rows(project):
 def chain_findings(project, runs, task) -> list:
     """BK61: [(where: its run folder's name and the file's, a finding as bakehouse_ground's findings_in gives it)] from
     each of task's run folders (runs: run_folders_of's), at any depth: findings.md and every re-check's
-    findings-fixN.md, and the owner's OWNER_FILE. A folder on disk is read there, else its findings files from git, as the round count reads
-    them; OWNER_FILE is read from the working tree only, where the PM writes it (git's listing holds findings files
-    only: BACKLOG 65). A folder read from a close receipt, or a file that does not read, gives none."""
+    findings-fixN.md, and the owner's OWNER_FILE. A folder on disk is read there, else its findings files and
+    OWNER_FILE from git (bakehouse_ground.git_run_folders lists both), as the round count reads them. A folder read
+    from a close receipt, or a file that does not read, gives none."""
     import bakehouse_ground as ground  # lazy, as run_folders_of
     texts, wanted = [], []
     for wo, _, folder, files, disk in runs:
@@ -904,7 +904,8 @@ def chain_findings(project, runs, task) -> list:
         if not disk and isinstance(files, dict):
             wanted += [(wo, "/".join(x for x in (os.path.basename(folder), at, n) if x), oid)
                        for (at, n), oid in sorted(files.items())
-                       if isinstance(at, str) and CHAIN_FINDINGS.fullmatch(n) and isinstance(oid, str)]
+                       if isinstance(at, str) and (CHAIN_FINDINGS.fullmatch(n) or n == OWNER_FILE)
+                       and isinstance(oid, str)]
     if wanted:
         blobs = ground.read_objects(project.root, list(dict.fromkeys(oid for *_, oid in wanted)))
         texts += [(wo, where, blobs[oid]) for wo, where, oid in wanted if oid in blobs]
