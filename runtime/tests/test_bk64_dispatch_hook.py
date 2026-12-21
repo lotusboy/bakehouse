@@ -10,6 +10,7 @@ it differs on every run. The table is fixtures/bk64-dispatch-pins.json.
 import importlib.util
 import json
 import os
+import shutil
 import subprocess
 import sys
 import unittest
@@ -226,10 +227,74 @@ class TestTheCallsBeforeTheVerdict(DecisionFixture):
         self.assertEqual(self.count(f"{self.records}/runs/2026-12-20-T7-step1-review"), 13)
 
 
+EXTRA = Path(__file__).resolve().parent / "fixtures" / "bk64-dispatch-pins-extra.json"
+# owner's personal tables: a run-record role of its own, and one overriding the shipped reviewer
+TABLES = {"arch-rr": {"architect": {"providers": ["architect"], "run_record": True}},
+          "rev-rr": {"reviewer": {"providers": ["reviewer"], "run_record": True}}}
+
+
+class TestOtherKinds(PinFixture):
+    """(T, fix round 1, the review's F4) kinds the first table does not hold, which 60's Dispatch also reads: a
+    dispatching agent's agent_type, a prompt that is not text, a tool other than Agent, the owner's personal table,
+    and a binding that cannot be read. The pin is the hook's whole stdout and stderr, the scratch folder written
+    <tmp>; fixtures/bk64-dispatch-pins-extra.json. Every case equals main 20c811d's output except the personal
+    run-record ones from a repository whose binding demands no record: 62's case, now refused."""
+
+    def run_d(self, d):
+        p = subprocess.run(["python3", str(self.hook)], input=json.dumps(d), capture_output=True, text=True,
+                           env=self.env(), check=False)
+        t = str(Path(self.tmp.name).resolve())
+        out = (p.stdout + "|stderr|" + p.stderr).replace(t, "<tmp>")
+        return out.replace(t[len("/private"):], "<tmp>") if t.startswith("/private/") else out
+
+    def d(self, st, prompt, cwd, **extra):
+        d = {"hook_event_name": "PreToolUse", "tool_name": "Agent", "cwd": str(cwd),
+             "tool_input": {"subagent_type": st, "description": "x", "prompt": prompt}}
+        d.update(extra)
+        return d
+
+    def observed_other(self):
+        res, wo = {}, "Review T7.\nWork order T7: x\n"
+        cwd = self.bind("bound")
+        for st in ("Explore", "reviewer", "role:reviewer"):
+            for at in ("reviewer", "architect"):
+                for pn, prompt in (("none", "Review T7.\n"), ("wo", wo)):
+                    res[f"agent_type | {st} | {at} | {pn}"] = self.run_d(self.d(st, prompt, cwd, agent_type=at))
+        for st in ("reviewer", "role:reviewer"):
+            for pv in (None, ["Work order T7: x"], 5):
+                res[f"prompt | {st} | {pv!r}"] = self.run_d(self.d(st, pv, cwd))
+            res[f"tool Task | {st}"] = self.run_d(self.d(st, wo, cwd, tool_name="Task"))
+        for repo in REPOS:
+            cwd = self.bind(repo)
+            for name, table in TABLES.items():
+                self.personal(table)
+                for st in ("architect", "role:architect", "reviewer"):
+                    res[f"personal {name} | {repo} | {st}"] = self.run_d(
+                        self.d(st, "Review T7.\nStop line: 90,000\n", cwd))
+            self.personal({})
+        for bname in ("bad json", "records with no worktree"):
+            if bname == "bad json":
+                self.bpath.write_text("{bad")
+            else:
+                self.bpath.write_text(json.dumps({"owned": True, "tracker": {"id": "^T[0-9]+$"}}))
+                shutil.rmtree(self.records, ignore_errors=True)
+            for st in ("Explore", "reviewer", "role:reviewer"):
+                for pn, prompt in (("none", "Review T7.\n"), ("wo", wo)):
+                    res[f"binding {bname} | {st} | {pn}"] = self.run_d(self.d(st, prompt, self.repo))
+        return res
+
+    def test_other_kinds_as_pinned(self):
+        pins = json.loads(EXTRA.read_text())
+        got = self.observed_other()
+        self.assertEqual(sorted(got), sorted(pins))
+        for k, out in got.items():
+            with self.subTest(case=k):
+                self.assertEqual(out, pins[k])
+
 def load_tests(loader, tests, pattern):
     # only this file's classes: DecisionFixture's own module holds the harness's tests
     suite = unittest.TestSuite()
     for cls in (TestTodaysVerdicts, TestAPersonalRunRecordRole, TestTheFivePlacesReadOneTest,
-                TestTheLocatorAsksTheRecordsTopOnce, TestTheCallsBeforeTheVerdict):
+                TestTheLocatorAsksTheRecordsTopOnce, TestTheCallsBeforeTheVerdict, TestOtherKinds):
         suite.addTests(loader.loadTestsFromTestCase(cls))
     return suite
