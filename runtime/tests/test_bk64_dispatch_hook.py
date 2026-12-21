@@ -183,9 +183,26 @@ class TestTheFivePlacesReadOneTest(PinFixture):
         ])
 
 
+class TestTheLocatorAsksTheRecordsTopOnce(DecisionFixture):
+    """(61) locator.find asks git for the records worktree's top folder once, not twice; its answer is the same."""
+
+    def test_find_answers_as_before_with_one_fewer_call(self):
+        import locator
+        self.bpath.write_text(json.dumps({"owned": True, "tracker": {"id": "^T[0-9]+$"}}))  # records mode
+        calls = Path(self.tmp.name) / "calls"
+        calls.write_text("")
+        self.slow_git(f"echo x >> {calls}")
+        with mock.patch.dict(os.environ, self.env(), clear=True):
+            got = locator.find(self.repo, {})
+        self.assertEqual(got, locator.Project(root=self.repo, team=self.repo / ".team", records=self.records))
+        # 3 before BK64: the project's top folder, then the records worktree's twice
+        self.assertEqual(len(calls.read_text().splitlines()), 2)
+
+
 def load_tests(loader, tests, pattern):
     # only this file's classes: DecisionFixture's own module holds the harness's tests
     suite = unittest.TestSuite()
-    for cls in (TestTodaysVerdicts, TestAPersonalRunRecordRole, TestTheFivePlacesReadOneTest):
+    for cls in (TestTodaysVerdicts, TestAPersonalRunRecordRole, TestTheFivePlacesReadOneTest,
+                TestTheLocatorAsksTheRecordsTopOnce):
         suite.addTests(loader.loadTestsFromTestCase(cls))
     return suite

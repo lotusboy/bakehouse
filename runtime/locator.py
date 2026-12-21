@@ -237,7 +237,8 @@ def find(folder=None, env=os.environ) -> Project | None:
                           "records never live in the project tree: run `bakehouse setup` in the main clone, or "
                           "`bakehouse setup --pointer <main clone>` in a lane clone")
     gitdirs = {_git(records, "rev-parse", "--path-format=absolute", d) for d in ("--git-dir", "--git-common-dir")}
-    if not records.is_dir() or toplevel(records) is None or toplevel(records).resolve() != records.resolve() \
+    # BK64 (61): the records worktree's top folder asked once (each ask is a git process), in the same order
+    if not records.is_dir() or (rtop := toplevel(records)) is None or rtop.resolve() != records.resolve() \
             or (_git(records, "symbolic-ref", "-q", "HEAD") != f"refs/heads/{RECORDS_BRANCH}" and len(gitdirs) == 1):
         raise SetupNeeded(f"{top}: the records folder {records} is missing or is not a records checkout (a "
                           f"worktree on the branch {RECORDS_BRANCH}; the main clone may have moved): run "
