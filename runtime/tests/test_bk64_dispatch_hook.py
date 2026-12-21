@@ -1,0 +1,100 @@
+"""BK64: the dispatch hook's checks (one test of a team dispatch, a slow locator, a personal review role).
+
+TestTodaysVerdicts pins, before any BK64 edit, what the PreToolUse hook answers today (main 20c811d) for each kind
+of dispatch: a role: dispatch, a plain name a role table lists, a plain agent type, the user's own agent; from a
+bound repository, one whose binding demands no record, and one with no binding; with no line, each of the Work
+order, Stop line, Record folder and Brief lines alone, and all four. The pin is the hook's whole output (verdict,
+refusal words, notes, rewritten input), with one normalisation: the test's scratch folder is written <tmp>, because
+it differs on every run. The table is fixtures/bk64-dispatch-pins.json.
+"""
+import json
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from test_team_roles import DecisionFixture  # noqa: E402
+
+PINS = Path(__file__).resolve().parent / "fixtures" / "bk64-dispatch-pins.json"
+# the kinds of dispatch: role: dispatches (a run-record role, and one without), a plain name the shipped table lists
+# (the plugin's agent only), the user's own agent of a listed name, two plain agent types, the user's own agent
+KINDS = ("role:reviewer", "role:architect", "reviewer", "architect", "general-purpose", "Explore", "my-own")
+REPOS = ("bound", "no-record", "unbound")
+LINES = {
+    "wo": "Work order T7: x",
+    "stop": "Stop line: 90,000",
+    "record": "Record folder: ~/repo/records/2026-01-03-T7-x/",
+    "brief": "Brief: ~/brief.md",
+}
+SETS = {"none": (), "wo": ("wo",), "stop": ("stop",), "record": ("record",), "brief": ("brief",),
+        "all": ("wo", "stop", "record", "brief")}
+
+
+class PinFixture(DecisionFixture):
+    """The cases of the pin table, each run through the hook as DecisionFixture.decide runs it."""
+
+    def setUp(self):
+        super().setUp()
+        self.install("my-own")
+        (self.home / "brief.md").write_text("Brief for T7.\n")
+
+    def bind(self, repo):
+        """The cwd for repo, its binding written: bound demands a record (owned, a reviews folder); no-record demands
+        none (owned false, no reviews); unbound is the repository `ws`, which has no team, beside the bound repo
+        (the Record folder line names a folder in the bound repo's reviews folder)."""
+        if repo in ("bound", "unbound"):
+            self.bpath.write_text(json.dumps({"owned": True, "reviews": "records/", "tracker": {"id": "^T[0-9]+$"}}))
+        elif repo == "no-record":
+            self.bpath.write_text(json.dumps({"owned": False, "tracker": {"id": "^T[0-9]+$"}}))
+        return self.ws if repo == "unbound" else self.repo
+
+    def output(self, st, prompt, cwd):
+        """The hook's whole stdout for one dispatch, the scratch folder written <tmp>."""
+        d = {"hook_event_name": "PreToolUse", "tool_name": "Agent", "cwd": str(cwd),
+             "tool_input": {"subagent_type": st, "description": "x", "prompt": prompt}}
+        p = subprocess.run(["python3", str(self.hook)], input=json.dumps(d), capture_output=True, text=True,
+                           env=self.env(), check=False)
+        self.assertEqual(p.stderr, "")
+        t = str(Path(self.tmp.name).resolve())
+        out = p.stdout.replace(t, "<tmp>")
+        return out.replace(t[len("/private"):], "<tmp>") if t.startswith("/private/") else out
+
+    def cases(self, repo):
+        """(key, subagent_type, prompt) for each case from repo."""
+        for st in KINDS:
+            for name, lines in SETS.items():
+                yield f"{repo} | {st} | {name}", st, "\n".join(["Review T7."] + [LINES[x] for x in lines]) + "\n"
+
+    def observed(self, repo):
+        cwd = self.bind(repo)
+        return {k: self.output(st, prompt, cwd) for k, st, prompt in self.cases(repo)}
+
+
+class TestTodaysVerdicts(PinFixture):
+    """(T) BK64's first part: today's verdicts, refusal words and notes, one test per kind of repository."""
+
+    def check(self, repo):
+        pins = json.loads(PINS.read_text())
+        got = self.observed(repo)
+        self.assertEqual(sorted(got), sorted(k for k in pins if k.startswith(f"{repo} | ")))
+        for k, out in got.items():
+            with self.subTest(case=k):
+                self.assertEqual(out, pins[k])
+
+    def test_from_a_bound_repository(self):
+        self.check("bound")
+
+    def test_from_a_repository_whose_binding_demands_no_record(self):
+        self.check("no-record")
+
+    def test_from_a_repository_with_no_binding(self):
+        self.check("unbound")
+
+
+def load_tests(loader, tests, pattern):
+    # only this file's classes: DecisionFixture's own module holds the harness's tests
+    suite = unittest.TestSuite()
+    for cls in (TestTodaysVerdicts,):
+        suite.addTests(loader.loadTestsFromTestCase(cls))
+    return suite
