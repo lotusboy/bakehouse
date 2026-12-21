@@ -343,7 +343,7 @@ def prediction_jobs():
 
 def change_engineers(binding, cwd):
     """The agent(s) the prediction_record jobs resolve to in this repo."""
-    lvls, have = team_roles.levels(binding), team_roles.installed_agents(cwd)
+    lvls, have = team_roles.levels(binding), installed_at(cwd)
     return {a for spec in prediction_jobs() if (a := team_roles.resolve(spec, lvls, have)["agent"])}
 
 
@@ -632,6 +632,18 @@ def tables():
 _USERS = {}
 
 
+_INSTALLED = {}
+
+
+def installed_at(cwd):
+    """team_roles.installed_agents(cwd), read once per run for each cwd (BK64, 61): pre_tool_use asks it, and again
+    through change_engineers; each read asks git twice. The set is only read, never changed."""
+    k = str(cwd)
+    if k not in _INSTALLED:
+        _INSTALLED[k] = team_roles.installed_agents(cwd)
+    return _INSTALLED[k]
+
+
 def users_at(cwd):
     """A function giving the names of the user's and the project's own agents for cwd (team_roles.user_agents): a
     bare agent name among them is that agent, never a plugin agent of the same name (R0.1 S6 #2). Read once per
@@ -849,7 +861,7 @@ def pre_tool_use(d):
                                            "permissionDecision": "deny",
                                            "permissionDecisionReason": reason}}
         lvls = team_roles.levels(binding)
-        res = team_roles.resolve(spec, lvls, team_roles.installed_agents(cwd))
+        res = team_roles.resolve(spec, lvls, installed_at(cwd))
         for where, key, provs in res["skipped"]:
             log(f"SKIP role:{spec}: {where} key '{key}' names {provs}, not installed")
         if not res["agent"]:
@@ -1187,7 +1199,21 @@ def on_pre_tool_use(d):
                                        "permissionDecisionReason": reason}}
 
 
+_ROOTS = {}
+
+
 def repo_root(cwd):
+    """The top folder of cwd's repository, else cwd. BK64 (61): each answer is kept for the run (one hook run is one
+    process), per argument: place() asks it of other paths than the cwd. A fallback is kept too: git said no, or ran
+    past its limit or the run's deadline, and asking again would spend the run's time for the same answer. No
+    process-wide cache in locator.toplevel: bakehouse_setup.py runs git init and then toplevel."""
+    k = str(cwd)
+    if k not in _ROOTS:
+        _ROOTS[k] = _repo_root(cwd)
+    return _ROOTS[k]
+
+
+def _repo_root(cwd):
     wait = min(2, left())
     if wait <= 0:  # past the run's deadline: read as git failing
         return Path(cwd)
