@@ -7,6 +7,34 @@ CI's Tag Release job tags the merge commit `vX.Y.Z` (message `vX.Y.Z — <title>
 "bakehouse X.Y.Z", whose notes are the line "bakehouse X.Y.Z: <title>" and then the section. With no section for the
 version, the job refuses and tags nothing. Releases before 0.18.52 have their notes on their tags and GitHub Releases.
 
+## [0.18.68] — four small fixes (the reviewer's Claim with predictions off, the door's route line last, the owner's review file from git, an extended last line)
+
+One work order (BK63) on one pull request (#53), built in the owner's fast running mode: the door gave look-around,
+so an architect look came first; it took a fifth fix (a slow locator) out of the work order because its fix is not
+yet designed, and widened the ground for the others. An engineer agent built two of the four fixes and stopped on an
+andon at the third (its stderr line failed a released test; the owner approved one edit to that test), and the PM
+built the other two; a two-pass review by an agent (P2 3, P3 2); two fix rounds by the PM; the whole suite at merge;
+and a blind review by the owner with one LOW and one NOTE, the LOW fixed before the merge. It closed, and passed
+close --merged, under the running mode with no override.
+
+1. With predictions off, the change job's reviewer brief has a running-mode line: the Claim is the work order's
+   expected line (the moves it names and no others, every mustNotMove output unchanged, the evidence no longer
+   showing the failure), and the scope check reads the engineer's result's first line in place of the prediction's.
+   With predictions on, the brief is as before. The reviewer agent's file names the brief's Claim line, not "the
+   predicted moves".
+2. `bakehouse door` repeats its route as the last line, on stderr, when it printed `door: imports:` lines:
+   `door: route <route>: <reasons>`. When a work order keeps a higher route, the line names the kept route with its
+   note. Stdout, `--json` and the import refusal are unchanged.
+3. The chain signals (the fix-of-fix, outside-ground and pm-cause triggers) read the owner's owner-blind-review.md
+   from a run folder read from git, as they read the findings files, when the folder holds a findings file. The run
+   folders, the round count and the close receipts are unchanged.
+4. `bakehouse record ops` and `bakehouse sync` refuse an ops file whose committed last line, with no final newline,
+   has been extended in place ("changed"). An ops file whose committed bytes end in a newline reads as before.
+
+Named limits: an owner-blind-review.md in a subfolder with no findings file, or in a run folder with only that file, is
+still read from the working tree only; a CRLF after a committed last line with no final newline reads as "changed".
+Both are logged for later.
+
 ## [0.18.67] — five small fixes (the --waves route, the door's scan, mutate's warning, the sync line, a test helper)
 
 One work order (BK62) on one pull request (#51), built in the owner's fast running mode: the door gave look-around,
