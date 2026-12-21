@@ -7,11 +7,14 @@ order, Stop line, Record folder and Brief lines alone, and all four. The pin is 
 refusal words, notes, rewritten input), with one normalisation: the test's scratch folder is written <tmp>, because
 it differs on every run. The table is fixtures/bk64-dispatch-pins.json.
 """
+import importlib.util
 import json
+import os
 import subprocess
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_team_roles import DecisionFixture  # noqa: E402
@@ -121,9 +124,68 @@ class TestAPersonalRunRecordRole(PinFixture):
                 self.assertEqual(self.decide(st, self.BRIEF, cwd)[0], "ok")
 
 
+class TestTheFivePlacesReadOneTest(PinFixture):
+    """(60) the five places that decide which lines a team dispatch must carry read the one test, dispatch_parts:
+    the setup-problem pass, the record-folder refusal, the Stop line refusal, the Stop line note and the brief note.
+    The hook is loaded in this process, its dispatch_parts replaced by one that records which place called it and
+    which parts that place read; one dispatch is driven through each place."""
+
+    def setUp(self):
+        super().setUp()
+        self.bind("bound")
+        spec = importlib.util.spec_from_file_location("agent_roles_bk64_60", self.hook)
+        self.mod = importlib.util.module_from_spec(spec)
+        patched = mock.patch.dict(os.environ, self.env(), clear=True)
+        patched.start()
+        self.addCleanup(patched.stop)
+        spec.loader.exec_module(self.mod)
+        self.reads = []
+        real, reads = self.mod.dispatch_parts, self.reads
+
+        class Seen:
+            def __init__(self, parts, place):
+                self.parts, self.place = parts, place
+
+            def __getattr__(self, name):
+                reads.append((self.place, name))
+                return getattr(self.parts, name)
+
+        def recording(d, agent=None):
+            return Seen(real(d, agent), sys._getframe(1).f_code.co_name)
+
+        self.mod.dispatch_parts = recording
+
+    def d(self, st, prompt):
+        return {"hook_event_name": "PreToolUse", "tool_name": "Agent", "cwd": str(self.repo),
+                "tool_input": {"subagent_type": st, "description": "x", "prompt": prompt}}
+
+    def test_each_place_reads_dispatch_parts(self):
+        mod = self.mod
+        # the setup-problem pass: a binding that needs setup, for a dispatch that is not the team's
+        with mock.patch.object(mod, "pre_tool_use", side_effect=mod.Unreadable(mod.team_roles.SetupProblem("s"))):
+            self.assertIsNone(mod.on_pre_tool_use(self.d("Explore", "Review T7.\n")))
+        # the record-folder refusal: a run-record role with no Record folder line
+        out = mod.pre_tool_use(self.d("role:reviewer", "Review T7.\nStop line: 90,000\n"))
+        self.assertIn("no line labelled as a record folder", out["hookSpecificOutput"]["permissionDecisionReason"])
+        # the Stop line refusal: a brief with a Work order line and no Stop line
+        out = mod.pre_tool_use(self.d("role:architect", "Review T7.\nWork order T7: x\n"))
+        self.assertIn("has no Stop line", out["hookSpecificOutput"]["permissionDecisionReason"])
+        # the Stop line note: a team dispatch with no Stop line and no brief
+        self.assertIn("has no Stop line", mod.stop_room_note(self.d("role:architect", "Review T7.\n")))
+        # the brief note: a brief with no must-not line
+        self.assertIn("no must-not line", mod.brief_note(self.d("role:architect", "Review T7.\nWork order T7: x\n")))
+        self.assertEqual(self.reads, [
+            ("on_pre_tool_use", "team"),
+            ("pre_tool_use", "run_record"), ("pre_tool_use", "personal"),
+            ("pre_tool_use", "run_record"), ("pre_tool_use", "brief_marked"),
+            ("stop_room_note", "bound_team"),
+            ("brief_note", "brief_marked"),
+        ])
+
+
 def load_tests(loader, tests, pattern):
     # only this file's classes: DecisionFixture's own module holds the harness's tests
     suite = unittest.TestSuite()
-    for cls in (TestTodaysVerdicts, TestAPersonalRunRecordRole):
+    for cls in (TestTodaysVerdicts, TestAPersonalRunRecordRole, TestTheFivePlacesReadOneTest):
         suite.addTests(loader.loadTestsFromTestCase(cls))
     return suite
