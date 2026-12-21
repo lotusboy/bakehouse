@@ -51,13 +51,15 @@ class TestASlowLocatorAnswers(DecisionFixture):
         self.assertEqual(got, "ok", text)
         self.assertGreaterEqual(time.monotonic() - t0, 3)
 
-    def test_a_reviewer_with_a_record_folder_line_gets_its_verdict_under_a_3_second_git(self):
-        # BK64 (61): refused before, "the hook's 30 s run deadline ran out" (15 git calls of 3 s); now the verdict a
-        # fast git gives, inside the run
+    def test_a_reviewer_with_a_record_folder_line_gets_its_verdict_under_a_slow_git(self):
+        # BK64 (61): a slow git no longer refuses this reviewer; it gets the verdict a fast git gives, inside the run.
+        # Each --show-toplevel takes 2.5 s here: at 3 s the run ended about 3.5 s before its deadline, too close for
+        # a loaded machine (review F2). At 2.5 s main 20c811d passes too, so this is a smoke test; the pin that fails
+        # on main is the call count, test_bk64_dispatch_hook.TestTheCallsBeforeTheVerdict (12 calls on main, 7 now).
         prompt = f"Review T7.\nWork order T7: x\nStop line: 90,000\nRecord folder: {self.rf}/\n"
         fast = self.decide("role:change:reviewer", prompt, self.repo)
         self.assertEqual(fast[0], "ok", fast[1])
-        self.slow_git("sleep 3")
+        self.slow_git("sleep 2.5")
         self.assertEqual(self.decide("role:change:reviewer", prompt, self.repo), fast)
 
 
