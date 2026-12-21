@@ -119,6 +119,11 @@ def find_binding(repo):
     return project.binding, f"{project.binding} cannot be read as a file: the team does not apply to this repository"
 
 
+def rel_path_ok(v):
+    """A repository-relative path: text, not empty, not from / or ~, no `..` part (BK66, alwaysRunTests)."""
+    return isinstance(v, str) and bool(v.strip("/ ")) and not v.startswith(("/", "~")) and ".." not in v.split("/")
+
+
 def check_fields(b, job):
     fails = []
     if not isinstance(b.get("owned"), bool):
@@ -163,6 +168,12 @@ def check_fields(b, job):
         locator.runs_mode(b)
     except locator.BadRuns as e:
         fails.append(f"check 2: {e}")
+    # BK66 (72): the tests a change engineer always runs under engineer_tests touched (agent-roles.py refuses a
+    # dispatch whose brief misses one); each a file in the checkout (check 3)
+    art = b.get("alwaysRunTests")
+    if "alwaysRunTests" in b and not (isinstance(art, list) and all(map(rel_path_ok, art))):
+        fails.append(f"check 2: field 'alwaysRunTests' = {json.dumps(art)} is not a list of repository-relative test "
+                     "file paths (the tests a change engineer always runs under engineer_tests touched)")
     if "mutation" in b and MUTATE_ERROR:
         fails.append(f"check 2: the 'mutation' block cannot be checked: runtime/mutate.py fails to load ({MUTATE_ERROR})")
     elif "mutation" in b:
@@ -210,6 +221,10 @@ def check_paths(b, repo):
                 fails.append(f"check 3: path field '{label(path)}' = '{v}' is outside {repo}")
             elif not target.exists():
                 fails.append(f"check 3: path field '{label(path)}' = '{v}' does not exist in {repo}")
+    art = b.get("alwaysRunTests")
+    for v in art if isinstance(art, list) else []:
+        if rel_path_ok(v) and not (repo / v).is_file():
+            fails.append(f"check 3: path field 'alwaysRunTests' = '{v}' is not a file in {repo}")
     block = b.get("mutation")
     entries = block.get("tests") if isinstance(block, dict) else None
     if MUTATE_ERROR:
