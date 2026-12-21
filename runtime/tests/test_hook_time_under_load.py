@@ -51,6 +51,15 @@ class TestASlowLocatorAnswers(DecisionFixture):
         self.assertEqual(got, "ok", text)
         self.assertGreaterEqual(time.monotonic() - t0, 3)
 
+    def test_a_reviewer_with_a_record_folder_line_gets_its_verdict_under_a_3_second_git(self):
+        # BK64 (61): refused before, "the hook's 30 s run deadline ran out" (15 git calls of 3 s); now the verdict a
+        # fast git gives, inside the run
+        prompt = f"Review T7.\nWork order T7: x\nStop line: 90,000\nRecord folder: {self.rf}/\n"
+        fast = self.decide("role:change:reviewer", prompt, self.repo)
+        self.assertEqual(fast[0], "ok", fast[1])
+        self.slow_git("sleep 3")
+        self.assertEqual(self.decide("role:change:reviewer", prompt, self.repo), fast)
+
 
 def load_tests(loader, tests, pattern):
     # only this file's classes: DecisionFixture's own module holds the harness's tests

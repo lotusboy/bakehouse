@@ -199,10 +199,37 @@ class TestTheLocatorAsksTheRecordsTopOnce(DecisionFixture):
         self.assertEqual(len(calls.read_text().splitlines()), 2)
 
 
+class TestTheCallsBeforeTheVerdict(DecisionFixture):
+    """(61) git --show-toplevel calls before the verdict (on_pre_tool_use, in process) for a role:change:reviewer
+    with a one-line Record folder line, fast git: 12 and 18 before BK64, tree and records mode."""
+
+    def count(self, record_folder):
+        calls = Path(self.tmp.name) / "calls"
+        calls.write_text("")
+        self.slow_git(f"echo x >> {calls}")
+        spec = importlib.util.spec_from_file_location("agent_roles_bk64_61", self.hook)
+        mod = importlib.util.module_from_spec(spec)
+        prompt = f"Review T7.\nWork order T7: x\nStop line: 90,000\nRecord folder: {record_folder}/\n"
+        with mock.patch.dict(os.environ, self.env(), clear=True):
+            spec.loader.exec_module(mod)
+            out = mod.on_pre_tool_use({"hook_event_name": "PreToolUse", "tool_name": "Agent", "cwd": str(self.repo),
+                                       "tool_input": {"subagent_type": "role:change:reviewer", "description": "x",
+                                                      "prompt": prompt}})
+        self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "allow")
+        return len(calls.read_text().splitlines())
+
+    def test_tree_mode(self):
+        self.assertEqual(self.count(self.rf), 7)
+
+    def test_records_mode(self):
+        self.bpath.write_text(json.dumps({"owned": True, "tracker": {"id": "^T[0-9]+$"}}))
+        self.assertEqual(self.count(f"{self.records}/runs/2026-12-20-T7-step1-review"), 13)
+
+
 def load_tests(loader, tests, pattern):
     # only this file's classes: DecisionFixture's own module holds the harness's tests
     suite = unittest.TestSuite()
     for cls in (TestTodaysVerdicts, TestAPersonalRunRecordRole, TestTheFivePlacesReadOneTest,
-                TestTheLocatorAsksTheRecordsTopOnce):
+                TestTheLocatorAsksTheRecordsTopOnce, TestTheCallsBeforeTheVerdict):
         suite.addTests(loader.loadTestsFromTestCase(cls))
     return suite
