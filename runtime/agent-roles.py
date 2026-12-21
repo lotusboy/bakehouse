@@ -1013,8 +1013,9 @@ def pre_tool_use(d):
     if missing:
         reason = (f"bakehouse agent-roles: the running mode {shown_mode} has engineer_tests touched, and this change "
                   f"engineer's dispatch does not name {', '.join(missing)}, which the binding's alwaysRunTests lists: "
-                  "the engineer runs each listed file beside the tests it touches. Name every listed file in the "
-                  "prompt or its brief file (change.md's engineer brief, its always-run line), and dispatch again.")
+                  "the engineer runs each listed file beside the tests it touches. Name every listed file on one line "
+                  "of the prompt or its brief file that starts `Always run` (change.md's engineer brief, its always-run "
+                  "line), each path written as the binding writes it, and dispatch again.")
         if unread:  # BK66 review F2
             reason += (f" The brief file {unread} could not be read (no such file, not a regular file, or not "
                        "readable), so only the prompt was checked: check the path on its Brief: line.")

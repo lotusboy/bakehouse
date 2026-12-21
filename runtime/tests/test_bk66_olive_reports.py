@@ -70,8 +70,9 @@ class AlwaysRunTestsAtDispatch(PinDispatchWithNoList):
                     f"bakehouse agent-roles: the running mode fast (decision {DID}) has engineer_tests touched, and "
                     "this change engineer's dispatch does not name tests/test_guard.py, which the binding's "
                     "alwaysRunTests lists: the engineer runs each listed file beside the tests it touches. Name every "
-                    "listed file in the prompt or its brief file (change.md's engineer brief, its always-run line), "
-                    "and dispatch again."))
+                    "listed file on one line of the prompt or its brief file that starts `Always run` (change.md's "
+                    "engineer brief, its always-run line), each path written as the binding writes it, and dispatch "
+                    "again."))
         self.assertIn("does not name tests/test_guard.py, tests/test_a.py, which", self.deny_reason())
         self.assertEqual(self.gates(), ["dispatch:always-run-tests"] * 3)
 
@@ -96,7 +97,11 @@ class AlwaysRunTestsAtDispatch(PinDispatchWithNoList):
                       line + "src/tests/test_guard.pyc, tests/test_a.py",
                       line + "src/tests/test_guard.py, tests/test_a.py"):
             with self.subTest(brief=extra):
-                self.assertIn("does not name tests/test_guard.py, which", self.deny_reason(prompt=self.BRIEF + extra))
+                reason = self.deny_reason(prompt=self.BRIEF + extra)
+                self.assertIn("does not name tests/test_guard.py, which", reason)
+                # BK66 blind review (fix round 2): the refusal names the one form the check reads
+                self.assertIn("on one line of the prompt or its brief file that starts `Always run`", reason)
+                self.assertIn("each path written as the binding writes it", reason)
         for extra in ("\n- **Always run**, beside the tests you touch: `tests/test_guard.py`, `tests/test_a.py`.",
                       line + "tests/test_guard.py and tests/test_a.py."):
             with self.subTest(brief=extra):
