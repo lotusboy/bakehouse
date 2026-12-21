@@ -92,9 +92,38 @@ class TestTodaysVerdicts(PinFixture):
         self.check("unbound")
 
 
+class TestAPersonalRunRecordRole(PinFixture):
+    """(62) a run-record role from the owner's own (personal) table, dispatched with no Record folder line: refused
+    where a Record folder line can be decided (a bound repository, one whose binding demands no record too), with
+    today's BK60 words; from a repository with no binding, as today (no line can be placed there, BACKLOG 70)."""
+
+    BRIEF = "Review T7.\nStop line: 90,000\n"
+
+    def setUp(self):
+        super().setUp()
+        self.personal({"architect": {"providers": ["architect"], "run_record": True}})
+
+    def test_refused_from_a_bound_repository_whose_binding_demands_no_record(self):
+        cwd = self.bind("no-record")
+        for st in ("role:architect", "architect"):
+            with self.subTest(st=st):
+                got, why = self.decide(st, self.BRIEF, cwd)
+                self.assertEqual(got, "DENY")
+                self.assertTrue(why.startswith(
+                    "bakehouse agent-roles: the stop check reads this agent's record folder from its brief's "
+                    "`Record folder:` line, decided now, at dispatch: the brief has no line labelled as a record "
+                    "folder. Write one line, the full path of a folder under the records runs/ folder, "), why)
+
+    def test_from_a_repository_with_no_binding_it_goes_ahead_as_today(self):
+        cwd = self.bind("unbound")
+        for st in ("role:architect", "architect"):
+            with self.subTest(st=st):
+                self.assertEqual(self.decide(st, self.BRIEF, cwd)[0], "ok")
+
+
 def load_tests(loader, tests, pattern):
     # only this file's classes: DecisionFixture's own module holds the harness's tests
     suite = unittest.TestSuite()
-    for cls in (TestTodaysVerdicts,):
+    for cls in (TestTodaysVerdicts, TestAPersonalRunRecordRole):
         suite.addTests(loader.loadTestsFromTestCase(cls))
     return suite
