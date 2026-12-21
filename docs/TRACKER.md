@@ -1345,3 +1345,6 @@ serves: the projects with a team: 3 of the 3 reports from the first project's PM
 ground: "runtime/agent-roles.py" "runtime/records-check.py" "runtime/mutate.py" "runtime/spend.py" "runtime/team-preflight.py" "commands/change.md" "agents/reviewer.md" "runtime/tests/" "docs/PROJECT-TEAM.md" "docs/TRACKER.md"
 branch: fix/BK66-olive-reports
 not touched: "runtime/bakehouse_door.py": uses spend.read_events, whose result BK66 keeps (74 (4) changes only the refusal of an unknown --kind); its own code does not change; "runtime/decision.py": uses spend.agents, read_events, stamp, whose results BK66 keeps (74 (4) changes only the refusal of an unknown --kind); its own code does not change
+route: look-around, raised by the PM from the door's normal (bakehouse door --task BK66, 2026-12-21 16:26: 230 files in the paths; serious review findings in 14 days (BK64); reset by BK64's look at 11:43): 73 touches a records contract and its cause may sit in round 1, and 72 adds a binding field (owner's yes 16:28, d20261221-3ea440); one architect look to lay out the options for the three rulings, then the rulings, then one engineer and one reviewer; wave BK66, ceiling 340,000.
+BASE: 06f3082
+record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-21-BK66-step1-review
