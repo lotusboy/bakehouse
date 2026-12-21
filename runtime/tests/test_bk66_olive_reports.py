@@ -85,6 +85,38 @@ class AlwaysRunTestsAtDispatch(PinDispatchWithNoList):
         self.assertIsNone(self.deny_reason(prompt=f"{self.BRIEF}\nBrief: {brief}"))
         self.assertIsNotNone(self.deny_reason(prompt=f"{self.BRIEF}\nBrief: {brief}x"))
 
+    def test_review_f1_a_mention_off_the_always_run_line_or_in_a_longer_path_is_refused(self):
+        """BK66 review F1: the file counts only on an always-run line, and only as a whole path."""
+        self.bind(alwaysRunTests=LIST)
+        self.mode("fast")
+        line = "\nAlways run, beside the tests you touch: "
+        for extra in ("\nDo not run tests/test_guard.py" + line + "tests/test_a.py",
+                      line + "tests/test_guard.py.bak, tests/test_a.py",
+                      line + "tests/test_guard.py_old, tests/test_a.py",
+                      line + "src/tests/test_guard.pyc, tests/test_a.py",
+                      line + "src/tests/test_guard.py, tests/test_a.py"):
+            with self.subTest(brief=extra):
+                self.assertIn("does not name tests/test_guard.py, which", self.deny_reason(prompt=self.BRIEF + extra))
+        for extra in ("\n- **Always run**, beside the tests you touch: `tests/test_guard.py`, `tests/test_a.py`.",
+                      line + "tests/test_guard.py and tests/test_a.py."):
+            with self.subTest(brief=extra):
+                self.assertIsNone(self.deny_reason(prompt=self.BRIEF + extra))
+
+    def test_review_f2_a_brief_file_that_cannot_be_read_is_named(self):
+        """BK66 review F2: the refusal says the brief file could not be read, when it could not."""
+        self.bind(alwaysRunTests=LIST)
+        self.mode("fast")
+        brief = self.repo.parent / "brief.md"
+        brief.write_text("Always run: tests/test_a.py\n")
+        readable = self.deny_reason(prompt=f"{self.BRIEF}\nBrief: {brief}")
+        self.assertIn("does not name tests/test_guard.py, which", readable)
+        self.assertNotIn("could not be read", readable)
+        gone = self.deny_reason(prompt=f"{self.BRIEF}\nBrief: {brief}x")
+        self.assertIn("does not name tests/test_guard.py, tests/test_a.py, which", gone)
+        self.assertIn("could not be read (no such file, not a regular file, or not readable), so only the prompt "
+                      "was checked: check the path on its Brief: line.", gone)
+        self.assertIn("brief.mdx could not be read", gone)
+
     def test_no_refusal_with_no_list(self):
         self.mode("fast")
         self.bind(alwaysRunTests=LIST)

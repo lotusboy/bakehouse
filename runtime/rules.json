@@ -2235,7 +2235,7 @@
    "id": "bakehouse-change-93",
    "file": "commands/change.md",
    "sentences": [
-    "The role hook refuses a change engineer's dispatch under engineer_tests touched whose prompt or brief file does not name every listed file (dispatch:always-run-tests)] Gate (predicted moves): every gate in [binding.gates.predictedMoves.gates, resolved: each gate's id, command, pass and when]."
+    "The role hook refuses a change engineer's dispatch under engineer_tests touched whose prompt or brief file has no always-run line naming every listed file (dispatch:always-run-tests)] Gate (predicted moves): every gate in [binding.gates.predictedMoves.gates, resolved: each gate's id, command, pass and when]."
    ],
    "enforcer": "code",
    "proof": "test_bk66_olive_reports.AlwaysRunTestsAtDispatch.test_fast_refuses_a_brief_that_misses_a_listed_file",

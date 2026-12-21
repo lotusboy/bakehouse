@@ -700,7 +700,8 @@ Record commits: [tree mode: "commit record files with git, by path"; records mod
 [running mode: when `bakehouse mode show` says engineer_tests touched and the binding lists alwaysRunTests, put
 this line here, with predictions on or off: "Always run, beside the tests you touch: [binding.alwaysRunTests, each
 file's path as the binding writes it]." Otherwise drop this line. The role hook refuses a change engineer's dispatch
-under engineer_tests touched whose prompt or brief file does not name every listed file (dispatch:always-run-tests)]
+under engineer_tests touched whose prompt or brief file has no always-run line naming every listed file
+(dispatch:always-run-tests)]
 Gate (predicted moves): every gate in [binding.gates.predictedMoves.gates, resolved: each gate's id,
 command, pass and when]. The gates that prove the need: [work order: gates].
   [running mode: when `bakehouse mode show` says predictions off, put this line in place of the rest of this

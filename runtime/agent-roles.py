@@ -1009,12 +1009,15 @@ def pre_tool_use(d):
                                        "permissionDecisionReason": reason}}
     # BK66 (72): a change engineer's dispatch from a bound repository, under a running mode whose engineer_tests is
     # touched, whose prompt and brief file miss a file the binding's alwaysRunTests lists, is refused, naming them
-    shown_mode, missing = always_run_missing(binding, cwd, before) if mark and binding else (None, [])
+    shown_mode, missing, unread = always_run_missing(binding, cwd, before) if mark and binding else (None, [], None)
     if missing:
         reason = (f"bakehouse agent-roles: the running mode {shown_mode} has engineer_tests touched, and this change "
                   f"engineer's dispatch does not name {', '.join(missing)}, which the binding's alwaysRunTests lists: "
                   "the engineer runs each listed file beside the tests it touches. Name every listed file in the "
                   "prompt or its brief file (change.md's engineer brief, its always-run line), and dispatch again.")
+        if unread:  # BK66 review F2
+            reason += (f" The brief file {unread} could not be read (no such file, not a regular file, or not "
+                       "readable), so only the prompt was checked: check the path on its Brief: line.")
         log(f"DENY {reason}")
         refusal_event("dispatch:always-run-tests", reason, before, cwd)
         return {"hookSpecificOutput": {"hookEventName": "PreToolUse",
@@ -1995,28 +1998,41 @@ def brief_texts(prompt, named):
     return texts
 
 
+# BK66 review F1: the brief's always-run line (change.md's engineer brief), a list item or bold mark allowed before it
+ALWAYS_RUN = re.compile(r"^[ \t>]*(?:[-*+][ \t]+)?[*_`]*always run\b(.*)$", re.I | re.M)
+
+
 def always_run_missing(binding, cwd, prompt):
-    """BK66 (72): (the running mode as a note names it, the files the binding's alwaysRunTests lists that neither the
-    prompt nor its brief file names), when the mode in force in cwd's project has engineer_tests touched (predictions
-    on or off); else (None, []). Read as mode_off reads the mode: a mode that cannot be read, or is not in force,
-    refuses nothing (fail open)."""
+    """BK66 (72): (the running mode as a note names it, the files the binding's alwaysRunTests lists that no
+    always-run line of the prompt or its brief file names as a whole path, the brief file as shown when its Brief:
+    path cannot be read or else None), when the mode in force in cwd's project has engineer_tests touched
+    (predictions on or off); else (None, [], None). Read as mode_off reads the mode: a mode that cannot be read, or
+    is not in force, refuses nothing (fail open)."""
     tests = [v for v in binding.get("alwaysRunTests") or [] if isinstance(v, str) and v.strip()] \
         if isinstance(binding.get("alwaysRunTests"), list) else []
     if not tests:
-        return None, []
+        return None, [], None
     try:
         import run_mode
         rec, bfile = records_of(cwd), binding_path(cwd)
         if not rec or not bfile:
-            return None, []
+            return None, [], None
         m, why = run_mode.in_force(locator.Project(Path(cwd), Path(bfile).parent, rec))
     except Exception as e:  # noqa: BLE001 - fail open, as the docstring says
         log(f"WARN running mode not read for {cwd}: {e!r}")
-        return None, []
+        return None, [], None
     if not m or m["levels"].get("engineer_tests") != "touched":
-        return None, []
-    texts = [x for _, x in brief_texts(prompt, BRIEF_FILE.search(prompt) if isinstance(prompt, str) else None)]
-    return run_mode.named(m), [f for f in tests if not any(f in x for x in texts if isinstance(x, str))]
+        return None, [], None
+    named = BRIEF_FILE.search(prompt) if isinstance(prompt, str) else None
+    lines = [ln.group(1) for _, x in brief_texts(prompt, named) if isinstance(x, str) for ln in ALWAYS_RUN.finditer(x)]
+    unread = None  # BK66 review F2: a Brief: path that cannot be read is named in the refusal, not hidden
+    if named:
+        path = Path(os.path.expanduser(named.group(1)))
+        if not (path.is_file() and os.access(path, os.R_OK)):
+            unread = shown(path)
+    # BK66 review F1: a file counts only on an always-run line, as a whole path (not a.py.bak, not x/a.py)
+    return run_mode.named(m), [f for f in tests if not any(
+        re.search(r"(?<![\w/.-])" + re.escape(f) + r"(?![\w/-]|\.\w)", ln) for ln in lines)], unread
 
 
 def brief_note(d):
