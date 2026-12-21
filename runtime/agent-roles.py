@@ -64,7 +64,10 @@ Three entry points, all wired by the plugin's hooks:
         Running mode (BK39, mode_off): when the project's running mode in force (runtime/run_mode.py, the owner's
         answered decision) turns predictions off, the marked dispatch gets no prediction rule and no marker (a note
         says why), and the stop runs no prediction check: the engineer is given one rule. A mode that cannot be
-        read, or is not in force, changes nothing.
+        read, or is not in force, changes nothing. BK66 (72): when the mode in force has engineer_tests touched
+        (predictions on or off) and the binding lists alwaysRunTests, a marked dispatch from a repo with a binding
+        whose prompt and brief file (read as the brief check reads them) do not name every listed file is refused,
+        naming the missing ones (gate dispatch:always-run-tests).
   --check-new                 (SessionStart) print agents installed since the last check, once. It judges
                               the folder locator.hook_folder names ($CLAUDE_PROJECT_DIR, else the hook input's
                               cwd, else the process cwd).
@@ -1001,6 +1004,19 @@ def pre_tool_use(d):
                   "(a line only in a brief file is not read), and dispatch again.")
         log(f"DENY {reason}")
         refusal_event("dispatch:stop-line", reason, before, cwd)
+        return {"hookSpecificOutput": {"hookEventName": "PreToolUse",
+                                       "permissionDecision": "deny",
+                                       "permissionDecisionReason": reason}}
+    # BK66 (72): a change engineer's dispatch from a bound repository, under a running mode whose engineer_tests is
+    # touched, whose prompt and brief file miss a file the binding's alwaysRunTests lists, is refused, naming them
+    shown_mode, missing = always_run_missing(binding, cwd, before) if mark and binding else (None, [])
+    if missing:
+        reason = (f"bakehouse agent-roles: the running mode {shown_mode} has engineer_tests touched, and this change "
+                  f"engineer's dispatch does not name {', '.join(missing)}, which the binding's alwaysRunTests lists: "
+                  "the engineer runs each listed file beside the tests it touches. Name every listed file in the "
+                  "prompt or its brief file (change.md's engineer brief, its always-run line), and dispatch again.")
+        log(f"DENY {reason}")
+        refusal_event("dispatch:always-run-tests", reason, before, cwd)
         return {"hookSpecificOutput": {"hookEventName": "PreToolUse",
                                        "permissionDecision": "deny",
                                        "permissionDecisionReason": reason}}
@@ -1962,13 +1978,9 @@ def stop_room_note(d):
 BRIEF_BYTES = 1_000_000  # the most of a named brief file the brief check reads (fix round 1, F8)
 
 
-def brief_note(d):
-    """BK32: one warning line naming what a team brief still holds (the module's header, "the brief check"); else
-    None. It never refuses or changes the dispatch."""
-    got = dispatch_parts(d).brief_marked
-    if got is None:
-        return None
-    prompt, named = got
+def brief_texts(prompt, named):
+    """[(where, text)]: the prompt, and the brief file its `Brief:` match (named) names, as the brief check reads them
+    (brief_note; BK66's always-run check reads them the same way)."""
     texts = [("the prompt", prompt)]
     if named:
         path = Path(os.path.expanduser(named.group(1)))
@@ -1980,6 +1992,41 @@ def brief_note(d):
         except OSError as e:
             texts.append((shown(path), ""))
             log(f"WARN brief check: cannot read {path}: {e}")
+    return texts
+
+
+def always_run_missing(binding, cwd, prompt):
+    """BK66 (72): (the running mode as a note names it, the files the binding's alwaysRunTests lists that neither the
+    prompt nor its brief file names), when the mode in force in cwd's project has engineer_tests touched (predictions
+    on or off); else (None, []). Read as mode_off reads the mode: a mode that cannot be read, or is not in force,
+    refuses nothing (fail open)."""
+    tests = [v for v in binding.get("alwaysRunTests") or [] if isinstance(v, str) and v.strip()] \
+        if isinstance(binding.get("alwaysRunTests"), list) else []
+    if not tests:
+        return None, []
+    try:
+        import run_mode
+        rec, bfile = records_of(cwd), binding_path(cwd)
+        if not rec or not bfile:
+            return None, []
+        m, why = run_mode.in_force(locator.Project(Path(cwd), Path(bfile).parent, rec))
+    except Exception as e:  # noqa: BLE001 - fail open, as the docstring says
+        log(f"WARN running mode not read for {cwd}: {e!r}")
+        return None, []
+    if not m or m["levels"].get("engineer_tests") != "touched":
+        return None, []
+    texts = [x for _, x in brief_texts(prompt, BRIEF_FILE.search(prompt) if isinstance(prompt, str) else None)]
+    return run_mode.named(m), [f for f in tests if not any(f in x for x in texts if isinstance(x, str))]
+
+
+def brief_note(d):
+    """BK32: one warning line naming what a team brief still holds (the module's header, "the brief check"); else
+    None. It never refuses or changes the dispatch."""
+    got = dispatch_parts(d).brief_marked
+    if got is None:
+        return None
+    prompt, named = got
+    texts = brief_texts(prompt, named)
     import bakehouse_record  # lazy: only a brief's dispatch reads it (PINNED, the BK7 form)
     said = []
     for where, text in texts:

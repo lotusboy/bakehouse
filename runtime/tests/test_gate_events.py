@@ -1268,6 +1268,7 @@ def refusal_forms(runtime=RUNTIME):
 # Generated once from the code and checked against the census (result.md 1.2); edit it by hand, on purpose.
 SITE_GATES = [
     ("agent-roles.py", "on_pre_tool_use", "", "dispatch:binding-unreadable"),
+    ("agent-roles.py", "pre_tool_use", "", "dispatch:always-run-tests"),  # BK66 (owner's ruling, d20261221-479f7e)
     ("agent-roles.py", "pre_tool_use", "", "dispatch:door"),  # 0.17.0: was absent, now the dispatch:door gate (owner's yes 13:42)
     ("agent-roles.py", "pre_tool_use", "", "dispatch:findings-name"),  # 0.18.8 (owner's yes 1 Dec 12:06)
     ("agent-roles.py", "pre_tool_use", "", "dispatch:record-folder"),
@@ -1681,7 +1682,8 @@ class TestGateIds(unittest.TestCase):
         # BK23: was 85, now 87 with spend:stamp-not-a-time and predict-gate:seal-off-branch (owner's yes 8 Dec, d20261208-9536b9)
         # BK40: was 87, now 88 with predict-gate:seal-mode-off (owner's yes 15 Dec, d20261215-2598bf)
         # BK52: was 88, now 89 with dispatch:stop-line (owner's yes 17 Dec, d20261217-4da184)
-        self.assertEqual(len(code), 89)  # 0.17.0: was 75, now 76 with dispatch:door (owner's yes 13:42). 51, plus V12b's new id, V12c's predict-gate:anchor and stop:seal, less decision:questions-ref (R0), plus dispatch:role-table (R0.1 S6), plus R1's 12 (unattended mode, assumed answers, spend:headroom), plus R1 fix1's 4 (unattended-on, unattended-config, assumed-agreed, assumed-blind), plus 0.7.2's assumed-category and categories-config
+        # BK66: was 89, now 90 with dispatch:always-run-tests (owner's ruling 21 Dec, d20261221-479f7e)
+        self.assertEqual(len(code), 90)  # 0.17.0: was 75, now 76 with dispatch:door (owner's yes 13:42). 51, plus V12b's new id, V12c's predict-gate:anchor and stop:seal, less decision:questions-ref (R0), plus dispatch:role-table (R0.1 S6), plus R1's 12 (unattended mode, assumed answers, spend:headroom), plus R1 fix1's 4 (unattended-on, unattended-config, assumed-agreed, assumed-blind), plus 0.7.2's assumed-category and categories-config
 
     def test_no_refusal_in_decision_or_spend_is_without_a_gate(self):
         """Every fail() outside resolve_project passes a gate id, so a refusal added without one fails here."""

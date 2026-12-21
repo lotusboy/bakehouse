@@ -34,9 +34,12 @@ Constraints (each is why a line is where it is):
      plus: asked with --approves, that option naming the mode and no other mode, and not reversed.
   5. A project's profile may make fast lower, never normal or full below the stock profile (BK39 review F3): the
      owner who chose "normal" chose the stock's normal.
-  2. Only predictions "off" changes a bakehouse step; every other dial is printed (show, session start) for the PM and
-     the engineer, and enforced by the people it names. shortcut: no step reads engineer_tests, whole_suite, reviewer,
-     mutants, architect, checkers or trial_cuts; give each a reader when one needs a machine check.
+  2. Two dials change a bakehouse step: predictions "off", and engineer_tests "touched" (BK66: agent-roles refuses a
+     change engineer's dispatch whose brief misses a file the binding's alwaysRunTests lists,
+     dispatch:always-run-tests).
+     Every other dial is printed (show, session start) for the PM and the engineer, and enforced by the people it
+     names. shortcut: no step reads whole_suite, reviewer, mutants, architect, checkers or trial_cuts; give each a
+     reader when one needs a machine check.
   3. The machine tool's stop_line_headroom dial is dropped: stop lines are sized natively (runtime/stop-line.py), and
      a stop line is floor, so a profile naming it is refused. Its care_uplift dial is dropped too: the door already
      holds a careLimits path at normal or above (the route), and no bakehouse step here knows a work order's paths.

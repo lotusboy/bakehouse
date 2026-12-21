@@ -1,15 +1,22 @@
 """BK66: three reports from the first project. (73, the owner's ruling A2) the reviewer's stop check holds a run only
 to the files it wrote; an earlier round's files are read as context only. Built on the 2026-12-18-BK56 case: round 1's
 M3 and M8 read "test-added: a27d42f (...)", a form the check refuses, and a fix-round reviewer that wrote only good
-fix-round files was sent back for them. Standard library only; scratch folders in a temporary folder.
+fix-round files was sent back for them. (72, the owner's ruling S1, enforced at dispatch) the binding's alwaysRunTests:
+preflight checks it, the engineer brief names it, and the role hook refuses a change engineer's dispatch whose brief
+misses a listed file, whenever the running mode in force has engineer_tests touched. Standard library only; scratch
+folders in a temporary folder.
 """
 
+import json
+import re
 import sys
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_bk66_pins import D, ROW, STEP, first_round  # noqa: E402
+import test_team_preflight as tp  # noqa: E402
+from test_agent_roles_run_mode import DID  # noqa: E402
+from test_bk66_pins import D, ROOT, ROW, STEP, PinDispatchWithNoList, first_round  # noqa: E402
 
 ROUND1 = {f"{STEP}/contract.md": "c", f"{D}/findings.md": "F1 F2",
           f"{D}/mutations.json": [ROW, dict(ROW, id="M3", verdict="survived",
@@ -34,6 +41,146 @@ class EarlierRoundIsContext(unittest.TestCase):
         out = first_round({**FIX1, f"{D}/mutations.json": ROUND1[f"{D}/mutations.json"]}, old=old)
         self.assertEqual(len(out), 1)
         self.assertIn(f"{D}: mutations.json: M3's disposition is neither", out[0])
+
+
+LIST = ["tests/test_guard.py", "tests/test_a.py"]
+
+
+class AlwaysRunTestsAtDispatch(PinDispatchWithNoList):
+    """72: under engineer_tests touched, a change engineer's dispatch whose prompt and brief file do not name every
+    file the binding's alwaysRunTests lists is refused (dispatch:always-run-tests), naming the missing ones."""
+
+    def deny_reason(self, st="role:change:engineer", prompt=None):
+        out = self.dispatch_brief(st, prompt)
+        hso = out.get("hookSpecificOutput") or {}
+        return hso.get("permissionDecisionReason") if hso.get("permissionDecision") == "deny" else None
+
+    def naming(self, *files):
+        return self.BRIEF + "".join(f"\nAlways run, beside the tests you touch: {f}" for f in files)
+
+    def gates(self):
+        return [e.get("gate") for e in self.dispatch_events()]
+
+    def test_fast_refuses_a_brief_that_misses_a_listed_file(self):
+        self.bind(alwaysRunTests=LIST)
+        self.mode("fast")
+        for st in ("role:change:engineer", "engineer"):
+            with self.subTest(dispatch=st):
+                self.assertEqual(self.deny_reason(st, self.naming("tests/test_a.py")), (
+                    f"bakehouse agent-roles: the running mode fast (decision {DID}) has engineer_tests touched, and "
+                    "this change engineer's dispatch does not name tests/test_guard.py, which the binding's "
+                    "alwaysRunTests lists: the engineer runs each listed file beside the tests it touches. Name every "
+                    "listed file in the prompt or its brief file (change.md's engineer brief, its always-run line), "
+                    "and dispatch again."))
+        self.assertIn("does not name tests/test_guard.py, tests/test_a.py, which", self.deny_reason())
+        self.assertEqual(self.gates(), ["dispatch:always-run-tests"] * 3)
+
+    def test_no_refusal_when_the_prompt_or_its_brief_file_names_every_file(self):
+        self.bind(alwaysRunTests=LIST)
+        self.mode("fast")
+        self.assertIsNotNone(self.deny_reason())
+        self.assertIsNone(self.deny_reason(prompt=self.naming(*LIST)))
+        brief = self.repo.parent / "brief.md"
+        brief.write_text("Always run: tests/test_guard.py and tests/test_a.py.\n")
+        self.assertIsNone(self.deny_reason(prompt=f"{self.BRIEF}\nBrief: {brief}"))
+        self.assertIsNotNone(self.deny_reason(prompt=f"{self.BRIEF}\nBrief: {brief}x"))
+
+    def test_no_refusal_with_no_list(self):
+        self.mode("fast")
+        self.bind(alwaysRunTests=LIST)
+        self.assertIsNotNone(self.deny_reason())
+        for over in ({}, {"alwaysRunTests": []}):
+            with self.subTest(binding=over):
+                self.bind(**over)
+                self.assertIsNone(self.deny_reason())
+        self.assertEqual(self.gates(), ["dispatch:always-run-tests"])
+
+    def test_no_refusal_under_a_mode_whose_engineer_tests_is_not_touched(self):
+        self.bind(alwaysRunTests=LIST)
+        self.mode("fast")
+        self.assertIsNotNone(self.deny_reason())
+        for level in ("modules", "whole"):
+            with self.subTest(engineer_tests=level):
+                (self.bpath.parent / "run-modes.json").write_text(
+                    json.dumps({"modes": {"fast": {"levels": {"engineer_tests": level}}}}))
+                self.assertIsNone(self.deny_reason())
+        self.assertEqual(self.gates(), ["dispatch:always-run-tests"])
+
+    def test_the_refusal_under_a_profile_with_predictions_on_and_engineer_tests_touched(self):
+        self.bind(alwaysRunTests=LIST)
+        (self.bpath.parent / "run-modes.json").write_text(
+            json.dumps({"modes": {"fast": {"levels": {"predictions": "sealed"}}}}))
+        self.mode("fast")
+        self.assertIn(f"the running mode fast (decision {DID}) has engineer_tests touched", self.deny_reason())
+        self.assertIsNone(self.deny_reason(prompt=self.naming(*LIST)))
+
+
+class AlwaysRunTestsAtPreflight(tp.Fixture):
+    """72: preflight checks alwaysRunTests is a list of repository-relative paths (check 2), each a file in the
+    checkout (check 3), as it checks mutation.tests."""
+
+    def fails(self, value):
+        self.owned(alwaysRunTests=value)
+        code, out = self.pre("startup")
+        return code, [x for x in out.splitlines() if x.startswith("FAIL ")]
+
+    def test_a_list_of_files_that_exist_passes(self):
+        (self.repo / "tests").mkdir()
+        (self.repo / "tests" / "test_guard.py").write_text("t")
+        self.assertEqual(self.fails(["tests/test_guard.py"]), (0, []))
+        self.assertEqual(self.fails([]), (0, []))
+        self.assertEqual(self.fails("tests/test_guard.py")[0], 1)
+
+    def test_a_value_that_is_not_a_list_of_repository_relative_paths_fails_check_2(self):
+        want = ("FAIL check 2: field 'alwaysRunTests' = {} is not a list of repository-relative test file paths "
+                "(the tests a change engineer always runs under engineer_tests touched)")
+        for value in ("tests/test_guard.py", {"a": "b"}, [1], [""], ["/abs/test_a.py"], ["~/test_a.py"],
+                      ["../test_a.py"], ["tests/../../test_a.py"]):
+            with self.subTest(value=value):
+                code, fails = self.fails(value)
+                self.assertEqual(code, 1)
+                self.assertIn(want.format(json.dumps(value)), fails)
+
+    def test_a_listed_file_that_does_not_exist_fails_check_3(self):
+        (self.repo / "tests").mkdir()
+        (self.repo / "tests" / "test_guard.py").write_text("t")
+        code, fails = self.fails(["tests/test_guard.py", "tests/no_such_test.py", "tests"])
+        self.assertEqual(code, 1)
+        at = self.repo.resolve()
+        self.assertEqual(fails, [
+            f"FAIL check 3: path field 'alwaysRunTests' = 'tests/no_such_test.py' is not a file in {at}",
+            f"FAIL check 3: path field 'alwaysRunTests' = 'tests' is not a file in {at}"])
+
+
+class AlwaysRunTestsInTheBrief(unittest.TestCase):
+    """72: the engineer brief template names the list on its own line, whenever engineer_tests is touched (predictions
+    on or off), and never under modules or whole."""
+
+    def brief(self):
+        text = (ROOT / "commands" / "change.md").read_text(encoding="utf-8")
+        return " ".join(text[text.index("### Engineer brief"):text.index("### Reviewer brief")].split())
+
+    def test_the_list_line_shows_under_touched_and_not_under_whole(self):
+        b = self.brief()
+        m = re.search(r"\[running mode: when `bakehouse mode show` says engineer_tests (\w+)[^\]]*\[binding\."
+                      r"alwaysRunTests[^\]]*\][^\]]*\]", b)
+        self.assertIsNotNone(m, "no always-run line in the engineer brief")
+        self.assertEqual(m.group(1), "touched")
+        self.assertIn("with predictions on or off", m.group(0))
+        self.assertIn("Otherwise drop this line", m.group(0))
+        self.assertNotRegex(m.group(0), r"\b(modules|whole)\b")
+        # its own line, outside the predictions-off line, so a profile with predictions on still shows it
+        off = b.index("[running mode: when `bakehouse mode show` says predictions off")
+        self.assertLess(m.end(), b.index("Gate (predicted moves):"))
+        self.assertNotIn("alwaysRunTests", b[off:b.index("Otherwise drop this line and keep the block", off)])
+
+
+def load_tests(loader, tests, pattern):
+    """Only this file's own tests: the fixtures' inherited ones run in their own files."""
+    out = unittest.TestSuite()
+    for cls in (EarlierRoundIsContext, AlwaysRunTestsAtDispatch, AlwaysRunTestsAtPreflight, AlwaysRunTestsInTheBrief):
+        out.addTests(cls(n) for n in sorted(vars(cls)) if n.startswith("test_"))
+    return out
 
 
 if __name__ == "__main__":
