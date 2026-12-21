@@ -7,6 +7,31 @@ CI's Tag Release job tags the merge commit `vX.Y.Z` (message `vX.Y.Z — <title>
 "bakehouse X.Y.Z", whose notes are the line "bakehouse X.Y.Z: <title>" and then the section. With no section for the
 version, the job refuses and tags nothing. Releases before 0.18.52 have their notes on their tags and GitHub Releases.
 
+## [0.18.69] — the dispatch hook's checks (one test of a team dispatch, a personal review role, a slow locator)
+
+One work order (BK64) on one pull request (#55), built in the owner's fast running mode: the door gave look-around,
+so an architect look came first; it measured the slow-locator path and narrowed one fix to bound repositories. Two
+engineer agents built it behind 126 pinned dispatch verdicts recorded before any edit, with no andon; a two-pass
+review by an agent (P1 1, P2 2, P3 1); two fix rounds by the PM; the whole suite at merge; and a blind review by the
+owner with one LOW, fixed before the merge. It closed, and passed close --merged, under the running mode with no
+override.
+
+1. The dispatch hook decides which lines a team dispatch must carry from one test, in place of three: the record
+   folder refusal, the Stop line refusal, the Stop line note, the brief note and the setup-problem pass all read it.
+   Every verdict, refusal and note is unchanged except item 2's case; 176 kinds of dispatch are pinned by tests.
+2. A run-record role from the owner's personal role table, dispatched with no `Record folder:` line, is refused in
+   any bound repository, including one whose binding demands no record, as its stop already demands its record. A
+   repository with no binding is unchanged.
+3. The hook asks git for top folders less often: the locator asks the records worktree's once, not twice, and the
+   hook keeps its repository and installed-agents answers for one run. A reviewer with a `Record folder:` line makes
+   7 `--show-toplevel` calls before its verdict, not 12 (13, not 18, with the records on their own branch). With a
+   slow `--show-toplevel`, a reviewer in a project whose records are in the code tree gets its verdict inside the
+   hook's 30 s run.
+
+Named limits: with the records on their own branch, or with every git call slow, a reviewer dispatch on a slow
+machine is still refused, because the locator's own lookup passes its 10 s limit. A dispatch from a repository with
+no binding still gets no dispatch-line notes. Both are logged for later.
+
 ## [0.18.68] — four small fixes (the reviewer's Claim with predictions off, the door's route line last, the owner's review file from git, an extended last line)
 
 One work order (BK63) on one pull request (#53), built in the owner's fast running mode: the door gave look-around,
