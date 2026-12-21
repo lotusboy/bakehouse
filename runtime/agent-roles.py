@@ -1587,7 +1587,9 @@ def record_problems(rname, root, folder, started, binding, code=None):
             files = {q.name: q for q in f.iterdir() if q.is_file()}
             # with a gate file unread, a row's gate may be in it: name the file (below), not the row
             at = branch_reader(rc, binding, code, f.relative_to(root).as_posix()) if code != root else None  # BK19
-            for _, _, what in rc.check_folder(files, job, at or read, gates, roots=roots, open_ok=True, also=also):
+            # BK66 (A2): only the files this run wrote are checked; an earlier round's are read as context only
+            for _, _, what in rc.check_folder(files, job, at or read, gates, roots=roots, open_ok=True, also=also,
+                                              mine=wrote.get(f, set())):
                 if unread and NOT_A_GATE in what:
                     unchecked += 1
                 else:
