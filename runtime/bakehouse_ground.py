@@ -155,7 +155,8 @@ def git_run_folders(root, name, tree) -> dict:
     on the refs git_log reads that the working tree's real (not linked) run folder of that name, under `tree`, does
     not have as a file; each from the newest ref tip (committer date) that holds it. A linked folder or file in git
     is not followed. BK63 (65): the owner's decision.OWNER_FILE too, for decision.chain_findings, read the same way,
-    and listed only in a folder that holds a findings file listed here, so the run folders, their folders' names
+    and listed only in a folder that holds a findings file listed here, or at the top of a run folder that holds one
+    at any depth (fix round 2), so the run folders, their folders' names
     (the round count's) and the findings files every other reader keeps are as without it."""
     prefix, found, listed, owners = os.path.normpath(name) + "/", {}, set(), {}
     for _, oid, ref in ref_tips(root):
@@ -184,7 +185,8 @@ def git_run_folders(root, name, tree) -> dict:
             into.setdefault(folder, {})[at, n] = blob
     for folder, files in owners.items():
         held = {at for at, _ in found.get(folder, {})}
-        found.get(folder, {}).update({k: oid for k, oid in files.items() if k[0] in held})
+        # BK63 fix round 2 (the owner's F1): the top-level owner file too, where the findings sit in a subfolder
+        found.get(folder, {}).update({k: oid for k, oid in files.items() if k[0] in held or held and k[0] == ""})
     return found
 
 

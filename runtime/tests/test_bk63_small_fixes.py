@@ -86,6 +86,33 @@ class OwnerFileFromGit(unittest.TestCase):
         self.assertEqual(without[0], (1, 1))
         self.assertEqual(decision.rounds(runs[0], []), {})
 
+    def nested(self, owner):
+        """The owner's probe (the blind review of PR #53, F1): A3's run folder on lane only, with its findings in
+        review/ and, when asked, owner-blind-review.md at its top."""
+        self.git(self.repo, "switch", "-q", "-c", "lane", "main")
+        run = self.review("A3", tgg.finding("F1", "P1", "src/a.py:4"))
+        (run / "review").mkdir()
+        (run / "findings.md").rename(run / "review" / "findings.md")
+        if owner:
+            (run / "owner-blind-review.md").write_text(self.OWNER)
+        self.git(self.repo, "add", "-A")
+        self.git(self.repo, "commit", "-q", "-m", "A3 review")
+        self.git(self.repo, "switch", "-q", "main")
+        return run
+
+    def test_65_a_top_owner_file_is_read_when_the_findings_are_in_a_subfolder(self):  # fix round 2 (owner's F1)
+        self.nested(owner=False)
+        without = self.others(*self.read())
+        self.git(self.repo, "branch", "-q", "-D", "lane")
+        self.nested(owner=True)
+        project, runs = self.read()
+        (run,) = runs[0]
+        self.assertFalse(run[4], "only in git")
+        found = {(f["id"], f.get("origin")) for _, f in decision.chain_findings(project, runs[0], "A3")}
+        self.assertEqual({i for i, _ in found}, {"F1", "F7"}, "from git, as on disk")
+        self.assertIn(("F7", "this, round 1"), found)
+        self.assertEqual(self.others(project, runs), without)
+
     def test_65_the_receipt_keeps_findings_files_only(self):
         run = self.review("A3", tgg.finding("F1", "P1", "src/a.py:4"))
         rx = ground.records_check.id_search(tgg.TREE["tracker"]["id"])
