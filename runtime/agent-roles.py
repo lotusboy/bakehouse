@@ -111,6 +111,7 @@ import time
 STARTUP_S = 0.2  # allowed for the interpreter's start-up: the run's clock starts at hook start
 START = time.monotonic() - STARTUP_S
 import fnmatch
+import functools
 import json
 import os
 import re
@@ -885,7 +886,8 @@ def pre_tool_use(d):
     # The record folder of an agent the stop checks is decided here, once, from the cwd the PM dispatched
     # from, and logged for its stop; a line that cannot be decided is refused before any work runs.
     decided = None
-    run_record = (team_roles.role_of(st, tabs, users)[1] or {}).get("run_record")
+    parts = dispatch_parts(d, st)
+    run_record = parts.run_record
     if mark or run_record:
         bcwd = binding if binding is not None else bound(cwd)
         records = bool(bcwd) and runs_mode(bcwd)[0] == "records"
@@ -977,7 +979,7 @@ def pre_tool_use(d):
                                        "permissionDecisionReason": reason}}
     # BK52: a dispatch the brief check reads (d's own subagent_type, before the role: rewrite above) whose prompt has
     # no stop line the stop-line hook reads would run with no limit, unseen: refused, an unreadable line too
-    sl = stop_line_module() if brief_dispatch(d) else None
+    sl = stop_line_module() if parts.brief_marked else None
     if sl and sl.stop_line(before) is None:
         said = "has a Stop line the stop-line hook cannot read as tokens" if sl.STOP_LABEL.search(before) else (
             "has no Stop line")
@@ -1069,14 +1071,97 @@ def pre_tool_use(d):
     return out
 
 
-def team_dispatch(d):
-    """True when the dispatch is the team's: a role: dispatch, an agent a role table lists (dispatched, or
-    dispatching), or a brief with a `Work order <id>:` line or a line labelled as a record folder."""
-    ti = d.get("tool_input") or {}
-    st, prompt, tabs = ti.get("subagent_type") or "general-purpose", ti.get("prompt") or "", tables()
-    users = users_at(d.get("cwd") or os.getcwd())
-    return (st.startswith("role:") or any(team_roles.role_of(a, tabs, users)[0] for a in (st, d.get("agent_type")))
-            or bool(WORK_ORDER.search(prompt) or RECORD_LABEL.search(prompt)))
+class Dispatch:
+    """BK64 (60): the one test of a team dispatch, its parts named; each place reads the parts it needs, and a part is
+    worked out only when a place reads it. d is the hook's input as sent; agent, the agent type pre_tool_use rewrote a
+    role: dispatch to (else d's own). The places and their parts:
+      - the setup-problem pass (on_pre_tool_use): team
+      - the record-folder refusal (pre_tool_use): run_record, personal
+      - the Stop line refusal (pre_tool_use, BK52) and the brief note (brief_note, BK32): brief_marked
+      - the Stop line note (stop_room_note, BK53): bound_team
+    Constraints, kept from the three tests this replaces (team_dispatch, bound_team_dispatch, brief_dispatch):
+      1. team reads no binding: the setup-problem pass runs exactly when the binding cannot be read.
+      2. listed, bound_team and brief_marked read d's own subagent_type (before the role: rewrite); run_record and
+         personal read the rewritten agent type, as subagent_stop reads the stop's agent_type.
+      3. bound (the binding) is read only after the listed test passes, and only for an Agent dispatch whose prompt is
+         text: it raises Unreadable, and a dispatch that is not the team's never reads it.
+      4. A bare name is the user's own agent when the user has one of that name (R0.1 S6 #2): listed and team ask
+         users_at, which runs git only when a bare name matches a plugin agent's.
+      5. personal reads the personal table only (tables()[:1]), as subagent_stop does."""
+
+    def __init__(self, d, agent=None):
+        ti = d.get("tool_input") or {}
+        self.d = d
+        self.original = ti.get("subagent_type") or "general-purpose"
+        self.agent = agent or self.original
+        self.prompt = ti.get("prompt")
+        self.cwd = d.get("cwd") or os.getcwd()
+        self.by_role = self.original.startswith("role:")
+
+    @functools.cached_property
+    def tabs(self):
+        return tables()
+
+    @functools.cached_property
+    def users(self):
+        return users_at(self.cwd)
+
+    @functools.cached_property
+    def listed(self):
+        """A role: dispatch, or an agent a role table lists (never the user's own agent of that name)."""
+        return self.by_role or bool(team_roles.role_of(self.original, self.tabs, self.users)[0])
+
+    @functools.cached_property
+    def team(self):
+        """True when the dispatch is the team's: a role: dispatch, an agent a role table lists (dispatched, or
+        dispatching), or a brief with a `Work order <id>:` line or a line labelled as a record folder."""
+        prompt = self.prompt or ""
+        return (self.listed or bool(team_roles.role_of(self.d.get("agent_type"), self.tabs, self.users)[0])
+                or bool(WORK_ORDER.search(prompt) or RECORD_LABEL.search(prompt)))
+
+    @property
+    def bound(self):
+        """The binding of the dispatch's cwd (bound: raises Unreadable when it cannot be read)."""
+        return bound(self.cwd)
+
+    @property
+    def bound_team(self):
+        """The prompt when d is a PreToolUse Agent dispatch of bakehouse's team (listed) from a repo with a binding,
+        else None: brief_marked's test without its brief-marker part (BK53, stop_room_note)."""
+        if self.d.get("hook_event_name") != "PreToolUse" or self.d.get("tool_name") != "Agent":
+            return None
+        if not isinstance(self.prompt, str):
+            return None
+        if not self.listed or not self.bound:
+            return None
+        return self.prompt
+
+    @property
+    def brief_marked(self):
+        """(the prompt, its `Brief:` match or None) when the brief check reads this dispatch, else None: BK32's test,
+        shared with BK52's stop-line deny in pre_tool_use: a team dispatch (bound_team) whose prompt names a brief
+        file, a `Work order <id>:` line or a Record folder line."""
+        if not isinstance(self.prompt, str):
+            return None
+        named = BRIEF_FILE.search(self.prompt)
+        if not (named or WORK_ORDER.search(self.prompt) or RECORD_LABEL.search(self.prompt)):
+            return None
+        return (self.prompt, named) if self.bound_team is not None else None
+
+    @functools.cached_property
+    def run_record(self):
+        """The run_record of the rewritten agent's entry in the role tables (personal, then shipped), or None."""
+        return (team_roles.role_of(self.agent, self.tabs, self.users)[1] or {}).get("run_record")
+
+    @functools.cached_property
+    def personal(self):
+        """Whether the personal table lists the rewritten agent (the stop's `personal`, subagent_stop)."""
+        return bool(team_roles.role_of(self.agent, self.tabs[:1], self.users)[1])
+
+
+def dispatch_parts(d, agent=None):
+    """BK64 (60): the one test of a team dispatch (Dispatch), which every place that asks reads."""
+    return Dispatch(d, agent)
 
 
 def on_pre_tool_use(d):
@@ -1086,7 +1171,7 @@ def on_pre_tool_use(d):
     try:
         return pre_tool_use(d)
     except Unreadable as e:
-        if isinstance(e.args[0], team_roles.SetupProblem) and not team_dispatch(d):
+        if isinstance(e.args[0], team_roles.SetupProblem) and not dispatch_parts(d).team:
             log(f"PASS a dispatch that is not the team's, unchanged: {e}")
             return None
         reason = (f"bakehouse agent-roles: this dispatch cannot be decided, because the hook cannot read its own "
@@ -1797,7 +1882,7 @@ def stop_room_note(d):
     spend ledger's rows; BK52: else the median over every row with one), or the prompt has a `Predicted tokens:`
     line, the line is compared with that start-up (else START_LOAD) plus the predicted tokens (else STOP_ROOM), and
     the note names both figures. With neither, the note is the one above, which names START_LOAD's date (BK52).
-    BK53: a team dispatch (bound_team_dispatch) whose prompt has no Stop line, and that the dispatch:stop-line deny lets
+    BK53: a team dispatch (Dispatch.bound_team) whose prompt has no Stop line, and that the dispatch:stop-line deny lets
     through, gets a note that it runs with no limit, naming the form `Stop line: 90,000`."""
     if d.get("hook_event_name") != "PreToolUse" or d.get("tool_name") != "Agent":
         return None
@@ -1813,7 +1898,7 @@ def stop_room_note(d):
     if line is None:
         # BK53: a team dispatch whose prompt has no Stop line and names no brief (so the dispatch:stop-line deny lets
         # it through) runs with no limit: said, not silent
-        if bound_team_dispatch(d) is None:
+        if dispatch_parts(d).bound_team is None:
             return None
         return ("bakehouse: this team dispatch's prompt has no Stop line, so the agent runs with no limit. To set one, "
                 "write it in the dispatch prompt on a line of its own, as `Stop line: 90,000` or `Stop line: 90k`. "
@@ -1848,40 +1933,10 @@ def stop_room_note(d):
 BRIEF_BYTES = 1_000_000  # the most of a named brief file the brief check reads (fix round 1, F8)
 
 
-def bound_team_dispatch(d):
-    """The prompt when d is a PreToolUse Agent dispatch of bakehouse's team from a repo with a binding, else None:
-    brief_dispatch's test without its brief-marker part (BK53, stop_room_note). d is the hook's input as sent."""
-    if d.get("hook_event_name") != "PreToolUse" or d.get("tool_name") != "Agent":
-        return None
-    prompt = (d.get("tool_input") or {}).get("prompt")
-    if not isinstance(prompt, str):
-        return None
-    st, cwd = (d.get("tool_input") or {}).get("subagent_type") or "general-purpose", d.get("cwd") or os.getcwd()
-    # bakehouse's own dispatch only: a role: dispatch, or an agent a role table lists (never the user's own agent of
-    # that name, R0.1 S6 #2), from a repo with a binding
-    if not (st.startswith("role:") or team_roles.role_of(st, tables(), users_at(cwd))[0]) or not bound(cwd):
-        return None
-    return prompt
-
-
-def brief_dispatch(d):
-    """(the prompt, its `Brief:` match or None) when the brief check reads this dispatch, else None: BK32's test,
-    shared with BK52's stop-line deny in pre_tool_use: a team dispatch (bound_team_dispatch) whose prompt names a brief
-    file, a `Work order <id>:` line or a Record folder line. d is the hook's input as sent: its subagent_type is the
-    dispatch's original one."""
-    prompt = (d.get("tool_input") or {}).get("prompt")
-    if not isinstance(prompt, str):
-        return None
-    named = BRIEF_FILE.search(prompt)
-    if not (named or WORK_ORDER.search(prompt) or RECORD_LABEL.search(prompt)):
-        return None
-    return (prompt, named) if bound_team_dispatch(d) is not None else None
-
-
 def brief_note(d):
     """BK32: one warning line naming what a team brief still holds (the module's header, "the brief check"); else
     None. It never refuses or changes the dispatch."""
-    got = brief_dispatch(d)
+    got = dispatch_parts(d).brief_marked
     if got is None:
         return None
     prompt, named = got
