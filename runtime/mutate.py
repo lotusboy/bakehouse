@@ -457,6 +457,8 @@ def plan(a) -> dict:
             raise Refused(f"mutation.links: {target} has no committed HEAD")
         data[at] = (t, head.stdout.strip())
     n = round_number(a.round, a.record)
+    if Path(a.record).expanduser().is_file():  # BK66 (74): a file here read as 'not a writable folder'
+        raise Refused(f"--record takes the record folder, not a file: {a.record} is a file")
     job = records_check.load_contracts()["jobs"]["reviewer"]
     by = "engineer-" if a.by == "engineer" else ""
     out = Path(a.record).expanduser().resolve() / (by + records_check.round_name(job, n, "mutations"))

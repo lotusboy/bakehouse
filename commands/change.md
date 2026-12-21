@@ -422,7 +422,7 @@ sealed at that commit too ("Seals", below).
 5. The engineer cannot start agents. Never ask it to start the reviewer: agents/engineer.md gives it
    no Agent tool.
 6. Record each run (owned repos only), with `{id}` as the task:
-   `bakehouse run ops-event.sh agent-run - "engineer: <id>" <model> - - <tokens> <seconds> <outcome>`.
+   `bakehouse run ops-event.sh agent-run {id} "engineer: <id>" <model> - - <tokens> <seconds> <outcome>`.
 
 ### 7. Review (PM, then `role:change:reviewer`)
 
