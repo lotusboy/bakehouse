@@ -7,6 +7,31 @@ CI's Tag Release job tags the merge commit `vX.Y.Z` (message `vX.Y.Z — <title>
 "bakehouse X.Y.Z", whose notes are the line "bakehouse X.Y.Z: <title>" and then the section. With no section for the
 version, the job refuses and tags nothing. Releases before 0.18.52 have their notes on their tags and GitHub Releases.
 
+## [0.18.70] — always-run tests in fast mode, a reviewer's stop check of its own round, four small fixes
+
+One work order (BK66) on one pull request (#57), from three reports by the first project that uses bakehouse, built
+in the owner's fast running mode: the PM raised the door's normal to look-around, so an architect look came first.
+Two engineer agents built it, then the PM; a two-pass review by an agent (P2 1, P3 2; 10 of 10 mutants killed); fix
+round 1 by the PM; a blind review by the owner with one LOW; fix round 2 by the PM; the whole suite at the first fix
+round; and the owner's review of fix round 2 with no findings. It closed, and passed close --merged, under the
+running mode with no override.
+
+1. Always-run tests in fast mode. A binding may list `alwaysRunTests`. When the running mode in force has
+   engineer_tests touched, the change engineer's brief carries an `Always run` line, and the dispatch hook refuses a
+   change engineer whose prompt or brief file has no line starting `Always run` that names every listed file as a
+   whole path, written as the binding writes it (new gate `dispatch:always-run-tests`; the gate census goes from 89
+   to 90). The refusal names the one form it reads, and names a brief file it could not read. Preflight checks the
+   list's shape (check 2) and that each listed file exists (check 3). A binding with no list, or another running
+   mode: nothing changes.
+2. A reviewer's stop check reads only the findings and mutations files its own run wrote; files from earlier rounds
+   are context. A first round's verdict and the register at close do not move.
+3. Four small fixes: `mutate.py` refuses a `--record` that names a file; the reviewer agent picks find strings that
+   occur once; change.md's agent-run line puts the work order id in the task slot; `spend.py` hints when `--kind` is
+   a role name.
+
+Named limit: the always-run check reads one form only. A list wrapped over several lines, bullets under the label,
+"./" or an absolute path, and "Always-run" are refused; the refusal says how to write the line.
+
 ## [0.18.69] — the dispatch hook's checks (one test of a team dispatch, a personal review role, a slow locator)
 
 One work order (BK64) on one pull request (#55), built in the owner's fast running mode: the door gave look-around,
