@@ -1390,3 +1390,4 @@ BASE: 9443724
 record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-22-BK68-step1-review
 fix round 1: the first review's F1 (P2: the findings path is stored relative to whichever root holds it), F2 (P2: ops-event.sh checks OPS_FIELDS keys, not values), F3 (P2: two guards untested) and F4 (P3: the andon path not normalised, an empty one taken); F5 and F6 (P3) to bakehouse backlog 85; the owner's yes 2026-12-22 20:46 (d20261222-585262)
 rounds stopped: the re-check of fix round 1 read F1 to F4 as fixed and found N1 (P2), N2 and N3 (P3), each at reach 0, to bakehouse backlog 86; the PM's re-runs of M1, M5 and M6 at a39b0e1 are killed and settle them (mutations-fix1.json); the owner's yes 2026-12-22 23:31 (d20261222-904898); close BK68 passed 2026-12-22 23:33
+pull request: https://github.com/lotusboy/bakehouse/pull/60 (gates: the whole suite as CI runs it on a39b0e1, 186 of 186 files, 2,935 tests; close BK68 passed 2026-12-22)
