@@ -1348,3 +1348,4 @@ not touched: "runtime/bakehouse_door.py": uses spend.read_events, whose result B
 route: look-around, raised by the PM from the door's normal (bakehouse door --task BK66, 2026-12-21 16:26: 230 files in the paths; serious review findings in 14 days (BK64); reset by BK64's look at 11:43): 73 touches a records contract and its cause may sit in round 1, and 72 adds a binding field (owner's yes 16:28, d20261221-3ea440); one architect look to lay out the options for the three rulings, then the rulings, then one engineer and one reviewer; wave BK66, ceiling 340,000.
 BASE: 06f3082
 record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-21-BK66-step1-review
+done: BK66 done, 2026-12-22; merged by pull request #57 (69741fa); closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
