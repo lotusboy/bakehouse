@@ -144,3 +144,63 @@ class TestFixRoundEvent(Project):
                 self.assertEqual(p.returncode, 1)
                 self.assertIn(said, p.stderr)
         self.assertEqual(self.events(), [])
+
+
+class TestAndonEvent(Project):
+    def andon(self, kind, path, *extra, did=None):
+        return self.ask("--task", "T1", "--andon", kind, "--andon-path", path, *extra, did=did)
+
+    def andons(self):
+        return [e for e in self.events() if e["kind"] == "andon"]
+
+    def tracker(self, line='ground: "runtime/" "docs/"'):
+        (self.work / "docs").mkdir(exist_ok=True)
+        (self.work / "docs" / "TRACKER.md").write_text(f"## T1: a work order\n\nid: T1\n{line}\n")
+
+    def test_an_andon_ask_writes_one_andon_event(self):
+        self.tracker()
+        p = self.andon("mustnotmove-moved", "lib/a.py", did="d20260102-eeeeee")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        (ev,) = self.andons()
+        self.assertEqual(list(ev), KEYS + ["round", "andonKind", "path", "ask", "outsideGround"])
+        self.assertEqual(
+            {k: ev[k] for k in ("kind", "task", "purpose", "round", "andonKind", "path", "ask", "outsideGround")},
+            {"kind": "andon", "task": "T1", "purpose": "andon mustnotmove-moved", "round": None,
+             "andonKind": "mustnotmove-moved", "path": "lib/a.py", "ask": "d20260102-eeeeee", "outsideGround": True})
+        self.assertNotIn("andon", self.asks()[0])  # the decision row keeps today's fields
+
+    def test_round_is_the_latest_fix_round_and_ground_is_read(self):
+        self.tracker()
+        fix = ("--task", "T1", *UPSTREAM, *CHANGE)
+        self.assertEqual(self.ask(*fix, "--fix-round", "1").returncode, 0)
+        self.assertEqual(self.andon("gate-cannot-pass", str(self.work / "runtime" / "x.py")).returncode, 0)
+        p = self.ask(*fix, "--fix-round", "2", "--rechecked", "the extract step's rows at the source",
+                     "--stepped-back", "the whole read path, end to end, against the owner's rule",
+                     "--andon", "unpredicted-move", "--andon-path", "docs/a.md")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual([(e["round"], e["path"], e["outsideGround"]) for e in self.andons()],
+                         [(1, "runtime/x.py", False), (2, "docs/a.md", False)])
+        self.assertEqual([e["round"] for e in self.events() if e["kind"] == "fix-round"], [1, 2])
+
+    def test_no_ground_line_gives_null(self):
+        self.assertEqual(self.andon("wrong-layer", "lib/a.py").returncode, 0)
+        self.assertIsNone(self.andons()[0]["outsideGround"])
+
+    def test_every_kind_of_the_six_is_taken_and_no_other(self):
+        for kind in ("unpredicted-move", "mustnotmove-moved", "gate-cannot-pass", "wrong-layer", "brief-contradicts",
+                     "need-not-shown"):
+            with self.subTest(kind=kind):
+                self.assertEqual(self.andon(kind, "lib/a.py").returncode, 0)
+        p = self.andon("stopped", "lib/a.py")
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("--andon must be one of unpredicted-move | mustnotmove-moved", p.stderr)
+        self.assertEqual(len(self.andons()), 6)
+
+    def test_andon_needs_its_task_and_path(self):
+        for extra in (("--andon", "wrong-layer"), ("--andon-path", "lib/a.py"),
+                      ("--andon", "wrong-layer", "--andon-path", "lib/a.py")):
+            with self.subTest(extra=extra):
+                p = self.ask(*extra, *(("--task", "T1") if len(extra) == 2 else ()))
+                self.assertEqual(p.returncode, 1)
+                self.assertIn("--andon <kind> needs --task", p.stderr)
+        self.assertEqual((self.asks(), self.andons()), ([], []))

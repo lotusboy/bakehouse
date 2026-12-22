@@ -93,8 +93,9 @@ if kind == "door":
         sys.exit(f"ops-event: a door event's outcome is fast, normal or look-around, not {outcome!r}")
     if not note.strip() or "\n" in note:
         sys.exit("ops-event: a door event's note is the door's reasons, in one line")
-# BK68: a fix-round event's own fields, in this order (written by decision.sh ask and backfill-rounds)
-FIELDS = {"fix-round": ["round", "ask", "opener", "findings"]}
+# BK68: a fix-round or andon event's own fields, in this order (written by decision.sh ask and backfill-rounds)
+FIELDS = {"fix-round": ["round", "ask", "opener", "findings"],
+          "andon": ["round", "andonKind", "path", "ask", "outsideGround"]}
 fields = os.environ.get("OPS_FIELDS")
 if fields and kind not in FIELDS:
     sys.exit(f"ops-event: OPS_FIELDS is written only on a {' or '.join(FIELDS)} event, not on {kind}")

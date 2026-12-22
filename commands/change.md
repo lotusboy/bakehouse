@@ -415,7 +415,10 @@ sealed at that commit too ("Seals", below).
 4. **An andon** from the engineer — an unpredicted move, a gate that cannot pass, a `mustNotMove`
    output that moved, a need the evidence does not show, an expected line, amendment or step that, built
    as worded, would break the need line or another expected line — goes to the owner as one decision. The job
-   waits. An andon that proposes a code change is that decision, asked with `decision.sh ask --task {id}
+   waits. That decision is asked with `--andon <kind> --andon-path <the file it is about, from the repository
+   root>` and `--task {id}`, which also writes the andon's own event to the ops ledger; the kind is one of
+   unpredicted-move, mustnotmove-moved, gate-cannot-pass, wrong-layer, brief-contradicts, need-not-shown.
+   An andon that proposes a code change is that decision, asked with `decision.sh ask --task {id}
    --change --layer in|out --owners N --area <name> --architect-option <the architect-check option>`,
    so the altitude trigger fires there too (the PM
    skill, "Name the trigger that fired").

@@ -43,6 +43,9 @@ import locator  # noqa: E402
 EVIDENCE_KINDS = ("measured", "blind-readers-agreed", "source-read", "inference")
 VERDICTS = ("held", "reversed", "refined")
 OPENERS = ("review", "owner-blind-review", "andon", "recheck-of-round")  # BK68: what opened a fix round
+# BK68: the andons change.md names (step 6, item 4, and the brief's owning-layer line)
+ANDONS = ("unpredicted-move", "mustnotmove-moved", "gate-cannot-pass", "wrong-layer", "brief-contradicts",
+          "need-not-shown")
 # A question rests on a source the asker opened, not on an agent's report about it (owner, 2026-10-14).
 REPORT_NAMES = re.compile(r"(^|[-_.])(report|findings|result|prediction|disposition|contract|pass\d|handback)"
                           r"([-_.]|$)", re.I)
@@ -416,6 +419,11 @@ def cmd_ask(a):
         fail("--findings goes with --fix-round: the findings file the round answers")
     if a.findings is not None and not Path(a.findings).expanduser().is_file():
         fail(f"--findings {a.findings}: no such file")
+    if a.andon is not None and a.andon not in ANDONS:
+        fail(f"--andon must be one of {' | '.join(ANDONS)}")
+    if (a.andon is not None) != (a.andon_path is not None) or (a.andon is not None and not a.task):
+        fail("--andon <kind> needs --task (the work order id) and --andon-path (the file the andon is about, from the"
+             " repository root), and --andon-path goes with --andon")
     fix = proper_fix(a.proper_fix, strict=not loose) if a.proper_fix is not None else None
     why = one_line(a.confidence_why) or None
     triggers = check_grounding(a, config(project)) if not loose else []
@@ -469,6 +477,18 @@ def cmd_ask(a):
         if lost:
             print(f"decision: note: the fix-round event of {did} was not written ({lost}); `decision.sh"
                   " backfill-rounds` writes it", file=sys.stderr)
+    if a.andon is not None:  # BK68: the andon's own record, from the decision the PM asks for it
+        held = sorted({e["fixRound"] for e in fix_round_asks([d["ask"] for d in earlier.values()], a.task)}
+                     | ({a.fix_round} if a.fix_round is not None else set()))
+        path = Path(a.andon_path).expanduser()
+        rel = os.path.normpath(os.path.relpath(path, project.root) if path.is_absolute() else path)
+        paths = ground_paths(project, a.task)
+        lost = ops_event(project, "andon", a.task, f"andon {a.andon}",
+                         {"round": held[-1] if held else None, "andonKind": a.andon, "path": a.andon_path, "ask": did,
+                          "outsideGround": None if paths is None else bool(outside_ground(paths, [rel]))},
+                         *((f"backfilled from decisions {did}", ts) if hand_set() else ()))
+        if lost:
+            print(f"decision: note: the andon event of {did} was not written ({lost})", file=sys.stderr)
     outcome_line(a, earlier)
     print(did)
 
@@ -985,6 +1005,13 @@ def ground_paths(project, task):
         return None
 
 
+def outside_ground(paths, files) -> list:
+    """The files (repository-relative) under none of a work order's ground: paths, as chain_signals reads them."""
+    import bakehouse_ground as ground  # lazy, as chain_signals
+    roots = [os.path.normpath(p) for p in paths]
+    return [s for s in files if not any(ground.under(s, r) for r in roots)]
+
+
 def chain_signals(a, project, runs) -> list:
     """BK61: the chain signals a fix-round ask (--task and --fix-round) reads, [(trigger name, its line, what it found
     for the refusal)]. fix-of-fix: a finding in the task's findings files whose Origin is `this, round K` (K 1 or
@@ -1012,8 +1039,7 @@ def chain_signals(a, project, runs) -> list:
                     and (p := site_path(f.get("site", ""), had)) is not None})
     paths = ground_paths(project, a.task) if len(sites) >= 2 else None
     if paths:
-        roots = [os.path.normpath(p) for p in paths]
-        outside = [s for s in sites if not any(ground.under(s, r) for r in roots)]
+        outside = outside_ground(paths, sites)
         if len(outside) >= 2:
             what = f"{len(outside)} files outside the work order's ground: {', '.join(outside)}"
             out.append(("outside-ground", f"{head}: findings sit in {what}; {step}", what))
@@ -1545,6 +1571,8 @@ def main():
                    help="which fix round of --task this question opens: 1, or fix1 as its files are named")
     s.add_argument("--opener", help=f"with --fix-round: what opened the round, one of {' | '.join(OPENERS)}")
     s.add_argument("--findings", help="with --fix-round: the findings file the round answers")
+    s.add_argument("--andon", help=f"this ask is the decision on an andon: its kind, one of {' | '.join(ANDONS)}")
+    s.add_argument("--andon-path", help="with --andon: the file the andon is about, from the repository root")
     s.add_argument("--rechecked", help="for fix round 2+: what you re-checked at the source first")
     s.add_argument("--stepped-back", help="fix round 3+ of a task: the step-back done first")
     s.add_argument("--pm-cause", help="the PM decision or workaround the finding came in with (its decision id or"
