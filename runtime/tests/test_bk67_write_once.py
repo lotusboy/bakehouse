@@ -225,6 +225,17 @@ class RegisterGitCheck(trc.Fixture):
         finally:
             DAY = old
 
+    def test_in_local_mode_the_git_check_adds_no_flag_and_no_note(self):
+        edit = {"mutations.json": json.dumps([trc.KILLED, trc.KILLED])}
+        self.assertEqual(len(self.check(lambda d: self.commit("edit", {f"{d}/{n}": t for n, t in edit.items()},
+                                                              date=DAY))), 1)  # tree mode flags the edit
+        self.bind(runs="local")  # the same folder read from disk: no git history is judged
+        code, out = self.run_check(as_of="2026-12-23")
+        self.assertEqual(code, 0, out)
+        reg = self.reg()
+        self.assertEqual([w for f in reg["flags"] for w in f["what"] if "an earlier round's file" in w], [])
+        self.assertEqual([w for w in reg["computed"]["warnings"] if "earlier round" in w or "settles" in w], [])
+
 
 if __name__ == "__main__":
     unittest.main()
