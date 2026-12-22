@@ -169,6 +169,35 @@ class StopCheckContext(unittest.TestCase):
             "survive: only a survivor is settled"])
 
 
+class SettledRowsOtherChecks(unittest.TestCase):
+    """Fix round 2 (the owner's blind review F1): a survivor that a valid settles row settles is not held to its own
+    disposition's form, so a malformed round-1 row is settled without an edit; the open-id rule still applies."""
+
+    def settled(self, **m2):
+        m2 = {k: v for k, v in {**SURVIVED, **m2}.items() if v is not None}
+        files = {**ROUND1, "mutations.json": [ROW, m2]}
+        return folder({**files, "mutations-fix1.json": [dict(ROW, id="R1", settles="mutations.json#M2")]})
+
+    def test_f1_a_settled_row_with_no_disposition_reads_clean(self):
+        self.assertEqual(self.settled(disposition=None), [])
+
+    def test_f1_a_settled_row_in_a_wrong_form_reads_clean(self):
+        self.assertEqual(self.settled(disposition="test-added: a27d42f (re-run as R1: killed)"), [])
+
+    def test_f1_a_settled_accepted_row_with_no_reach_reads_clean(self):
+        self.assertEqual(self.settled(disposition="accepted: fine"), [])
+
+    def test_the_open_id_rule_still_holds_for_a_settled_row(self):
+        got = self.settled(disposition="open: F9")
+        self.assertEqual(len(got), 1, got)
+        self.assertIn("M2's disposition names finding \"F9\"", got[0])
+
+    def test_an_unsettled_malformed_row_keeps_its_flag(self):
+        files = {**ROUND1, "mutations.json": [ROW, dict(SURVIVED, disposition="accepted: fine")]}
+        got = folder({**files, "mutations-fix1.json": [dict(ROW, id="R1")]})
+        self.assertTrue(any("does not state its reach" in g for g in got), got)
+
+
 class StopCheckEarlierFile(unittest.TestCase):
     """(3), R3b: a run that wrote a fix round's findings file and changed an earlier round's file is sent back."""
 

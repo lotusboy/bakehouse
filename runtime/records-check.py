@@ -570,6 +570,8 @@ def check_mutations(text: str, gates: set, exists, *, text_of=None, findings: st
             if why:
                 bad.append(f"{at}'s settles {json.dumps(r['settles'])} {why}")
         d = r.get("disposition")
+        if verdict == "survived" and at in settled and not (isinstance(d, str) and d.startswith("open:")):
+            continue  # fix round 2 (owner's review F1): a settled survivor's own form is not judged; no edit can fix it
         if verdict == "killed":
             if d is not None:
                 bad.append(f"{at} is killed and carries a disposition: a disposition is for a survivor")
