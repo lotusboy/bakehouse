@@ -39,8 +39,9 @@ class EarlierRoundIsContext(unittest.TestCase):
     def test_an_earlier_file_this_run_rewrites_is_checked_whole(self):
         old = {k: v for k, v in ROUND1.items() if not k.endswith("mutations.json")}
         out = first_round({**FIX1, f"{D}/mutations.json": ROUND1[f"{D}/mutations.json"]}, old=old)
-        self.assertEqual(len(out), 1)
-        self.assertIn(f"{D}: mutations.json: M3's disposition is neither", out[0])
+        self.assertEqual(len(out), 2)  # BK67 R3b: the send-back for the edited earlier file comes first
+        self.assertIn(f"{D}: mutations.json is an earlier round's file, and this run changed it", out[0])
+        self.assertIn(f"{D}: mutations.json: M3's disposition is neither", out[1])
 
 
 LIST = ["tests/test_guard.py", "tests/test_a.py"]
