@@ -204,3 +204,22 @@ class TestAndonEvent(Project):
                 self.assertEqual(p.returncode, 1)
                 self.assertIn("--andon <kind> needs --task", p.stderr)
         self.assertEqual((self.asks(), self.andons()), ([], []))
+
+
+class TestBackfillRounds(Project):
+    def test_one_event_per_past_fix_round_ask_and_a_second_run_refused(self):
+        fix = ("--task", "T1", *UPSTREAM, *CHANGE)
+        self.assertEqual(self.ask(*fix, "--fix-round", "1", did="d20260102-ffffff").returncode, 0)
+        self.ledger.write_text("")  # as before BK68: the ask with no event
+        self.assertEqual(self.ask("--task", "T2", *UPSTREAM, *CHANGE, "--fix-round", "1").returncode, 0)
+        p = self.decision("backfill-rounds")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("1 fix-round events written, for 1 work orders", p.stdout)
+        (ev,) = [e for e in self.events() if e["kind"] == "fix-round" and e["task"] == "T1"]
+        self.assertEqual((ev["ts"], ev["note"], ev["round"], ev["ask"], ev["opener"], ev["findings"]),
+                         ("2026-01-02T12:00:00+00:00", "backfilled from decisions d20260102-ffffff", 1,
+                          "d20260102-ffffff", None, None))
+        p = self.decision("backfill-rounds")
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("has its fix-round event: nothing to backfill", p.stderr)
+        self.assertEqual(len([e for e in self.events() if e["kind"] == "fix-round"]), 2)

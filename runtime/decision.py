@@ -1489,6 +1489,32 @@ def shown_ts(ts, n):
     return ts[:n].replace("T", " ") if isinstance(ts, str) else "no time"
 
 
+def cmd_backfill_rounds(a):
+    """BK68: one fix-round event per fix-round ask in the decision ledger that has none, back-dated to the ask's time
+    and marked backfilled with its id; opener and findings are null (not recorded then, never guessed). Refused when
+    every such ask has its event already, so a second run writes nothing."""
+    import gate_event
+    import ops_ledger
+    project = resolve_project(a.repo)
+    if gate_event.no_ledger(project.root):
+        fail(f"{name_of(project)} keeps no ops ledger: there is nowhere to backfill to")
+    asks = fix_round_asks(read_events(project))
+    done = {e.get("ask") for f in project.read_files("ops_ledger") if f.is_file()
+            for e in map(ops_ledger.parse, ops_ledger.lines_of(f.read_bytes())) if e and e.get("kind") == "fix-round"}
+    todo = [e for e in asks if e["id"] not in done]
+    if not todo:
+        fail(f"every fix-round ask in {name_of(project)} ({len(asks)}) has its fix-round event: nothing to backfill")
+    for n, e in enumerate(todo):
+        lost = ops_event(project, "fix-round", e["task"], f"fix round {e['fixRound']}",
+                         {"round": e["fixRound"], "ask": e["id"], "opener": None, "findings": None},
+                         f"backfilled from decisions {e['id']}", e.get("ts"))
+        if lost:
+            fail(f"the fix-round event of {e['id']} was not written ({lost}); {n} of {len(todo)} were: run"
+                 " backfill-rounds again to write the rest")
+    print(f"decision: backfill-rounds: {len(todo)} fix-round events written, for"
+          f" {len({e['task'].lower() for e in todo})} work orders")
+
+
 def cmd_render(a):
     project = resolve_project(a.repo)
     render(project)
@@ -1637,6 +1663,10 @@ def main():
     s.add_argument("--since", help="YYYY-MM-DD")
     s.add_argument("--md", action="store_true", help="markdown tables")
     s.set_defaults(fn=cmd_review)
+
+    s = sub.add_parser("backfill-rounds", help="BK68: one fix-round event per past fix-round ask that has none")
+    repo_arg(s)
+    s.set_defaults(fn=cmd_backfill_rounds)
 
     s = sub.add_parser("render", help="regenerate DECISIONS.md from the ledger")
     repo_arg(s)
