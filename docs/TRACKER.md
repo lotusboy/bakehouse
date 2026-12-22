@@ -1368,3 +1368,4 @@ route: normal (bakehouse door --task BK67, 2026-12-22 11:30: 232 files in the pa
 BASE: d39cc66
 record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-22-BK67-step1-review
 fix round 1: the first review's F1 (ANDON) and F2 (P2): a settles row counts only when its mutations file has its findings file beside it and the row passes its own checks; F3 (P3): a row id holding '#' can be settled; F5 (P3) fixed in this item by the PM; F4 and F6 (P3) accepted at reach 0 (owner's yes 2026-12-22 16:13, d20261222-af3803; disposition.md in the record folder).
+pull request: https://github.com/lotusboy/bakehouse/pull/59 (gates: the whole suite as CI runs it on 4116110, 185 of 185 files, 2,908 tests; close BK67 passed 2026-12-22)
