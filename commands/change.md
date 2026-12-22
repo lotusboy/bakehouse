@@ -460,6 +460,8 @@ round N saves its filled brief first, as step 6.1 does, as `brief.engineer.fix<N
   The round is asked with `--layer`, `--owners` and `--area` from the findings (`--fix-round`
   implies `--change`), and `--architect-option` naming the architect-check option when one is offered.
   Only the ask that opens the round gives `--fix-round N`; a question inside the round gives none.
+  It also gives `--opener review|owner-blind-review|andon|recheck-of-round` and `--findings <the findings
+  file the round answers>`: the round's own ops event records both (BK68).
   When the tool prints a trigger line, the PM names the trigger to the owner, with the architect check
   among the options for the altitude trigger.
 - Each fix round's commits name the round in their subject: `{id} fix round N: ...`. A build the PM

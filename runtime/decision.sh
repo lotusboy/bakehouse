@@ -24,6 +24,11 @@
 #   decision.sh should-ask <category> [--seed N]    # ask | ask-blind | decide-and-log
 #   decision.sh review [--repo R] [--since DATE] [--md]
 #   decision.sh render [--repo R]                    # regenerate DECISIONS.md
+#   decision.sh backfill-rounds [--repo R]           # BK68: one fix-round ops event per past fix-round ask with none
+#       (back-dated to the ask, note "backfilled from decisions <id>"); refused when none is missing
+#   decision.sh ask ... --fix-round N [--opener review|owner-blind-review|andon|recheck-of-round] [--findings F]
+#       also writes one fix-round ops event; ask ... --task <id> --andon <kind> --andon-path <file> writes one andon
+#       event (kinds: commands/change.md step 6, item 4)
 #
 # BACKFILL ONLY: DECISION_BACKFILL=1 DECISION_TS=2026-12-04T09:00:00+00:00 marks the line backfilled and relaxes the
 # required fields (confidence, evidence, options) that cannot be recovered after the fact.

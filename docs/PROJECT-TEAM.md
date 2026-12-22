@@ -1565,6 +1565,17 @@ Bakehouse sets no turn cap for these checkers, so a turn-cap event, which needs 
 apply to them. The PM states their turn estimate with no cap beside it. If one of them stops before its
 answer, it is recorded as an `agent-run` with outcome `stopped`, and the note says why.
 
+Fix rounds and andons each have an event of their own (BK68), written by `decision.sh`, never by hand:
+
+| kind | written by | its own fields |
+|---|---|---|
+| `fix-round` | `decision.sh ask --fix-round N` (after the ask row; a refused ask writes none), and `decision.sh backfill-rounds` | `round`, `ask` (the ask's id), `opener` (review, owner-blind-review, andon, recheck-of-round, or null), `findings` (the findings file, or null) |
+| `andon` | `decision.sh ask --task <id> --andon <kind> --andon-path <file>` | `round` (the task's latest fix round, or null), `andonKind` (one of the six in commands/change.md step 6, item 4), `path`, `ask`, `outsideGround` (the path under none of the work order's `ground:` paths; null with no ground line) |
+
+`decision.sh backfill-rounds` writes one `fix-round` event for each fix-round ask that has none, stamped with the
+ask's time and the note `backfilled from decisions <id>`, with `opener` and `findings` null; its `commit` is the
+HEAD at the backfill, not at the ask. It is refused when no event is missing, so a second run writes nothing.
+
 ### Stop lines
 
 An agent cannot see its own token use, so a stop line written only in its brief is a guess on its side.

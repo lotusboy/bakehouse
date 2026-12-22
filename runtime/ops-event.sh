@@ -20,7 +20,11 @@
 # later.
 #     kind      agent-run | fan-out | loop | handshake | gate-refused | diagnosis | decision-asked |
 #               decision-answered | status-run | session-start | session-end | work-order-closed | door | note |
-#               close-receipt
+#               close-receipt | fix-round | andon
+#               fix-round, andon (BK68): written only by decision.sh (ask --fix-round, ask --andon, backfill-rounds),
+#               with their own fields in OPS_FIELDS (a JSON object; refused on any other kind): fix-round has round,
+#               ask, opener, findings; andon has round, andonKind, path, ask, outsideGround. A back-dated one
+#               (OPS_TS) needs a note starting "backfilled from decisions <id>".
 #               door: written by `bakehouse door --task <id>` itself (change job step 4.3, and step 6.2's
 #               --prediction run): task the work order, purpose door, outcome the route the work order takes
 #               (fast | normal | look-around), note the reasons in one line; never lower than the work order's
