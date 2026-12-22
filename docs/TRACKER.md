@@ -1364,3 +1364,6 @@ serves: the projects with a team: 1 of 1 report from the first project (21 Dec);
 ground: "runtime/records-check.py" "runtime/agent-roles.py" "runtime/record-contracts.json" "docs/PROJECT-TEAM.md" "agents/reviewer.md" "commands/change.md" "commands/refactor.md" "runtime/tests/" "docs/TRACKER.md"
 not this item: the 62 never-settled `open:` rows in 23 files (architect's count, not re-checked); the 6 `test-added:` colon rows (BACKLOG 81).
 branch: fix/BK67-write-once
+route: normal (bakehouse door --task BK67, 2026-12-22 11:30: 232 files in the paths; 2 troubled work orders since BK66's look (BK66, BK64); serious review findings in 14 days (BK64)); designed first by one architect run (backlog 76, 2026-12-22); owner's go on the spend 11:31 (d20261222-df7073): one engineer, then one reviewer; wave BK67, ceiling 220,000.
+BASE: d39cc66
+record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-22-BK67-step1-review
