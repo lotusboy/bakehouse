@@ -1435,6 +1435,8 @@ SITE_GATES = [
     # BK68 (owner's yes 22 Dec, d20261222-eb3ed0)
     ("decision.py", "cmd_ask", "--findings goes with --fix-round: the fi", "decision:findings"),
     ("decision.py", "cmd_ask", "--findings {}: no such file", "decision:findings"),
+    # BK68 fix round 1, F1 (owner's yes 22 Dec, d20261222-585262)
+    ("decision.py", "cmd_ask", "--findings {}: not under {}, where this ", "decision:findings"),
     ("decision.py", "cmd_ask", "--opener goes with --fix-round: it says ", "decision:opener"),
     ("decision.py", "cmd_ask", "--opener must be one of {}", "decision:opener"),
     ("decision.py", "cmd_ask", "--proper-fix is required: the confidence", "decision:proper-fix"),  # 0.18.0: was absent, now listed (the two arguments below the line)
@@ -1727,8 +1729,9 @@ class TestGateIds(unittest.TestCase):
                 # BK8: was decision.py 63, now 64 (DECISION_TS refused; owner's yes 6 Dec, d20261206-963ddc)
                 # BK23: was decision.py 64, now 65 (DECISION_NOW refused, BK17) (owner's yes 8 Dec, d20261208-b6443a); spend.py 23, now 24 (SPEND_TS refused) (owner's yes 8 Dec, d20261208-9536b9)
                 # BK68: was decision.py 65, now 74 (--opener, --findings, --andon, backfill-rounds)
-                # (owner's yes 22 Dec, d20261222-eb3ed0)
-                self.assertEqual(found, {"decision.py": 74, "spend.py": 24}[name])  # 0.18.40: spend.py was 21 (owner's yes 4 Dec 20:11)  # 0.18.7: decision.py was 62 (owner's yes 1 Dec 09:22)
+                # (owner's yes 22 Dec, d20261222-eb3ed0); BK68 fix round 1: was 74, now 75 (F1's --findings root)
+                # (owner's yes 22 Dec, d20261222-585262)
+                self.assertEqual(found, {"decision.py": 75, "spend.py": 24}[name])  # 0.18.40: spend.py was 21 (owner's yes 4 Dec 20:11)  # 0.18.7: decision.py was 62 (owner's yes 1 Dec 09:22)
 
     def test_each_refusal_site_carries_its_own_gate_id(self):
         """Each site, found by its function and message, names the gate it is documented with. A site that

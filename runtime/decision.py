@@ -419,6 +419,11 @@ def cmd_ask(a):
         fail("--findings goes with --fix-round: the findings file the round answers", "decision:findings")
     if a.findings is not None and not Path(a.findings).expanduser().is_file():
         fail(f"--findings {a.findings}: no such file", "decision:findings")
+    findings = runs_relative(project, a.findings) if a.findings is not None else None
+    if a.findings is not None and findings is None:
+        fail(f"--findings {a.findings}: not under {runs_root(project) or 'the folder the binding names'}, where this"
+             " project keeps its run folders: the findings file the round answers is in one of them",
+             "decision:findings")
     if a.andon is not None and a.andon not in ANDONS:
         fail(f"--andon must be one of {' | '.join(ANDONS)}", "decision:andon-kind")
     if (a.andon is not None) != (a.andon_path is not None) or (a.andon is not None and not a.task):
@@ -471,7 +476,6 @@ def cmd_ask(a):
     append(project, ev)
     if a.fix_round is not None and a.task:  # BK68: the round's own record; a round of no task opens none (as
         # fix_round_asks): only a loose backfill asks with no --task
-        findings = str(Path(a.findings).expanduser().resolve()) if a.findings else None
         lost = ops_event(project, "fix-round", a.task, f"fix round {a.fix_round}",
                          {"round": a.fix_round, "ask": did, "opener": a.opener, "findings": findings},
                          *((f"backfilled from decisions {did}", ts) if hand_set() else ()))
@@ -992,6 +996,25 @@ def ops_event(project, kind, task, purpose, fields, note="", ts=None):
         return None
     lines = p.stderr.strip().splitlines()
     return lines[-1] if lines else f"ops-event.sh exit {p.returncode}"
+
+
+def runs_root(project):
+    """BK68 (F1): the one root that holds this project's run folders (locator.runs_location): the records worktree in
+    records mode, the repository in tree or local mode; None when the binding does not read."""
+    try:
+        binding = json.loads(project.binding.read_text(encoding="utf-8"))
+        return locator.runs_location(project, binding if isinstance(binding, dict) else {"runs": None})[0]
+    except (OSError, ValueError):  # locator.BadRuns and json's errors are ValueErrors
+        return None
+
+
+def runs_relative(project, path):
+    """BK68 (F1): path (as typed: ~ and .. read) relative to runs_root, as a string; None when it is not under it."""
+    root = runs_root(project)
+    try:
+        return str(Path(path).expanduser().resolve().relative_to(Path(root).resolve())) if root else None
+    except ValueError:
+        return None
 
 
 def ground_paths(project, task):

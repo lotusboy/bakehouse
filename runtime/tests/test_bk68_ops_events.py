@@ -82,7 +82,13 @@ class TestFixRoundEvent(Project):
     def rounds_events(self):
         return [e for e in self.events() if e["kind"] == "fix-round"]
 
+    def records_mode(self):
+        """BK68 fix round 1 (F1): the binding in records mode (run folders under runs/ in the records worktree)."""
+        b = {k: v for k, v in self.binding.items() if k != "reviews"}
+        (self.work / ".team" / "binding.json").write_text(json.dumps(dict(b, runs="records")))
+
     def test_a_fix_round_ask_writes_one_fix_round_event(self):
+        self.records_mode()  # fix round 1 (F1): a records file is taken in records mode only
         found = self.records / "runs" / "2026-01-02-T1-step1-review" / "findings.md"
         found.parent.mkdir(parents=True)
         found.write_text("# findings\n")
@@ -95,6 +101,35 @@ class TestFixRoundEvent(Project):
             {"ts": "2026-01-02T12:00:00+00:00", "kind": "fix-round", "task": "T1", "purpose": "fix round 1",
              "note": "backfilled from decisions d20260102-cccccc", "round": 1, "ask": "d20260102-cccccc",
              "opener": "owner-blind-review", "findings": "runs/2026-01-02-T1-step1-review/findings.md"})
+
+    def test_findings_is_stored_relative_to_the_records_in_records_mode(self):
+        """BK68 fix round 1 (F1): one root, the records worktree in records mode; a typed path is read first."""
+        self.records_mode()
+        found = self.records / "runs" / "2026-01-02-T1-step1-review" / "findings.md"
+        found.parent.mkdir(parents=True)
+        found.write_text("# findings\n")
+        p = self.fix(1, "--findings", str(found.parent / ".." / found.parent.name / "findings.md"))
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(self.rounds_events()[0]["findings"], "runs/2026-01-02-T1-step1-review/findings.md")
+
+    def test_a_findings_file_in_the_repository_is_refused_in_records_mode(self):
+        """BK68 fix round 1 (F1): a file outside the root that holds the run folders is refused, and nothing is
+        written but the refusal."""
+        self.records_mode()
+        p = self.fix(1, "--findings", str(self.work / ".team" / "binding.json"))
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("where this project keeps its run folders", p.stderr)
+        self.assertEqual(self.refusals()[-1]["gate"], "decision:findings")
+        self.assertEqual((self.asks(), self.rounds_events()), ([], []))
+
+    def test_in_tree_mode_findings_is_relative_to_the_repository(self):
+        """BK68 fix round 1 (F1): tree mode's root is the repository."""
+        found = self.work / "notes" / "findings.md"
+        found.parent.mkdir()
+        found.write_text("# findings\n")
+        p = self.fix(1, "--findings", str(found))
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(self.rounds_events()[0]["findings"], "notes/findings.md")
 
     def test_a_live_ask_is_stamped_now_and_unknown_fields_are_null(self):
         p = self.fix(1, did="d20260102-dddddd", env={"DECISION_NOW": ""})

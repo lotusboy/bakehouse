@@ -1569,7 +1569,7 @@ Fix rounds and andons each have an event of their own (BK68), written by `decisi
 
 | kind | written by | its own fields |
 |---|---|---|
-| `fix-round` | `decision.sh ask --fix-round N` (after the ask row; a refused ask writes none), and `decision.sh backfill-rounds` | `round`, `ask` (the ask's id), `opener` (review, owner-blind-review, andon, recheck-of-round, or null), `findings` (the findings file, or null) |
+| `fix-round` | `decision.sh ask --fix-round N` (after the ask row; a refused ask writes none), and `decision.sh backfill-rounds` | `round`, `ask` (the ask's id), `opener` (review, owner-blind-review, andon, recheck-of-round, or null), `findings` (the findings file relative to the root that holds the project's run folders: the records worktree in records mode, the repository in tree or local mode; or null) |
 | `andon` | `decision.sh ask --task <id> --andon <kind> --andon-path <file>` | `round` (the task's latest fix round, or null), `andonKind` (one of the six in commands/change.md step 6, item 4), `path`, `ask`, `outsideGround` (the path under none of the work order's `ground:` paths; null with no ground line) |
 
 `decision.sh backfill-rounds` writes one `fix-round` event for each fix-round ask that has none, stamped with the
@@ -1990,7 +1990,7 @@ refusals can be counted per tool and per check. The event is ops-event.sh's, wit
 | `decision:rechecked` | decision.sh | fix round 2 or later with no `--rechecked` |
 | `decision:stepped-back` | decision.sh | fix round 3 or later (or a third round asked), or a fix round where the fix-of-fix, outside-ground or pm-cause trigger fired, with no `--stepped-back` |
 | `decision:opener` | decision.sh | `--opener` without `--fix-round`, or `--opener` not one of the four (`review`, `owner-blind-review`, `andon`, `recheck-of-round`) |
-| `decision:findings` | decision.sh | `--findings` without `--fix-round`, or `--findings` names no file |
+| `decision:findings` | decision.sh | `--findings` without `--fix-round`, or `--findings` names no file, or a file outside the root that holds the run folders (the records worktree in records mode, the repository in tree or local mode) |
 | `decision:andon-kind` | decision.sh | `--andon` not one of the six (`unpredicted-move`, `mustnotmove-moved`, `gate-cannot-pass`, `wrong-layer`, `brief-contradicts`, `need-not-shown`) |
 | `decision:andon` | decision.sh | `--andon` without `--task` and `--andon-path`, or `--andon-path` without `--andon` |
 | `decision:backfill-rounds` | decision.sh | `backfill-rounds` in a project with no ops ledger, with nothing to backfill (every fix-round ask has its event), or when an event is not written |
