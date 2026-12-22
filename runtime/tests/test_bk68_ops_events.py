@@ -173,7 +173,7 @@ class TestFixRoundEvent(Project):
 
     def test_ops_event_holds_the_fix_round_shape(self):
         ops = str(self.rt / "ops-event.sh")
-        good = json.dumps({"round": 1, "ask": "d1", "opener": None, "findings": None})
+        good = json.dumps({"round": 1, "ask": "d20260102-aaaaaa", "opener": None, "findings": None})
         for argv, env, said in (
                 ([ops, "fix-round", "T1", "x"], {}, "a fix-round event needs OPS_FIELDS"),
                 ([ops, "fix-round", "T1", "x"], {"OPS_FIELDS": '{"round": 1}'}, "a fix-round event needs OPS_FIELDS"),
@@ -184,6 +184,26 @@ class TestFixRoundEvent(Project):
                 p = self.run_(argv, env=env)
                 self.assertEqual(p.returncode, 1)
                 self.assertIn(said, p.stderr)
+        self.assertEqual(self.events(), [])
+
+
+    def test_ops_event_checks_each_value(self):
+        """BK68 fix round 1 (F2): each fix-round and andon value is of its kind; a back-dated note names its ask."""
+        ops, d = str(self.rt / "ops-event.sh"), "d20260102-aaaaaa"
+        fr = {"round": 1, "ask": d, "opener": None, "findings": None}
+        an = {"round": None, "andonKind": "wrong-layer", "path": "a.py", "ask": d, "outsideGround": None}
+        for kind, f, said in (
+                ("fix-round", dict(fr, round="seven"), "wrong round"), ("fix-round", dict(fr, round=0), "wrong round"),
+                ("fix-round", dict(fr, ask=3), "wrong ask"), ("fix-round", dict(fr, opener="x"), "wrong opener"),
+                ("fix-round", dict(fr, findings=[]), "wrong findings"), ("andon", dict(an, andonKind="x"), "andonKind"),
+                ("andon", dict(an, path=""), "wrong path"), ("andon", dict(an, outsideGround="no"), "outsideGround")):
+            with self.subTest(f=f):
+                p = self.run_([ops, kind, "T1", "x"], env={"OPS_FIELDS": json.dumps(f)})
+                self.assertEqual(p.returncode, 1)
+                self.assertIn(said, p.stderr)
+        p = self.run_([ops, "fix-round", "T1", "x", "-", "-", "-", "-", "-", "-", "backfilled from decisions dX"],
+                      env={"OPS_FIELDS": json.dumps(fr), "OPS_TS": "2026-01-02T12:00:00+00:00"})
+        self.assertIn("names its ask", p.stderr)
         self.assertEqual(self.events(), [])
 
 

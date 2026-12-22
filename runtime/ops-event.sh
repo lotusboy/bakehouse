@@ -113,6 +113,24 @@ if kind in FIELDS:
                  " (decision.sh writes it)")
     if os.environ.get("OPS_TS") and not note.startswith("backfilled from decisions "):
         sys.exit(f'ops-event: a back-dated {kind} event needs a note starting "backfilled from decisions <id>"')
+    # BK68 fix round 1 (F2): each value of its kind
+    from decision import ANDONS, OPENERS  # the one list of each
+    did = re.compile(r"d\d{8}-[0-9a-f]{6}")  # the form decision.py gives ids (as predict-gate.py DECISION_ID)
+    rnd = fields["round"]
+    whole = isinstance(rnd, int) and not isinstance(rnd, bool) and rnd > 0
+    bad = [k for k, ok in (
+        ("round", whole or (kind == "andon" and rnd is None)),
+        ("ask", isinstance(fields["ask"], str) and did.fullmatch(fields["ask"])),
+        ("opener", kind != "fix-round" or fields["opener"] is None or fields["opener"] in OPENERS),
+        ("findings", kind != "fix-round" or fields["findings"] is None or isinstance(fields["findings"], str)),
+        ("andonKind", kind != "andon" or fields["andonKind"] in ANDONS),
+        ("path", kind != "andon" or (isinstance(fields["path"], str) and fields["path"] != "")),
+        ("outsideGround", kind != "andon" or fields["outsideGround"] in (True, False, None))) if not ok]
+    if bad:
+        sys.exit(f"ops-event: a {kind} event's OPS_FIELDS has a wrong {', '.join(bad)} (decision.sh writes it)")
+    if os.environ.get("OPS_TS") and note.split(" ")[3:4] != [fields["ask"]]:
+        sys.exit(f"ops-event: a back-dated {kind} event's note names its ask:"
+                 f' "backfilled from decisions {fields["ask"]}"')
 if outcome == "turn-cap":
     if kind != "agent-run":
         sys.exit(f"ops-event: turn-cap is an agent-run outcome, not a {kind} one")
