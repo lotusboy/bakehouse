@@ -1388,3 +1388,4 @@ branch: fix/BK68-ops-events
 route: look-around (bakehouse door --task BK68, 2026-12-22 18:59: 3 troubled work orders here since BK66's look (BK67, BK66, BK64)); the look is the smells step 2 architect report (2026-12-22 16:00, REDESIGN mode, which designed this change), on the owner's yes 2026-12-22 19:06 (d20261222-686c63): go as written
 BASE: 9443724
 record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-22-BK68-step1-review
+fix round 1: the first review's F1 (P2: the findings path is stored relative to whichever root holds it), F2 (P2: ops-event.sh checks OPS_FIELDS keys, not values), F3 (P2: two guards untested) and F4 (P3: the andon path not normalised, an empty one taken); F5 and F6 (P3) to bakehouse backlog 85; the owner's yes 2026-12-22 20:46 (d20261222-585262)
