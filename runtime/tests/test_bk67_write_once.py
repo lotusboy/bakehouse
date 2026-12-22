@@ -181,5 +181,50 @@ class BK56(unittest.TestCase):
                           "mutations.json: M8 survived and is open (F5)"])
 
 
+import test_records_check as trc  # noqa: E402
+
+DAY = "2026-12-22T12:00:00"  # record-contracts.json rounds.writeOnceFrom
+
+
+class RegisterGitCheck(trc.Fixture):
+    """(4), R3: the register flags an earlier round's file a commit edited after a later round's findings was added."""
+
+    def check(self, edit):
+        step = "2026-12-22-T1-step1-review"
+        d = f"reviews/{step}"
+        self.commit("T1: the change", {"src/a.py": "x\n"}, date=DAY)
+        self.commit("record", {f"{d}/{n}": t for n, t in trc.TRIO.items()}, date=DAY)
+        self.commit("r1", {f"{d}/findings.md": "F1\n", f"{d}/mutations.json": json.dumps([trc.KILLED])}, date=DAY)
+        self.commit("r2", {f"{d}/findings-fix1.md": "N1\n", f"{d}/mutations-fix1.json": json.dumps([trc.KILLED])},
+                    date=DAY)
+        edit(d)
+        code, out = self.run_check(as_of="2026-12-23")
+        self.assertEqual(code, 0, out)
+        return [w for f in self.reg()["flags"] for w in f["what"] if "an earlier round's file" in w]
+
+    def test_an_edit_after_a_later_findings_file_is_flagged(self):
+        got = self.check(lambda d: self.commit("edit", {f"{d}/mutations.json": json.dumps([trc.KILLED, trc.KILLED])},
+                                             date=DAY))
+        self.assertEqual(len(got), 1, got)
+        self.assertIn('mutations.json is an earlier round\'s file, and commit ', got[0])
+        self.assertIn('a row in mutations-fix1.json that carries "settles": "mutations.json#<row id>"', got[0])
+
+    def test_a_git_mv_into_history_is_not_flagged(self):
+        def mv(d):
+            (self.repo / d / "history").mkdir()
+            self.git("mv", f"{d}/mutations.json", f"{d}/history/mutations.json")
+            self.git("commit", "-qm", "mv", date=DAY)
+        self.assertEqual(self.check(mv), [])
+
+    def test_an_edit_before_the_cutoff_is_not_flagged(self):
+        day = "2026-12-21T12:00:00"
+        global DAY
+        old, DAY = DAY, day
+        try:
+            self.assertEqual(self.check(lambda d: self.commit("edit", {f"{d}/mutations.json": "[]"}, date=day)), [])
+        finally:
+            DAY = old
+
+
 if __name__ == "__main__":
     unittest.main()

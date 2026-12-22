@@ -1112,6 +1112,22 @@ def history(repo, ref, binding: dict, base: str, code=None, local: bool = False,
     return record_at, added, changed_at
 
 
+def edits_after(repo, ref, path, later, since: str) -> list:
+    """BK67 (R3): [the short id of each non-merge commit that edited path, made on or after the day since, that is the
+    commit that added later or descends from it]. An edit is --diff-filter=M: an add or a delete (a `git mv` into
+    history/) is none. Read from git only: a record on disk (runs "local") has no such history."""
+    first = git(repo, "log", "-1", "--follow", "--diff-filter=A", "--format=%H", ref, "--", later).strip()
+    if not first:
+        return []
+    out = []
+    for line in git(repo, "log", "--no-merges", "--diff-filter=M", "--format=%H %cs", ref, "--", path).splitlines():
+        c, day = line.split()
+        if day >= since and subprocess.run(["git", "-C", str(repo), "merge-base", "--is-ancestor", first, c],
+                                           capture_output=True, check=False).returncode == 0:
+            out.append(c[:7])
+    return out
+
+
 class DiskReader(Reader):
     """The record on disk (runs "local": record folders are never in git). A file's handle (disk_record_tree) is
     its path in the checkout; a path is read from disk too. The code is never read here: record_at reads it."""
@@ -1239,6 +1255,30 @@ def judge(ctx, wo, skip=(), skipped: bool = False) -> dict:
                         hit["folders"].append(where)
                     hit["what"].append(f"{where}: {n} is not a declared findings name; write it as {exp} and its "
                                        f"rows as {mut} (record-contracts.json, rounds)")
+                if ctx.local:  # BK67 (R3): no git history on disk, so no edit is judged there
+                    continue
+                rnd = {n: k for n in files if (k := declared(n, job) if n.endswith(".md") else
+                                               mutations_round(job, n)) is not None}
+                for n in sorted(rnd):
+                    for k in sorted({k for k in rnd.values() if k > rnd[n]}, reverse=True):
+                        later = round_name(job, k, "findings")
+                        if later not in rnd:
+                            continue
+                        hits = edits_after(ctx.rec, ctx.rec_ref, f"{reviews}/{where}/{n}",
+                                           f"{reviews}/{where}/{later}", job["rounds"]["writeOnceFrom"])
+                        if not hits:
+                            continue
+                        hit = found[f"{name}.mutations"]
+                        hit.update(kind="mutations", owner=job["owner"])
+                        if where not in hit["folders"]:
+                            hit["folders"].append(where)
+                        hit["what"].append(
+                            f"{where}: {n} is an earlier round's file, and commit {', '.join(hits)} edited it after "
+                            f"{later} was added: no round edits an earlier round's file; settle its survivor with a "
+                            f"row in {round_name(job, k, 'mutations')} that carries \"settles\": "
+                            f"\"{round_name(job, rnd[n], 'mutations')}#<row id>\" (record-contracts.json, "
+                            "rounds.writeOnceFrom)")
+                        break
     return {"folders": folders, "steps": steps, "refactor": refactor, "found": found, "marks": marks,
             "rows": out_rows}
 
