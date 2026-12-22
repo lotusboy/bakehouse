@@ -1140,8 +1140,9 @@ class TestMutations(Fixture):
 
     def test_an_open_survivor_names_a_finding_and_stays_flagged(self):
         got = self.what([KILLED, dict(SURVIVED, disposition="open: F1")])
-        self.assertEqual(got, STEP + "/review: mutations.json: M2 survived and is open (F1): the round that "
-                              "settles it writes `test-added` or `accepted:` in its row")
+        self.assertEqual(got, STEP + "/review: mutations.json: M2 survived and is open (F1): a later round settles "
+                              'it with a row in its own mutations file that carries "settles": "mutations.json#M2" '
+                              "(killed, `test-added` or `accepted:`); no round rewrites this row")
         self.assertEqual(self.reg()["mutations"]["gates"]["tests/test_a.py"]["survived"], 1)
         for d in ("open: F9", "open: F", "open:"):
             with self.subTest(d=d):

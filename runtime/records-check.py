@@ -74,7 +74,7 @@ One flag per work order and rule. Each names its owner and its next step. A clos
 owner's override (PREDICT_GATE_CLOSE_OVERRIDE) marks that work order's record flags `overridden`. A
 clean close marks `superseded` the flags found only in folders that are not step folders (a design
 or planning folder): the closed step record replaces them. A flag that holds an open survivor stays
-open whatever the folder: only the round that settles it clears it.
+open whatever the folder: its row stays as written, and only a later round's row that carries `settles` clears it.
 A rule flagged on `promoteAt` work orders or more is a promote-to-code candidate for the owner.
 
 THE KILL RATE. Every mutation row read in the window is counted per gate: killed and survived, the
@@ -139,6 +139,7 @@ VERDICTS = ("killed", "survived")
 MUTATION_FIELDS = ("id", "mutation", "site", "gate", "verdict")
 NO_DISPOSITION = "survived and has no disposition"
 OPEN_SURVIVOR = "survived and is open"
+SETTLES_FORM = '"settles": "<earlier mutations file>#<row id>"'
 REACH = re.compile(r"\breach\b\s*(?:[:=]|is)?\s*\d", re.IGNORECASE)
 CLOSE_RULE = "close"
 CLOSED_KIND = "work-order-closed"
@@ -203,8 +204,9 @@ NEXT = {
                   "{{id, mutation, site, gate, verdict, disposition}}, transcribed from the review's own "
                   "mutation table. A survivor's disposition is `test-added <test file or path::name>`, "
                   "`accepted: <reason>` stating its reach as a count, or `open: <finding id>`; an open "
-                  "survivor stays flagged until the round that settles it rewrites its disposition. Commit "
-                  "it in the review folder; or bring the owner's override: ") + OVERRIDE,
+                  "survivor stays flagged until a later round settles it with a row in its own mutations "
+                  "file that carries \"settles\": \"<earlier mutations file>#<row id>\"; the old row stays as "
+                  "written. Commit it in the review folder; or bring the owner's override: ") + OVERRIDE,
 }
 
 
@@ -510,7 +512,8 @@ def test_added_problem(target: str, exists, text_of, roots, changed=None) -> str
 
 
 def check_mutations(text: str, gates: set, exists, *, text_of=None, findings: str | None = None,
-                    test_roots=(), open_ok: bool = False, changed=None, also=None) -> tuple[list, list]:
+                    test_roots=(), open_ok: bool = False, changed=None, also=None, settles=None, settled=frozenset(),
+                    changed_for=None, name: str = "<this file>", flagged=None) -> tuple[list, list]:
     """(rows that pass their own checks, [what is wrong]) for one mutations file. exists(path) says
     whether a repository path exists; text_of(path) is a file's text, or None. A row's disposition is
     checked only when it survived; a survivor with none is reported as "<id> survived and has no
@@ -518,7 +521,13 @@ def check_mutations(text: str, gates: set, exists, *, text_of=None, findings: st
     it is reported as still open unless open_ok (the stop check: a reviewer writes it before anyone
     has decided). changed: test_added_problem's commit-order check, when given. also(path): a second place a
     gate path may name, for the gate check alone: the records worktree, where the record folder and its drivers
-    are, in records mode."""
+    are, in records mode. BK67 (R1): settles {row id: what is wrong with its `settles`} (settles_of); a row that
+    carries `settles` and is not in it settles nothing wrong; with settles None every `settles` names no earlier
+    round's file. settled: the ids of this file's survivors a later round's row settles; such an `open:` row is not
+    reported as still open. changed_for(settled file name): the commit-order check of a settles row's `test-added`,
+    against the settled row's findings file. name: this file's name, for the open flag's settles row. flagged: a set
+    this call fills with the id of every row that raises a flag here (BK67 fix round 1, F2: settles_of counts a
+    settles row only when it raises none)."""
     gate_exists = (lambda p: exists(p) or also(p)) if also else exists
     try:
         data = json.loads(text)
@@ -526,8 +535,9 @@ def check_mutations(text: str, gates: set, exists, *, text_of=None, findings: st
         return [], [f"is not JSON: {e}"]
     if not isinstance(data, list):
         return [], ["is not a JSON list of mutation rows"]
-    rows, bad, ids = [], [], set()
+    rows, bad, ids, marks = [], [], set(), []
     for i, r in enumerate(data):
+        marks.append(len(bad))
         at = f"row {i + 1}"
         if not isinstance(r, dict):
             bad.append(f"{at} is not an object")
@@ -554,7 +564,14 @@ def check_mutations(text: str, gates: set, exists, *, text_of=None, findings: st
             bad.append(f"{at}'s verdict {json.dumps(r['verdict'])} is not killed or survived")
             continue
         rows.append(dict(r, verdict=verdict))
+        if "settles" in r:
+            why = (settles or {}).get(at) if settles is not None else (
+                f"names no earlier round's mutations file in this folder ({SETTLES_FORM})")
+            if why:
+                bad.append(f"{at}'s settles {json.dumps(r['settles'])} {why}")
         d = r.get("disposition")
+        if verdict == "survived" and at in settled and not (isinstance(d, str) and d.startswith("open:")):
+            continue  # fix round 2 (owner's review F1): a settled survivor's own form is not judged; no edit can fix it
         if verdict == "killed":
             if d is not None:
                 bad.append(f"{at} is killed and carries a disposition: a disposition is for a survivor")
@@ -563,7 +580,9 @@ def check_mutations(text: str, gates: set, exists, *, text_of=None, findings: st
         elif not isinstance(d, str):
             bad.append(f"{at}'s disposition is not text")
         elif d.startswith("test-added "):
-            why = test_added_problem(d[len("test-added "):].strip(), exists, text_of, test_roots, changed)
+            own = changed_for(r["settles"].partition("#")[0]) if changed_for and isinstance(
+                r.get("settles"), str) and at not in (settles or {}) else changed
+            why = test_added_problem(d[len("test-added "):].strip(), exists, text_of, test_roots, own)
             if why:
                 bad.append(f"{at}'s disposition {why}")
         elif d.startswith("accepted:"):
@@ -575,12 +594,17 @@ def check_mutations(text: str, gates: set, exists, *, text_of=None, findings: st
             if not (fid and findings and re.search(rf"(?<![\w-]){re.escape(fid)}(?![\w-])", findings)):
                 bad.append(f"{at}'s disposition names finding {json.dumps(fid)}, which the findings file "
                            "beside it does not name")
-            elif not open_ok:
-                bad.append(f"{at} {OPEN_SURVIVOR} ({fid}): the round that settles it writes `test-added` "
-                           "or `accepted:` in its row")
+            elif not open_ok and at not in settled:
+                bad.append(f"{at} {OPEN_SURVIVOR} ({fid}): a later round settles it with a row in its own "
+                           f'mutations file that carries "settles": "{name}#{at}" (killed, `test-added` or '
+                           "`accepted:`); no round rewrites this row")
         else:
             bad.append(f"{at}'s disposition is neither `test-added <path>` nor `accepted: <reason>`, nor "
                        "`open: <finding id>` at review time")
+    if flagged is not None:
+        for r, a, b in zip(data, marks, marks[1:] + [len(bad)]):
+            if b > a and isinstance(r, dict) and isinstance(r.get("id"), str):
+                flagged.add(r["id"])
     return rows, bad
 
 
@@ -656,6 +680,74 @@ def log_name(job, name: str) -> str | None:
     return r["fix"]["log"].replace("{n}", m.group(1)) if m else None
 
 
+def mutations_round(job, name: str) -> int | None:
+    """The round a declared mutations name belongs to (mutations.json 0, mutations-fix<N>.json N), or None."""
+    r = job.get("rounds") if job else None
+    if not r:
+        return None
+    if name == r["first"]["mutations"]:
+        return 0
+    head, _, tail = r["fix"]["mutations"].partition("{n}")
+    m = re.fullmatch(re.escape(head) + "([1-9][0-9]*)" + re.escape(tail), name)
+    return int(m.group(1)) if m else None
+
+
+def settles_of(files, job, read, refused=None) -> tuple[dict, dict]:
+    """BK67 (R1): every round's mutations file in one folder, read for its settles rows. (why, settled): why[file]
+    is {row id: what is wrong with its `settles`}; settled[file] the ids of its survivors that exactly one later
+    round's row settles. A settles names an earlier round's mutations file in this folder and a survivor in it,
+    and no other row settles that survivor. A settles value splits at its first "#": file names hold none (F3).
+    Fix round 1 (F1, F2): a settles row counts only when its mutations file is one check_folder checks (its round's
+    findings file is beside it) and, when refused is given, the row raises no flag there: refused(file, why[file])
+    is the set of ids of that file's rows that raise a flag, its own open-survivor flag aside (that flag moves to
+    it, (2)). A row that does not count leaves the earlier survivor flagged."""
+    rnd = {n: k for n in files if (k := mutations_round(job, n)) is not None}
+    checked = {n for n in rnd if round_name(job, rnd[n], "findings") in files}
+    rows = {}
+    for n in rnd:
+        try:
+            data = json.loads(read.text(files[n]))
+        except ValueError:
+            data = None
+        rows[n] = [r for r in data if isinstance(r, dict) and isinstance(r.get("id"), str)] \
+            if isinstance(data, list) else []
+    why, claims = defaultdict(dict), defaultdict(list)
+    for n in sorted(rnd, key=lambda x: (rnd[x], x)):
+        for r in rows[n]:
+            if "settles" not in r:
+                continue
+            f, _, rid = r["settles"].partition("#") if isinstance(r["settles"], str) else ("", "", "")
+            old = next((x for x in rows.get(f, []) if x["id"] == rid), None)
+            if f not in rnd or rnd[f] >= rnd[n]:
+                why[n][r["id"]] = f"names no earlier round's mutations file in this folder ({SETTLES_FORM})"
+            elif old is None:
+                why[n][r["id"]] = f"names no row {json.dumps(rid)} in {f}"
+            elif not (isinstance(old.get("verdict"), str) and old["verdict"].strip().lower() == "survived"):
+                why[n][r["id"]] = f"names {rid} in {f}, which did not survive: only a survivor is settled"
+            else:
+                claims[(f, rid)].append((n, r["id"]))
+    for (f, rid), by in claims.items():
+        if len(by) > 1:
+            for n, i in by:
+                why[n][i] = (f"names {rid} in {f}, which {' and '.join(f'{m}#{j}' for m, j in by)} each settle: a "
+                             "survivor is settled by one row")
+    flags = {}
+    settled = defaultdict(set)
+    for (f, rid), by in claims.items():
+        if len(by) != 1:
+            continue
+        n, i = by[0]
+        if n not in checked:
+            continue  # F1: an unpaired mutations file is never checked, so it settles nothing
+        if refused is not None:
+            if n not in flags:
+                flags[n] = refused(n, why.get(n, {}))
+            if i in flags[n]:
+                continue  # F2: a refused row settles nothing
+        settled[f].add(rid)
+    return why, settled
+
+
 def reconcile(text: str, log_text: str | None, name: str, log: str) -> list:
     """[what is wrong] between a mutations file and its batch log. The runner writes each row to the log
     first, so the log is what the batch measured: every logged row is in the file with the same runner
@@ -704,16 +796,22 @@ def reconcile(text: str, log_text: str | None, name: str, log: str) -> list:
 
 
 def mutations_file(n, files, rid, kind, read, gates, rows, record_at, roots, open_ok, findings=None,
-                   changed=None, job=None, also=None) -> list:
+                   changed=None, job=None, also=None, settle=None, flagged=None) -> list:
+    """settle: settles_of's (why, settled) for the folder (BK67). flagged: check_mutations' set of flagged row ids."""
     text = read.text(files[n])
     if not text.strip():
         return [(rid, kind, f"{n} is empty")]
     at, at_gates = record_at(n) if record_at else (read, gates)
+    why, settled = settle or ({}, {})
+    k = mutations_round(job, n)
     got, bad = check_mutations(text, at_gates, at.exists, text_of=at.file_text,
                                findings=read.text(files[findings]) if findings else None,
                                test_roots=roots, open_ok=open_ok,
                                changed=changed(findings, n) if changed and findings else None,
-                               also=also(n) if also else None)
+                               also=also(n) if also else None, settles=why.get(n, {}) if k is not None else None,
+                               settled=settled.get(n, frozenset()), name=n,
+                               changed_for=(lambda f: changed(round_name(job, mutations_round(job, f), "findings"), n))
+                               if changed and k is not None else None, flagged=flagged)
     if rows is not None:
         rows[n] = got
     log = log_name(job, n)
@@ -738,6 +836,15 @@ def check_folder(files, job, read: Reader, gates: set = frozenset(), rows: dict 
     (BK66, the owner's ruling A2): a `per` pair neither of whose files is in it was an earlier round's, and is read as
     context only, never checked. None checks every pair (the register)."""
     out = []
+    settle = None  # BK67 (R1): settles_of, read once per folder when a mutations artefact is checked
+
+    def refused(n, why_n):
+        """The ids of n's rows that raise a flag in check_mutations, its open-survivor flag aside (fix round 1, F2)."""
+        flagged = set()
+        mutations_file(n, files, "", "mutations", read, gates, None, record_at, roots, True,
+                       round_name(job, mutations_round(job, n), "findings"), changed, job, also, ({n: why_n}, {}),
+                       flagged)
+        return flagged
     preds = sorted(n for n in files if pg.PREDICTION_RE.match(n))
     rounds = []
     for n in preds:
@@ -799,8 +906,9 @@ def check_folder(files, job, read: Reader, gates: set = frozenset(), rows: dict 
                 elif kind == "mutations":
                     if rows is not None:
                         rows.setdefault(n, [])
+                    settle = settle or settles_of(files, job, read, refused)
                     out += mutations_file(n, files, rid, kind, read, gates, rows, record_at, roots, open_ok, m, changed,
-                                          job, also)
+                                          job, also, settle)
                 elif not read.text(files[n]).strip():
                     out.append((rid, kind, f"{n} is empty"))
         else:
@@ -813,9 +921,10 @@ def check_folder(files, job, read: Reader, gates: set = frozenset(), rows: dict 
             elif not any(read.text(files[n]).strip() for n in hits):
                 out.append((rid, kind, f"{', '.join(hits)} is empty"))
             elif kind == "mutations":
+                settle = settle or settles_of(files, job, read, refused)
                 for n in hits:
                     out += mutations_file(n, files, rid, kind, read, gates, rows, record_at, roots, open_ok,
-                                          job=job, also=also)
+                                          job=job, also=also, settle=settle)
     return out
 
 
@@ -1037,6 +1146,22 @@ def history(repo, ref, binding: dict, base: str, code=None, local: bool = False,
     return record_at, added, changed_at
 
 
+def edits_after(repo, ref, path, later, since: str) -> list:
+    """BK67 (R3): [the short id of each non-merge commit that edited path, made on or after the day since, that is the
+    commit that added later or descends from it]. An edit is --diff-filter=M: an add or a delete (a `git mv` into
+    history/) is none. Read from git only: a record on disk (runs "local") has no such history."""
+    first = git(repo, "log", "-1", "--follow", "--diff-filter=A", "--format=%H", ref, "--", later).strip()
+    if not first:
+        return []
+    out = []
+    for line in git(repo, "log", "--no-merges", "--diff-filter=M", "--format=%H %cs", ref, "--", path).splitlines():
+        c, day = line.split()
+        if day >= since and subprocess.run(["git", "-C", str(repo), "merge-base", "--is-ancestor", first, c],
+                                           capture_output=True, check=False).returncode == 0:
+            out.append(c[:7])
+    return out
+
+
 class DiskReader(Reader):
     """The record on disk (runs "local": record folders are never in git). A file's handle (disk_record_tree) is
     its path in the checkout; a path is read from disk too. The code is never read here: record_at reads it."""
@@ -1164,6 +1289,30 @@ def judge(ctx, wo, skip=(), skipped: bool = False) -> dict:
                         hit["folders"].append(where)
                     hit["what"].append(f"{where}: {n} is not a declared findings name; write it as {exp} and its "
                                        f"rows as {mut} (record-contracts.json, rounds)")
+                if ctx.local:  # BK67 (R3): no git history on disk, so no edit is judged there
+                    continue
+                rnd = {n: k for n in files if (k := declared(n, job) if n.endswith(".md") else
+                                               mutations_round(job, n)) is not None}
+                for n in sorted(rnd):
+                    for k in sorted({k for k in rnd.values() if k > rnd[n]}, reverse=True):
+                        later = round_name(job, k, "findings")
+                        if later not in rnd:
+                            continue
+                        hits = edits_after(ctx.rec, ctx.rec_ref, f"{reviews}/{where}/{n}",
+                                           f"{reviews}/{where}/{later}", job["rounds"]["writeOnceFrom"])
+                        if not hits:
+                            continue
+                        hit = found[f"{name}.mutations"]
+                        hit.update(kind="mutations", owner=job["owner"])
+                        if where not in hit["folders"]:
+                            hit["folders"].append(where)
+                        hit["what"].append(
+                            f"{where}: {n} is an earlier round's file, and commit {', '.join(hits)} edited it after "
+                            f"{later} was added: no round edits an earlier round's file; settle its survivor with a "
+                            f"row in {round_name(job, k, 'mutations')} that carries \"settles\": "
+                            f"\"{round_name(job, rnd[n], 'mutations')}#<row id>\" (record-contracts.json, "
+                            "rounds.writeOnceFrom)")
+                        break
     return {"folders": folders, "steps": steps, "refactor": refactor, "found": found, "marks": marks,
             "rows": out_rows}
 

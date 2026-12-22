@@ -1586,6 +1586,18 @@ def record_problems(rname, root, folder, started, binding, code=None):
                f"{mut} (record-contracts.json, rounds)"
                for f in sorted(wrote) for n, exp, mut in rc.misnamed([q.name for q in f.iterdir() if q.is_file()],
                                                                      job, others) if n in wrote[f]]
+        # BK67 (R3b): a fix round never edits an earlier round's findings or mutations file; it settles an earlier
+        # survivor with a settles row in its own mutations file
+        for f in sorted(made):
+            k = max((r for n in wrote[f] if (r := rc.declared(n, job)) is not None), default=0)
+            for n in sorted(wrote[f]) if k else []:
+                j = rc.declared(n, job)
+                j = rc.mutations_round(job, n) if j is None else j
+                if j is not None and j < k:
+                    out.append(f"{f.relative_to(root)}: {n} is an earlier round's file, and this run changed it: no "
+                               "round edits an earlier round's file; put it back as it was, and settle its survivor "
+                               f"with a row in {rc.round_name(job, k, 'mutations')} that carries \"settles\": "
+                               f"\"{rc.round_name(job, j, 'mutations')}#<row id>\"")
         if not made:
             return out
         code = code or root
@@ -1704,8 +1716,9 @@ def subagent_stop(d):
            + "; ".join(bad) + ". A reviewer writes mutations.json beside findings.md (a re-check's "
            "findings-fix1.md: its own mutations-fix1.json, written in this run): one row per mutation "
            "performed, {id, mutation, site, gate, verdict, disposition}; a survivor's disposition is "
-           "`open: <finding id>` until someone decides, `test-added <test file or path::name>`, or "
-           "`accepted: <reason>` stating its reach as a count.") if bad else ""
+           "`open: <finding id>` until a later round settles it with a settles row, "
+           "`test-added <test file or path::name>`, or `accepted: <reason>` stating its reach as a "
+           "count.") if bad else ""
     if fresh is None and not bad:
         return with_note(None, note)
     if fresh and not bad:
