@@ -1989,6 +1989,11 @@ refusals can be counted per tool and per check. The event is ops-event.sh's, wit
 | `decision:fix-round-number` | decision.sh | a round below 1, or a round number already used (the message adds that a question inside a round needs no `--fix-round`) |
 | `decision:rechecked` | decision.sh | fix round 2 or later with no `--rechecked` |
 | `decision:stepped-back` | decision.sh | fix round 3 or later (or a third round asked), or a fix round where the fix-of-fix, outside-ground or pm-cause trigger fired, with no `--stepped-back` |
+| `decision:opener` | decision.sh | `--opener` without `--fix-round`, or `--opener` not one of the four (`review`, `owner-blind-review`, `andon`, `recheck-of-round`) |
+| `decision:findings` | decision.sh | `--findings` without `--fix-round`, or `--findings` names no file |
+| `decision:andon-kind` | decision.sh | `--andon` not one of the six (`unpredicted-move`, `mustnotmove-moved`, `gate-cannot-pass`, `wrong-layer`, `brief-contradicts`, `need-not-shown`) |
+| `decision:andon` | decision.sh | `--andon` without `--task` and `--andon-path`, or `--andon-path` without `--andon` |
+| `decision:backfill-rounds` | decision.sh | `backfill-rounds` in a project with no ops ledger, with nothing to backfill (every fix-round ask has its event), or when an event is not written |
 | `decision:change` | decision.sh | `--change` (or `--fix-round`) without `--task`, `--layer`, `--owners` or `--area`; `--owners` below 1; `--architect-option` that is not one of the options; or `--layer`, `--owners`, `--area` or `--architect-option` without `--change` ("Decision triggers") |
 | `decision:altitude` | decision.sh | the altitude trigger fired, with no `--architect-option` and no architect run recorded for the task since its work order opened and its last altitude ask; or an `--autonomous` ask whose recommendation is not the architect option; or `answer --assumed` on an altitude ask whose recommendation is not its architect option |
 | `decision:altitude-cluster` | decision.sh | a cluster of altitude triggers on one area, with no `--architect-option` |

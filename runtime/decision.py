@@ -412,18 +412,18 @@ def cmd_ask(a):
     if a.approves is not None and a.approves not in a.option:
         fail(f"--approves must be one of the --option values: {given}", "decision:approves")
     if a.opener is not None and a.fix_round is None:
-        fail("--opener goes with --fix-round: it says what opened the round")
+        fail("--opener goes with --fix-round: it says what opened the round", "decision:opener")
     if a.opener is not None and a.opener not in OPENERS:
-        fail(f"--opener must be one of {' | '.join(OPENERS)}")
+        fail(f"--opener must be one of {' | '.join(OPENERS)}", "decision:opener")
     if a.findings is not None and a.fix_round is None:
-        fail("--findings goes with --fix-round: the findings file the round answers")
+        fail("--findings goes with --fix-round: the findings file the round answers", "decision:findings")
     if a.findings is not None and not Path(a.findings).expanduser().is_file():
-        fail(f"--findings {a.findings}: no such file")
+        fail(f"--findings {a.findings}: no such file", "decision:findings")
     if a.andon is not None and a.andon not in ANDONS:
-        fail(f"--andon must be one of {' | '.join(ANDONS)}")
+        fail(f"--andon must be one of {' | '.join(ANDONS)}", "decision:andon-kind")
     if (a.andon is not None) != (a.andon_path is not None) or (a.andon is not None and not a.task):
         fail("--andon <kind> needs --task (the work order id) and --andon-path (the file the andon is about, from the"
-             " repository root), and --andon-path goes with --andon")
+             " repository root), and --andon-path goes with --andon", "decision:andon")
     fix = proper_fix(a.proper_fix, strict=not loose) if a.proper_fix is not None else None
     why = one_line(a.confidence_why) or None
     triggers = check_grounding(a, config(project)) if not loose else []
@@ -1497,20 +1497,21 @@ def cmd_backfill_rounds(a):
     import ops_ledger
     project = resolve_project(a.repo)
     if gate_event.no_ledger(project.root):
-        fail(f"{name_of(project)} keeps no ops ledger: there is nowhere to backfill to")
+        fail(f"{name_of(project)} keeps no ops ledger: there is nowhere to backfill to", "decision:backfill-rounds")
     asks = fix_round_asks(read_events(project))
     done = {e.get("ask") for f in project.read_files("ops_ledger") if f.is_file()
             for e in map(ops_ledger.parse, ops_ledger.lines_of(f.read_bytes())) if e and e.get("kind") == "fix-round"}
     todo = [e for e in asks if e["id"] not in done]
     if not todo:
-        fail(f"every fix-round ask in {name_of(project)} ({len(asks)}) has its fix-round event: nothing to backfill")
+        fail(f"every fix-round ask in {name_of(project)} ({len(asks)}) has its fix-round event: nothing to backfill",
+             "decision:backfill-rounds")
     for n, e in enumerate(todo):
         lost = ops_event(project, "fix-round", e["task"], f"fix round {e['fixRound']}",
                          {"round": e["fixRound"], "ask": e["id"], "opener": None, "findings": None},
                          f"backfilled from decisions {e['id']}", e.get("ts"))
         if lost:
             fail(f"the fix-round event of {e['id']} was not written ({lost}); {n} of {len(todo)} were: run"
-                 " backfill-rounds again to write the rest")
+                 " backfill-rounds again to write the rest", "decision:backfill-rounds")
     print(f"decision: backfill-rounds: {len(todo)} fix-round events written, for"
           f" {len({e['task'].lower() for e in todo})} work orders")
 
