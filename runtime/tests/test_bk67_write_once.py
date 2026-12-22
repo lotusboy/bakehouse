@@ -106,6 +106,51 @@ class Settles(unittest.TestCase):
         self.assertEqual(rc.reconcile(text, log, "mutations-fix1.json", "mutations-fix1.log.jsonl"), [])
 
 
+class SettlesCounts(unittest.TestCase):
+    """Fix round 1 (review F1, F2, F3): a settles row counts only from a file check_folder checks (its findings file
+    beside it) and only when the row raises no refusal of its own; a row id holding "#" can be settled."""
+
+    OPEN_M2_FLAG = f"mutations.json: M2 {rc.OPEN_SURVIVOR} (F5)"
+
+    def assertM2Open(self, got):
+        self.assertTrue(any(g.startswith(self.OPEN_M2_FLAG) for g in got), got)
+
+    def test_f1_an_unpaired_mutations_file_settles_nothing(self):
+        # probe B: mutations-fix1.json with no findings-fix1.md beside it is never checked, so it settles nothing
+        files = {"findings.md": "F5\n", "mutations.json": [ROW, OPEN_M2],
+                 "mutations-fix1.json": [{"id": "X", "settles": "mutations.json#M2"}]}
+        self.assertM2Open(folder(files))
+
+    def test_f2_a_settles_row_with_a_bad_verdict_settles_nothing(self):
+        # probe C
+        got = folder(fix1(verdict="maybe", settles="mutations.json#M2"))
+        self.assertIn('mutations-fix1.json: R1\'s verdict "maybe" is not killed or survived', got)
+        self.assertM2Open(got)
+
+    def test_f2_a_settles_row_with_no_gate_settles_nothing(self):
+        # probe D
+        row = {"id": "R1", "mutation": "m", "site": "s", "verdict": "killed", "settles": "mutations.json#M2"}
+        got = folder({**ROUND1, "mutations-fix1.json": [row]})
+        self.assertIn("mutations-fix1.json: R1 has no gate", got)
+        self.assertM2Open(got)
+
+    def test_f2_a_settles_row_whose_id_repeats_settles_nothing(self):
+        # probe E: the first R1 passes alone, but its id is refused on the second row, so neither row counts
+        files = {"findings.md": "F5\n", "mutations.json": [ROW, OPEN_M2, dict(OPEN_M2, id="M3")],
+                 "findings-fix1.md": "N1\n",
+                 "mutations-fix1.json": [dict(ROW, id="R1", settles="mutations.json#M2"),
+                                         dict(ROW, id="R1", settles="mutations.json#M3")]}
+        got = folder(files)
+        self.assertIn("mutations-fix1.json: R1 repeats an id", got)
+        self.assertM2Open(got)
+        self.assertTrue(any(g.startswith(f"mutations.json: M3 {rc.OPEN_SURVIVOR} (F5)") for g in got), got)
+
+    def test_f3_a_row_id_holding_a_hash_can_be_settled(self):
+        # probe F: the settles value splits at its first "#"; file names hold none
+        files = {"findings.md": "F5\n", "mutations.json": [ROW, dict(OPEN_M2, id="M#2")],
+                 "findings-fix1.md": "N1\n", "mutations-fix1.json": [dict(ROW, id="R1", settles="mutations.json#M#2")]}
+        self.assertEqual(folder(files), [])
+
 class StopCheckContext(unittest.TestCase):
     """(2) under the stop check's this-run reading (BK66): earlier rounds are context, never flagged."""
 
