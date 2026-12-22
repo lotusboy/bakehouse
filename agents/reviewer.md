@@ -58,7 +58,9 @@ brief, and the work order's need met. Test every half of the claim.
   them (the engineer's and your own) as a JSON list of `{id, file, find, replace, note}` and run them through
   `${CLAUDE_PLUGIN_ROOT}/runtime/mutate.sh --mutants <list> --record <your run directory> --round <your
   round>` (docs/PROJECT-TEAM.md, "The mutation runner"): it plants each in a clean copy of the
-  commit, runs the tests the binding names, and writes the rows. It is the harness: do not write your own. A
+  commit, runs the tests the binding names, and writes the rows. It is the harness: do not write your own. Pick
+  each `find` so it occurs once in its file, on a line this round will not change: a `find` that occurs twice is
+  refused, and one a later round moves goes stale. A
   mutant that needs more than one edit, or a repository whose binding has no `mutation` block (the
   runner says so), you do by hand, in a copy, and record the same way.
 - Record every mutation you perform, yours and the engineer's, as one row of `mutations.json` (see

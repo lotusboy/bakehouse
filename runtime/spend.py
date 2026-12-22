@@ -502,8 +502,10 @@ def cmd_record(a):
     # unknown kind is argparse's own error (exit 2), as when --kind had choices
     if a.kind is not None and a.kind not in KINDS and a.kind not in binding_kinds(project):
         known = sorted(set(KINDS) | binding_kinds(project))
+        role = a.kind.rsplit(":", 1)[-1]  # BK66 (74): a role name such as change:engineer records as its last part
+        hint = f"; {a.kind!r} is a role name: its spend kind is {role!r}" if ":" in a.kind and role in known else ""
         a.record_parser.error(f"argument --kind: invalid choice: {a.kind!r} (choose from "
-                              + ", ".join(repr(k) for k in known) + ")")
+                              + ", ".join(repr(k) for k in known) + ")" + hint)
     label = name_of(project)
     # the kinds a new first record may take here, for the "one of" hints: the shipped ones and the binding's roles
     # (BK57 review F3)

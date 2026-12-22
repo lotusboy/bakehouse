@@ -724,7 +724,7 @@ def mutations_file(n, files, rid, kind, read, gates, rows, record_at, roots, ope
 
 def check_folder(files, job, read: Reader, gates: set = frozenset(), rows: dict | None = None,
                  record_at=None, roots=(), open_ok: bool = False, changed=None, added=None, also=None,
-                 skipped: bool = False) -> list:
+                 skipped: bool = False, mine=None) -> list:
     """[(artefact id, check kind, what is wrong)] for one record folder against one job's contract.
     A mutations check puts the rows it read into `rows`, by file name (an unreadable file holds []).
     record_at(file name) -> (Reader, gate ids) at the commit that last changed that file: a mutation
@@ -734,7 +734,9 @@ def check_folder(files, job, read: Reader, gates: set = frozenset(), rows: dict 
     added(file name) -> the day its adding commit was made: a `per` file added before the job's
     rounds.from owes nothing. Without it, every one owes its file (the stop check). also(file name) -> exists(path)
     in the records worktree (records mode): a mutation row's gate path may name a file there too (a driver in the
-    record folder); every other path is read in the code alone."""
+    record folder); every other path is read in the code alone. mine: the file names the stop check holds this run to
+    (BK66, the owner's ruling A2): a `per` pair neither of whose files is in it was an earlier round's, and is read as
+    context only, never checked. None checks every pair (the register)."""
     out = []
     preds = sorted(n for n in files if pg.PREDICTION_RE.match(n))
     rounds = []
@@ -789,6 +791,8 @@ def check_folder(files, job, read: Reader, gates: set = frozenset(), rows: dict 
                 if fnmatch.fnmatchcase(m, req["per"]):
                     owed.setdefault(owed_name(req, m), m)
             for n, m in owed.items():
+                if mine is not None and n not in mine and m not in mine:
+                    continue  # an earlier round's pair: context only (BK66, A2)
                 if n not in files:
                     if not (added and job.get("rounds") and added(m) < job["rounds"]["from"]):
                         out.append((rid, kind, f"no file matches {n}"))

@@ -422,7 +422,7 @@ sealed at that commit too ("Seals", below).
 5. The engineer cannot start agents. Never ask it to start the reviewer: agents/engineer.md gives it
    no Agent tool.
 6. Record each run (owned repos only), with `{id}` as the task:
-   `bakehouse run ops-event.sh agent-run - "engineer: <id>" <model> - - <tokens> <seconds> <outcome>`.
+   `bakehouse run ops-event.sh agent-run {id} "engineer: <id>" <model> - - <tokens> <seconds> <outcome>`.
 
 ### 7. Review (PM, then `role:change:reviewer`)
 
@@ -697,6 +697,11 @@ says what moved in a live output, as a number ("nothing" is said plainly).
 Record folder: [tree mode: {root}/ + binding.reviews + binding.reviewName; records mode: {records}/runs/ + binding.reviewName; filled: a full path, in ~/ form; this line holds the path only, in backticks if it has a space; notes go on the next line]
 Stop line: [PM: tokens, a backstop above the role's start-up plus its work, as `Stop line: 90,000`; a team dispatch whose prompt has a brief and no readable Stop line is refused]
 Record commits: [tree mode: "commit record files with git, by path"; records mode: "commit record files with `bakehouse record commit <the record folder> -m <message>`, the trailers (Prediction-approved, Co-Authored-By) together in the last -m, each on its own line"]
+[running mode: when `bakehouse mode show` says engineer_tests touched and the binding lists alwaysRunTests, put
+this line here, with predictions on or off: "Always run, beside the tests you touch: [binding.alwaysRunTests, each
+file's path as the binding writes it]." Otherwise drop this line. The role hook refuses a change engineer's dispatch
+under engineer_tests touched whose prompt or brief file has no always-run line naming every listed file
+(dispatch:always-run-tests)]
 Gate (predicted moves): every gate in [binding.gates.predictedMoves.gates, resolved: each gate's id,
 command, pass and when]. The gates that prove the need: [work order: gates].
   [running mode: when `bakehouse mode show` says predictions off, put this line in place of the rest of this

@@ -2220,6 +2220,26 @@
    "enforcer": "code",
    "proof": "test_chain_signals.ChainSignals.test_fix_of_fix_fires_refuses_and_passes_with_a_step_back",
    "note": "BK61 (d20261219-2dd6d2): the fix-of-fix, outside-ground and pm-cause triggers"
+  },
+  {
+   "id": "bakehouse-change-92",
+   "file": "commands/change.md",
+   "sentences": [
+    "Record folder: [tree mode: {root}/ + binding.reviews + binding.reviewName; records mode: {records}/runs/ + binding.reviewName; filled: a full path, in ~/ form; this line holds the path only, in backticks if it has a space; notes go on the next line] Stop line: [PM: tokens, a backstop above the role's start-up plus its work, as `Stop line: 90,000`; a team dispatch whose prompt has a brief and no readable Stop line is refused] Record commits: [tree mode: \"commit record files with git, by path\"; records mode: \"commit record files with `bakehouse record commit <the record folder> -m <message>`, the trailers (Prediction-approved, Co-Authored-By) together in the last -m, each on its own line\"] [running mode: when `bakehouse mode show` says engineer_tests touched and the binding lists alwaysRunTests, put this line here, with predictions on or off: \"Always run, beside the tests you touch: [binding.alwaysRunTests, each file's path as the binding writes it].\" Otherwise drop this line."
+   ],
+   "enforcer": "code",
+   "proof": "test_bk66_olive_reports.AlwaysRunTestsInTheBrief.test_the_list_line_shows_under_touched_and_not_under_whole",
+   "note": "BK66 (72, d20261221-479f7e): the always-run line joins the engineer brief under engineer_tests touched; the sentence runs from Record folder because the template's lines end without a full stop"
+  },
+  {
+   "id": "bakehouse-change-93",
+   "file": "commands/change.md",
+   "sentences": [
+    "The role hook refuses a change engineer's dispatch under engineer_tests touched whose prompt or brief file has no always-run line naming every listed file (dispatch:always-run-tests)] Gate (predicted moves): every gate in [binding.gates.predictedMoves.gates, resolved: each gate's id, command, pass and when]."
+   ],
+   "enforcer": "code",
+   "proof": "test_bk66_olive_reports.AlwaysRunTestsAtDispatch.test_fast_refuses_a_brief_that_misses_a_listed_file",
+   "note": "BK66 (72, d20261221-479f7e): dispatch:always-run-tests"
   }
  ],
  "notRules": [
