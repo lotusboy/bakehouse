@@ -93,6 +93,21 @@ if kind == "door":
         sys.exit(f"ops-event: a door event's outcome is fast, normal or look-around, not {outcome!r}")
     if not note.strip() or "\n" in note:
         sys.exit("ops-event: a door event's note is the door's reasons, in one line")
+# BK68: a fix-round event's own fields, in this order (written by decision.sh ask and backfill-rounds)
+FIELDS = {"fix-round": ["round", "ask", "opener", "findings"]}
+fields = os.environ.get("OPS_FIELDS")
+if fields and kind not in FIELDS:
+    sys.exit(f"ops-event: OPS_FIELDS is written only on a {' or '.join(FIELDS)} event, not on {kind}")
+if kind in FIELDS:
+    try:
+        fields = json.loads(fields or "")
+    except ValueError:
+        fields = None
+    if not isinstance(fields, dict) or sorted(fields) != sorted(FIELDS[kind]):
+        sys.exit(f"ops-event: a {kind} event needs OPS_FIELDS, a JSON object with {', '.join(FIELDS[kind])}"
+                 " (decision.sh writes it)")
+    if os.environ.get("OPS_TS") and not note.startswith("backfilled from decisions "):
+        sys.exit(f'ops-event: a back-dated {kind} event needs a note starting "backfilled from decisions <id>"')
 if outcome == "turn-cap":
     if kind != "agent-run":
         sys.exit(f"ops-event: turn-cap is an agent-run outcome, not a {kind} one")
@@ -117,6 +132,8 @@ if outcome == "turn-cap":
     ev["turnsBriefed"], ev["turnCap"] = num(m.group(1)), int(m.group(2))
 if gate:
     ev["gate"] = gate
+if kind in FIELDS:
+    ev.update((k, fields[k]) for k in FIELDS[kind])
 receipt = os.environ.get("OPS_RECEIPT")
 if not receipt and os.environ.get("OPS_RECEIPT_FILE"):  # BK50: predict-gate's way, no environment-string cap
     try:

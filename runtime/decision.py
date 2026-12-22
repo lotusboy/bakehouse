@@ -42,6 +42,7 @@ import locator  # noqa: E402
 
 EVIDENCE_KINDS = ("measured", "blind-readers-agreed", "source-read", "inference")
 VERDICTS = ("held", "reversed", "refined")
+OPENERS = ("review", "owner-blind-review", "andon", "recheck-of-round")  # BK68: what opened a fix round
 # A question rests on a source the asker opened, not on an agent's report about it (owner, 2026-10-14).
 REPORT_NAMES = re.compile(r"(^|[-_.])(report|findings|result|prediction|disposition|contract|pass\d|handback)"
                           r"([-_.]|$)", re.I)
@@ -407,6 +408,14 @@ def cmd_ask(a):
              "decision:recommendation")
     if a.approves is not None and a.approves not in a.option:
         fail(f"--approves must be one of the --option values: {given}", "decision:approves")
+    if a.opener is not None and a.fix_round is None:
+        fail("--opener goes with --fix-round: it says what opened the round")
+    if a.opener is not None and a.opener not in OPENERS:
+        fail(f"--opener must be one of {' | '.join(OPENERS)}")
+    if a.findings is not None and a.fix_round is None:
+        fail("--findings goes with --fix-round: the findings file the round answers")
+    if a.findings is not None and not Path(a.findings).expanduser().is_file():
+        fail(f"--findings {a.findings}: no such file")
     fix = proper_fix(a.proper_fix, strict=not loose) if a.proper_fix is not None else None
     why = one_line(a.confidence_why) or None
     triggers = check_grounding(a, config(project)) if not loose else []
@@ -452,6 +461,14 @@ def cmd_ask(a):
     if loose or hand_set():
         ev["backfilled"] = True
     append(project, ev)
+    if a.fix_round is not None:  # BK68: the round's own record, from the call that opens it
+        findings = str(Path(a.findings).expanduser().resolve()) if a.findings else None
+        lost = ops_event(project, "fix-round", a.task, f"fix round {a.fix_round}",
+                         {"round": a.fix_round, "ask": did, "opener": a.opener, "findings": findings},
+                         *((f"backfilled from decisions {did}", ts) if hand_set() else ()))
+        if lost:
+            print(f"decision: note: the fix-round event of {did} was not written ({lost}); `decision.sh"
+                  " backfill-rounds` writes it", file=sys.stderr)
     outcome_line(a, earlier)
     print(did)
 
@@ -547,9 +564,7 @@ def check_grounding(a, cfg):
                  " source, or label that sentence with 'guess:'", "decision:inference")
     project = resolve_project(a.repo) if a.task else None
     events = read_events(project) if a.task else []
-    asked = {e.get("fixRound") for e in events if isinstance(e, dict) and e.get("kind") == "ask"
-             and str(e.get("task") or "").lower() == (a.task or "").lower()
-             and isinstance(e.get("fixRound"), int) and not isinstance(e.get("fixRound"), bool) and e["fixRound"] > 0}
+    asked = {e["fixRound"] for e in fix_round_asks(events, a.task or "")}
     # BK54: the round is the work order's round count (rounds), and --fix-round when it is higher. With --fix-round,
     # the asks' own rounds are left out of it (they are below it, or the ask is refused), so a round fed by
     # --fix-round alone fires as before; with none, the count is the whole one and the triggers refuse nothing
@@ -927,6 +942,35 @@ def site_path(text, had):
     tracks in the repository); None otherwise, so a Site in prose ("Site: the brief") or `none` names no file."""
     import bakehouse_ground as ground  # lazy, as run_folders_of
     return ground.site(text or "", had) or None
+
+
+def fix_round_asks(events, task=None) -> list:
+    """The asks that open a fix round (a task, and a fixRound that is a whole number above 0), in ledger order; of one
+    task when task is given."""
+    return [e for e in events if isinstance(e, dict) and e.get("kind") == "ask"
+            and (str(e.get("task") or "").lower() == task.lower() if task is not None else e.get("task"))
+            and isinstance(e.get("fixRound"), int) and not isinstance(e.get("fixRound"), bool) and e["fixRound"] > 0]
+
+
+def ops_event(project, kind, task, purpose, fields, note="", ts=None):
+    """BK68: append one kind event (fix-round or andon) with its own fields through the canonical writer
+    (runtime/ops-event.sh, OPS_FIELDS); ts back-dates it (OPS_TS), and its note then names the ask. None when
+    written, or when the project keeps no ops ledger (gate_event.no_ledger); else the reason, in one line."""
+    import subprocess
+    import gate_event  # lazy, as fail()
+    env = {k: v for k, v in os.environ.items() if not k.startswith("OPS_")}
+    env.update(OPS_REPO=str(project.root), OPS_FIELDS=json.dumps(locator.scrub(fields, roots(project))))
+    if ts:
+        env["OPS_TS"] = ts
+    try:
+        p = subprocess.run([str(Path(__file__).resolve().parent / "ops-event.sh"), kind, task, purpose, "-", "-", "-",
+                            "-", "-", "-", note], capture_output=True, text=True, env=env, timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return f"cannot run ops-event.sh: {e}"
+    if p.returncode == 0 or gate_event.no_ledger(project.root):
+        return None
+    lines = p.stderr.strip().splitlines()
+    return lines[-1] if lines else f"ops-event.sh exit {p.returncode}"
 
 
 def ground_paths(project, task):
@@ -1499,6 +1543,8 @@ def main():
                    + WAVES_ROUTE)
     s.add_argument("--fix-round", type=fix_round_number,
                    help="which fix round of --task this question opens: 1, or fix1 as its files are named")
+    s.add_argument("--opener", help=f"with --fix-round: what opened the round, one of {' | '.join(OPENERS)}")
+    s.add_argument("--findings", help="with --fix-round: the findings file the round answers")
     s.add_argument("--rechecked", help="for fix round 2+: what you re-checked at the source first")
     s.add_argument("--stepped-back", help="fix round 3+ of a task: the step-back done first")
     s.add_argument("--pm-cause", help="the PM decision or workaround the finding came in with (its decision id or"

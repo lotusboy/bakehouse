@@ -73,3 +73,74 @@ class TestPins(Project):
         self.assertEqual((p.returncode, p.stderr.strip()),
                          (1, "ops-event: a door event is stamped now: OPS_TS cannot back-date one"))
         self.assertEqual([e["kind"] for e in self.events()][-1], "gate-refused")
+
+
+class TestFixRoundEvent(Project):
+    def fix(self, n, *extra, did=None, env=None):
+        return self.ask("--task", "T1", "--fix-round", str(n), *UPSTREAM, *CHANGE, *extra, did=did, env=env)
+
+    def rounds_events(self):
+        return [e for e in self.events() if e["kind"] == "fix-round"]
+
+    def test_a_fix_round_ask_writes_one_fix_round_event(self):
+        found = self.records / "runs" / "2026-01-02-T1-step1-review" / "findings.md"
+        found.parent.mkdir(parents=True)
+        found.write_text("# findings\n")
+        p = self.fix(1, "--opener", "owner-blind-review", "--findings", str(found), did="d20260102-cccccc")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        (ev,) = self.rounds_events()
+        self.assertEqual(list(ev), KEYS + ["round", "ask", "opener", "findings"])
+        self.assertEqual(
+            {k: ev[k] for k in ("ts", "kind", "task", "purpose", "note", "round", "ask", "opener", "findings")},
+            {"ts": "2026-01-02T12:00:00+00:00", "kind": "fix-round", "task": "T1", "purpose": "fix round 1",
+             "note": "backfilled from decisions d20260102-cccccc", "round": 1, "ask": "d20260102-cccccc",
+             "opener": "owner-blind-review", "findings": "runs/2026-01-02-T1-step1-review/findings.md"})
+
+    def test_a_live_ask_is_stamped_now_and_unknown_fields_are_null(self):
+        p = self.fix(1, did="d20260102-dddddd", env={"DECISION_NOW": ""})
+        self.assertEqual(p.returncode, 0, p.stderr)
+        (ev,) = self.rounds_events()
+        self.assertEqual((ev["note"], ev["opener"], ev["findings"], ev["round"]), (None, None, None, 1))
+        self.assertEqual(ev["ts"][:4], self.asks()[0]["ts"][:4])
+        self.assertNotIn("backfilled", self.asks()[0])
+
+    def test_a_question_inside_a_round_writes_no_event(self):
+        self.assertEqual(self.fix(1).returncode, 0)
+        self.assertEqual(self.ask("--task", "T1").returncode, 0)
+        self.assertEqual(len(self.rounds_events()), 1)
+
+    def test_a_refused_ask_writes_no_event(self):
+        self.assertEqual(self.fix(1).returncode, 0)
+        for extra, said in (
+                ((), "T1 already has fix round(s) [1]; this one is round 2."),
+                (("--opener", "reviewer"), "--opener must be one of review | owner-blind-review | andon"),
+                (("--findings", str(self.root / "none.md")), "no such file")):
+            with self.subTest(extra=extra):
+                p = self.fix(1 if not extra else 2, *extra)
+                self.assertEqual(p.returncode, 1)
+                self.assertIn(said, p.stderr)
+        self.assertEqual([e["round"] for e in self.rounds_events()], [1])
+        self.assertEqual(len(self.asks()), 1)
+
+    def test_opener_and_findings_go_with_fix_round(self):
+        for extra in (("--opener", "review"), ("--findings", str(self.work / ".team" / "binding.json"))):
+            with self.subTest(extra=extra):
+                p = self.ask("--task", "T1", *extra)
+                self.assertEqual(p.returncode, 1)
+                self.assertIn("goes with --fix-round", p.stderr)
+        self.assertEqual((self.asks(), self.rounds_events()), ([], []))
+
+    def test_ops_event_holds_the_fix_round_shape(self):
+        ops = str(self.rt / "ops-event.sh")
+        good = json.dumps({"round": 1, "ask": "d1", "opener": None, "findings": None})
+        for argv, env, said in (
+                ([ops, "fix-round", "T1", "x"], {}, "a fix-round event needs OPS_FIELDS"),
+                ([ops, "fix-round", "T1", "x"], {"OPS_FIELDS": '{"round": 1}'}, "a fix-round event needs OPS_FIELDS"),
+                ([ops, "note", "T1", "x"], {"OPS_FIELDS": good}, "OPS_FIELDS is written only on a fix-round"),
+                ([ops, "fix-round", "T1", "x"], {"OPS_FIELDS": good, "OPS_TS": "2026-01-02T12:00:00+00:00"},
+                 "a back-dated fix-round event needs a note")):
+            with self.subTest(env=env):
+                p = self.run_(argv, env=env)
+                self.assertEqual(p.returncode, 1)
+                self.assertIn(said, p.stderr)
+        self.assertEqual(self.events(), [])
