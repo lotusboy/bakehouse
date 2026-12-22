@@ -109,6 +109,12 @@ class TestFixRoundEvent(Project):
         self.assertEqual(self.ask("--task", "T1").returncode, 0)
         self.assertEqual(len(self.rounds_events()), 1)
 
+    def test_a_backfilled_round_with_no_task_writes_the_ask_and_no_event(self):
+        p = self.ask("--fix-round", "1", *UPSTREAM, *CHANGE, did="d20260102-eeeeee", env={"DECISION_BACKFILL": "1"})
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual([e.get("fixRound") for e in self.asks()], [1])
+        self.assertEqual(self.rounds_events(), [])
+
     def test_a_refused_ask_writes_no_event(self):
         self.assertEqual(self.fix(1).returncode, 0)
         for extra, said in (

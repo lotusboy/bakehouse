@@ -469,7 +469,8 @@ def cmd_ask(a):
     if loose or hand_set():
         ev["backfilled"] = True
     append(project, ev)
-    if a.fix_round is not None:  # BK68: the round's own record, from the call that opens it
+    if a.fix_round is not None and a.task:  # BK68: the round's own record; a round of no task opens none (as
+        # fix_round_asks): only a loose backfill asks with no --task
         findings = str(Path(a.findings).expanduser().resolve()) if a.findings else None
         lost = ops_event(project, "fix-round", a.task, f"fix round {a.fix_round}",
                          {"round": a.fix_round, "ask": did, "opener": a.opener, "findings": findings},
