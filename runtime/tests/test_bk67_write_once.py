@@ -124,6 +124,31 @@ class StopCheckContext(unittest.TestCase):
             "survive: only a survivor is settled"])
 
 
+class StopCheckEarlierFile(unittest.TestCase):
+    """(3), R3b: a run that wrote a fix round's findings file and changed an earlier round's file is sent back."""
+
+    OLD = StopCheckContext.OLD
+    NEW = {f"{D}/findings-fix1.md": "N1", f"{D}/mutations-fix1.json": [dict(ROW, id="R1")]}
+
+    def want(self, n):
+        return (f"{D}: {n} is an earlier round's file, and this run changed it: no round edits an earlier round's "
+                'file; put it back as it was, and settle its survivor with a row in mutations-fix1.json that carries '
+                '"settles": "mutations.json#<row id>"')
+
+    def test_a_rewritten_earlier_mutations_file_is_sent_back(self):
+        rewritten = {f"{D}/mutations.json": [ROW, dict(SURVIVED, disposition="accepted: settled later; reach 0")]}
+        self.assertEqual(p66.first_round({**self.NEW, **rewritten}, old=self.OLD), [self.want("mutations.json")])
+
+    def test_a_rewritten_earlier_findings_file_is_sent_back(self):
+        got = p66.first_round({**self.NEW, f"{D}/findings.md": "F5 settled"}, old=self.OLD)
+        self.assertEqual(got, [self.want("findings.md"),  # and today's refusal, as before BK67
+                               f"{D}: mutations.json was not written during this run (owed by findings.md)"])
+
+    def test_a_first_round_that_wrote_both_files_is_not(self):
+        self.assertEqual(p66.first_round({f"{p66.STEP}/contract.md": "c", f"{D}/findings.md": "F1",
+                                          f"{D}/mutations.json": [ROW]}), [])
+
+
 # BK56, the seen case: round 1's M3 and M8 as round 1 wrote them, and the fix round's killed re-runs R1 and R2
 # (records runs/2026-12-18-BK56-step1-review, mutations.json before bb2ceb9 and mutations-fix1.json; their `batch`
 # fields dropped, so no batch log is needed here)
