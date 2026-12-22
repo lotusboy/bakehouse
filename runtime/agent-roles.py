@@ -1716,8 +1716,9 @@ def subagent_stop(d):
            + "; ".join(bad) + ". A reviewer writes mutations.json beside findings.md (a re-check's "
            "findings-fix1.md: its own mutations-fix1.json, written in this run): one row per mutation "
            "performed, {id, mutation, site, gate, verdict, disposition}; a survivor's disposition is "
-           "`open: <finding id>` until someone decides, `test-added <test file or path::name>`, or "
-           "`accepted: <reason>` stating its reach as a count.") if bad else ""
+           "`open: <finding id>` until a later round settles it with a settles row, "
+           "`test-added <test file or path::name>`, or `accepted: <reason>` stating its reach as a "
+           "count.") if bad else ""
     if fresh is None and not bad:
         return with_note(None, note)
     if fresh and not bad:

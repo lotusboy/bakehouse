@@ -816,9 +816,9 @@ mutations.json" | "the re-check of fix round <N>: findings-fix<N>.md and mutatio
 beside the first review's files", N filled]. These are the only names a findings file may have
 (runtime/record-contracts.json, rounds); the stop hook refuses any other. Record every mutation you
 perform in the round's mutations file: {id, mutation, site,
-gate, verdict, disposition}, a survivor's disposition `open: <finding id>` until someone decides,
-`test-added <test file>` or `accepted: <reason>` with its reach as a count. If Write is refused, use a
-shell heredoc.
+gate, verdict, disposition}, a survivor's disposition `open: <finding id>` until a later round settles
+it with a settles row, `test-added <test file>` or `accepted: <reason>` with its reach as a count. If Write
+is refused, use a shell heredoc.
 Write findings.md as you go, so a stop leaves a usable record.
 ```
 

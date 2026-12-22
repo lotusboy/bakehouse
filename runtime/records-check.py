@@ -74,7 +74,7 @@ One flag per work order and rule. Each names its owner and its next step. A clos
 owner's override (PREDICT_GATE_CLOSE_OVERRIDE) marks that work order's record flags `overridden`. A
 clean close marks `superseded` the flags found only in folders that are not step folders (a design
 or planning folder): the closed step record replaces them. A flag that holds an open survivor stays
-open whatever the folder: only the round that settles it clears it.
+open whatever the folder: its row stays as written, and only a later round's row that carries `settles` clears it.
 A rule flagged on `promoteAt` work orders or more is a promote-to-code candidate for the owner.
 
 THE KILL RATE. Every mutation row read in the window is counted per gate: killed and survived, the
@@ -204,8 +204,9 @@ NEXT = {
                   "{{id, mutation, site, gate, verdict, disposition}}, transcribed from the review's own "
                   "mutation table. A survivor's disposition is `test-added <test file or path::name>`, "
                   "`accepted: <reason>` stating its reach as a count, or `open: <finding id>`; an open "
-                  "survivor stays flagged until the round that settles it rewrites its disposition. Commit "
-                  "it in the review folder; or bring the owner's override: ") + OVERRIDE,
+                  "survivor stays flagged until a later round settles it with a row in its own mutations "
+                  "file that carries \"settles\": \"<earlier mutations file>#<row id>\"; the old row stays as "
+                  "written. Commit it in the review folder; or bring the owner's override: ") + OVERRIDE,
 }
 
 

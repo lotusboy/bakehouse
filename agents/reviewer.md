@@ -114,7 +114,9 @@ your findings file has no paired mutations file in this format:
   run: each findings file owes its paired mutations file, written in the same run.
 - `disposition`, for a survivor only:
   - `open: <finding id>` when the survivor is a finding nobody has decided yet; the id must be in
-    the findings file beside it. It stays flagged until a later round settles it.
+    the findings file beside it. Its row stays as written; it stays flagged until a later round settles it
+    with a row in its own mutations file that carries `"settles": "<earlier mutations file>#<row id>"`, e.g. in
+    mutations-fix1.json: `{"id": "M1", ..., "verdict": "killed", "settles": "mutations.json#M5"}`.
   - `accepted: <reason>` stating its reach as a count (`reach 0`, `reach: 3 of 35`).
   - `test-added <path>` when a re-check finds the test a fix round added: a test file under the
     repository's test roots, or `path::name` with the name in that file.
