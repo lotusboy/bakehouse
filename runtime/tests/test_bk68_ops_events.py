@@ -139,6 +139,16 @@ class TestFixRoundEvent(Project):
         self.assertEqual(ev["ts"][:4], self.asks()[0]["ts"][:4])
         self.assertNotIn("backfilled", self.asks()[0])
 
+    def test_a_live_ask_ignores_the_shells_ops_ts_and_ops_commit(self):
+        """BK68 fix round 1 (F3): a parent shell's OPS_TS and OPS_COMMIT never reach the event (M6)."""
+        p = self.fix(1, did="d20260102-ffffff",
+                     env={"DECISION_NOW": "", "OPS_TS": "2020-01-01T00:00:00+00:00", "OPS_COMMIT": "deadbee"})
+        self.assertEqual(p.returncode, 0, p.stderr)
+        (ev,) = self.rounds_events()
+        self.assertEqual(ev["ts"][:4], self.asks()[0]["ts"][:4])
+        self.assertNotEqual(ev["ts"][:4], "2020")
+        self.assertNotEqual(ev["commit"], "deadbee")
+
     def test_a_question_inside_a_round_writes_no_event(self):
         self.assertEqual(self.fix(1).returncode, 0)
         self.assertEqual(self.ask("--task", "T1").returncode, 0)
@@ -177,6 +187,8 @@ class TestFixRoundEvent(Project):
         for argv, env, said in (
                 ([ops, "fix-round", "T1", "x"], {}, "a fix-round event needs OPS_FIELDS"),
                 ([ops, "fix-round", "T1", "x"], {"OPS_FIELDS": '{"round": 1}'}, "a fix-round event needs OPS_FIELDS"),
+                ([ops, "fix-round", "T1", "x"], {"OPS_FIELDS": json.dumps(dict(json.loads(good), extra=1))},
+                 "a fix-round event needs OPS_FIELDS"),  # BK68 fix round 1 (F3): an extra key is refused (M1)
                 ([ops, "note", "T1", "x"], {"OPS_FIELDS": good}, "OPS_FIELDS is written only on a fix-round"),
                 ([ops, "fix-round", "T1", "x"], {"OPS_FIELDS": good, "OPS_TS": "2026-01-02T12:00:00+00:00"},
                  "a back-dated fix-round event needs a note")):
@@ -256,6 +268,16 @@ class TestAndonEvent(Project):
         self.assertEqual(p.returncode, 1)
         self.assertIn("--andon must be one of unpredicted-move | mustnotmove-moved", p.stderr)
         self.assertEqual(len(self.andons()), 6)
+
+    def test_the_path_is_stored_normalised_and_an_empty_one_is_refused(self):
+        """BK68 fix round 1 (F4): one file, one path; an andon about no file is refused."""
+        self.tracker()
+        self.assertEqual(self.andon("wrong-layer", "./docs/../runtime/a.py").returncode, 0)
+        self.assertEqual([e["path"] for e in self.andons()], ["runtime/a.py"])
+        p = self.andon("wrong-layer", "")
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("--andon-path is empty", p.stderr)
+        self.assertEqual(len(self.andons()), 1)
 
     def test_andon_needs_its_task_and_path(self):
         for extra in (("--andon", "wrong-layer"), ("--andon-path", "lib/a.py"),

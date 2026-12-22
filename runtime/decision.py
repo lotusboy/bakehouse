@@ -429,6 +429,8 @@ def cmd_ask(a):
     if (a.andon is not None) != (a.andon_path is not None) or (a.andon is not None and not a.task):
         fail("--andon <kind> needs --task (the work order id) and --andon-path (the file the andon is about, from the"
              " repository root), and --andon-path goes with --andon", "decision:andon")
+    if a.andon_path is not None and not a.andon_path.strip():  # BK68 fix round 1 (F4)
+        fail("--andon-path is empty: name the file the andon is about, from the repository root", "decision:andon")
     fix = proper_fix(a.proper_fix, strict=not loose) if a.proper_fix is not None else None
     why = one_line(a.confidence_why) or None
     triggers = check_grounding(a, config(project)) if not loose else []
@@ -489,7 +491,7 @@ def cmd_ask(a):
         rel = os.path.normpath(os.path.relpath(path, project.root) if path.is_absolute() else path)
         paths = ground_paths(project, a.task)
         lost = ops_event(project, "andon", a.task, f"andon {a.andon}",
-                         {"round": held[-1] if held else None, "andonKind": a.andon, "path": a.andon_path, "ask": did,
+                         {"round": held[-1] if held else None, "andonKind": a.andon, "path": rel, "ask": did,
                           "outsideGround": None if paths is None else bool(outside_ground(paths, [rel]))},
                          *((f"backfilled from decisions {did}", ts) if hand_set() else ()))
         if lost:

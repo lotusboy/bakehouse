@@ -1404,6 +1404,7 @@ SITE_GATES = [
     # BK68 (owner's yes 22 Dec, d20261222-eb3ed0)
     ("decision.py", "cmd_ask", "--andon <kind> needs --task (the work or", "decision:andon"),
     ("decision.py", "cmd_ask", "--andon must be one of {}", "decision:andon-kind"),
+    ("decision.py", "cmd_ask", "--andon-path is empty: name the file the", "decision:andon"),
     ("decision.py", "cmd_ask", "--approves must be one of the --option v", "decision:approves"),
     ("decision.py", "cmd_ask", "--category is empty", "decision:category"),
     ("decision.py", "cmd_ask", "--confidence (0-1) is required", "decision:confidence"),
@@ -1729,9 +1730,9 @@ class TestGateIds(unittest.TestCase):
                 # BK8: was decision.py 63, now 64 (DECISION_TS refused; owner's yes 6 Dec, d20261206-963ddc)
                 # BK23: was decision.py 64, now 65 (DECISION_NOW refused, BK17) (owner's yes 8 Dec, d20261208-b6443a); spend.py 23, now 24 (SPEND_TS refused) (owner's yes 8 Dec, d20261208-9536b9)
                 # BK68: was decision.py 65, now 74 (--opener, --findings, --andon, backfill-rounds)
-                # (owner's yes 22 Dec, d20261222-eb3ed0); BK68 fix round 1: was 74, now 75 (F1's --findings root)
-                # (owner's yes 22 Dec, d20261222-585262)
-                self.assertEqual(found, {"decision.py": 75, "spend.py": 24}[name])  # 0.18.40: spend.py was 21 (owner's yes 4 Dec 20:11)  # 0.18.7: decision.py was 62 (owner's yes 1 Dec 09:22)
+                # (owner's yes 22 Dec, d20261222-eb3ed0); BK68 fix round 1: was 74, now 76
+                # (F1's --findings root, F4's empty --andon-path; owner's yes 22 Dec, d20261222-585262)
+                self.assertEqual(found, {"decision.py": 76, "spend.py": 24}[name])  # 0.18.40: spend.py was 21 (owner's yes 4 Dec 20:11)  # 0.18.7: decision.py was 62 (owner's yes 1 Dec 09:22)
 
     def test_each_refusal_site_carries_its_own_gate_id(self):
         """Each site, found by its function and message, names the gate it is documented with. A site that
