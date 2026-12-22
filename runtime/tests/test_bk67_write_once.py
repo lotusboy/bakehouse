@@ -42,6 +42,15 @@ class Settles(unittest.TestCase):
         self.assertEqual(len(got), 1, got)
         self.assertTrue(got[0].startswith(f"mutations-fix1.json: R1 {rc.OPEN_SURVIVOR} (N1)"), got)
 
+    def test_the_open_flag_names_the_settles_row_to_write(self):
+        self.assertEqual(folder(fix1(verdict="survived", disposition="open: N1")), [
+            'mutations-fix1.json: R1 survived and is open (N1): a later round settles it with a row in its own '
+            'mutations file that carries "settles": "mutations-fix1.json#R1" (killed, `test-added` or `accepted:`); '
+            "no round rewrites this row",
+            'mutations.json: M2 survived and is open (F5): a later round settles it with a row in its own '
+            'mutations file that carries "settles": "mutations.json#M2" (killed, `test-added` or `accepted:`); '
+            "no round rewrites this row"])
+
     def test_with_no_settles_row_the_old_row_stays_flagged(self):
         got = folder(fix1())
         self.assertEqual(len(got), 1, got)

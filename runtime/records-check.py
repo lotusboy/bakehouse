@@ -512,7 +512,7 @@ def test_added_problem(target: str, exists, text_of, roots, changed=None) -> str
 
 def check_mutations(text: str, gates: set, exists, *, text_of=None, findings: str | None = None,
                     test_roots=(), open_ok: bool = False, changed=None, also=None, settles=None, settled=frozenset(),
-                    changed_for=None) -> tuple[list, list]:
+                    changed_for=None, name: str = "<this file>") -> tuple[list, list]:
     """(rows that pass their own checks, [what is wrong]) for one mutations file. exists(path) says
     whether a repository path exists; text_of(path) is a file's text, or None. A row's disposition is
     checked only when it survived; a survivor with none is reported as "<id> survived and has no
@@ -524,7 +524,7 @@ def check_mutations(text: str, gates: set, exists, *, text_of=None, findings: st
     carries `settles` and is not in it settles nothing wrong; with settles None every `settles` names no earlier
     round's file. settled: the ids of this file's survivors a later round's row settles; such an `open:` row is not
     reported as still open. changed_for(settled file name): the commit-order check of a settles row's `test-added`,
-    against the settled row's findings file."""
+    against the settled row's findings file. name: this file's name, for the open flag's settles row."""
     gate_exists = (lambda p: exists(p) or also(p)) if also else exists
     try:
         data = json.loads(text)
@@ -589,8 +589,9 @@ def check_mutations(text: str, gates: set, exists, *, text_of=None, findings: st
                 bad.append(f"{at}'s disposition names finding {json.dumps(fid)}, which the findings file "
                            "beside it does not name")
             elif not open_ok and at not in settled:
-                bad.append(f"{at} {OPEN_SURVIVOR} ({fid}): the round that settles it writes `test-added` "
-                           "or `accepted:` in its row")
+                bad.append(f"{at} {OPEN_SURVIVOR} ({fid}): a later round settles it with a row in its own "
+                           f'mutations file that carries "settles": "{name}#{at}" (killed, `test-added` or '
+                           "`accepted:`); no round rewrites this row")
         else:
             bad.append(f"{at}'s disposition is neither `test-added <path>` nor `accepted: <reason>`, nor "
                        "`open: <finding id>` at review time")
@@ -782,7 +783,7 @@ def mutations_file(n, files, rid, kind, read, gates, rows, record_at, roots, ope
                                test_roots=roots, open_ok=open_ok,
                                changed=changed(findings, n) if changed and findings else None,
                                also=also(n) if also else None, settles=why.get(n, {}) if k is not None else None,
-                               settled=settled.get(n, frozenset()),
+                               settled=settled.get(n, frozenset()), name=n,
                                changed_for=(lambda f: changed(round_name(job, mutations_round(job, f), "findings"), n))
                                if changed and k is not None else None)
     if rows is not None:
