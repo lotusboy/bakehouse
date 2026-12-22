@@ -1,0 +1,151 @@
+"""BK67: no review round edits an earlier round's file; a later round settles an earlier survivor with a row in its
+own mutations file that carries `"settles": "<earlier mutations file>#<row id>"`, and every check reads it there.
+(1) the settles field and its refusals; (2) check_folder reads every round's file for settlement, the stop check reads
+earlier rounds as context; BK56, the seen case. Standard library only; every test builds scratch folders.
+"""
+
+import json
+import sys
+import unittest
+from pathlib import Path
+
+TESTS = Path(__file__).resolve().parent
+sys.path.insert(0, str(TESTS))
+import test_bk66_pins as p66  # noqa: E402
+import test_bk67_pins as p67  # noqa: E402
+
+rc, folder = p67.rc, p67.folder
+ROW, SURVIVED = p67.ROW, p67.SURVIVED
+D = p66.D
+OPEN_M2 = dict(SURVIVED, disposition="open: F5")
+ROUND1 = {"findings.md": "F5\n", "mutations.json": [ROW, OPEN_M2], "findings-fix1.md": "N1\n"}
+
+
+def fix1(**over):
+    """mutations-fix1.json holding one re-run row R1 of round 1's M2, with `over` on it."""
+    return {**ROUND1, "mutations-fix1.json": [{**dict(ROW, id="R1", mutation="M2 re-run"), **over}]}
+
+
+class Settles(unittest.TestCase):
+    """(1) and (2): the register's reading (open_ok False, every round checked)."""
+
+    def test_a_killed_settles_row_settles_the_old_open_row(self):
+        self.assertEqual(folder(fix1(settles="mutations.json#M2")), [])
+
+    def test_an_accepted_or_test_added_settles_row_settles_it(self):
+        for d in ("accepted: the edge is unreachable; reach 0", "test-added tests/test_a.py::test_a"):
+            with self.subTest(d=d):
+                self.assertEqual(folder(fix1(settles="mutations.json#M2", verdict="survived", disposition=d)), [])
+
+    def test_an_open_settles_row_carries_the_flag(self):
+        got = folder(fix1(settles="mutations.json#M2", verdict="survived", disposition="open: N1"))
+        self.assertEqual(len(got), 1, got)
+        self.assertTrue(got[0].startswith(f"mutations-fix1.json: R1 {rc.OPEN_SURVIVOR} (N1)"), got)
+
+    def test_with_no_settles_row_the_old_row_stays_flagged(self):
+        got = folder(fix1())
+        self.assertEqual(len(got), 1, got)
+        self.assertTrue(got[0].startswith(f"mutations.json: M2 {rc.OPEN_SURVIVOR} (F5)"), got)
+
+    def test_a_bad_settles_is_refused_and_settles_nothing(self):
+        cases = [
+            ("mutations-fix1.json#R1", "names no earlier round's mutations file in this folder "
+                                       '("settles": "<earlier mutations file>#<row id>")'),
+            ("mutations-fix2.json#M2", "names no earlier round's mutations file in this folder "
+                                       '("settles": "<earlier mutations file>#<row id>")'),
+            ("M2", "names no earlier round's mutations file in this folder "
+                   '("settles": "<earlier mutations file>#<row id>")'),
+            ("mutations.json#M9", 'names no row "M9" in mutations.json'),
+            ("mutations.json#M1", "names M1 in mutations.json, which did not survive: only a survivor is settled"),
+        ]
+        for v, want in cases:
+            with self.subTest(v=v):
+                got = folder(fix1(settles=v))
+                self.assertIn(f"mutations-fix1.json: R1's settles {json.dumps(v)} {want}", got)
+                self.assertTrue(any(g.startswith(f"mutations.json: M2 {rc.OPEN_SURVIVOR}") for g in got), got)
+
+    def test_a_first_round_settles_nothing(self):
+        files = {"findings.md": "F5\n", "mutations.json": [ROW, dict(ROW, id="M3", settles="mutations.json#M1")]}
+        self.assertEqual(folder(files), ["mutations.json: M3's settles \"mutations.json#M1\" names no earlier "
+                                         "round's mutations file in this folder (\"settles\": \"<earlier mutations "
+                                         "file>#<row id>\")"])
+
+    def test_a_survivor_two_rounds_settle_is_refused_on_both_rows(self):
+        files = {**fix1(settles="mutations.json#M2"), "findings-fix2.md": "N2\n",
+                 "mutations-fix2.json": [dict(ROW, id="S1", settles="mutations.json#M2")]}
+        why = ("names M2 in mutations.json, which mutations-fix1.json#R1 and mutations-fix2.json#S1 each settle: a "
+               "survivor is settled by one row")
+        got = folder(files)
+        self.assertIn(f'mutations-fix1.json: R1\'s settles "mutations.json#M2" {why}', got)
+        self.assertIn(f'mutations-fix2.json: S1\'s settles "mutations.json#M2" {why}', got)
+        self.assertTrue(any(g.startswith(f"mutations.json: M2 {rc.OPEN_SURVIVOR}") for g in got), got)
+
+    def test_a_settles_row_test_added_is_judged_against_the_settled_rows_findings(self):
+        # the fix round's test was written before the re-check: after findings.md, not after findings-fix1.md
+        def changed(findings, n):
+            return lambda p: findings == "findings.md"
+        added = "test-added tests/test_a.py::test_a"
+        got = folder(fix1(settles="mutations.json#M2", verdict="survived", disposition=added), changed=changed)
+        self.assertEqual(got, [])
+        got = folder(fix1(verdict="survived", disposition=added), changed=changed)
+        self.assertTrue(any("which no commit changed after its findings file was first committed" in g for g in got))
+
+    def test_reconcile_allows_the_extra_field(self):
+        row = dict(ROW, id="R1", batch="b1", disposition=None)
+        log = json.dumps({"batch": "b1", "row": row}) + "\n"
+        text = json.dumps([dict(row, settles="mutations.json#M2")])
+        self.assertEqual(rc.reconcile(text, log, "mutations-fix1.json", "mutations-fix1.log.jsonl"), [])
+
+
+class StopCheckContext(unittest.TestCase):
+    """(2) under the stop check's this-run reading (BK66): earlier rounds are context, never flagged."""
+
+    OLD = {f"{p66.STEP}/contract.md": "c", f"{D}/findings.md": "F5", f"{D}/mutations.json": [ROW, OPEN_M2]}
+
+    def run_fix1(self, **over):
+        return p66.first_round({f"{D}/findings-fix1.md": "N1",
+                                f"{D}/mutations-fix1.json": [{**dict(ROW, id="R1"), **over}]}, old=self.OLD)
+
+    def test_a_good_settles_row_stops_clean(self):
+        self.assertEqual(self.run_fix1(settles="mutations.json#M2"), [])
+
+    def test_a_bad_settles_row_is_sent_back_and_the_earlier_file_is_not_flagged(self):
+        self.assertEqual(self.run_fix1(settles="mutations.json#M1"), [
+            f'{D}: mutations-fix1.json: R1\'s settles "mutations.json#M1" names M1 in mutations.json, which did not '
+            "survive: only a survivor is settled"])
+
+
+# BK56, the seen case: round 1's M3 and M8 as round 1 wrote them, and the fix round's killed re-runs R1 and R2
+# (records runs/2026-12-18-BK56-step1-review, mutations.json before bb2ceb9 and mutations-fix1.json; their `batch`
+# fields dropped, so no batch log is needed here)
+BK56_M3 = {"id": "M3", "mutation": "key comparison dropped: any binding-level pick makes the first dict entry own",
+           "site": "runtime/agent-roles.py:764", "gate": "tests/test_a.py", "verdict": "survived",
+           "disposition": "open: F5"}
+BK56_M8 = {"id": "M8", "mutation": "key order reversed: bare role before job-qualified",
+           "site": "runtime/agent-roles.py:761-762", "gate": "tests/test_a.py", "verdict": "survived",
+           "disposition": "open: F5"}
+BK56_R1 = {"id": "R1", "mutation": "M3 re-run: key comparison dropped from binding_entry's picked test",
+           "site": "runtime/agent-roles.py:771", "gate": "tests/test_a.py", "verdict": "killed", "disposition": None}
+BK56_R2 = {"id": "R2", "mutation": "M8 re-run: binding_entry tries the bare key before the job-qualified key",
+           "site": "runtime/agent-roles.py:769-770", "gate": "tests/test_a.py", "verdict": "killed",
+           "disposition": None}
+
+
+class BK56(unittest.TestCase):
+    def files(self, r1, r2):
+        return {"findings.md": "F5\n", "mutations.json": [BK56_M3, BK56_M8], "findings-fix1.md": "N1\n",
+                "mutations-fix1.json": [r1, r2]}
+
+    def test_written_write_once_it_reads_clean(self):
+        self.assertEqual(folder(self.files(dict(BK56_R1, settles="mutations.json#M3"),
+                                           dict(BK56_R2, settles="mutations.json#M8"))), [])
+
+    def test_without_settles_rows_round_1_stays_open(self):
+        got = folder(self.files(BK56_R1, BK56_R2))
+        self.assertEqual([g.split(":")[0] + ":" + g.split(":")[1] for g in got],
+                         ["mutations.json: M3 survived and is open (F5)",
+                          "mutations.json: M8 survived and is open (F5)"])
+
+
+if __name__ == "__main__":
+    unittest.main()
