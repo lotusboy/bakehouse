@@ -193,6 +193,41 @@ class Behaviour(Scratch):
                                capture_output=True, text=True, env=self.env)
         self.assertEqual(plain.returncode, 2, plain.stdout + plain.stderr)  # without --as-of, this fixture refuses
 
+    def test_fix1_f1_a_serious_findings_site_is_its_file(self):
+        """fix round 1, F1: a serious finding's where is its Site's file (decision.site_path), so (a) a work order
+        whose ground is that exact file gathers another work order's finding there, and (b) a finding after a look on
+        that exact file is a scent in the look's reach (look-did-not-settle)."""
+        self.review("A2", test_door.finding("F1", "P1", "src/a.py:3"))
+        got = [(s["task"], s["where"]) for s in self.order("A1")["scents"] if s["smell"] == "serious-finding"]
+        self.assertEqual(got, [("A2", ["src/a.py"])])
+        self.event("ops/events.jsonl", ts=self.stamp(3), kind="look", task="A1", look="l1", reach=["src/a.py"])
+        self.review("A1", test_door.finding("F1", "P1", "src/a.py:5"))
+        self.assertIn("look-did-not-settle", {s["smell"] for s in self.order("A1")["scents"]})
+
+    def test_fix1_f3_a_door_replay_that_times_out_is_not_replayed(self):
+        """fix round 1, F3: a door replay past its timeout gives that work order's door as not replayed, with the
+        reason, in replay()'s error shape; the run goes on."""
+        import sys
+        from types import SimpleNamespace
+        from unittest import mock
+        sys.path.insert(0, str(RUNTIME))
+        import bakehouse_scents
+        with mock.patch.object(bakehouse_scents.subprocess, "run",
+                               side_effect=subprocess.TimeoutExpired("door", 600)):
+            got = bakehouse_scents.replay(SimpleNamespace(root=self.repo), "2026-12-23T22:00:00", task="A1")
+        self.assertEqual(got, {"asOf": "2026-12-23T22:00:00", "route": None,
+                               "error": "the door replay timed out after 600 s"})
+
+    def test_fix1_f4_the_paths_form_gathers_the_area(self):
+        """fix round 1, F4: the paths form's own block gathers the scents of the work orders whose where paths
+        overlap the paths, its reach reads them, and its text names the task each came from."""
+        self.ask("A1", layer="out", area="the platform")
+        block = self.run_json("src/a.py")["paths"]
+        self.assertIn(("A1", "layer-out"), [(s["task"], s["smell"]) for s in block["scents"]])
+        self.assertEqual(block["reach"]["reach"], "R2")
+        text = self.scents("src/a.py").stdout.split("scents: src/a.py:", 1)[1]
+        self.assertIn("  layer-out (from A1): points out toward the platform", text)
+
 
 def load_tests(loader, tests, pattern):
     """Only this file's own tests: Scratch's base, test_door.Door, holds the door's tests."""

@@ -6,7 +6,7 @@ unchanged; it writes nothing and uses no network.
   bakehouse scents [--json] [--task <id> | <path>...] [--repo <folder>]
 
 --task: that work order's scents. Paths: the scents of the work orders that changed them in the window (as
-`bakehouse ground` gives them), and the importers of the paths. Neither: every work order with a record (an ask,
+`bakehouse ground` gives them), and the paths' importers and area. Neither: every work order with a record (an ask,
 an ops event, a run folder, a spend row) in the window. The window is the door's setting `days` (decision-config
 "door", a project's own value first), ending now. A work order's scents read all its records, in the window or not.
 
@@ -16,7 +16,7 @@ file under a ground folder, matched by decision.outside_ground as chain_signals 
 came from (the text names it: "smell (from <task>)"); the start reach reads them all. A work order without a
 readable ground gets no area scents.
 
-A scent has six fields (the smells design, MECHANISM 1.1): smell, task, where (paths), points (here, up, down, out,
+A scent has six fields (the smells design): smell, task, where (paths; a Site as its file), points (here, up, down, out,
 method, unknown; wider for look-did-not-settle), toward (a path or layer, or empty), evidence (the record). The 11
 smells, each from the function or stored field named:
   rounds               decision.rounds (the round count) and the fix-round ops events; here, up from the project's
@@ -34,7 +34,7 @@ smells, each from the function or stored field named:
   look-did-not-settle  look ops events (by task, or a reach that overlaps the work order's ground) and architect
                        spend rows (bakehouse_door.looks), then scents dated after the latest look in its reach; wider
 
-The proposed start reach (MECHANISM 2.2; the work order's expected (3)): R1 when every scent points here (or there
+The proposed start reach (the smells design; the work order's expected (3)): R1 when every scent points here (or there
 are none, or none has a toward); R2 on that side when a scent points up, down or out with a toward;
 look-did-not-settle: one reach above that look's; look-did-not-settle at R3 or above: R4, offered. The highest one
 applies. The rules whose smells come in work order B (many-layers, saturated, 3 or more work orders along one named
@@ -113,6 +113,11 @@ class Records:
         self.multi = decision.multi_step(self.runs, binding)
         self.rounds = decision.rounds(self.runs, self.events, self.spent, self.multi)
         self.step = decision.step_back_round(project)
+        try:  # the files git tracks, as decision.chain_signals builds them for decision.site_path
+            self.had = set(ground.git_out(project.root, "ls-files", "-z").decode("utf-8", "surrogateescape")
+                           .split("\0"))
+        except (OSError, ValueError, subprocess.CalledProcessError):
+            self.had = set()
 
     def mine(self, rows, task):
         return [e for e in rows if str(e.get("task") or "").lower() == task.lower()]
@@ -189,7 +194,8 @@ def scents_of(rec, task) -> tuple:
             out.append(scent("outside-ground", task, where, "out", what.split(": ", 1)[-1],
                              f"chain_signals now: {what}"))
     for folder, day, f in serious(rec, task):
-        out.append(scent("serious-finding", task, [f["site"]] if f.get("site") else where, "here", "",
+        cut = decision.site_path(f.get("site"), rec.had)  # the Site's file; prose or an untracked file: as written
+        out.append(scent("serious-finding", task, [cut] if cut else [f["site"]] if f.get("site") else where, "here", "",
                          f"{folder}: {f['id']} ({f['severity']})", datetime.combine(day, day_start()).timestamp()))
     if paths:
         try:
@@ -219,7 +225,7 @@ def area(task, paths, others) -> list:
 
 def look_level(e) -> int:
     """A look's reach as 1 to 4. shortcut: a look event records the paths of its reach, not an R level, and an
-    architect spend row records neither; both read as R1 (MECHANISM 2.1: today's architect reads R1); upgrade when a
+    architect spend row records neither; both read as R1 (the smells design: today's architect reads R1); upgrade when a
     look event records its level."""
     r = e.get("reachLevel") if isinstance(e, dict) else None
     return int(r[1]) if isinstance(r, str) and r in ("R1", "R2", "R3", "R4") else 1
@@ -275,7 +281,10 @@ def replay(project, as_of, task=None, paths=()) -> dict:
     {asOf, route: None, error}."""
     cmd = [sys.executable, str(Path(__file__).resolve().parents[1] / "bin" / "bakehouse"), "door", "--json",
            *(["--task", task] if task else []), "--as-of", as_of, "--repo", str(project.root), *paths]
-    p = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+    except subprocess.TimeoutExpired:
+        return {"asOf": as_of, "route": None, "error": "the door replay timed out after 600 s"}
     try:
         out = json.loads(p.stdout)
         return {"asOf": as_of, "route": out["route"], "reasons": [r["rule"] for r in out["reasons"]]}
@@ -286,7 +295,7 @@ def replay(project, as_of, task=None, paths=()) -> dict:
 
 def line(s, task=None) -> str:
     """One scent as text; another work order's (an area scent) names the task it came from."""
-    return (f"  {s['smell']}" + (f" (from {s['task']})" if task and s["task"] != task else "")
+    return (f"  {s['smell']}" + (f" (from {s['task']})" if s["task"] and s["task"] != task else "")
             + f": points {s['points']}" + (f" toward {s['toward']}" if s["toward"] else "")
             + f"; where {', '.join(s['where']) or '-'}; {s['evidence']}")
 
@@ -338,7 +347,7 @@ def main(argv, root) -> int:
         orders.append({"task": task, "ground": ground_, "scents": found_, "reach": reach(found_),
                        "door": replay(project, as_of, task=task)})
     extra = None
-    if paths:  # the paths' own importers and route
+    if paths:  # the paths' own importers, the area's scents on them, and the route
         try:
             imps, _ = door.importers(project.root, roots, paths)
         except subprocess.CalledProcessError as e:
@@ -346,7 +355,7 @@ def main(argv, root) -> int:
             imps = {}
         extra = {"paths": paths, "scents": [scent("importer", None, [g], "down", f,
                                                   f"bakehouse door importers: {f} imports {g} (today's tree)")
-                                            for g, fs in imps.items() for f in fs],
+                                            for g, fs in imps.items() for f in fs] + area("", paths, others),
                  "door": replay(project, as_of, paths=paths)}
         extra["reach"] = reach(extra["scents"])
     for o in orders + ([extra] if extra else []):
