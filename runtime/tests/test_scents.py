@@ -150,7 +150,8 @@ class Behaviour(Scratch):
                 got = self.order(task)["reach"]
                 self.assertEqual((got["reach"], got["side"]), (want, side), got["rule"])
                 self.assertIn("work order B are not applied", got["notApplied"])
-        self.assertIn("look-did-not-settle on the area, one reach above that look's R1", self.order("A5")["reach"]["rule"])
+        self.assertIn("look-did-not-settle on the area, one reach above that look's R1",
+                      self.order("A5")["reach"]["rule"])
         self.assertIn("R4, offered: look-did-not-settle at R3", self.order("A6")["reach"]["rule"])
 
     def test_json_six_fields_and_the_reach(self):
