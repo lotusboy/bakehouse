@@ -138,3 +138,95 @@ class TestLookInFormat2(twf.Base):
         self.assertEqual(self.rgit("log", "--format=%s", "--name-only", "--", "looks").split("\n"),
                          [f"look: {f.stem} (spend.sh)", "", f"looks/{f.name}"])
         self.assertEqual(self.rgit("status", "--porcelain", "--", "looks"), "")
+
+
+class TestLookRefusals(Looks):
+    """Each refusal writes no spend row, no look event and no looks/ file; its one ops event names its gate."""
+
+    def refused(self, p, gate, words):
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+        self.assertIn(words, p.stderr)
+        self.assertEqual(self.rows(), [])
+        self.assertEqual([e["kind"] for e in self.events()], ["gate-refused"])
+        self.assertIn(gate, json.dumps(self.events()[0]))
+        self.assertFalse((self.records / "looks").exists())
+
+    def test_a_look_report_on_another_kind_or_a_correction_is_refused(self):
+        with self.subTest("engineer"):
+            self.refused(self.look("e1", *LOOK, kind="engineer"), "spend:look-kind",
+                         "--look-report is for --kind architect, and not on --correct")
+
+    def test_a_look_report_on_a_correction_is_refused(self):
+        self.assertEqual(self.record("a1", "architect").returncode, 0)
+        rows, events = self.rows(), self.events()
+        p = self.look("a1", *LOOK, "--correct")
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+        self.assertIn("a correction is not a new look", p.stderr)
+        self.assertEqual(self.rows(), rows)
+        self.assertEqual([e["kind"] for e in self.events()[len(events):]], ["gate-refused"])
+        self.assertFalse((self.records / "looks").exists())
+
+    def test_a_missing_look_flag_is_refused_and_named(self):
+        self.refused(self.look("a1", *LOOK[:4]), "spend:look-flags", "give --look-verdict, --look-findings")
+
+    def test_a_look_flag_without_a_look_report_is_refused(self):
+        self.refused(self.record("a1", "architect", "--look-area", "door", "--look-read", "x"), "spend:look-flags",
+                     "--look-area, --look-read go with --look-report only")
+
+    def test_a_missing_or_empty_report_is_refused(self):
+        self.report.write_bytes(b"")
+        self.refused(self.look("a1", *LOOK), "spend:look-report", "no such file, or it is empty")
+        self.report.unlink()
+        p = self.look("a2", *LOOK)
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("no such file, or it is empty", p.stderr)
+
+    def test_an_area_that_is_not_a_slug_is_refused(self):
+        for area in ("My Area", "../up", "a--b", "a-"):
+            with self.subTest(area=area):
+                self.setUp()
+                self.refused(self.look("a1", "--look-area", area, *LOOK[2:]), "spend:look-area",
+                             "a slug of lower-case letters, digits and single hyphens")
+
+    def test_a_sign_not_in_the_list_is_refused(self):
+        for signs in ("lots", "asked,lots", ","):
+            with self.subTest(signs=signs):
+                self.setUp()
+                self.refused(self.look("a1", *LOOK[:2], "--look-signs", signs, *LOOK[4:]), "spend:look-signs",
+                             "is not one of look-visits, look-findings, look-fix-round, look-altitude, asked")
+
+    def test_a_verdict_not_in_the_list_is_refused(self):
+        self.refused(self.look("a1", *LOOK[:4], "--look-verdict", "maybe", *LOOK[6:]), "spend:look-verdict",
+                     "'maybe' is not one of restructure, redesign, accept, partial")
+
+    def test_a_reach_or_read_path_outside_the_repository_is_refused(self):
+        for flag in ("--look-reach", "--look-read"):
+            with self.subTest(flag=flag):
+                self.setUp()
+                self.refused(self.look("a1", *LOOK, flag, "docs,/Users/Bob/elsewhere"), "spend:look-path",
+                             f"{flag} /Users/Bob/elsewhere: not under")
+
+
+class TestLookEventValues(Project):
+    """ops-event.sh checks each value of a look event, as it does for fix-round and andon (BK68 fix round 1, F2)."""
+
+    GOOD = {"look": "l20260102-door-1", "area": "door", "signs": ["asked"], "reach": [], "read": ["x"],
+            "report": "looks/l20260102-door-1.md", "verdict": "accept", "tally": {"findings": 0, "disposed": None}}
+
+    def write(self, **change):
+        return self.run_([str(self.rt / "ops-event.sh"), "look", "T1", "look"],
+                         env={"OPS_FIELDS": json.dumps(dict(self.GOOD, **change))})
+
+    def test_a_good_look_event_is_written(self):
+        p = self.write()
+        self.assertEqual(p.returncode, 0, p.stderr)
+
+    def test_each_wrong_value_is_refused(self):
+        for key, value in (("look", "l2026-door-1"), ("area", "spend"), ("signs", []), ("signs", ["lots"]),
+                           ("reach", [""]), ("read", "x"), ("report", "looks/other.md"), ("verdict", "maybe"),
+                           ("tally", {"findings": -1, "disposed": None}), ("tally", {"findings": 1, "disposed": 1}),
+                           ("tally", {"findings": True, "disposed": None})):
+            with self.subTest(key=key, value=value):
+                p = self.write(**{key: value})
+                self.assertEqual(p.returncode, 1, p.stdout)
+                self.assertRegex(p.stderr, rf"a look event's OPS_FIELDS has a wrong ([a-zA-Z]+, )*{key}\b")

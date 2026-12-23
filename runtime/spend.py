@@ -503,6 +503,55 @@ def mirror_to_ops(project, a):
     return "ops ledger: agent-run row written"
 
 
+LOOK_SIGNS = ("look-visits", "look-findings", "look-fix-round", "look-altitude", "asked")  # BK69: the door's four
+# look reasons (bakehouse_door.py), and a look asked for with no door reason
+LOOK_VERDICTS = ("restructure", "redesign", "accept", "partial")  # BK69
+LOOK_NEEDS = ("look_area", "look_signs", "look_verdict", "look_findings")
+LOOK_FLAGS = LOOK_NEEDS + ("look_reach", "look_read")
+
+
+def check_look(project, a):
+    """BK69: refuse a look record before anything is written; returns the look's signs, reach and read (reach and
+    read from the repository root), or None with no --look-report."""
+    flag = lambda f: "--" + f.replace("_", "-")  # noqa: E731
+    if not a.look_report:
+        given = [flag(f) for f in LOOK_FLAGS if getattr(a, f) is not None]
+        if given:
+            fail(f"{', '.join(given)} go{'es' if len(given) == 1 else ''} with --look-report only", "spend:look-flags")
+        return None
+    if a.kind != "architect" or a.correct:
+        fail("--look-report is for --kind architect, and not on --correct: a correction is not a new look",
+             "spend:look-kind")
+    missing = [flag(f) for f in LOOK_NEEDS if getattr(a, f) is None or str(getattr(a, f)).strip() == ""]
+    if missing:
+        fail(f"--look-report needs --look-area, --look-signs, --look-verdict and --look-findings: give "
+             f"{', '.join(missing)}", "spend:look-flags")
+    report = Path(a.look_report).expanduser()
+    if not report.is_file() or report.stat().st_size == 0:
+        fail(f"--look-report {a.look_report}: no such file, or it is empty", "spend:look-report")
+    if not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", a.look_area):
+        fail(f"--look-area {a.look_area!r}: a slug of lower-case letters, digits and single hyphens (it is part of "
+             "the look id and its file name)", "spend:look-area")
+    signs = [s.strip() for s in a.look_signs.split(",") if s.strip()]
+    bad = [s for s in signs if s not in LOOK_SIGNS]
+    if bad or not signs:
+        fail(f"--look-signs: {', '.join(bad) or 'none given'} is not one of {', '.join(LOOK_SIGNS)}",
+             "spend:look-signs")
+    if a.look_verdict not in LOOK_VERDICTS:
+        fail(f"--look-verdict {a.look_verdict!r} is not one of {', '.join(LOOK_VERDICTS)}", "spend:look-verdict")
+    import decision  # lazy, as stamp(): decision imports spend
+    out = {"signs": signs}
+    for k in ("reach", "read"):
+        out[k] = []
+        for x in (getattr(a, f"look_{k}") or "").split(","):
+            if x.strip():
+                rel = decision.repo_relative(project, x.strip())
+                if rel is None:
+                    fail(f"--look-{k} {x.strip()}: not under {project.root}, the repository", "spend:look-path")
+                out[k].append(rel)
+    return out
+
+
 def look_id(project, area, ts):
     """BK69: l<YYYYMMDD>-<area>-<n>, n one above the highest n of that area and date in the records' looks/."""
     stem = f"l{ts[:10].replace('-', '')}-{area}-"
@@ -554,6 +603,7 @@ def cmd_record(a):
         hint = f"; {a.kind!r} is a role name: its spend kind is {role!r}" if ":" in a.kind and role in known else ""
         a.record_parser.error(f"argument --kind: invalid choice: {a.kind!r} (choose from "
                               + ", ".join(repr(k) for k in known) + ")" + hint)
+    look_fields = check_look(project, a)  # BK69: before anything is written
     label = name_of(project)
     # the kinds a new first record may take here, for the "one of" hints: the shipped ones and the binding's roles
     # (BK57 review F3)
@@ -632,10 +682,7 @@ def cmd_record(a):
         row["startUp"] = up
     look = None
     if a.look_report:  # BK69: the report is saved before the row, so a report that cannot be saved writes no row
-        import decision  # lazy, as stamp()
         look = look_id(project, a.look_area, row["ts"])
-        paths = {k: [decision.repo_relative(project, x.strip()) for x in (getattr(a, f"look_{k}") or "").split(",")
-                     if x.strip()] for k in ("reach", "read")}
         report = save_look(project, a, look)
         if report is None:
             a.record_parser.error(f"--look-report {a.look_report}: the report was not saved (save-report's words "
@@ -674,7 +721,7 @@ def cmd_record(a):
     if not a.no_ops and not a.correct and not a.repo:
         print(mirror_to_ops(project, a))
     if look:  # BK69: with --repo and --no-ops too: the look event is not the agent-run row
-        print(look_event(project, a, look, report, dict(paths, signs=a.look_signs.split(","))))
+        print(look_event(project, a, look, report, look_fields))
 
 
 def needs_lesson(a, here):

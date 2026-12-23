@@ -136,6 +136,26 @@ if kind in ("fix-round", "andon"):  # BK68's own checks
     if os.environ.get("OPS_TS") and note.split(" ")[3:4] != [fields["ask"]]:
         sys.exit(f"ops-event: a back-dated {kind} event's note names its ask:"
                  f' "backfilled from decisions {fields["ask"]}"')
+if kind == "look":  # BK69: each value of a look event (spend.sh record --look-report writes it)
+    from spend import LOOK_SIGNS, LOOK_VERDICTS  # the one list of each
+    lid = re.compile(r"l\d{8}-[a-z0-9]+(-[a-z0-9]+)*-\d+")
+    def paths(v):
+        return isinstance(v, list) and all(isinstance(x, str) and x for x in v)
+    look, tally = fields["look"], fields["tally"]
+    n = tally.get("findings") if isinstance(tally, dict) else None
+    bad = [k for k, ok in (
+        ("look", isinstance(look, str) and lid.fullmatch(look)),
+        ("area", isinstance(look, str) and isinstance(fields["area"], str)
+         and look.startswith(f"{look[:9]}-{fields['area']}-")),
+        ("signs", paths(fields["signs"]) and fields["signs"] and set(fields["signs"]) <= set(LOOK_SIGNS)),
+        ("reach", paths(fields["reach"])),
+        ("read", paths(fields["read"])),
+        ("report", fields["report"] == f"looks/{look}.md"),
+        ("verdict", fields["verdict"] in LOOK_VERDICTS),
+        ("tally", isinstance(tally, dict) and sorted(tally) == ["disposed", "findings"] and tally["disposed"] is None
+         and isinstance(n, int) and not isinstance(n, bool) and n >= 0)) if not ok]
+    if bad:
+        sys.exit(f"ops-event: a look event's OPS_FIELDS has a wrong {', '.join(bad)} (spend.sh writes it)")
 if outcome == "turn-cap":
     if kind != "agent-run":
         sys.exit(f"ops-event: turn-cap is an agent-run outcome, not a {kind} one")
