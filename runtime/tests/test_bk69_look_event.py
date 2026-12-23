@@ -288,3 +288,25 @@ class TestFixRound1(Looks):
     def test_f7_an_empty_look_report_is_refused(self):
         p = self.record("a1", "architect", "--look-report", "", *LOOK)
         TestLookRefusals.refused(self, p, "spend:look-report", "--look-report : no such file, or it is empty")
+
+
+class TestFixRound2(Looks):
+    """BK69 fix round 2: the re-check's N1 and N2 (findings-fix1.md), tests only."""
+
+    def write(self, **change):
+        return self.run_([str(self.rt / "ops-event.sh"), "look", "T1", "look"],
+                         env={"OPS_FIELDS": json.dumps(dict(TestLookEventValues.GOOD, **change))})
+
+    def test_n1_the_area_must_be_the_whole_of_the_ids_area(self):
+        # door-1-2 is area door-1, number 2: the area door matches its start only (re.match would pass it)
+        for area, look in (("door", "l20260102-door-1-2"), ("spend.ledger", "l20260102-spendxledger-1")):
+            with self.subTest(area=area):
+                p = self.write(area=area, look=look, report=f"looks/{look}.md")
+                self.assertEqual(p.returncode, 1, p.stdout)
+                self.assertIn("a look event's OPS_FIELDS has a wrong area (spend.sh writes it)", p.stderr)
+
+    def test_n2_a_name_that_starts_with_two_dots_is_a_path_inside_the_root(self):
+        for key in ("reach", "read"):
+            with self.subTest(key=key):
+                p = self.write(**{key: ["docs/..x", "..y"]})
+                self.assertEqual(p.returncode, 0, p.stderr)
