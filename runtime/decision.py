@@ -42,6 +42,10 @@ import locator  # noqa: E402
 
 EVIDENCE_KINDS = ("measured", "blind-readers-agreed", "source-read", "inference")
 VERDICTS = ("held", "reversed", "refined")
+OPENERS = ("review", "owner-blind-review", "andon", "recheck-of-round")  # BK68: what opened a fix round
+# BK68: the andons change.md names (step 6, item 4, and the brief's owning-layer line)
+ANDONS = ("unpredicted-move", "mustnotmove-moved", "gate-cannot-pass", "wrong-layer", "brief-contradicts",
+          "need-not-shown")
 # A question rests on a source the asker opened, not on an agent's report about it (owner, 2026-10-14).
 REPORT_NAMES = re.compile(r"(^|[-_.])(report|findings|result|prediction|disposition|contract|pass\d|handback)"
                           r"([-_.]|$)", re.I)
@@ -407,6 +411,30 @@ def cmd_ask(a):
              "decision:recommendation")
     if a.approves is not None and a.approves not in a.option:
         fail(f"--approves must be one of the --option values: {given}", "decision:approves")
+    if a.opener is not None and a.fix_round is None:
+        fail("--opener goes with --fix-round: it says what opened the round", "decision:opener")
+    if a.opener is not None and a.opener not in OPENERS:
+        fail(f"--opener must be one of {' | '.join(OPENERS)}", "decision:opener")
+    if a.findings is not None and a.fix_round is None:
+        fail("--findings goes with --fix-round: the findings file the round answers", "decision:findings")
+    if a.findings is not None and not Path(a.findings).expanduser().is_file():
+        fail(f"--findings {a.findings}: no such file", "decision:findings")
+    findings = runs_relative(project, a.findings) if a.findings is not None else None
+    if a.findings is not None and findings is None:
+        fail(f"--findings {a.findings}: not under {runs_root(project) or 'the folder the binding names'}, where this"
+             " project keeps its run folders: the findings file the round answers is in one of them",
+             "decision:findings")
+    if a.andon is not None and a.andon not in ANDONS:
+        fail(f"--andon must be one of {' | '.join(ANDONS)}", "decision:andon-kind")
+    if (a.andon is not None) != (a.andon_path is not None) or (a.andon is not None and not a.task):
+        fail("--andon <kind> needs --task (the work order id) and --andon-path (the file the andon is about, from the"
+             " repository root), and --andon-path goes with --andon", "decision:andon")
+    if a.andon_path is not None and not a.andon_path.strip():  # BK68 fix round 1 (F4)
+        fail("--andon-path is empty: name the file the andon is about, from the repository root", "decision:andon")
+    andon_rel = repo_relative(project, a.andon_path) if a.andon_path is not None else None
+    if a.andon_path is not None and andon_rel is None:  # BK68 fix round 2 (the owner's blind review, F1)
+        fail(f"--andon-path {a.andon_path}: not under {project.root}, the repository: name the file the andon is"
+             " about, from the repository root", "decision:andon")
     fix = proper_fix(a.proper_fix, strict=not loose) if a.proper_fix is not None else None
     why = one_line(a.confidence_why) or None
     triggers = check_grounding(a, config(project)) if not loose else []
@@ -452,6 +480,25 @@ def cmd_ask(a):
     if loose or hand_set():
         ev["backfilled"] = True
     append(project, ev)
+    if a.fix_round is not None and a.task:  # BK68: the round's own record; a round of no task opens none (as
+        # fix_round_asks): only a loose backfill asks with no --task
+        lost = ops_event(project, "fix-round", a.task, f"fix round {a.fix_round}",
+                         {"round": a.fix_round, "ask": did, "opener": a.opener, "findings": findings},
+                         *((f"backfilled from decisions {did}", ts) if hand_set() else ()))
+        if lost:
+            print(f"decision: note: the fix-round event of {did} was not written ({lost}); `decision.sh"
+                  " backfill-rounds` writes it", file=sys.stderr)
+    if a.andon is not None:  # BK68: the andon's own record, from the decision the PM asks for it
+        held = sorted({e["fixRound"] for e in fix_round_asks([d["ask"] for d in earlier.values()], a.task)}
+                     | ({a.fix_round} if a.fix_round is not None else set()))
+        rel = andon_rel
+        paths = ground_paths(project, a.task)
+        lost = ops_event(project, "andon", a.task, f"andon {a.andon}",
+                         {"round": held[-1] if held else None, "andonKind": a.andon, "path": rel, "ask": did,
+                          "outsideGround": None if paths is None else bool(outside_ground(paths, [rel]))},
+                         *((f"backfilled from decisions {did}", ts) if hand_set() else ()))
+        if lost:
+            print(f"decision: note: the andon event of {did} was not written ({lost})", file=sys.stderr)
     outcome_line(a, earlier)
     print(did)
 
@@ -547,9 +594,7 @@ def check_grounding(a, cfg):
                  " source, or label that sentence with 'guess:'", "decision:inference")
     project = resolve_project(a.repo) if a.task else None
     events = read_events(project) if a.task else []
-    asked = {e.get("fixRound") for e in events if isinstance(e, dict) and e.get("kind") == "ask"
-             and str(e.get("task") or "").lower() == (a.task or "").lower()
-             and isinstance(e.get("fixRound"), int) and not isinstance(e.get("fixRound"), bool) and e["fixRound"] > 0}
+    asked = {e["fixRound"] for e in fix_round_asks(events, a.task or "")}
     # BK54: the round is the work order's round count (rounds), and --fix-round when it is higher. With --fix-round,
     # the asks' own rounds are left out of it (they are below it, or the ask is refused), so a round fed by
     # --fix-round alone fires as before; with none, the count is the whole one and the triggers refuse nothing
@@ -929,6 +974,65 @@ def site_path(text, had):
     return ground.site(text or "", had) or None
 
 
+def fix_round_asks(events, task=None) -> list:
+    """The asks that open a fix round (a task, and a fixRound that is a whole number above 0), in ledger order; of one
+    task when task is given."""
+    return [e for e in events if isinstance(e, dict) and e.get("kind") == "ask"
+            and (str(e.get("task") or "").lower() == task.lower() if task is not None else e.get("task"))
+            and isinstance(e.get("fixRound"), int) and not isinstance(e.get("fixRound"), bool) and e["fixRound"] > 0]
+
+
+def ops_event(project, kind, task, purpose, fields, note="", ts=None):
+    """BK68: append one kind event (fix-round or andon) with its own fields through the canonical writer
+    (runtime/ops-event.sh, OPS_FIELDS); ts back-dates it (OPS_TS), and its note then names the ask. None when
+    written, or when the project keeps no ops ledger (gate_event.no_ledger); else the reason, in one line."""
+    import subprocess
+    import gate_event  # lazy, as fail()
+    env = {k: v for k, v in os.environ.items() if not k.startswith("OPS_")}
+    env.update(OPS_REPO=str(project.root), OPS_FIELDS=json.dumps(locator.scrub(fields, roots(project))))
+    if ts:
+        env["OPS_TS"] = ts
+    try:
+        p = subprocess.run([str(Path(__file__).resolve().parent / "ops-event.sh"), kind, task, purpose, "-", "-", "-",
+                            "-", "-", "-", note], capture_output=True, text=True, env=env, timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return f"cannot run ops-event.sh: {e}"
+    if p.returncode == 0 or gate_event.no_ledger(project.root):
+        return None
+    lines = p.stderr.strip().splitlines()
+    return lines[-1] if lines else f"ops-event.sh exit {p.returncode}"
+
+
+def runs_root(project):
+    """BK68 (F1): the one root that holds this project's run folders (locator.runs_location): the records worktree in
+    records mode, the repository in tree or local mode; None when the binding does not read."""
+    try:
+        binding = json.loads(project.binding.read_text(encoding="utf-8"))
+        return locator.runs_location(project, binding if isinstance(binding, dict) else {"runs": None})[0]
+    except (OSError, ValueError):  # locator.BadRuns and json's errors are ValueErrors
+        return None
+
+
+def repo_relative(project, path):
+    """BK68 fix round 2 (F1): path (absolute, ~, or from the repository root) relative to the repository, as a
+    string, both sides resolved; None when it is not under it (the repository itself gives ".")."""
+    root = Path(project.root).resolve()
+    p = Path(path).expanduser()
+    try:
+        return str((p if p.is_absolute() else root / p).resolve().relative_to(root))
+    except ValueError:
+        return None
+
+
+def runs_relative(project, path):
+    """BK68 (F1): path (as typed: ~ and .. read) relative to runs_root, as a string; None when it is not under it."""
+    root = runs_root(project)
+    try:
+        return str(Path(path).expanduser().resolve().relative_to(Path(root).resolve())) if root else None
+    except ValueError:
+        return None
+
+
 def ground_paths(project, task):
     """BK61: the paths of task's `ground:` line, as bakehouse door reads them (ground_line), or None when there is
     none or it cannot be read."""
@@ -939,6 +1043,13 @@ def ground_paths(project, task):
         return door.ground_line(project, binding, task)[0]
     except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.CalledProcessError):
         return None
+
+
+def outside_ground(paths, files) -> list:
+    """The files (repository-relative) under none of a work order's ground: paths, as chain_signals reads them."""
+    import bakehouse_ground as ground  # lazy, as chain_signals
+    roots = [os.path.normpath(p) for p in paths]
+    return [s for s in files if not any(ground.under(s, r) for r in roots)]
 
 
 def chain_signals(a, project, runs) -> list:
@@ -968,8 +1079,7 @@ def chain_signals(a, project, runs) -> list:
                     and (p := site_path(f.get("site", ""), had)) is not None})
     paths = ground_paths(project, a.task) if len(sites) >= 2 else None
     if paths:
-        roots = [os.path.normpath(p) for p in paths]
-        outside = [s for s in sites if not any(ground.under(s, r) for r in roots)]
+        outside = outside_ground(paths, sites)
         if len(outside) >= 2:
             what = f"{len(outside)} files outside the work order's ground: {', '.join(outside)}"
             out.append(("outside-ground", f"{head}: findings sit in {what}; {step}", what))
@@ -1419,6 +1529,33 @@ def shown_ts(ts, n):
     return ts[:n].replace("T", " ") if isinstance(ts, str) else "no time"
 
 
+def cmd_backfill_rounds(a):
+    """BK68: one fix-round event per fix-round ask in the decision ledger that has none, back-dated to the ask's time
+    and marked backfilled with its id; opener and findings are null (not recorded then, never guessed). Refused when
+    every such ask has its event already, so a second run writes nothing."""
+    import gate_event
+    import ops_ledger
+    project = resolve_project(a.repo)
+    if gate_event.no_ledger(project.root):
+        fail(f"{name_of(project)} keeps no ops ledger: there is nowhere to backfill to", "decision:backfill-rounds")
+    asks = fix_round_asks(read_events(project))
+    done = {e.get("ask") for f in project.read_files("ops_ledger") if f.is_file()
+            for e in map(ops_ledger.parse, ops_ledger.lines_of(f.read_bytes())) if e and e.get("kind") == "fix-round"}
+    todo = [e for e in asks if e["id"] not in done]
+    if not todo:
+        fail(f"every fix-round ask in {name_of(project)} ({len(asks)}) has its fix-round event: nothing to backfill",
+             "decision:backfill-rounds")
+    for n, e in enumerate(todo):
+        lost = ops_event(project, "fix-round", e["task"], f"fix round {e['fixRound']}",
+                         {"round": e["fixRound"], "ask": e["id"], "opener": None, "findings": None},
+                         f"backfilled from decisions {e['id']}", e.get("ts"))
+        if lost:
+            fail(f"the fix-round event of {e['id']} was not written ({lost}); {n} of {len(todo)} were: run"
+                 " backfill-rounds again to write the rest", "decision:backfill-rounds")
+    print(f"decision: backfill-rounds: {len(todo)} fix-round events written, for"
+          f" {len({e['task'].lower() for e in todo})} work orders")
+
+
 def cmd_render(a):
     project = resolve_project(a.repo)
     render(project)
@@ -1499,6 +1636,10 @@ def main():
                    + WAVES_ROUTE)
     s.add_argument("--fix-round", type=fix_round_number,
                    help="which fix round of --task this question opens: 1, or fix1 as its files are named")
+    s.add_argument("--opener", help=f"with --fix-round: what opened the round, one of {' | '.join(OPENERS)}")
+    s.add_argument("--findings", help="with --fix-round: the findings file the round answers")
+    s.add_argument("--andon", help=f"this ask is the decision on an andon: its kind, one of {' | '.join(ANDONS)}")
+    s.add_argument("--andon-path", help="with --andon: the file the andon is about, from the repository root")
     s.add_argument("--rechecked", help="for fix round 2+: what you re-checked at the source first")
     s.add_argument("--stepped-back", help="fix round 3+ of a task: the step-back done first")
     s.add_argument("--pm-cause", help="the PM decision or workaround the finding came in with (its decision id or"
@@ -1563,6 +1704,10 @@ def main():
     s.add_argument("--since", help="YYYY-MM-DD")
     s.add_argument("--md", action="store_true", help="markdown tables")
     s.set_defaults(fn=cmd_review)
+
+    s = sub.add_parser("backfill-rounds", help="BK68: one fix-round event per past fix-round ask that has none")
+    repo_arg(s)
+    s.set_defaults(fn=cmd_backfill_rounds)
 
     s = sub.add_parser("render", help="regenerate DECISIONS.md from the ledger")
     repo_arg(s)

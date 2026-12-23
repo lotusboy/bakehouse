@@ -1401,6 +1401,12 @@ SITE_GATES = [
         "{} was decided autonomously; record what",
         "decision:autonomous-answer",
     ),
+    # BK68 (owner's yes 22 Dec, d20261222-eb3ed0)
+    ("decision.py", "cmd_ask", "--andon <kind> needs --task (the work or", "decision:andon"),
+    ("decision.py", "cmd_ask", "--andon must be one of {}", "decision:andon-kind"),
+    ("decision.py", "cmd_ask", "--andon-path is empty: name the file the", "decision:andon"),
+    # BK68 fix round 2, F1 (owner's yes 23 Dec, d20261223-13c5f1)
+    ("decision.py", "cmd_ask", "--andon-path {}: not under {}, the repos", "decision:andon"),
     ("decision.py", "cmd_ask", "--approves must be one of the --option v", "decision:approves"),
     ("decision.py", "cmd_ask", "--category is empty", "decision:category"),
     ("decision.py", "cmd_ask", "--confidence (0-1) is required", "decision:confidence"),
@@ -1429,6 +1435,13 @@ SITE_GATES = [
         "--evidence-kind must be one of {}",
         "decision:evidence-kind",
     ),
+    # BK68 (owner's yes 22 Dec, d20261222-eb3ed0)
+    ("decision.py", "cmd_ask", "--findings goes with --fix-round: the fi", "decision:findings"),
+    ("decision.py", "cmd_ask", "--findings {}: no such file", "decision:findings"),
+    # BK68 fix round 1, F1 (owner's yes 22 Dec, d20261222-585262)
+    ("decision.py", "cmd_ask", "--findings {}: not under {}, where this ", "decision:findings"),
+    ("decision.py", "cmd_ask", "--opener goes with --fix-round: it says ", "decision:opener"),
+    ("decision.py", "cmd_ask", "--opener must be one of {}", "decision:opener"),
     ("decision.py", "cmd_ask", "--proper-fix is required: the confidence", "decision:proper-fix"),  # 0.18.0: was absent, now listed (the two arguments below the line)
     (
         "decision.py",
@@ -1461,6 +1474,10 @@ SITE_GATES = [
         "decision:options",
     ),
     ("decision.py", "cmd_ask", "id {} already exists in {}", "decision:id-exists"),
+    # BK68 (owner's yes 22 Dec, d20261222-eb3ed0)
+    ("decision.py", "cmd_backfill_rounds", "every fix-round ask in {} ({}) has its f", "decision:backfill-rounds"),
+    ("decision.py", "cmd_backfill_rounds", "the fix-round event of {} was not writte", "decision:backfill-rounds"),
+    ("decision.py", "cmd_backfill_rounds", "{} keeps no ops ledger: there is nowhere", "decision:backfill-rounds"),
     ("decision.py", "cmd_outcome", "--by (what showed it) is empty", "decision:by"),
     ("decision.py", "cmd_outcome", "no decision {} in {}", "decision:unknown-id"),
     ('decision.py', 'cmd_unattended', '--why is empty: say why, for example "ow', 'decision:unattended-why'),
@@ -1683,7 +1700,9 @@ class TestGateIds(unittest.TestCase):
         # BK40: was 87, now 88 with predict-gate:seal-mode-off (owner's yes 15 Dec, d20261215-2598bf)
         # BK52: was 88, now 89 with dispatch:stop-line (owner's yes 17 Dec, d20261217-4da184)
         # BK66: was 89, now 90 with dispatch:always-run-tests (owner's ruling 21 Dec, d20261221-479f7e)
-        self.assertEqual(len(code), 90)  # 0.17.0: was 75, now 76 with dispatch:door (owner's yes 13:42). 51, plus V12b's new id, V12c's predict-gate:anchor and stop:seal, less decision:questions-ref (R0), plus dispatch:role-table (R0.1 S6), plus R1's 12 (unattended mode, assumed answers, spend:headroom), plus R1 fix1's 4 (unattended-on, unattended-config, assumed-agreed, assumed-blind), plus 0.7.2's assumed-category and categories-config
+        # BK68: was 90, now 95 with decision:opener, decision:findings, decision:andon-kind, decision:andon and
+        # decision:backfill-rounds (owner's yes 22 Dec, d20261222-eb3ed0)
+        self.assertEqual(len(code), 95)  # 0.17.0: was 75, now 76 with dispatch:door (owner's yes 13:42). 51, plus V12b's new id, V12c's predict-gate:anchor and stop:seal, less decision:questions-ref (R0), plus dispatch:role-table (R0.1 S6), plus R1's 12 (unattended mode, assumed answers, spend:headroom), plus R1 fix1's 4 (unattended-on, unattended-config, assumed-agreed, assumed-blind), plus 0.7.2's assumed-category and categories-config
 
     def test_no_refusal_in_decision_or_spend_is_without_a_gate(self):
         """Every fail() outside resolve_project passes a gate id, so a refusal added without one fails here."""
@@ -1712,7 +1731,11 @@ class TestGateIds(unittest.TestCase):
                 # 0.18.6: was spend.py 20, now 21 (wave raise; owner's yes 14:42)
                 # BK8: was decision.py 63, now 64 (DECISION_TS refused; owner's yes 6 Dec, d20261206-963ddc)
                 # BK23: was decision.py 64, now 65 (DECISION_NOW refused, BK17) (owner's yes 8 Dec, d20261208-b6443a); spend.py 23, now 24 (SPEND_TS refused) (owner's yes 8 Dec, d20261208-9536b9)
-                self.assertEqual(found, {"decision.py": 65, "spend.py": 24}[name])  # 0.18.40: spend.py was 21 (owner's yes 4 Dec 20:11)  # 0.18.7: decision.py was 62 (owner's yes 1 Dec 09:22)
+                # BK68: was decision.py 65, now 74 (--opener, --findings, --andon, backfill-rounds)
+                # (owner's yes 22 Dec, d20261222-eb3ed0); BK68 fix round 1: was 74, now 76
+                # (F1's --findings root, F4's empty --andon-path; owner's yes 22 Dec, d20261222-585262);
+                # fix round 2: was 76, now 77 (the andon path outside the repository; d20261223-13c5f1)
+                self.assertEqual(found, {"decision.py": 77, "spend.py": 24}[name])  # 0.18.40: spend.py was 21 (owner's yes 4 Dec 20:11)  # 0.18.7: decision.py was 62 (owner's yes 1 Dec 09:22)
 
     def test_each_refusal_site_carries_its_own_gate_id(self):
         """Each site, found by its function and message, names the gate it is documented with. A site that

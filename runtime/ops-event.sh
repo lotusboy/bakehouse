@@ -20,7 +20,11 @@
 # later.
 #     kind      agent-run | fan-out | loop | handshake | gate-refused | diagnosis | decision-asked |
 #               decision-answered | status-run | session-start | session-end | work-order-closed | door | note |
-#               close-receipt
+#               close-receipt | fix-round | andon
+#               fix-round, andon (BK68): written only by decision.sh (ask --fix-round, ask --andon, backfill-rounds),
+#               with their own fields in OPS_FIELDS (a JSON object; refused on any other kind): fix-round has round,
+#               ask, opener, findings; andon has round, andonKind, path, ask, outsideGround. A back-dated one
+#               (OPS_TS) needs a note starting "backfilled from decisions <id>".
 #               door: written by `bakehouse door --task <id>` itself (change job step 4.3, and step 6.2's
 #               --prediction run): task the work order, purpose door, outcome the route the work order takes
 #               (fast | normal | look-around), note the reasons in one line; never lower than the work order's
@@ -93,6 +97,40 @@ if kind == "door":
         sys.exit(f"ops-event: a door event's outcome is fast, normal or look-around, not {outcome!r}")
     if not note.strip() or "\n" in note:
         sys.exit("ops-event: a door event's note is the door's reasons, in one line")
+# BK68: a fix-round or andon event's own fields, in this order (written by decision.sh ask and backfill-rounds)
+FIELDS = {"fix-round": ["round", "ask", "opener", "findings"],
+          "andon": ["round", "andonKind", "path", "ask", "outsideGround"]}
+fields = os.environ.get("OPS_FIELDS")
+if fields and kind not in FIELDS:
+    sys.exit(f"ops-event: OPS_FIELDS is written only on a {' or '.join(FIELDS)} event, not on {kind}")
+if kind in FIELDS:
+    try:
+        fields = json.loads(fields or "")
+    except ValueError:
+        fields = None
+    if not isinstance(fields, dict) or sorted(fields) != sorted(FIELDS[kind]):
+        sys.exit(f"ops-event: a {kind} event needs OPS_FIELDS, a JSON object with {', '.join(FIELDS[kind])}"
+                 " (decision.sh writes it)")
+    if os.environ.get("OPS_TS") and not note.startswith("backfilled from decisions "):
+        sys.exit(f'ops-event: a back-dated {kind} event needs a note starting "backfilled from decisions <id>"')
+    # BK68 fix round 1 (F2): each value of its kind
+    from decision import ANDONS, OPENERS  # the one list of each
+    did = re.compile(r"d\d{8}-[0-9a-f]{6}")  # the form decision.py gives ids (as predict-gate.py DECISION_ID)
+    rnd = fields["round"]
+    whole = isinstance(rnd, int) and not isinstance(rnd, bool) and rnd > 0
+    bad = [k for k, ok in (
+        ("round", whole or (kind == "andon" and rnd is None)),
+        ("ask", isinstance(fields["ask"], str) and did.fullmatch(fields["ask"])),
+        ("opener", kind != "fix-round" or fields["opener"] is None or fields["opener"] in OPENERS),
+        ("findings", kind != "fix-round" or fields["findings"] is None or isinstance(fields["findings"], str)),
+        ("andonKind", kind != "andon" or fields["andonKind"] in ANDONS),
+        ("path", kind != "andon" or (isinstance(fields["path"], str) and fields["path"] != "")),
+        ("outsideGround", kind != "andon" or fields["outsideGround"] in (True, False, None))) if not ok]
+    if bad:
+        sys.exit(f"ops-event: a {kind} event's OPS_FIELDS has a wrong {', '.join(bad)} (decision.sh writes it)")
+    if os.environ.get("OPS_TS") and note.split(" ")[3:4] != [fields["ask"]]:
+        sys.exit(f"ops-event: a back-dated {kind} event's note names its ask:"
+                 f' "backfilled from decisions {fields["ask"]}"')
 if outcome == "turn-cap":
     if kind != "agent-run":
         sys.exit(f"ops-event: turn-cap is an agent-run outcome, not a {kind} one")
@@ -117,6 +155,8 @@ if outcome == "turn-cap":
     ev["turnsBriefed"], ev["turnCap"] = num(m.group(1)), int(m.group(2))
 if gate:
     ev["gate"] = gate
+if kind in FIELDS:
+    ev.update((k, fields[k]) for k in FIELDS[kind])
 receipt = os.environ.get("OPS_RECEIPT")
 if not receipt and os.environ.get("OPS_RECEIPT_FILE"):  # BK50: predict-gate's way, no environment-string cap
     try:
