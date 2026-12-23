@@ -179,7 +179,8 @@ model for that one dispatch, and only with the owner's yes.
   1. A finding whose layer is not the work order's owning layer, or that says two places own one rule,
      may belong a layer up. Before any fix round, dispatch a short architect check of that layer (its size:
      the highest figure in the architect row of `spend.sh report`, spend per agent by kind), recorded as an architect run
-     (`spend.sh record --kind architect --task <id>`). Its answer decides: a fix in this work order, or a
+     (`spend.sh record --kind architect --task <id>`, with `--look-report <report>` and the `--look-*` flags,
+     so the report is kept in the records and the look has an event). Its answer decides: a fix in this work order, or a
      new work order for the owning layer.
   2. An ANDON or P1 finding is fixed whatever its reach. A P2 or P3 finding with reach 0, in code the
      work order did not change, goes into a new work order, logged in the tracker at once with the

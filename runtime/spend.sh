@@ -29,6 +29,9 @@
 #
 # `record` run from inside an owned repo also writes that repo's ops ledger agent-run row (through
 # ops-event.sh), so one command records both. --no-ops skips it; --repo and --correct never write it.
+# BK69: --kind architect --look-report <file> --look-area <slug> --look-signs <list> --look-verdict <v>
+# --look-findings <n> [--look-reach <paths>] [--look-read <paths>] also saves the report into the records as
+# looks/<look id>.md and writes one look event (with --repo and --no-ops too; never on --correct).
 # BACKFILL ONLY: SPEND_TS=2026-12-04T09:00:00+00:00 stamps the row with that time, marks it backfilled, and needs
 # --note. A SPEND_TS that is not a full date and time with a numeric zone, in that form, is refused and no row is
 # written (gate spend:stamp-not-a-time, BK23).

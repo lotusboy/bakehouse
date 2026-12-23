@@ -178,6 +178,13 @@ def date_arg(v):
     return v
 
 
+def count_arg(v):
+    """--look-findings (BK69): a whole number of 0 or more."""
+    if not re.fullmatch(r"[0-9]+", v):
+        raise argparse.ArgumentTypeError(f"'{v}' is not a whole number of 0 or more")
+    return int(v)
+
+
 # ---------- state ----------
 
 def waves(events):
@@ -496,6 +503,99 @@ def mirror_to_ops(project, a):
     return "ops ledger: agent-run row written"
 
 
+LOOK_SIGNS = ("look-visits", "look-findings", "look-fix-round", "look-altitude", "asked")  # BK69: the door's four
+# look reasons (bakehouse_door.py), and a look asked for with no door reason
+LOOK_VERDICTS = ("restructure", "redesign", "accept", "partial")  # BK69
+LOOK_NEEDS = ("look_area", "look_signs", "look_verdict", "look_findings")
+LOOK_FLAGS = LOOK_NEEDS + ("look_reach", "look_read")
+
+
+def check_look(project, a):
+    """BK69: refuse a look record before anything is written; returns the look's signs, reach and read (reach and
+    read from the repository root), or None with no --look-report."""
+    flag = lambda f: "--" + f.replace("_", "-")  # noqa: E731
+    if a.look_report is None:  # fix round 1 (F7): an empty --look-report is refused below, not a plain record
+        given = [flag(f) for f in LOOK_FLAGS if getattr(a, f) is not None]
+        if given:
+            fail(f"{', '.join(given)} go{'es' if len(given) == 1 else ''} with --look-report only", "spend:look-flags")
+        return None
+    if a.kind != "architect" or a.correct:
+        fail("--look-report is for --kind architect, and not on --correct: a correction is not a new look",
+             "spend:look-kind")
+    if os.environ.get("SPEND_TS"):  # fix round 1 (F2): no backfill of past looks (the owner, d20261223-9520f5)
+        fail("--look-report is not back-dated (SPEND_TS): a look is recorded when it ends, and past looks stay "
+             "spend rows", "spend:look-kind")
+    missing = [flag(f) for f in LOOK_NEEDS if getattr(a, f) is None or str(getattr(a, f)).strip() == ""]
+    if missing:
+        fail(f"--look-report needs --look-area, --look-signs, --look-verdict and --look-findings: give "
+             f"{', '.join(missing)}", "spend:look-flags")
+    report = Path(a.look_report).expanduser()
+    if not report.is_file() or report.stat().st_size == 0:
+        fail(f"--look-report {a.look_report}: no such file, or it is empty", "spend:look-report")
+    if not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", a.look_area):
+        fail(f"--look-area {a.look_area!r}: a slug of lower-case letters, digits and single hyphens (it is part of "
+             "the look id and its file name)", "spend:look-area")
+    signs = [s.strip() for s in a.look_signs.split(",") if s.strip()]
+    bad = [s for s in signs if s not in LOOK_SIGNS]
+    if bad or not signs:
+        fail(f"--look-signs: {', '.join(bad) or 'none given'} is not one of {', '.join(LOOK_SIGNS)}",
+             "spend:look-signs")
+    if a.look_verdict not in LOOK_VERDICTS:
+        fail(f"--look-verdict {a.look_verdict!r} is not one of {', '.join(LOOK_VERDICTS)}", "spend:look-verdict")
+    import decision  # lazy, as stamp(): decision imports spend
+    out = {"signs": signs}
+    for k in ("reach", "read"):
+        out[k] = []
+        for x in (getattr(a, f"look_{k}") or "").split(","):
+            if x.strip():
+                rel = decision.repo_relative(project, x.strip())
+                if rel is None:
+                    fail(f"--look-{k} {x.strip()}: not under {project.root}, the repository", "spend:look-path")
+                out[k].append(rel)
+    return out
+
+
+def look_id(project, area, ts):
+    """BK69: l<YYYYMMDD>-<area>-<n>, n one above the highest n of that area and date in the records' looks/."""
+    stem = f"l{ts[:10].replace('-', '')}-{area}-"
+    ns = [int(p.stem[len(stem):]) for p in (project.records / "looks").glob(f"{stem}*.md")
+          if p.stem[len(stem):].isascii() and p.stem[len(stem):].isdigit()]  # F4
+    return stem + str(max(ns, default=0) + 1)
+
+
+def save_look(project, a, look):
+    """BK69: the look's report into the records as looks/<look id>.md, byte for byte below save-report's header, then in
+    records format 2 that file committed by path (records_sync.commit_own), as append commits this writer's file.
+    Returns its path from the records root, or None with save-report's own words on stderr."""
+    dest = project.records / "looks" / f"{look}.md"
+    p = subprocess.run([str(HERE / "save-report.sh"), str(dest), "--title", look, "--source-agent", a.agent],
+                       input=Path(a.look_report).expanduser().read_bytes(), capture_output=True)
+    if p.returncode != 0:
+        print(p.stderr.decode("utf-8", "replace").strip(), file=sys.stderr)
+        return None
+    rel = f"looks/{look}.md"
+    if locator.records_format(project.records) == locator.FORMAT:
+        import records_sync
+        records_sync.commit_own(project.records, dest, f"look: {look} (spend.sh)", dest.read_text(encoding="utf-8"))
+    return rel
+
+
+def look_event(project, a, look, report, fields):
+    """BK69: one look event in the ops ledger (decision.ops_event, as BK68 writes fix-round and andon), its fields
+    in ops-event.sh's FIELDS order and its task the event's own; one line saying what was written."""
+    import decision  # lazy, as stamp(): decision imports spend
+    import gate_event
+    fields = {"look": look, "area": a.look_area, "signs": fields["signs"], "reach": fields["reach"],
+              "read": fields["read"], "report": report, "verdict": a.look_verdict,
+              "tally": {"findings": a.look_findings, "disposed": None}}  # disposed: smells step 5
+    err = decision.ops_event(project, "look", a.task or "-", "look", fields, note=f"spend.sh: agent={a.agent}")
+    if err:
+        return f"ops ledger: look event {look} NOT written ({err}); the spend row and {report} stand"
+    if gate_event.no_ledger(project.root):
+        return f"ops ledger: no look event (this project keeps no ops ledger); {report} saved"
+    return f"ops ledger: look event {look} written; report saved as {report}"
+
+
 def cmd_record(a):
     project = resolve_project(a.repo, write=True)
     # BK57: --kind is checked here, once the project is known: the shipped kinds plus its binding's roles; an
@@ -506,6 +606,7 @@ def cmd_record(a):
         hint = f"; {a.kind!r} is a role name: its spend kind is {role!r}" if ":" in a.kind and role in known else ""
         a.record_parser.error(f"argument --kind: invalid choice: {a.kind!r} (choose from "
                               + ", ".join(repr(k) for k in known) + ")" + hint)
+    look_fields = check_look(project, a)  # BK69: before anything is written
     label = name_of(project)
     # the kinds a new first record may take here, for the "one of" hints: the shipped ones and the binding's roles
     # (BK57 review F3)
@@ -582,6 +683,13 @@ def cmd_record(a):
         up = earlier[-1].get("startUp")  # BK25: the file went with the first record; a correction keeps its figure
     if up is not None:
         row["startUp"] = up
+    look = None
+    if a.look_report is not None:  # BK69: the report is saved before the row, so one not saved writes no row
+        look = look_id(project, a.look_area, row["ts"])
+        report = save_look(project, a, look)
+        if report is None:
+            fail(f"--look-report {a.look_report}: the report was not saved (save-report's words above); nothing "
+                 "is written", "spend:look-report")  # fix round 1 (F3): was argparse's error, with no gate
     was = segments(ev).get(a.agent, [])
     append(project, row)
     try:  # BK25: the row holds the figure now, so the file goes (before, it was never removed)
@@ -615,6 +723,8 @@ def cmd_record(a):
             print(msg, file=sys.stderr)
     if not a.no_ops and not a.correct and not a.repo:
         print(mirror_to_ops(project, a))
+    if look:  # BK69: with --repo and --no-ops too: the look event is not the agent-run row
+        print(look_event(project, a, look, report, look_fields))
 
 
 def needs_lesson(a, here):
@@ -814,6 +924,15 @@ def main():
     r.add_argument("--correct", action="store_true", help="replace this agent's earlier row (appends; never edits)")
     r.add_argument("--no-ops", action="store_true", help="do not also write the repo ops ledger's agent-run row")
     r.add_argument("--repo", help="the project's repository folder; default: the current folder")
+    r.add_argument("--look-report", help="--kind architect (BK69): the look's report file, saved in the records as"
+                   " looks/<look id>.md with one look event in the ops ledger; needs --look-area, --look-signs,"
+                   " --look-verdict and --look-findings")
+    r.add_argument("--look-area", help="the area the look covered, a slug: its look id is l<YYYYMMDD>-<area>-<n>")
+    r.add_argument("--look-signs", help="the signs the look answered, comma-separated")
+    r.add_argument("--look-verdict", help="the look's verdict")
+    r.add_argument("--look-findings", type=count_arg, help="the look's findings count")
+    r.add_argument("--look-reach", help="the paths the look reached, comma-separated (kept from the repository root)")
+    r.add_argument("--look-read", help="the paths the look read, comma-separated (kept from the repository root)")
     r.set_defaults(fn=cmd_record, record_parser=r)
 
     w = sub.add_parser("wave", help="open, close or raise a wave")

@@ -20,11 +20,13 @@
 # later.
 #     kind      agent-run | fan-out | loop | handshake | gate-refused | diagnosis | decision-asked |
 #               decision-answered | status-run | session-start | session-end | work-order-closed | door | note |
-#               close-receipt | fix-round | andon
+#               close-receipt | fix-round | andon | look
 #               fix-round, andon (BK68): written only by decision.sh (ask --fix-round, ask --andon, backfill-rounds),
 #               with their own fields in OPS_FIELDS (a JSON object; refused on any other kind): fix-round has round,
 #               ask, opener, findings; andon has round, andonKind, path, ask, outsideGround. A back-dated one
 #               (OPS_TS) needs a note starting "backfilled from decisions <id>".
+#               look (BK69): written only by spend.sh record --kind architect --look-report, with its own fields in
+#               OPS_FIELDS: look, area, signs, reach, read, report, verdict, tally; the look's task is the event's task.
 #               door: written by `bakehouse door --task <id>` itself (change job step 4.3, and step 6.2's
 #               --prediction run): task the work order, purpose door, outcome the route the work order takes
 #               (fast | normal | look-around), note the reasons in one line; never lower than the work order's
@@ -99,7 +101,9 @@ if kind == "door":
         sys.exit("ops-event: a door event's note is the door's reasons, in one line")
 # BK68: a fix-round or andon event's own fields, in this order (written by decision.sh ask and backfill-rounds)
 FIELDS = {"fix-round": ["round", "ask", "opener", "findings"],
-          "andon": ["round", "andonKind", "path", "ask", "outsideGround"]}
+          "andon": ["round", "andonKind", "path", "ask", "outsideGround"],
+          # BK69: written by spend.sh record --look-report; the look's task is the event's own task field
+          "look": ["look", "area", "signs", "reach", "read", "report", "verdict", "tally"]}
 fields = os.environ.get("OPS_FIELDS")
 if fields and kind not in FIELDS:
     sys.exit(f"ops-event: OPS_FIELDS is written only on a {' or '.join(FIELDS)} event, not on {kind}")
@@ -110,7 +114,8 @@ if kind in FIELDS:
         fields = None
     if not isinstance(fields, dict) or sorted(fields) != sorted(FIELDS[kind]):
         sys.exit(f"ops-event: a {kind} event needs OPS_FIELDS, a JSON object with {', '.join(FIELDS[kind])}"
-                 " (decision.sh writes it)")
+                 f" ({'spend' if kind == 'look' else 'decision'}.sh writes it)")
+if kind in ("fix-round", "andon"):  # BK68's own checks
     if os.environ.get("OPS_TS") and not note.startswith("backfilled from decisions "):
         sys.exit(f'ops-event: a back-dated {kind} event needs a note starting "backfilled from decisions <id>"')
     # BK68 fix round 1 (F2): each value of its kind
@@ -131,6 +136,29 @@ if kind in FIELDS:
     if os.environ.get("OPS_TS") and note.split(" ")[3:4] != [fields["ask"]]:
         sys.exit(f"ops-event: a back-dated {kind} event's note names its ask:"
                  f' "backfilled from decisions {fields["ask"]}"')
+if kind == "look":  # BK69: each value of a look event (spend.sh record --look-report writes it)
+    if os.environ.get("OPS_TS"):  # fix round 1 (F5): spend.sh refuses a back-dated look (F2)
+        sys.exit("ops-event: a look event is not back-dated (OPS_TS): spend.sh writes it when the look ends")
+    from spend import LOOK_SIGNS, LOOK_VERDICTS  # the one list of each
+    lid = re.compile(r"l\d{8}-[a-z0-9]+(-[a-z0-9]+)*-\d+")
+    def paths(v):  # fix round 1 (F5): from the repository root, as spend.sh stores them
+        return isinstance(v, list) and all(isinstance(x, str) and x and not x.startswith(("/", "~"))
+                                           and ".." not in x.split("/") for x in v)
+    look, tally = fields["look"], fields["tally"]
+    n = tally.get("findings") if isinstance(tally, dict) else None
+    bad = [k for k, ok in (
+        ("look", isinstance(look, str) and lid.fullmatch(look)),
+        ("area", isinstance(look, str) and isinstance(fields["area"], str)  # fix round 1 (F1): exactly
+         and re.fullmatch(rf"l\d{{8}}-{re.escape(fields['area'])}-\d+", look)),
+        ("signs", paths(fields["signs"]) and fields["signs"] and set(fields["signs"]) <= set(LOOK_SIGNS)),
+        ("reach", paths(fields["reach"])),
+        ("read", paths(fields["read"])),
+        ("report", fields["report"] == f"looks/{look}.md"),
+        ("verdict", fields["verdict"] in LOOK_VERDICTS),
+        ("tally", isinstance(tally, dict) and sorted(tally) == ["disposed", "findings"] and tally["disposed"] is None
+         and isinstance(n, int) and not isinstance(n, bool) and n >= 0)) if not ok]
+    if bad:
+        sys.exit(f"ops-event: a look event's OPS_FIELDS has a wrong {', '.join(bad)} (spend.sh writes it)")
 if outcome == "turn-cap":
     if kind != "agent-run":
         sys.exit(f"ops-event: turn-cap is an agent-run outcome, not a {kind} one")
