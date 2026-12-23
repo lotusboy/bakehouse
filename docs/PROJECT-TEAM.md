@@ -1565,12 +1565,14 @@ Bakehouse sets no turn cap for these checkers, so a turn-cap event, which needs 
 apply to them. The PM states their turn estimate with no cap beside it. If one of them stops before its
 answer, it is recorded as an `agent-run` with outcome `stopped`, and the note says why.
 
-Fix rounds and andons each have an event of their own (BK68), written by `decision.sh`, never by hand:
+Fix rounds and andons each have an event of their own (BK68), written by `decision.sh`, and so does an architect
+look (BK69), written by `spend.sh`; never by hand:
 
 | kind | written by | its own fields |
 |---|---|---|
 | `fix-round` | `decision.sh ask --fix-round N` (after the ask row; a refused ask writes none), and `decision.sh backfill-rounds` | `round`, `ask` (the ask's id), `opener` (review, owner-blind-review, andon, recheck-of-round, or null), `findings` (the findings file relative to the root that holds the project's run folders: the records worktree in records mode, the repository in tree or local mode; or null) |
 | `andon` | `decision.sh ask --task <id> --andon <kind> --andon-path <file>` | `round` (the task's latest fix round, or null), `andonKind` (one of the six in commands/change.md step 6, item 4), `path` (from the repository root, with `~`, `..` and links resolved; a path outside the repository is refused), `ask`, `outsideGround` (the path under none of the work order's `ground:` paths; null with no ground line) |
+| `look` | `spend.sh record --kind architect --look-report <file> --look-area <slug> --look-signs <list> --look-verdict <v> --look-findings <n> [--look-reach <paths>] [--look-read <paths>]` (after the spend row, with `--repo` and `--no-ops` too; a refused record writes no row, no event and no file) | `look` (the look id, `l<YYYYMMDD>-<area>-<n>`, n counting up for that area and date), `area` (a slug), `signs` (look-visits, look-findings, look-fix-round, look-altitude, asked), `reach` and `read` (paths from the repository root; a path outside it is refused), `report` (`looks/<look id>.md` in the records, saved by save-report and, in records format 2, committed by path), `verdict` (restructure, redesign, accept, partial), `tally` (`{"findings": n, "disposed": null}`); the look's task is the event's own `task` |
 
 `decision.sh backfill-rounds` writes one `fix-round` event for each fix-round ask that has none, stamped with the
 ask's time and the note `backfilled from decisions <id>`, with `opener` and `findings` null; its `commit` is the
@@ -1867,7 +1869,8 @@ of these holds:
 1. `--architect-option` is given. The asker declares which option is the architect check; the tool
    does not judge an option from its words.
 2. An architect run is recorded for the task in the spend ledger (`spend.sh record --kind architect
-   --task <id>`) at or after the work order opened. The work order opened at its first `sealed` event
+   --task <id>`, with `--look-report` and its flags when it is a look: the ops event table)
+   at or after the work order opened. The work order opened at its first `sealed` event
    in the ops ledger, or, when it has none (fast mode writes no seal: BK41), at its first `door` event, which
    ops-event.sh and `bakehouse door` will not back-date (a line added to the ledger file by hand can carry any
    time). Opened at the door, a run counts only after an earlier altitude ask on the task, so the route's own
@@ -2176,7 +2179,8 @@ Only troubled work orders count.
 **An architect look resets the count.** An architect look is an architect run in the spend ledger
 (`spend.sh record --kind architect --task <id>`), recorded in the window (its own row; a `--correct` row
 fixes its figure and is not a new look, 0.18.42), by a work order here or by the
-one at the door. When there is one, the door counts trouble only from the latest look, at time T. Asks
+one at the door. With `--look-report` the same record also keeps the look's report as `looks/<look id>.md`
+and writes a `look` event (BK69, the ops event table); the door still reads the spend row, not the event. When there is one, the door counts trouble only from the latest look, at time T. Asks
 count when they were recorded at or after T: fix rounds and the altitude rule read them. Run folders count
 when they are dated on or after T's day: fix rounds from `findings-fixN.md`, troubled work orders and the
 serious findings read them. Everything else is read as without a look: the work orders here, the files,
