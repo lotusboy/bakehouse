@@ -2160,6 +2160,9 @@ At step 4.3 of the change job the PM runs `bakehouse door --task <id>`, which re
 (and stops, naming the line, when there is none, so the line is written first). It gives one of
 three routes, and the route is the work order's care level: how much care it gets.
 
+`bakehouse scents --task <id>` (BK70) prints the scents the records give for a work order and the reach a look should
+start at (R1 to R4, with its rule); it writes nothing and runs the door only as a replay (`--as-of`).
+
 A work order "here" changed the paths in the window. A **troubled** work order is one here that, in the
 window, reached a fix round of 2 or more (its round count, "Decision triggers": asks, run folder names, and
 engineer runs after a review, from spend rows recorded in the window) or has a run folder with a serious
