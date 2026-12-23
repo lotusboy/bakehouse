@@ -20,11 +20,13 @@
 # later.
 #     kind      agent-run | fan-out | loop | handshake | gate-refused | diagnosis | decision-asked |
 #               decision-answered | status-run | session-start | session-end | work-order-closed | door | note |
-#               close-receipt | fix-round | andon
+#               close-receipt | fix-round | andon | look
 #               fix-round, andon (BK68): written only by decision.sh (ask --fix-round, ask --andon, backfill-rounds),
 #               with their own fields in OPS_FIELDS (a JSON object; refused on any other kind): fix-round has round,
 #               ask, opener, findings; andon has round, andonKind, path, ask, outsideGround. A back-dated one
 #               (OPS_TS) needs a note starting "backfilled from decisions <id>".
+#               look (BK69): written only by spend.sh record --kind architect --look-report, with its own fields in
+#               OPS_FIELDS: look, area, signs, reach, read, report, verdict, tally; the look's task is the event's task.
 #               door: written by `bakehouse door --task <id>` itself (change job step 4.3, and step 6.2's
 #               --prediction run): task the work order, purpose door, outcome the route the work order takes
 #               (fast | normal | look-around), note the reasons in one line; never lower than the work order's
@@ -99,7 +101,9 @@ if kind == "door":
         sys.exit("ops-event: a door event's note is the door's reasons, in one line")
 # BK68: a fix-round or andon event's own fields, in this order (written by decision.sh ask and backfill-rounds)
 FIELDS = {"fix-round": ["round", "ask", "opener", "findings"],
-          "andon": ["round", "andonKind", "path", "ask", "outsideGround"]}
+          "andon": ["round", "andonKind", "path", "ask", "outsideGround"],
+          # BK69: written by spend.sh record --look-report; the look's task is the event's own task field
+          "look": ["look", "area", "signs", "reach", "read", "report", "verdict", "tally"]}
 fields = os.environ.get("OPS_FIELDS")
 if fields and kind not in FIELDS:
     sys.exit(f"ops-event: OPS_FIELDS is written only on a {' or '.join(FIELDS)} event, not on {kind}")
@@ -110,7 +114,8 @@ if kind in FIELDS:
         fields = None
     if not isinstance(fields, dict) or sorted(fields) != sorted(FIELDS[kind]):
         sys.exit(f"ops-event: a {kind} event needs OPS_FIELDS, a JSON object with {', '.join(FIELDS[kind])}"
-                 " (decision.sh writes it)")
+                 f" ({'spend' if kind == 'look' else 'decision'}.sh writes it)")
+if kind in ("fix-round", "andon"):  # BK68's own checks
     if os.environ.get("OPS_TS") and not note.startswith("backfilled from decisions "):
         sys.exit(f'ops-event: a back-dated {kind} event needs a note starting "backfilled from decisions <id>"')
     # BK68 fix round 1 (F2): each value of its kind

@@ -11,6 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_gate_events as tge  # noqa: E402  (by module: a class imported by name would run its tests here too)
+import test_writer_files as twf  # noqa: E402
 
 KEYS = ["ts", "role", "kind", "task", "purpose", "model", "effort", "count", "tokens", "durationS", "outcome", "note",
         "commit"]
@@ -63,3 +64,77 @@ class TestPins(Project):
         p = self.run_([str(self.rt / "ops-event.sh"), "note", "T1", "x"], env={"OPS_FIELDS": "{}"})
         self.assertEqual(p.returncode, 1)
         self.assertIn("ops-event: OPS_FIELDS is written only on a fix-round or andon", p.stderr)
+
+
+LOOK = ["--look-area", "spend-ledger", "--look-signs", "look-visits,asked", "--look-verdict", "redesign",
+        "--look-findings", "3"]
+REPORT = "# Architect report\n\nThe body, byte for byte: \u00e9 \t tab, no final newline"
+
+
+class Looks(Project):
+    def setUp(self):
+        super().setUp()
+        self.report = self.root / "architect-report.md"
+        self.report.write_bytes(REPORT.encode("utf-8"))
+
+    def look(self, agent, *extra, env=None, kind="architect"):
+        return self.record(agent, kind, "--look-report", str(self.report), *extra, env=env)
+
+    def looks(self):
+        return [e for e in self.events() if e["kind"] == "look"]
+
+
+class TestLookEvent(Looks):
+    def test_a_look_saves_its_report_and_writes_one_look_event(self):
+        here = self.work / "runtime" / "spend.py"
+        p = self.look("a1", *LOOK, "--look-reach", f"{here},docs/", "--look-read", "runtime/spend.py",
+                      env={"SAVE_REPORT_NOW": "2026-01-02 12:00+00:00"})
+        self.assertEqual(p.returncode, 0, p.stderr)
+        (row,) = self.rows()
+        row.pop("ts")
+        self.assertEqual(row, TestPins.row(self, "a1", "architect"))  # the spend row is the one without a look
+        self.assertEqual([e["kind"] for e in self.events()], ["agent-run", "look"])
+        (ev,) = self.looks()
+        look = ev["look"]
+        self.assertRegex(look, r"^l\d{8}-spend-ledger-1$")
+        self.assertEqual(list(ev), KEYS + ["look", "area", "signs", "reach", "read", "report", "verdict", "tally"])
+        self.assertEqual({k: ev[k] for k in ("task", "purpose", "note", "area", "signs", "reach", "read", "report",
+                                             "verdict", "tally")},
+                         {"task": "T1", "purpose": "look", "note": "spend.sh: agent=a1", "area": "spend-ledger",
+                          "signs": ["look-visits", "asked"], "reach": ["runtime/spend.py", "docs"],
+                          "read": ["runtime/spend.py"], "report": f"looks/{look}.md", "verdict": "redesign",
+                          "tally": {"findings": 3, "disposed": None}})
+        saved = (self.records / ev["report"]).read_bytes()
+        self.assertTrue(saved.endswith(b"\n---\n\n" + REPORT.encode("utf-8")))  # save-report's rule, then the bytes
+        self.assertTrue(saved.startswith(f"# {look}\n\n> Saved verbatim by the PM on 2026-01-02 12:00+00:00 from "
+                                         "agent a1.\n".encode("utf-8")))
+        self.assertIn(f"ops ledger: look event {look} written; report saved as looks/{look}.md", p.stdout)
+
+    def test_the_look_number_counts_up_for_an_area_and_date(self):
+        for agent, area in (("a1", "spend-ledger"), ("a2", "spend-ledger"), ("a3", "door"), ("a4", "spend")):
+            extra = ["--stepped-back", "the first look's report read again"] if agent != "a1" else []
+            p = self.look(agent, *LOOK[:0], "--look-area", area, *LOOK[2:], *extra)
+            self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual([e["look"][9:] for e in self.looks()],
+                         ["-spend-ledger-1", "-spend-ledger-2", "-door-1", "-spend-1"])
+        self.assertEqual(sorted(f.name[9:] for f in (self.records / "looks").iterdir()),
+                         ["-door-1.md", "-spend-1.md", "-spend-ledger-1.md", "-spend-ledger-2.md"])
+
+    def test_a_look_is_written_with_repo_and_no_ops_too(self):
+        p = self.look("a1", *LOOK, "--repo", str(self.work), "--no-ops")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual([e["kind"] for e in self.events()], ["look"])  # no agent-run row, as today
+
+
+class TestLookInFormat2(twf.Base):
+    def test_the_saved_report_is_committed_by_path(self):
+        self.migrate("--writer", "alpha")
+        report = self.repo.parent / "report.md"
+        report.write_text("the report\n")
+        p = self.tool("spend.sh", "record", "--agent", "a1", "--label", "look", "--tokens", "100", "--kind",
+                      "architect", "--task", "T1", *FIRST, "--repo", self.repo, "--look-report", report, *LOOK)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        (f,) = (self.records / "looks").iterdir()
+        self.assertEqual(self.rgit("log", "--format=%s", "--name-only", "--", "looks").split("\n"),
+                         [f"look: {f.stem} (spend.sh)", "", f"looks/{f.name}"])
+        self.assertEqual(self.rgit("status", "--porcelain", "--", "looks"), "")
