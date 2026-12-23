@@ -228,6 +228,20 @@ class Behaviour(Scratch):
         text = self.scents("src/a.py").stdout.split("scents: src/a.py:", 1)[1]
         self.assertIn("  layer-out (from A1): points out toward the platform", text)
 
+    def test_fix2_r2_a_task_typed_in_another_case_names_no_source_for_its_own(self):
+        """fix round 2, R2: where the binding's id pattern takes both cases, a --task id typed in another case from
+        its records (a1 for A1) prints its own scents with no "(from ...)"; another work order's scent still names
+        its task."""
+        (self.repo / ".team" / "binding.json").write_text(
+            json.dumps({**TRACKED, "tracker": {**TRACKED["tracker"], "id": "^[Aa][0-9]+$"}}))
+        self.backlog('- id: A1\n- ground: "src/a.py"\n\n- id: A3\n- ground: "src/a.py"\n')
+        self.ask("A1", triggers=["fix-of-fix"])
+        self.ask("A3", layer="out", area="the platform")
+        text = self.scents("--task", "a1").stdout
+        self.assertIn("  fix-of-fix: points here", text)
+        self.assertNotIn("(from A1)", text)
+        self.assertIn("  layer-out (from A3): points out toward the platform", text)
+
 
 def load_tests(loader, tests, pattern):
     """Only this file's own tests: Scratch's base, test_door.Door, holds the door's tests."""

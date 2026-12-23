@@ -294,8 +294,10 @@ def replay(project, as_of, task=None, paths=()) -> dict:
 
 
 def line(s, task=None) -> str:
-    """One scent as text; another work order's (an area scent) names the task it came from."""
-    return (f"  {s['smell']}" + (f" (from {s['task']})" if s["task"] and s["task"] != task else "")
+    """One scent as text; another work order's (an area scent) names the task it came from. Ids compare without
+    regard to case, as main() reads them."""
+    return (f"  {s['smell']}" + (f" (from {s['task']})" if s["task"] and s["task"].lower() != (task or "").lower()
+                                 else "")
             + f": points {s['points']}" + (f" toward {s['toward']}" if s["toward"] else "")
             + f"; where {', '.join(s['where']) or '-'}; {s['evidence']}")
 
