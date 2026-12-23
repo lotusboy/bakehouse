@@ -1412,3 +1412,4 @@ branch: fix/BK69-look-event
 route: look-around (bakehouse door --task BK69, 2026-12-23 12:44: 4 troubled work orders here since BK66's look (BK66, BK68, BK67, BK64); BK68 reached fix round 3); the look is the smells step 2 architect report (2026-12-22 16:00, REDESIGN mode, section 3c, which designed this change), on the owner's yes 2026-12-23 12:45 (d20261223-5472c6)
 BASE: 5ab2c4f
 record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-23-BK69-step1-review
+fix round 1: the first review's F1 to F3 (P2: an area that is a prefix of the id's area accepted by ops-event.sh; a back-dated look accepted; a report that cannot be saved refused with no gate) and F4 to F7 (P3), each at reach 0; F8 (P3) and the reviewer's commit-failure note to bakehouse backlog 87; by the PM, two census rows under the approved ids spend:look-kind and spend:look-report; the owner's yes 2026-12-23 15:24 (d20261223-e78479)
