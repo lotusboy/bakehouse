@@ -2180,7 +2180,8 @@ Only troubled work orders count.
 (`spend.sh record --kind architect --task <id>`), recorded in the window (its own row; a `--correct` row
 fixes its figure and is not a new look, 0.18.42), by a work order here or by the
 one at the door. With `--look-report` the same record also keeps the look's report as `looks/<look id>.md`
-and writes a `look` event (BK69, the ops event table); the door still reads the spend row, not the event. When there is one, the door counts trouble only from the latest look, at time T. Asks
+and writes a `look` event (BK69, the ops event table); the door still reads the spend row, not the event.
+When there is one, the door counts trouble only from the latest look, at time T. Asks
 count when they were recorded at or after T: fix rounds and the altitude rule read them. Run folders count
 when they are dated on or after T's day: fix rounds from `findings-fixN.md`, troubled work orders and the
 serious findings read them. Everything else is read as without a look: the work orders here, the files,
