@@ -243,6 +243,14 @@ class Behaviour(Scratch):
         self.assertIn("  layer-out (from A3): points out toward the platform", text)
 
 
+    def test_fix2_g1_the_paths_form_prints_an_importer_scent_with_no_task(self):
+        """fix round 2 review, G1: the paths form's text prints an importer scent (its task is None) with no
+        "(from ...)" and no error."""
+        self.write("src/c.py", "import a\n")
+        text = self.scents("src/a.py").stdout
+        self.assertIn("  importer: points down toward src/c.py", text)
+        self.assertNotIn("(from None)", text)
+
 def load_tests(loader, tests, pattern):
     """Only this file's own tests: Scratch's base, test_door.Door, holds the door's tests."""
     suite = unittest.TestSuite()
