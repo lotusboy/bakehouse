@@ -230,3 +230,61 @@ class TestLookEventValues(Project):
                 p = self.write(**{key: value})
                 self.assertEqual(p.returncode, 1, p.stdout)
                 self.assertRegex(p.stderr, rf"a look event's OPS_FIELDS has a wrong ([a-zA-Z]+, )*{key}\b")
+
+
+class TestFixRound1(Looks):
+    """BK69 fix round 1: the first review's F1 to F7 (findings.md in the record folder)."""
+
+    GOOD = TestLookEventValues.GOOD
+
+    def test_f1_an_area_that_is_a_prefix_of_the_ids_area_is_refused(self):
+        p = self.run_([str(self.rt / "ops-event.sh"), "look", "T1", "look"], env={"OPS_FIELDS": json.dumps(dict(
+            TestLookEventValues.GOOD, look="l20260102-spend-ledger-1", area="spend",
+            report="looks/l20260102-spend-ledger-1.md"))})
+        self.assertEqual(p.returncode, 1, p.stdout)
+        self.assertIn("a look event's OPS_FIELDS has a wrong area (spend.sh writes it)", p.stderr)
+
+    def test_f2_a_back_dated_look_is_refused(self):
+        p = self.look("a1", *LOOK, env={"SPEND_TS": "2026-01-02T12:00:00+00:00"})
+        TestLookRefusals.refused(self, p, "spend:look-kind", "--look-report is not back-dated (SPEND_TS)")
+
+    def test_f3_a_report_that_cannot_be_saved_is_refused_under_its_gate(self):
+        looks = self.records / "looks"
+        looks.mkdir(parents=True)
+        looks.chmod(0o500)
+        try:
+            p = self.look("a1", *LOOK)
+        finally:
+            looks.chmod(0o700)
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+        self.assertIn("the report was not saved (save-report's words above); nothing is written", p.stderr)
+        self.assertEqual(self.rows(), [])
+        self.assertEqual([e["kind"] for e in self.events()], ["gate-refused"])
+        self.assertIn("spend:look-report", json.dumps(self.events()[0]))
+        self.assertEqual(list(looks.iterdir()), [])
+
+    def test_f4_f6_the_number_is_one_above_the_highest_ascii_number(self):
+        self.assertEqual(self.look("a1", *LOOK[:0], "--look-area", "door", *LOOK[2:]).returncode, 0)
+        (first,) = self.looks()
+        stem = first["look"][:-1]  # l<date>-door-
+        for tail in ("3", "\u00b2"):  # a hand-made file numbered 3, and one whose "number" is not ASCII (F4)
+            (self.records / "looks" / f"{stem}{tail}.md").write_text("by hand\n")
+        p = self.look("a2", "--look-area", "door", *LOOK[2:], "--stepped-back", "the first look's report read again")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(self.looks()[-1]["look"], f"{stem}4")  # the highest plus one, not the count plus one (F6)
+
+    def test_f5_a_look_event_path_from_outside_the_root_and_a_back_date_are_refused(self):
+        for value in (["/Users/Bob/x"], ["../x"], ["docs/../../x"], ["~/x"]):
+            for key in ("reach", "read"):
+                with self.subTest(key=key, value=value):
+                    p = TestLookEventValues.write(self, **{key: value})
+                    self.assertEqual(p.returncode, 1, p.stdout)
+                    self.assertIn(f"has a wrong {key} (spend.sh writes it)", p.stderr)
+        p = self.run_([str(self.rt / "ops-event.sh"), "look", "T1", "look"],
+                      env={"OPS_FIELDS": json.dumps(TestLookEventValues.GOOD), "OPS_TS": "2026-01-02T12:00:00+00:00"})
+        self.assertEqual(p.returncode, 1, p.stdout)
+        self.assertIn("a look event is not back-dated (OPS_TS)", p.stderr)
+
+    def test_f7_an_empty_look_report_is_refused(self):
+        p = self.record("a1", "architect", "--look-report", "", *LOOK)
+        TestLookRefusals.refused(self, p, "spend:look-report", "--look-report : no such file, or it is empty")

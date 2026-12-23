@@ -137,16 +137,19 @@ if kind in ("fix-round", "andon"):  # BK68's own checks
         sys.exit(f"ops-event: a back-dated {kind} event's note names its ask:"
                  f' "backfilled from decisions {fields["ask"]}"')
 if kind == "look":  # BK69: each value of a look event (spend.sh record --look-report writes it)
+    if os.environ.get("OPS_TS"):  # fix round 1 (F5): spend.sh refuses a back-dated look (F2)
+        sys.exit("ops-event: a look event is not back-dated (OPS_TS): spend.sh writes it when the look ends")
     from spend import LOOK_SIGNS, LOOK_VERDICTS  # the one list of each
     lid = re.compile(r"l\d{8}-[a-z0-9]+(-[a-z0-9]+)*-\d+")
-    def paths(v):
-        return isinstance(v, list) and all(isinstance(x, str) and x for x in v)
+    def paths(v):  # fix round 1 (F5): from the repository root, as spend.sh stores them
+        return isinstance(v, list) and all(isinstance(x, str) and x and not x.startswith(("/", "~"))
+                                           and ".." not in x.split("/") for x in v)
     look, tally = fields["look"], fields["tally"]
     n = tally.get("findings") if isinstance(tally, dict) else None
     bad = [k for k, ok in (
         ("look", isinstance(look, str) and lid.fullmatch(look)),
-        ("area", isinstance(look, str) and isinstance(fields["area"], str)
-         and look.startswith(f"{look[:9]}-{fields['area']}-")),
+        ("area", isinstance(look, str) and isinstance(fields["area"], str)  # fix round 1 (F1): exactly
+         and re.fullmatch(rf"l\d{{8}}-{re.escape(fields['area'])}-\d+", look)),
         ("signs", paths(fields["signs"]) and fields["signs"] and set(fields["signs"]) <= set(LOOK_SIGNS)),
         ("reach", paths(fields["reach"])),
         ("read", paths(fields["read"])),

@@ -514,7 +514,7 @@ def check_look(project, a):
     """BK69: refuse a look record before anything is written; returns the look's signs, reach and read (reach and
     read from the repository root), or None with no --look-report."""
     flag = lambda f: "--" + f.replace("_", "-")  # noqa: E731
-    if not a.look_report:
+    if a.look_report is None:  # fix round 1 (F7): an empty --look-report is refused below, not a plain record
         given = [flag(f) for f in LOOK_FLAGS if getattr(a, f) is not None]
         if given:
             fail(f"{', '.join(given)} go{'es' if len(given) == 1 else ''} with --look-report only", "spend:look-flags")
@@ -522,6 +522,9 @@ def check_look(project, a):
     if a.kind != "architect" or a.correct:
         fail("--look-report is for --kind architect, and not on --correct: a correction is not a new look",
              "spend:look-kind")
+    if os.environ.get("SPEND_TS"):  # fix round 1 (F2): no backfill of past looks (the owner, d20261223-9520f5)
+        fail("--look-report is not back-dated (SPEND_TS): a look is recorded when it ends, and past looks stay "
+             "spend rows", "spend:look-kind")
     missing = [flag(f) for f in LOOK_NEEDS if getattr(a, f) is None or str(getattr(a, f)).strip() == ""]
     if missing:
         fail(f"--look-report needs --look-area, --look-signs, --look-verdict and --look-findings: give "
@@ -556,7 +559,7 @@ def look_id(project, area, ts):
     """BK69: l<YYYYMMDD>-<area>-<n>, n one above the highest n of that area and date in the records' looks/."""
     stem = f"l{ts[:10].replace('-', '')}-{area}-"
     ns = [int(p.stem[len(stem):]) for p in (project.records / "looks").glob(f"{stem}*.md")
-          if p.stem[len(stem):].isdigit()]
+          if p.stem[len(stem):].isascii() and p.stem[len(stem):].isdigit()]  # F4
     return stem + str(max(ns, default=0) + 1)
 
 
@@ -681,12 +684,12 @@ def cmd_record(a):
     if up is not None:
         row["startUp"] = up
     look = None
-    if a.look_report:  # BK69: the report is saved before the row, so a report that cannot be saved writes no row
+    if a.look_report is not None:  # BK69: the report is saved before the row, so one not saved writes no row
         look = look_id(project, a.look_area, row["ts"])
         report = save_look(project, a, look)
         if report is None:
-            a.record_parser.error(f"--look-report {a.look_report}: the report was not saved (save-report's words "
-                                  "above); nothing is written")
+            fail(f"--look-report {a.look_report}: the report was not saved (save-report's words above); nothing "
+                 "is written", "spend:look-report")  # fix round 1 (F3): was argparse's error, with no gate
     was = segments(ev).get(a.agent, [])
     append(project, row)
     try:  # BK25: the row holds the figure now, so the file goes (before, it was never removed)
