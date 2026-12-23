@@ -1433,3 +1433,6 @@ serves: the projects with a team: the start reach of every look on both known pr
 ground: "runtime/bakehouse_scents.py" "bin/bakehouse" "runtime/tests/test_scents.py" "runtime/tests/test_cli_entry_points.py" "docs/TOOLS.md" "docs/PROJECT-TEAM.md" "docs/TRACKER.md"
 not this item: work order B of smells step 3 (reach-not-falling, which needs a parser of the reviewer's Reach lines, none exists (runtime/bakehouse_ground.py:70 reads only Site and Origin); overrun; fix-pressure; compensation; many-layers, same-file and saturated, whose thresholds this replay sets); writing scent events (smells step 6); splitting the door's main() (smells step 6); the replay on the other two projects (their PMs run it after the release).
 branch: fix/BK70-scents
+route: look-around (bakehouse door --task BK70, 2026-12-23 20:19: an altitude trigger on an ask of 1 work order here (BK39); trouble counted from the look of 2026-12-13); the look is the smells step 3 architect report (2026-12-23 20:15, RESTRUCTURE mode, look event l20261223-scents-1, which designed this change)
+BASE: 58cb9a1
+record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-23-BK70-step1-review
