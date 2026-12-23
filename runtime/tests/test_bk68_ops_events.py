@@ -295,6 +295,22 @@ class TestAndonEvent(Project):
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertEqual([(e["path"], e["outsideGround"]) for e in self.andons()], [("runtime/a.py", False)])
 
+    def test_a_home_path_is_read_and_an_alias_root_is_resolved(self):
+        """BK68 fix round 3 (the fix round 2 re-check, F1 and F2): ~ is the home folder, not a folder named ~ in the
+        repository; the repository root given through an alias is resolved before the path is judged."""
+        self.tracker()
+        p = self.ask("--task", "T1", "--andon", "wrong-layer", "--andon-path", "~/notes.md",
+                     env={"HOME": str(self.root)})
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("--andon-path ~/notes.md: not under", p.stderr)
+        self.assertEqual((self.asks(), self.andons()), ([], []))
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+        import decision  # noqa: E402
+        from types import SimpleNamespace
+        (self.root / "alias").symlink_to(self.work)
+        alias = SimpleNamespace(root=self.root / "alias")
+        self.assertEqual(decision.repo_relative(alias, str(self.work / "runtime" / "a.py")), "runtime/a.py")
+
     def test_andon_needs_its_task_and_path(self):
         for extra in (("--andon", "wrong-layer"), ("--andon-path", "lib/a.py"),
                       ("--andon", "wrong-layer", "--andon-path", "lib/a.py")):
