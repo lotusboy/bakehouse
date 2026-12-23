@@ -1369,6 +1369,7 @@ BASE: d39cc66
 record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-22-BK67-step1-review
 fix round 1: the first review's F1 (ANDON) and F2 (P2): a settles row counts only when its mutations file has its findings file beside it and the row passes its own checks; F3 (P3): a row id holding '#' can be settled; F5 (P3) fixed in this item by the PM; F4 and F6 (P3) accepted at reach 0 (owner's yes 2026-12-22 16:13, d20261222-af3803; disposition.md in the record folder).
 pull request: https://github.com/lotusboy/bakehouse/pull/59 (gates: the whole suite as CI runs it on 4116110, 185 of 185 files, 2,908 tests; close BK67 passed 2026-12-22)
+done: BK67 done, 2026-12-22; merged by pull request #59 (5b512da); closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
 
 ## BK68: a fix round and an andon are each one event in the ops ledger (smells step 2, work order A)
 
@@ -1391,6 +1392,7 @@ record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-22-BK68-ste
 fix round 1: the first review's F1 (P2: the findings path is stored relative to whichever root holds it), F2 (P2: ops-event.sh checks OPS_FIELDS keys, not values), F3 (P2: two guards untested) and F4 (P3: the andon path not normalised, an empty one taken); F5 and F6 (P3) to bakehouse backlog 85; the owner's yes 2026-12-22 20:46 (d20261222-585262)
 rounds stopped: the re-check of fix round 1 read F1 to F4 as fixed and found N1 (P2), N2 and N3 (P3), each at reach 0, to bakehouse backlog 86; the PM's re-runs of M1, M5 and M6 at a39b0e1 are killed and settle them (mutations-fix1.json); the owner's yes 2026-12-22 23:31 (d20261222-904898); close BK68 passed 2026-12-22 23:33
 pull request: https://github.com/lotusboy/bakehouse/pull/60 (gates: the whole suite as CI runs it on e7ac1ca, after fix rounds 2 and 3, 186 of 186 files, 2,937 tests; close BK68 passed 2026-12-23)
+done: BK68 done, 2026-12-23; merged by pull request #60 (5ab2c4f); closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
 fix round 2: the owner's blind review of PR #60, F1 (LOW: an --andon-path outside the repository was stored as a walk up the folders): the path is resolved against the repository and refused outside it under decision:andon, one census row, fail count 77; this also fixes backlog 86's N3; N1 (NOTE: gate_event.py passes OPS_FIELDS on) to bakehouse backlog 86; by the PM; the owner's yes 2026-12-23 10:55 (d20261223-13c5f1)
 fix round 3: the fix round 2 re-check's F1 and F2 (P2: the root's resolve and the ~ path untested; mutants M4 and M5 survived): one test covers both; F3 (P3) the two docs/PROJECT-TEAM.md rows; F4 and F5 (P3) to bakehouse backlog 86; tests and docs only, by the PM, no agent; the owner's yes 2026-12-23 11:42 (d20261223-08baef, after a step-back)
 
@@ -1415,3 +1417,4 @@ record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-23-BK69-ste
 fix round 1: the first review's F1 to F3 (P2: an area that is a prefix of the id's area accepted by ops-event.sh; a back-dated look accepted; a report that cannot be saved refused with no gate) and F4 to F7 (P3), each at reach 0; F8 (P3) and the reviewer's commit-failure note to bakehouse backlog 87; by the PM, two census rows under the approved ids spend:look-kind and spend:look-report; the owner's yes 2026-12-23 15:24 (d20261223-e78479)
 fix round 2: the re-check of fix round 1 read F1 to F7 as fixed and found N1 and N2 (P3: test gaps in the look event's area and path checks, reach 0); tests only, by the PM, no agent; the re-check's nine planned mutants run with the mutation runner; the owner's yes 2026-12-23 16:16 (d20261223-79c60c, after a step-back)
 pull request: https://github.com/lotusboy/bakehouse/pull/61 (gates: the whole suite as CI runs it on da6fd70, 187 of 187 files, 2,962 tests; close BK69 passed 2026-12-23)
+done: BK69 done, 2026-12-23; merged by pull request #61 (0678716); closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.

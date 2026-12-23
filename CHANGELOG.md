@@ -7,6 +7,36 @@ CI's Tag Release job tags the merge commit `vX.Y.Z` (message `vX.Y.Z — <title>
 "bakehouse X.Y.Z", whose notes are the line "bakehouse X.Y.Z: <title>" and then the section. With no section for the
 version, the job refuses and tags nothing. Releases before 0.18.52 have their notes on their tags and GitHub Releases.
 
+## [0.18.71] — smells step 2: write-once review records, fix-round and andon events, the look event
+
+Three work orders (BK67, BK68 and BK69) on three pull requests (#59, #60 and #61), built in the owner's fast running
+mode. Together they are step 2 of the smells work: the fix round, the andon and the architect look each leave a record
+of their own. Each work order had a two-pass review by an agent, fix rounds, and the whole suite as CI runs it. Each
+closed, and passed close --merged, under the running mode with no override.
+
+1. Write-once review records (BK67, backlog 76). A review round's findings and mutations files are written once. A
+   later round settles an earlier round's surviving mutant with a row in its own mutations file that carries
+   `"settles": "<earlier mutations file>#<row id>"`. The check refuses a settles row that names no earlier round's
+   file, no row in it, a row that did not survive, or a survivor another row also settles. The reviewer's stop check
+   sends back a fix-round run that changed an earlier round's file. The register flags an earlier round's file edited
+   after a later round's findings file was added, counting commits from `rounds.writeOnceFrom` (2026-12-22); a
+   `git mv` into `history/` is not flagged, and local mode is not checked. This is the one change of behaviour in
+   this release.
+2. Fix-round and andon events (BK68). `decision.sh ask --fix-round N` also writes one `fix-round` event to the ops
+   ledger (optional `--opener` and `--findings`). A new `decision.sh ask --andon <kind> --andon-path <file> --task
+   <id>` writes one `andon` event, with whether the file is outside the work order's ground line. `decision.sh
+   backfill-rounds` writes the events for past fix-round asks once. Five new gate ids; the gate census goes from 90 to
+   95. `decision.rounds()` and its readers do not change.
+3. The look event (BK69). `spend.sh record --kind architect` takes `--look-report`, `--look-area`, `--look-signs`,
+   `--look-verdict` and `--look-findings`, and optionally `--look-reach` and `--look-read`. With them it keeps the
+   look's report in the records as `looks/<look id>.md` and writes one `look` event; signs and verdicts come from
+   closed lists. Without them it writes what it wrote before. Seven new gate ids; the gate census goes from 95 to 102.
+   The door's looks() does not change.
+
+Named limits: no check reads the fix-round, andon or look events yet; smells steps 3 and 6 will. Logged for later
+(backlog 86 and 87): a looks file whose commit fails in records format 2 is not retried, and duplicate signs are kept
+as given.
+
 ## [0.18.70] — always-run tests in fast mode, a reviewer's stop check of its own round, four small fixes
 
 One work order (BK66) on one pull request (#57), from three reports by the first project that uses bakehouse, built
