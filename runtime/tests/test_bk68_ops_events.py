@@ -279,6 +279,22 @@ class TestAndonEvent(Project):
         self.assertIn("--andon-path is empty", p.stderr)
         self.assertEqual(len(self.andons()), 1)
 
+    def test_a_path_outside_the_repository_is_refused_and_an_alias_of_it_is_read(self):
+        """BK68 fix round 2 (the owner's blind review, F1; backlog 86's N3): the path is resolved against the
+        repository; one outside it is refused with no row and no event; one through an alias of it is stored
+        from the repository root."""
+        self.tracker()
+        for path in ("../other/x.py", str(self.root / "elsewhere.py"), "/etc/hosts", "runtime/../../x.py"):
+            with self.subTest(path=path):
+                p = self.andon("wrong-layer", path)
+                self.assertEqual(p.returncode, 1)
+                self.assertIn(f"--andon-path {path}: not under", p.stderr)
+        self.assertEqual((self.asks(), self.andons()), ([], []))
+        (self.root / "alias").symlink_to(self.work)
+        p = self.andon("wrong-layer", str(self.root / "alias" / "runtime" / "a.py"))
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual([(e["path"], e["outsideGround"]) for e in self.andons()], [("runtime/a.py", False)])
+
     def test_andon_needs_its_task_and_path(self):
         for extra in (("--andon", "wrong-layer"), ("--andon-path", "lib/a.py"),
                       ("--andon", "wrong-layer", "--andon-path", "lib/a.py")):

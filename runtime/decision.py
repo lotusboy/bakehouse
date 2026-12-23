@@ -431,6 +431,10 @@ def cmd_ask(a):
              " repository root), and --andon-path goes with --andon", "decision:andon")
     if a.andon_path is not None and not a.andon_path.strip():  # BK68 fix round 1 (F4)
         fail("--andon-path is empty: name the file the andon is about, from the repository root", "decision:andon")
+    andon_rel = repo_relative(project, a.andon_path) if a.andon_path is not None else None
+    if a.andon_path is not None and andon_rel is None:  # BK68 fix round 2 (the owner's blind review, F1)
+        fail(f"--andon-path {a.andon_path}: not under {project.root}, the repository: name the file the andon is"
+             " about, from the repository root", "decision:andon")
     fix = proper_fix(a.proper_fix, strict=not loose) if a.proper_fix is not None else None
     why = one_line(a.confidence_why) or None
     triggers = check_grounding(a, config(project)) if not loose else []
@@ -487,8 +491,7 @@ def cmd_ask(a):
     if a.andon is not None:  # BK68: the andon's own record, from the decision the PM asks for it
         held = sorted({e["fixRound"] for e in fix_round_asks([d["ask"] for d in earlier.values()], a.task)}
                      | ({a.fix_round} if a.fix_round is not None else set()))
-        path = Path(a.andon_path).expanduser()
-        rel = os.path.normpath(os.path.relpath(path, project.root) if path.is_absolute() else path)
+        rel = andon_rel
         paths = ground_paths(project, a.task)
         lost = ops_event(project, "andon", a.task, f"andon {a.andon}",
                          {"round": held[-1] if held else None, "andonKind": a.andon, "path": rel, "ask": did,
@@ -1007,6 +1010,17 @@ def runs_root(project):
         binding = json.loads(project.binding.read_text(encoding="utf-8"))
         return locator.runs_location(project, binding if isinstance(binding, dict) else {"runs": None})[0]
     except (OSError, ValueError):  # locator.BadRuns and json's errors are ValueErrors
+        return None
+
+
+def repo_relative(project, path):
+    """BK68 fix round 2 (F1): path (absolute, ~, or from the repository root) relative to the repository, as a
+    string, both sides resolved; None when it is not under it (the repository itself gives ".")."""
+    root = Path(project.root).resolve()
+    p = Path(path).expanduser()
+    try:
+        return str((p if p.is_absolute() else root / p).resolve().relative_to(root))
+    except ValueError:
         return None
 
 
