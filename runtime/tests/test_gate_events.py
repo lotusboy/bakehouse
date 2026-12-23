@@ -1524,6 +1524,14 @@ SITE_GATES = [
         "the binding's records field: ",
         "records-check:binding-records",
     ),
+    ('spend.py', 'check_look', '--look-area {}: a slug of lower-case let', 'spend:look-area'),  # BK69 (owner's yes 23 Dec 14:20, d20261223-b9d498)
+    ('spend.py', 'check_look', '--look-report is for --kind architect, a', 'spend:look-kind'),  # BK69 (owner's yes 23 Dec 14:20, d20261223-b9d498)
+    ('spend.py', 'check_look', '--look-report needs --look-area, --look-', 'spend:look-flags'),  # BK69 (owner's yes 23 Dec 14:20, d20261223-b9d498)
+    ('spend.py', 'check_look', '--look-report {}: no such file, or it is', 'spend:look-report'),  # BK69 (owner's yes 23 Dec 14:20, d20261223-b9d498)
+    ('spend.py', 'check_look', '--look-signs: {} is not one of {}', 'spend:look-signs'),  # BK69 (owner's yes 23 Dec 14:20, d20261223-b9d498)
+    ('spend.py', 'check_look', '--look-verdict {} is not one of {}', 'spend:look-verdict'),  # BK69 (owner's yes 23 Dec 14:20, d20261223-b9d498)
+    ('spend.py', 'check_look', '--look-{} {}: not under {}, the reposito', 'spend:look-path'),  # BK69 (owner's yes 23 Dec 14:20, d20261223-b9d498)
+    ('spend.py', 'check_look', '{} go{} with --look-report only', 'spend:look-flags'),  # BK69 (owner's yes 23 Dec 14:20, d20261223-b9d498)
     ('spend.py', 'cmd_headroom', 'no wave {} in {}', 'spend:wave-unknown'),
     ('spend.py', 'cmd_headroom', 'wave {} was closed at {}; no agent spend', 'spend:wave-closed'),
     ('spend.py', 'cmd_headroom', 'wave {}: {} spent + {} estimated is over', 'spend:headroom'),
@@ -1702,7 +1710,9 @@ class TestGateIds(unittest.TestCase):
         # BK66: was 89, now 90 with dispatch:always-run-tests (owner's ruling 21 Dec, d20261221-479f7e)
         # BK68: was 90, now 95 with decision:opener, decision:findings, decision:andon-kind, decision:andon and
         # decision:backfill-rounds (owner's yes 22 Dec, d20261222-eb3ed0)
-        self.assertEqual(len(code), 95)  # 0.17.0: was 75, now 76 with dispatch:door (owner's yes 13:42). 51, plus V12b's new id, V12c's predict-gate:anchor and stop:seal, less decision:questions-ref (R0), plus dispatch:role-table (R0.1 S6), plus R1's 12 (unattended mode, assumed answers, spend:headroom), plus R1 fix1's 4 (unattended-on, unattended-config, assumed-agreed, assumed-blind), plus 0.7.2's assumed-category and categories-config
+        # BK69: was 95, now 102 with spend:look-kind, -flags, -report, -area, -signs, -verdict and -path (owner's
+        # yes 23 Dec 14:20, d20261223-b9d498)
+        self.assertEqual(len(code), 102)  # 0.17.0: was 75, now 76 with dispatch:door (owner's yes 13:42). 51, plus V12b's new id, V12c's predict-gate:anchor and stop:seal, less decision:questions-ref (R0), plus dispatch:role-table (R0.1 S6), plus R1's 12 (unattended mode, assumed answers, spend:headroom), plus R1 fix1's 4 (unattended-on, unattended-config, assumed-agreed, assumed-blind), plus 0.7.2's assumed-category and categories-config
 
     def test_no_refusal_in_decision_or_spend_is_without_a_gate(self):
         """Every fail() outside resolve_project passes a gate id, so a refusal added without one fails here."""
@@ -1735,7 +1745,7 @@ class TestGateIds(unittest.TestCase):
                 # (owner's yes 22 Dec, d20261222-eb3ed0); BK68 fix round 1: was 74, now 76
                 # (F1's --findings root, F4's empty --andon-path; owner's yes 22 Dec, d20261222-585262);
                 # fix round 2: was 76, now 77 (the andon path outside the repository; d20261223-13c5f1)
-                self.assertEqual(found, {"decision.py": 77, "spend.py": 24}[name])  # 0.18.40: spend.py was 21 (owner's yes 4 Dec 20:11)  # 0.18.7: decision.py was 62 (owner's yes 1 Dec 09:22)
+                self.assertEqual(found, {"decision.py": 77, "spend.py": 32}[name])  # BK69: spend.py was 24 (8 look sites)  # 0.18.40: spend.py was 21 (owner's yes 4 Dec 20:11)  # 0.18.7: decision.py was 62 (owner's yes 1 Dec 09:22)
 
     def test_each_refusal_site_carries_its_own_gate_id(self):
         """Each site, found by its function and message, names the gate it is documented with. A site that
