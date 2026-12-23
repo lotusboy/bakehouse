@@ -75,6 +75,124 @@ class WritesNothing(Scratch):
                 self.assertEqual(self.ledgers(), before)
 
 
+class Behaviour(Scratch):
+    """BK70's expected lines, each through the command as a user runs it."""
+
+    def run_json(self, *args):
+        return json.loads(self.scents("--json", *args).stdout)
+
+    def order(self, task, *args):
+        """task's work order from a `--json --task task` run."""
+        return self.run_json("--task", task, *args)["workOrders"][0]
+
+    def write(self, rel, text):
+        (self.repo / rel).parent.mkdir(parents=True, exist_ok=True)
+        (self.repo / rel).write_text(text)
+        self.git(self.repo, "add", "--", rel)
+        self.git(self.repo, "commit", "-q", "-m", rel)
+
+    def test_each_smell_from_its_record(self):
+        """expected (2): the 11 smells, each from the record it reads, with its points and toward."""
+        self.ask("A1", triggers=["fix-of-fix", "outside-ground"], layer="out", area="the platform", owners=2,
+                 upstream="the feed", pmCause="a PM workaround")
+        self.event("ops/events.jsonl", ts=self.stamp(), kind="fix-round", task="A1", round=1)
+        self.event("ops/events.jsonl", ts=self.stamp(), kind="andon", task="A1", andonKind="wrong-layer")
+        self.event("ops/events.jsonl", ts=self.stamp(3), kind="look", task="A1", look="l1", reach=["src/a.py"])
+        self.review("A1", test_door.finding("F1", "P1", "src/a.py:3"))
+        self.write("src/c.py", "import a\n")
+        got = {(s["smell"], s["points"], s["toward"]) for s in self.order("A1")["scents"]}
+        self.assertEqual(got, {("rounds", "here", ""), ("fix-of-fix", "here", ""), ("outside-ground", "out", ""),
+                               ("layer-out", "out", "the platform"), ("two-owners", "out", ""),
+                               ("upstream-named", "up", ""), ("pm-cause", "method", ""),
+                               ("serious-finding", "here", ""), ("importer", "down", "src/c.py"),
+                               ("andon", "out", ""), ("look-did-not-settle", "wider", "")})
+
+    def test_area_scents_overlap_the_ground(self):
+        """expected (2), added after round 1: a --task run gathers the scents of other work orders in the window whose
+        where paths overlap its ground: a shared file, or a file under a ground folder; a scent on a path outside the
+        ground is not gathered; each keeps the task it came from, and the start reach reads them."""
+        self.backlog('- id: A1\n- ground: "src/a.py"\n\n- id: A2\n- ground: "src/b.py"\n\n'
+                     '- id: A3\n- ground: "src/a.py" "src/b.py"\n\n- id: A4\n- ground: "src/many"\n\n'
+                     '- id: A5\n- ground: "src/many/one.py"\n')
+        self.ask("A1", triggers=["fix-of-fix"])
+        self.ask("A2", upstream="the b feed")
+        self.ask("A3", layer="out", area="the platform")
+        self.ask("A5", pmCause="a PM workaround")
+        self.ask("A4", owners=2)
+        a1 = self.order("A1")
+        self.assertEqual(sorted((s["task"], s["smell"]) for s in a1["scents"]),
+                         [("A1", "fix-of-fix"), ("A3", "layer-out")])  # A3 shares src/a.py; A2's src/b.py does not
+        self.assertEqual((a1["reach"]["reach"], a1["reach"]["side"]), ("R2", ["out"]))  # from A3's scent
+        self.assertIn("  layer-out (from A3): points out toward the platform; where src/a.py, src/b.py",
+                      self.scents("--task", "A1").stdout)
+        self.assertEqual(sorted((s["task"], s["smell"]) for s in self.order("A4")["scents"]),
+                         [("A4", "two-owners"), ("A5", "pm-cause")])  # A5's file is under A4's folder
+        self.assertEqual(sorted((s["task"], s["smell"]) for s in self.order("A5")["scents"]),
+                         [("A5", "pm-cause")])  # A4's where is a folder, not a file under A5's ground
+        every = {o["task"]: o for o in self.run_json()["workOrders"]}
+        self.assertEqual(sorted((s["task"], s["smell"]) for s in every["A1"]["scents"]),
+                         [("A1", "fix-of-fix"), ("A3", "layer-out")])  # a run of every work order gathers the same
+
+    def test_start_reach_rule(self):
+        """expected (3): here only, or no toward: R1; up, down or out with a toward: R2 on that side;
+        look-did-not-settle: one reach above that look's; at R3 or above: R4, offered; work order B's rules named."""
+        self.backlog("".join(f'- id: A{n}\n- ground: "src/{n}.py"\n\n' for n in range(1, 7)))
+        self.ask("A2", triggers=["fix-of-fix"])
+        self.ask("A3", upstream="the feed")
+        self.ask("A4", layer="out", area="the platform")
+        for task, level in (("A5", None), ("A6", "R3")):
+            self.event("ops/events.jsonl", ts=self.stamp(3), kind="look", task=task, look="l" + task,
+                       **({"reachLevel": level} if level else {}))
+            self.ask(task, triggers=["fix-of-fix"])
+        for task, want, side in (("A1", "R1", []), ("A2", "R1", []), ("A3", "R1", []), ("A4", "R2", ["out"]),
+                                 ("A5", "R2", []), ("A6", "R4", [])):
+            with self.subTest(task=task):
+                got = self.order(task)["reach"]
+                self.assertEqual((got["reach"], got["side"]), (want, side), got["rule"])
+                self.assertIn("work order B are not applied", got["notApplied"])
+        self.assertIn("look-did-not-settle on the area, one reach above that look's R1", self.order("A5")["reach"]["rule"])
+        self.assertIn("R4, offered: look-did-not-settle at R3", self.order("A6")["reach"]["rule"])
+
+    def test_json_six_fields_and_the_reach(self):
+        """expected (5): --json gives each scent's six fields and the proposed reach with its rule."""
+        self.ask("A1", layer="out", area="the platform", upstream="the feed")
+        out = self.run_json("--task", "A1")
+        self.assertEqual((out["format"], out["team"]), (1, True))
+        o = out["workOrders"][0]
+        self.assertEqual((o["task"], o["ground"]), ("A1", ["src/a.py"]))
+        self.assertEqual(len(o["scents"]), 2)
+        for s in o["scents"]:
+            self.assertEqual(sorted(s), ["evidence", "points", "smell", "task", "toward", "where"])
+        self.assertEqual(sorted(o["reach"]), ["notApplied", "reach", "rule", "side"])
+        self.assertEqual(o["reach"]["reach"], "R2")
+        self.assertTrue(o["reach"]["rule"].startswith("R2 on the out side"), o["reach"]["rule"])
+
+    def test_bad_usage_exits_2_with_a_usage_line(self):
+        """mustNotMove: no new gate id; bad usage exits 2 with a usage line, as `bakehouse ground` does."""
+        for args in (["--task", "A1", "src/a.py"], ["--nope"], ["--task"]):
+            with self.subTest(args=args):
+                p = self.scents(*args, code=2)
+                self.assertTrue(p.stderr.startswith("usage: bakehouse scents"), p.stderr)
+                self.assertEqual(p.stdout, "")
+
+    def test_the_door_is_run_only_as_a_replay(self):
+        """expected (4): the door runs only with --as-of. Without it, `door --json --task A1` here refuses (an
+        importer of A1's ground outside it, exit 2) and records a door event; the scents' replay gives a route and
+        no door event is written."""
+        self.write("src/c.py", "import a\n")
+        self.trouble("A1")
+        before = self.ledgers()
+        out = self.run_json("--task", "A1")
+        d = out["workOrders"][0]["door"]
+        self.assertEqual(d["asOf"], out["asOf"])
+        self.assertIsNotNone(d["route"], d)
+        self.assertEqual(self.ledgers(), before)
+        self.assertNotIn('"door"', (self.records() / "ops" / "events.jsonl").read_text())
+        plain = subprocess.run([str(BAKEHOUSE), "door", "--json", "--task", "A1"], cwd=self.repo,
+                               capture_output=True, text=True, env=self.env)
+        self.assertEqual(plain.returncode, 2, plain.stdout + plain.stderr)  # without --as-of, this fixture refuses
+
+
 def load_tests(loader, tests, pattern):
     """Only this file's own tests: Scratch's base, test_door.Door, holds the door's tests."""
     suite = unittest.TestSuite()
