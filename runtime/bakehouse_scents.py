@@ -10,6 +10,12 @@ unchanged; it writes nothing and uses no network.
 an ops event, a run folder, a spend row) in the window. The window is the door's setting `days` (decision-config
 "door", a project's own value first), ending now. A work order's scents read all its records, in the window or not.
 
+Each work order listed gets its own scents and its area's (expected (2), the smells design's start rule step 1):
+the scents of the other work orders in the window whose where paths overlap its ground: line (a shared file, or a
+file under a ground folder, matched by decision.outside_ground as chain_signals matches). Each keeps the task it
+came from (the text names it: "smell (from <task>)"); the start reach reads them all. A work order without a
+readable ground gets no area scents.
+
 A scent has six fields (the smells design, MECHANISM 1.1): smell, task, where (paths), points (here, up, down, out,
 method, unknown; wider for look-did-not-settle), toward (a path or layer, or empty), evidence (the record). The 11
 smells, each from the function or stored field named:
@@ -203,6 +209,14 @@ def scents_of(rec, task) -> tuple:
     return out + ([settle] if settle else []), paths
 
 
+def area(task, paths, others) -> list:
+    """The scents of the other work orders in the window (others: {task: its own scents}) whose where paths overlap
+    task's ground (paths): a shared file, or a file under a ground folder, matched as chain_signals matches a file
+    against a ground (decision.outside_ground). Each keeps the task it came from."""
+    return [s for t, found in others.items() if t.lower() != task.lower() for s in found
+            if paths and len(decision.outside_ground(paths, s["where"])) < len(s["where"])]
+
+
 def look_level(e) -> int:
     """A look's reach as 1 to 4. shortcut: a look event records the paths of its reach, not an R level, and an
     architect spend row records neither; both read as R1 (MECHANISM 2.1: today's architect reads R1); upgrade when a
@@ -270,8 +284,10 @@ def replay(project, as_of, task=None, paths=()) -> dict:
         return {"asOf": as_of, "route": None, "error": lines[-1] if lines else f"exit {p.returncode}"}
 
 
-def line(s) -> str:
-    return (f"  {s['smell']}: points {s['points']}" + (f" toward {s['toward']}" if s["toward"] else "")
+def line(s, task=None) -> str:
+    """One scent as text; another work order's (an area scent) names the task it came from."""
+    return (f"  {s['smell']}" + (f" (from {s['task']})" if task and s["task"] != task else "")
+            + f": points {s['points']}" + (f" toward {s['toward']}" if s["toward"] else "")
             + f"; where {', '.join(s['where']) or '-'}; {s['evidence']}")
 
 
@@ -298,6 +314,7 @@ def main(argv, root) -> int:
     now = datetime.now()
     as_of = now.isoformat(timespec="seconds")  # no offset: the door reads it as local time
     rec = Records(project, binding, rx, roots)
+    window = rec.tasks(now.timestamp() - days * 86400, now.timestamp())
     if a.leave_out:
         tasks = [a.leave_out]
     elif paths:
@@ -308,10 +325,16 @@ def main(argv, root) -> int:
             return 1
         tasks = list(dict.fromkeys(wo for p in s["paths"] for wo in p.get("workOrders", [])))
     else:
-        tasks = rec.tasks(now.timestamp() - days * 86400, now.timestamp())
+        tasks = window
+    own = {}  # {task, lower case: (its own scents, its ground)}, each read once
+    for task in [*window, *tasks]:
+        if task.lower() not in own:
+            own[task.lower()] = scents_of(rec, task)
+    others = {t: own[t.lower()][0] for t in window}
     orders = []
     for task in tasks:
-        found_, ground_ = scents_of(rec, task)
+        mine, ground_ = own[task.lower()]
+        found_ = mine + area(task, ground_, others)
         orders.append({"task": task, "ground": ground_, "scents": found_, "reach": reach(found_),
                        "door": replay(project, as_of, task=task)})
     extra = None
@@ -340,7 +363,7 @@ def main(argv, root) -> int:
         print(f"scents: {name}: {len(o['scents'])} scent{'s' if len(o['scents']) != 1 else ''}; start reach "
               f"{o['reach']['reach']} ({o['reach']['rule']})")
         for s in o["scents"]:
-            print(line(s))
+            print(line(s, o.get("task")))
         print(f"  door replay as of {d['asOf']}: " + (f"{d['route']} ({', '.join(d['reasons'])})" if d["route"]
                                                       else f"not replayed: {d['error']}"))
     if not orders and not extra:
