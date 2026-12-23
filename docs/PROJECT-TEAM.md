@@ -2039,9 +2039,9 @@ refusals can be counted per tool and per check. The event is ops-event.sh's, wit
 | `spend:correct-no-row` | spend.sh | `--correct` for an agent with no row |
 | `spend:architect-task` | spend.sh | an architect run with no `--task` |
 | `spend:stepped-back` | spend.sh | a second architect run on one task with no `--stepped-back` |
-| `spend:look-kind` | spend.sh | `--look-report` on a kind other than architect, or with `--correct` (BK69) |
+| `spend:look-kind` | spend.sh | `--look-report` on a kind other than architect, with `--correct`, or back-dated with `SPEND_TS` (BK69) |
 | `spend:look-flags` | spend.sh | `--look-report` without `--look-area`, `--look-signs`, `--look-verdict` or `--look-findings`, or a `--look-*` flag without `--look-report` (BK69) |
-| `spend:look-report` | spend.sh | the `--look-report` file does not exist or is empty (BK69) |
+| `spend:look-report` | spend.sh | the `--look-report` file does not exist or is empty, or the report cannot be saved (BK69) |
 | `spend:look-area` | spend.sh | the `--look-area` is not a slug (BK69) |
 | `spend:look-signs` | spend.sh | a `--look-signs` sign not in the list, or none (BK69) |
 | `spend:look-verdict` | spend.sh | the `--look-verdict` is not restructure, redesign, accept or partial (BK69) |

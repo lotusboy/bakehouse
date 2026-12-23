@@ -1526,6 +1526,7 @@ SITE_GATES = [
     ),
     ('spend.py', 'check_look', '--look-area {}: a slug of lower-case let', 'spend:look-area'),  # BK69 (owner's yes 23 Dec 14:20, d20261223-b9d498)
     ('spend.py', 'check_look', '--look-report is for --kind architect, a', 'spend:look-kind'),  # BK69 (owner's yes 23 Dec 14:20, d20261223-b9d498)
+    ('spend.py', 'check_look', '--look-report is not back-dated (SPEND_T', 'spend:look-kind'),  # BK69 fix round 1 (owner's yes 23 Dec 15:24, d20261223-e78479)
     ('spend.py', 'check_look', '--look-report needs --look-area, --look-', 'spend:look-flags'),  # BK69 (owner's yes 23 Dec 14:20, d20261223-b9d498)
     ('spend.py', 'check_look', '--look-report {}: no such file, or it is', 'spend:look-report'),  # BK69 (owner's yes 23 Dec 14:20, d20261223-b9d498)
     ('spend.py', 'check_look', '--look-signs: {} is not one of {}', 'spend:look-signs'),  # BK69 (owner's yes 23 Dec 14:20, d20261223-b9d498)
@@ -1547,6 +1548,7 @@ SITE_GATES = [
         "--kind {} names no role, so a new record",
         "spend:kind-not-a-role",
     ),
+    ('spend.py', 'cmd_record', '--look-report {}: the report was not sav', 'spend:look-report'),  # BK69 fix round 1 (owner's yes 23 Dec 15:24, d20261223-e78479)
     (
         "spend.py",
         "cmd_record",
@@ -1745,7 +1747,7 @@ class TestGateIds(unittest.TestCase):
                 # (owner's yes 22 Dec, d20261222-eb3ed0); BK68 fix round 1: was 74, now 76
                 # (F1's --findings root, F4's empty --andon-path; owner's yes 22 Dec, d20261222-585262);
                 # fix round 2: was 76, now 77 (the andon path outside the repository; d20261223-13c5f1)
-                self.assertEqual(found, {"decision.py": 77, "spend.py": 32}[name])  # BK69: spend.py was 24 (8 look sites)  # 0.18.40: spend.py was 21 (owner's yes 4 Dec 20:11)  # 0.18.7: decision.py was 62 (owner's yes 1 Dec 09:22)
+                self.assertEqual(found, {"decision.py": 77, "spend.py": 34}[name])  # BK69: spend.py was 24 (8 look sites; 2 more in fix round 1)  # 0.18.40: spend.py was 21 (owner's yes 4 Dec 20:11)  # 0.18.7: decision.py was 62 (owner's yes 1 Dec 09:22)
 
     def test_each_refusal_site_carries_its_own_gate_id(self):
         """Each site, found by its function and message, names the gate it is documented with. A site that
