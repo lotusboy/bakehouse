@@ -483,11 +483,11 @@ def brief(o, looks, as_of, bound) -> list:
     were dropped, the `Scents:` line (the full counts by smell, the
     command and its time) with one line per scent, as lines() gives them, and the `Earlier looks:` lines (looks). A
     scent of the block's own work order whose where is its whole ground prints `where the ground`. The bound is a
-    view's: when the scent lines do not fit in bound, the ones kept are the work order's own scents, then other work
-    orders' newest first, then the importer pairs, and a last `left out:` line gives the count by smell and the
-    command that prints them all.
-    shortcut: the earlier look lines are never cut, so a block with more than bound - 4 of them is longer than
-    bound; upgrade when a work order has that many looks."""
+    view's, and it holds for every bound from 5 (fix round 1, F1): when the scent lines and the look lines do not
+    all fit, one `left out:` line stands above `Earlier looks:`. The newest looks are kept first, as many as fit;
+    then the scent lines, in this order: the work order's own scents, other work orders' newest first, the importer
+    pairs. The `left out:` line counts what it left out, the scent lines by smell and the look lines, never a 0, and
+    names the command that prints them all. The `Scents:` and `Earlier looks:` lines keep the full counts."""
     task = o.get("task")
     named = f"--task {task}" if task else " ".join(o["paths"])
     level, _, why = o["reach"]["rule"].partition(": ")
@@ -500,26 +500,29 @@ def brief(o, looks, as_of, bound) -> list:
             else "Scents: none") + f"; bakehouse scents {named}, as of {as_of}."]
     if o.get("groundDropped"):  # BK74 (6): the block's second line, inside the bound
         top.insert(1, ground_note(o["groundDropped"]))
-    end = ["Earlier looks: " + (f"{len(looks)}." if looks else "none."), *map(look_line, looks)]
+    head = "Earlier looks: " + (f"{len(looks)}." if looks else "none.")
 
     def own(s):
         return (s["task"] or "").lower() == (task or "").lower()
     found = [{**s, "where": ["the ground"]} if task and own(s) and s["where"] and s["where"] == o.get("ground") else s
              for s in o["scents"]]
-    body, room = lines({**o, "scents": found}), bound - len(top) - len(end)
-    if len(body) > room:
-        found.sort(key=lambda s: (2, 0) if s["smell"] == "importer" else (0, 0) if own(s) else (1, -(s["_at"] or 0)))
-        body = lines({**o, "scents": found})
-        kept, left = body[:max(room - 1, 0)], {}
-        for x in body[len(kept):]:
-            smell = x[2:].split(":", 1)[0].split(" (", 1)[0]
-            left[smell] = left.get(smell, 0) + 1
-        n = len(body) - len(kept)
-        body = kept + [f"  left out: {n} scent line{'s' if n != 1 else ''} ("
-                       + ", ".join(f"{k} {v}" for k, v in left.items()) + f"): this block is bounded at {bound} lines; "
-                       f"bakehouse scents --brief {len(top) + len(body) + len(end)} {named} prints them all, and "
-                       "--json lists every scent"]
-    return top + body + end
+    body, room = lines({**o, "scents": found}), bound - len(top) - 1
+    if len(body) + len(looks) <= room:
+        return top + body + [head, *map(look_line, looks)]
+    full = len(top) + len(body) + 1 + len(looks)
+    found.sort(key=lambda s: (2, 0) if s["smell"] == "importer" else (0, 0) if own(s) else (1, -(s["_at"] or 0)))
+    body = lines({**o, "scents": found})
+    shown = looks[max(len(looks) - (room - 1), 0):]  # looks is oldest first: the newest that fit, one line kept back
+    kept, left = body[:room - 1 - len(shown)], {}
+    for x in body[len(kept):]:
+        smell = x[2:].split(":", 1)[0].split(" (", 1)[0]
+        left[smell] = left.get(smell, 0) + 1
+    n, m = len(body) - len(kept), len(looks) - len(shown)
+    out = ([f"{n} scent line{'s' if n != 1 else ''} ({', '.join(f'{k} {v}' for k, v in left.items())})"] if n else []) \
+        + ([f"{m} earlier look line{'s' if m != 1 else ''}"] if m else [])
+    return top + kept + [f"  left out: {' and '.join(out)}: this block is bounded at {bound} lines; bakehouse scents "
+                         f"--brief {full} {named} prints them all, and --json lists every scent",
+                         head, *map(look_line, shown)]
 
 
 def main(argv, root) -> int:

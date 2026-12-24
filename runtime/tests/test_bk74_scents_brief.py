@@ -76,6 +76,32 @@ class TestBrief(scents.Scratch):
                                           "--brief 8 --task A1 prints them all, and --json lists every scent")
                 self.assertEqual(out[-1], "Earlier looks: none.")
 
+    def test_fix1_f1_the_block_is_at_most_n_lines_for_every_n(self):
+        """fix round 1, F1: with more look lines than fit, the newest are kept and the rest counted in the one
+        `left out:` line; no count is 0; the block is at most N lines from N = 5, with and without scents."""
+        self.andon("A3", 3)
+        ts = [self.stamp(d) for d in (6, 5, 4)]
+        for task in ("A1", "A2"):  # A2 has no scents
+            for n, t in enumerate(ts):
+                self.event("ops/events.jsonl", ts=t, kind="look", task=task, look=f"l{task}{n}", reach=["src/z.py"])
+        for task, full in (("A1", 10), ("A2", 6)):
+            for n in range(5, full + 1):
+                with self.subTest(task=task, n=n):
+                    out = self.brief(str(n), "--task", task)
+                    self.assertEqual(len(out), min(n, full), out)
+                    self.assertEqual(len([x for x in out if x.startswith("  left out: ")]), int(n < full), out)
+                    self.assertFalse([x for x in out if " 0 scent" in x or " 0 earlier" in x or "()" in x], out)
+                    self.assertIn("Earlier looks: 3.", out)
+        out = self.brief("5", "--task", "A1")
+        self.assertEqual(out[2:], ["  left out: 4 scent lines (upstream-named 1, pm-cause 1, andon 1, importer 1) and "
+                                   "2 earlier look lines: this block is bounded at 5 lines; bakehouse scents --brief "
+                                   "10 --task A1 prints them all, and --json lists every scent", "Earlier looks: 3.",
+                                   f"  earlier look lA12 ({ts[2]}): R1, verdict -, report -"])
+        out = self.brief("5", "--task", "A2")
+        self.assertEqual(out[2:], ["  left out: 2 earlier look lines: this block is bounded at 5 lines; bakehouse "
+                                   "scents --brief 6 --task A2 prints them all, and --json lists every scent",
+                                   "Earlier looks: 3.", f"  earlier look lA22 ({ts[2]}): R1, verdict -, report -"])
+
     def test_the_paths_form_prints_one_block(self):
         out = self.brief("src/a.py")
         self.assertTrue(out[0].startswith("Reach: R2 on the down side (") and out[0].endswith(", on src/a.py."), out)
