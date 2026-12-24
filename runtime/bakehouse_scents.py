@@ -11,10 +11,14 @@ an ops event, a run folder, a spend row) in the window. The window is the door's
 "door", a project's own value first), ending now. A work order's scents read all its records, in the window or not.
 
 Each work order listed gets its own scents and its area's (expected (2), the smells design's start rule step 1):
-the scents of the other work orders in the window whose where paths overlap its ground: line (a shared file, or a
-file under a ground folder, matched by decision.outside_ground as chain_signals matches). Each keeps the task it
-came from (the text names it: "smell (from <task>)"); the start reach reads them all. A work order without a
-readable ground gets no area scents.
+the scents of the other work orders in the window whose place overlaps its ground: line (a shared file, or a
+file under a ground folder, matched by decision.outside_ground as chain_signals matches). BK71: a scent's place is
+the path it sits on (a serious finding's Site file, an importer's file, chain_signals' outside-ground files, an
+andon's path, a look's reach); a scent whose where is its work order's whole ground (rounds, fix-of-fix and
+outside-ground from an ask, layer-out, two-owners, upstream-named, pm-cause, an andon with no path, a serious finding
+with no Site, a look that falls back to the ground) has no place and enters no other work order's area. Each keeps
+the task it came from (the text names it: "smell (from <task>)"); the start reach reads them all. A work order
+without a readable ground gets no area scents.
 
 A scent has six fields (the smells design): smell, task, where (paths; a Site as its file), points (here, up, down, out,
 method, unknown; wider for look-did-not-settle), toward (a path or layer, or empty), evidence (the record). The 11
@@ -33,6 +37,10 @@ smells, each from the function or stored field named:
   andon                andon ops events; points by the andon's kind (ANDON_POINTS)
   look-did-not-settle  look ops events (by task, or a reach that overlaps the work order's ground) and architect
                        spend rows (bakehouse_door.looks), then scents dated after the latest look in its reach; wider
+BK71 adds a twelfth, same-file (shared): a tracked file under the code roots, not the tracker file, named in the
+ground lines of 3 or more work orders the door's troubled() counts troubled in the window, with different ground
+lines; here, where the file. A work order gets the same-file scents of the files in its ground (a file under a
+ground folder too, as area() matches), and the paths form those of its paths; none enters another's area.
 
 The proposed start reach (the smells design; the work order's expected (3)): R1 when every scent points here (or there
 are none, or none has a toward); R2 on that side when a scent points up, down or out with a toward;
@@ -57,6 +65,9 @@ Constraints this module keeps (what, why, where):
   5. A closed work order's run folders are read from its close receipt (bakehouse_ground.kept_runs), as ground and
      the door read them; chain_signals then reads none of them (chain_findings skips a receipt's folder).
   6. Nothing is written: no ledger line, no file, no door event (BK70 mustNotMove; runtime/tests/test_scents.py).
+  7. same-file's trouble is the door's: bakehouse_door.troubled and fix_rounds are called unchanged, with the rounds
+     of the window's records only (the door's counted(), with no look reset), not decision.rounds over all records
+     as the rounds smell reads them. BK71 expected (2) and the PM's answer 2.
 
 Exit 0; 2 bad usage, or a binding without tracker.id or code roots; 3 no team here; 4 setup needed (as ground).
 """
@@ -68,7 +79,7 @@ import json
 import os
 import subprocess
 import sys
-from datetime import datetime, time as day_start
+from datetime import date, datetime, time as day_start
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -78,7 +89,7 @@ import bakehouse_status
 import decision
 
 NOT_APPLIED = ("the rules of work order B are not applied: many-layers fired twice and 3 or more work orders along "
-               "one named path (R3), saturated (R4)")
+               "one named path (R3), saturated (R4); same-file is counted, as a here scent (BK71)")
 # shortcut: the andon kinds' points, read from their names in commands/change.md (no code maps them); upgrade when
 # smells step 6 or the owner names each kind's points
 ANDON_POINTS = {"unpredicted-move": "here", "mustnotmove-moved": "here", "gate-cannot-pass": "method",
@@ -86,11 +97,13 @@ ANDON_POINTS = {"unpredicted-move": "here", "mustnotmove-moved": "here", "gate-c
 SIDES = ("up", "down", "out")
 
 
-def scent(smell, task, where, points, toward, evidence, at=None) -> dict:
+def scent(smell, task, where, points, toward, evidence, at=None, place=None) -> dict:
     """One scent's six fields; at (seconds since the epoch, or None) is when its record was written, for
-    look-did-not-settle, and is not printed."""
+    look-did-not-settle, and is not printed. place (BK71): the paths the scent sits on, which area() matches; None:
+    its where; () for a scent whose where is its work order's whole ground, which has no place of its own. Not
+    printed."""
     return {"smell": smell, "task": task, "where": list(where), "points": points, "toward": toward or "",
-            "evidence": evidence, "_at": at}
+            "evidence": evidence, "_at": at, "_place": list(where) if place is None else list(place)}
 
 
 def stamp(ts):
@@ -168,35 +181,36 @@ def scents_of(rec, task) -> tuple:
         last = max([t for e in rounds_ev if (t := stamp(e.get("ts"))) is not None], default=None)
         out.append(scent("rounds", task, where, "up" if n >= rec.step else "here", "",
                          f"round count {n} (decision.rounds; up from stepBackRound {rec.step}); "
-                         f"{len(rounds_ev)} fix-round event{'s' if len(rounds_ev) != 1 else ''}", last))
+                         f"{len(rounds_ev)} fix-round event{'s' if len(rounds_ev) != 1 else ''}", last, ()))
     for e in asks:
         at, did, trig = stamp(e.get("ts")), e.get("id"), e.get("triggers") or []
         if "fix-of-fix" in trig:
-            out.append(scent("fix-of-fix", task, where, "here", "", f"ask {did}: trigger fix-of-fix", at))
+            out.append(scent("fix-of-fix", task, where, "here", "", f"ask {did}: trigger fix-of-fix", at, ()))
         if "outside-ground" in trig:
-            out.append(scent("outside-ground", task, where, "out", "", f"ask {did}: trigger outside-ground", at))
+            out.append(scent("outside-ground", task, where, "out", "", f"ask {did}: trigger outside-ground", at, ()))
         if decision.fires(e, "layer"):
-            out.append(scent("layer-out", task, where, "out", e.get("area") or "", f"ask {did}: layer out", at))
+            out.append(scent("layer-out", task, where, "out", e.get("area") or "", f"ask {did}: layer out", at, ()))
         if decision.fires(e, "owners"):
             out.append(scent("two-owners", task, where, "out", "",
-                             f"ask {did}: owners {e['owners']}" + (f" ({e['area']})" if e.get("area") else ""), at))
+                             f"ask {did}: owners {e['owners']}" + (f" ({e['area']})" if e.get("area") else ""), at, ()))
         if isinstance(e.get("upstream"), str) and e["upstream"].strip():
-            out.append(scent("upstream-named", task, where, "up", "", f"ask {did}: upstream: {e['upstream']}", at))
+            out.append(scent("upstream-named", task, where, "up", "", f"ask {did}: upstream: {e['upstream']}", at, ()))
         if isinstance(e.get("pmCause"), str) and e["pmCause"].strip():
-            out.append(scent("pm-cause", task, where, "method", "", f"ask {did}: pmCause: {e['pmCause']}", at))
+            out.append(scent("pm-cause", task, where, "method", "", f"ask {did}: pmCause: {e['pmCause']}", at, ()))
     for name, _, what in decision.chain_signals(SimpleNamespace(task=task, fix_round=n + 1, pm_cause=None),
                                                 rec.project, rec.runs):
         if name == "fix-of-fix":
-            out.append(scent("fix-of-fix", task, where, "here", "", f"chain_signals now: {what}"))
+            out.append(scent("fix-of-fix", task, where, "here", "", f"chain_signals now: {what}", place=()))
         elif name == "outside-ground":
             # shortcut: the files are read back from chain_signals' text (", " between them); upgrade when a file
             # name holds ", " or chain_signals returns the list
             out.append(scent("outside-ground", task, where, "out", what.split(": ", 1)[-1],
-                             f"chain_signals now: {what}"))
+                             f"chain_signals now: {what}", place=what.split(": ", 1)[-1].split(", ")))
     for folder, day, f in serious(rec, task):
         cut = decision.site_path(f.get("site"), rec.had)  # the Site's file; prose or an untracked file: as written
         out.append(scent("serious-finding", task, [cut] if cut else [f["site"]] if f.get("site") else where, "here", "",
-                         f"{folder}: {f['id']} ({f['severity']})", datetime.combine(day, day_start()).timestamp()))
+                         f"{folder}: {f['id']} ({f['severity']})", datetime.combine(day, day_start()).timestamp(),
+                         None if cut or f.get("site") else ()))
     if paths:
         try:
             imps, _ = door.importers(rec.project.root, rec.roots, paths)
@@ -210,17 +224,53 @@ def scents_of(rec, task) -> tuple:
             kind = e.get("andonKind")
             out.append(scent("andon", task, [e["path"]] if isinstance(e.get("path"), str) and e["path"] else where,
                              ANDON_POINTS.get(kind, "unknown"), "",
-                             f"andon event {e.get('ts')}: {kind}, ask {e.get('ask')}", stamp(e.get("ts"))))
+                             f"andon event {e.get('ts')}: {kind}, ask {e.get('ask')}", stamp(e.get("ts")),
+                             None if isinstance(e.get("path"), str) and e["path"] else ()))
     settle = unsettled(rec, task, paths, out)
     return out + ([settle] if settle else []), paths
 
 
 def area(task, paths, others) -> list:
-    """The scents of the other work orders in the window (others: {task: its own scents}) whose where paths overlap
-    task's ground (paths): a shared file, or a file under a ground folder, matched as chain_signals matches a file
-    against a ground (decision.outside_ground). Each keeps the task it came from."""
+    """The scents of the other work orders in the window (others: {task: its own scents}) whose place (BK71: the
+    paths the scent sits on, scent()'s place) overlaps task's ground (paths): a shared file, or a file under a ground
+    folder, matched as chain_signals matches a file against a ground (decision.outside_ground). A scent whose where is
+    its work order's whole ground has no place and is never gathered (BK71 expected (1)). Each keeps the task it came
+    from."""
     return [s for t, found in others.items() if t.lower() != task.lower() for s in found
-            if paths and len(decision.outside_ground(paths, s["where"])) < len(s["where"])]
+            if paths and len(decision.outside_ground(paths, s["_place"])) < len(s["_place"])]
+
+
+def shared(rec, window, own, start, end) -> dict:
+    """same-file (BK71 expected (2)): {file: the troubled work orders in the window whose ground: line names it}, for
+    each file named in the ground lines of 3 or more of them with different ground lines. Troubled as the door's
+    troubled() counts it (bakehouse_door.py troubled, called unchanged): fix rounds of the window's asks, run folders
+    and spend rows (as the door's counted() reads them) 2 or more, or a serious finding in a run folder dated on or
+    after the window's first day. A file: git tracks it (rec.had: a folder is out), it is not the binding's
+    tracker.file, and it is under the binding's code roots."""
+    first = date.fromtimestamp(start)
+    asked = [e for e in rec.asks if e.get("task") and (t := stamp(e.get("ts"))) is not None and t >= start]
+    spent = [r for r in rec.spent if isinstance(r, dict) and (t := stamp(r.get("ts"))) is not None
+             and start <= t <= end]
+    rounds = door.fix_rounds([r for r in rec.runs if r[1] >= first], asked, spent, rec.multi)
+    trouble = door.troubled(window, rounds, [(t, day) for t in window for _, day, _ in serious(rec, t)], first)
+    tracker = (rec.binding.get("tracker") or {}).get("file")
+    roots = [os.path.normpath(r) for r in rec.roots]
+    names, lines = {}, {}
+    for t in trouble:
+        paths = own[t.lower()][1] or []
+        for f in paths:
+            if f in rec.had and f != tracker and any(ground.under(f, r) for r in roots):
+                names.setdefault(f, []).append(t)
+                lines.setdefault(f, set()).add(tuple(paths))
+    return {f: wos for f, wos in names.items() if len(lines[f]) >= 3}
+
+
+def same_file(task, paths, files, days) -> list:
+    """The same-file scents of the files in paths (a work order's ground, or the paths form's paths): a shared file,
+    or a file under a ground folder, as area() matches. task: the work order that gets them (None: the paths form)."""
+    return [scent("same-file", task, [f], "here", "", f"the ground lines of {len(wos)} troubled work orders in the "
+                  f"last {days} days name it: {', '.join(wos)}") for f, wos in files.items()
+            if paths and not decision.outside_ground(paths, [f])]
 
 
 def look_level(e) -> int:
@@ -241,15 +291,15 @@ def unsettled(rec, task, paths, found):
         reach = [p for p in e.get("reach") or [] if isinstance(p, str)]
         if str(e.get("task") or "").lower() == task.lower() or any(
                 ground.under(p, r) or ground.under(r, p) for p in paths or [] for r in reach):
-            looks.append((t, look_level(e), reach or paths, f"look {e.get('look')} ({e.get('ts')})"))
+            looks.append((t, look_level(e), reach or paths, f"look {e.get('look')} ({e.get('ts')})", bool(reach)))
     arch = door.looks(rec.project, [task], 0, None)
     if arch:
         t = arch[task]
         looks.append((t, 1, paths, f"architect run of {task} "
-                      f"({datetime.fromtimestamp(t).astimezone().isoformat(timespec='seconds')})"))
+                      f"({datetime.fromtimestamp(t).astimezone().isoformat(timespec='seconds')})", False))
     if not looks:
         return None
-    t, level, reach, what = max(looks, key=lambda x: x[0])
+    t, level, reach, what, placed = max(looks, key=lambda x: x[0])
     after = [s for s in found if s["_at"] is not None and s["_at"] > t
              and (not reach or any(ground.under(w, r) for w in s["where"] for r in reach))]
     if not after:
@@ -257,7 +307,7 @@ def unsettled(rec, task, paths, found):
     return scent("look-did-not-settle", task, reach or [], "wider", "",
                  f"{what}, R{level}; then {len(after)} scent{'s' if len(after) != 1 else ''} in its reach: "
                  + "; ".join(f"{s['smell']} ({s['evidence']})" for s in after[:3]) + (" ..." if len(after) > 3 else ""),
-                 t) | {"_level": level}
+                 t, None if placed else ()) | {"_level": level}
 
 
 def reach(found) -> dict:
@@ -304,7 +354,9 @@ def line(s, task=None) -> str:
 
 def main(argv, root) -> int:
     ap = argparse.ArgumentParser(prog="bakehouse scents", allow_abbrev=False,
-                                 description="The scents the records give and the reach a look should start at.")
+                                 description="The scents the records give and the reach a look should start at. "
+                                 "A run with no --task or paths starts one door replay (bakehouse door --as-of) per "
+                                 "work order in the window, each allowed 600 s.")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--task", dest="leave_out", metavar="WORK_ORDER", help="this work order's scents")
     ap.add_argument("--repo", help="default: the current folder")
@@ -342,10 +394,11 @@ def main(argv, root) -> int:
         if task.lower() not in own:
             own[task.lower()] = scents_of(rec, task)
     others = {t: own[t.lower()][0] for t in window}
+    files = shared(rec, window, own, now.timestamp() - days * 86400, now.timestamp())
     orders = []
     for task in tasks:
         mine, ground_ = own[task.lower()]
-        found_ = mine + area(task, ground_, others)
+        found_ = mine + area(task, ground_, others) + same_file(task, ground_, files, days)
         orders.append({"task": task, "ground": ground_, "scents": found_, "reach": reach(found_),
                        "door": replay(project, as_of, task=task)})
     extra = None
@@ -357,7 +410,8 @@ def main(argv, root) -> int:
             imps = {}
         extra = {"paths": paths, "scents": [scent("importer", None, [g], "down", f,
                                                   f"bakehouse door importers: {f} imports {g} (today's tree)")
-                                            for g, fs in imps.items() for f in fs] + area("", paths, others),
+                                            for g, fs in imps.items() for f in fs] + area("", paths, others)
+                 + same_file(None, paths, files, days),
                  "door": replay(project, as_of, paths=paths)}
         extra["reach"] = reach(extra["scents"])
     for o in orders + ([extra] if extra else []):
