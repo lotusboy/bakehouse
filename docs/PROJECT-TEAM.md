@@ -2299,7 +2299,8 @@ How a board is read:
 
 - **A fault never hides a board.** A header that does not read, or a `paused` or `until` state with no `until:`,
   or a pause whose `until:` is not a date or a time that reads, reads as on, with one line saying why. Each other problem is one sentence, printed with the board. A board whose file cannot be read is one line that
-  says so.
+  says so. Only a regular file is read: a board file or a `from:` that is a FIFO, a device or a folder is not
+  opened, and one line says it is not a file.
 - **A pause ends by itself.** A pause with a date or a time ends at that time, and the board is on again. A
   condition in words does not pause a board: the board stays on, with one line naming the value and the two forms.
 - **A temporary board stays shown.** When its `until:` time has passed it is still shown, with a line saying so.

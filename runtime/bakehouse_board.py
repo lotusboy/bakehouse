@@ -28,7 +28,8 @@ Constraints (each is why a line is where it is):
   1. A fault never hides a board (expected (3)): a header that does not read, or a pause or temporary state with no
      `until:`, or a pause whose `until:` is not a date or a time that reads, reads as on, with one line saying why
      (in_force): a pause always ends by itself. read() and rows() never raise: one board whose
-     rows cannot be read never hides another.
+     rows cannot be read never hides another. Neither opens a path that is not a regular file (file_text): a
+     FIFO's read would wait for a writer, and a hang hides every board.
   2. A board never holds a command line: `from:` of a command source is a name in COMMANDS, a closed list, run with
      no shell and --repo; any other value is a fault and nothing runs.
   3. A records source never reads outside the records worktree: the named file is resolved first (rows). It never
@@ -42,6 +43,7 @@ import argparse
 import json
 import os
 import re
+import stat
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -92,6 +94,16 @@ def when(text):
         return None
 
 
+def file_text(path) -> tuple:
+    """(a regular file's text, None), or (None, why it is not read). A path that is not a regular file (a FIFO, a
+    device, a folder) is never opened: a read of a FIFO waits for a writer. Raises as a read does (OSError,
+    UnicodeDecodeError)."""
+    if not stat.S_ISREG(os.stat(path).st_mode):
+        return None, "not a file"
+    with open(path, "rb") as f:
+        return f.read().decode("utf-8"), None
+
+
 def table(lines) -> tuple:
     """(the heading's cells or None, the rows' cells) of the first table in the lines; its |---| line is dropped."""
     got = []
@@ -128,10 +140,12 @@ def read(path) -> dict:
          "rows": [], "problems": [], "faults": 0}
     bad, part, parts, body, titled = b["problems"], None, [], [], False
     try:
-        lines = path.read_text(encoding="utf-8").splitlines()
+        got, why = file_text(path)
     except (OSError, UnicodeDecodeError) as e:
-        lines = []
-        bad.append(f"{UNREAD} ({e.__class__.__name__})")
+        got, why = None, e.__class__.__name__
+    lines = (got or "").splitlines()
+    if why:
+        bad.append(f"{UNREAD} ({why})")
     if not NAME.fullmatch(b["name"]):
         bad.append(f"the file's name {b['name']} is not 1 to 32 lower-case letters, digits or hyphens")
     for n, line in enumerate(lines, 1):
@@ -215,7 +229,7 @@ def boards(project) -> list:
 def lanes_columns(project) -> list:
     """The project's extra lanes columns: the `columns:` line of boards/lanes.md, or none."""
     try:
-        for line in (folder(project) / f"{LANES}.md").read_text(encoding="utf-8").splitlines():
+        for line in (file_text(folder(project) / f"{LANES}.md")[0] or "").splitlines():
             if line.startswith("columns:"):
                 return [c for c in cells(line[8:]) if c]
     except (OSError, UnicodeDecodeError):
@@ -269,7 +283,10 @@ def rows(b, project, fetch=True) -> tuple:
                 return [], None, f"`from: {b['from']}` is outside the records: it is not read"
             if f.stat().st_size > FROM_MAX:
                 return [], None, f"`from:` {b['from']} is larger than 1 MB: it is not read"
-            return table(f.read_text(encoding="utf-8").splitlines())[1], None, None
+            got, why = file_text(f)
+            if why:
+                return [], None, f"`from:` {b['from']} is {why}: it is not read"
+            return table(got.splitlines())[1], None, None
         except (OSError, ValueError, RuntimeError):
             return [], None, f"`from:` {b['from']} cannot be read"
     return b["rows"], None, ("the PM writes these rows: bakehouse does not fetch a tracker yet"

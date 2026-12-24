@@ -9,6 +9,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
@@ -90,6 +91,57 @@ class Folder(unittest.TestCase):
 
     def read(self, text=GOOD, name="queue"):
         return bb.read(self.put(name, text))
+
+
+def within(test, call, pipes, seconds=5):
+    """What call() returns. A call still running after the seconds is a failure, not a hang of the run: a read of a
+    FIFO waits for a writer, so each pipe is opened for writing to end it."""
+    got = []
+    t = threading.Thread(target=lambda: got.append(call()), daemon=True)
+    t.start()
+    t.join(seconds)
+    if t.is_alive():
+        for p in pipes:
+            try:
+                os.close(os.open(p, os.O_WRONLY | os.O_NONBLOCK))
+            except OSError:  # no reader waits on this one
+                pass
+        t.join(seconds)
+        test.fail(f"still running after {seconds} s: a path that is not a regular file was opened")
+    return got[0]
+
+
+@unittest.skipUnless(hasattr(os, "mkfifo"), "no os.mkfifo on this machine")
+class NotAFile(Folder):
+    """A path that is not a regular file (here a FIFO, whose read waits for a writer) is never opened."""
+
+    def pipe(self, name):
+        os.mkfifo(self.records / name)
+        return self.records / name
+
+    def test_a_from_that_names_a_fifo_is_not_read_and_is_one_line(self):
+        b, p = self.read(board(from_="pipe")), self.pipe("pipe")
+        for fetch in (True, False):
+            self.assertEqual(within(self, lambda: bb.rows(b, self.project, fetch), [p]),
+                             ([], None, "`from:` pipe is not a file: it is not read"))
+
+    def test_a_board_file_that_is_a_fifo_is_a_board_that_cannot_be_read_beside_the_good_one(self):
+        self.put("queue", GOOD)
+        p = self.pipe("boards/pipe.md")
+        got = within(self, lambda: bb.boards(self.project), [p])
+        self.assertEqual([(b["name"], b["problems"]) for b in got],
+                         [("pipe", ["the file cannot be read (not a file)"]), ("queue", [])])
+        self.assertEqual(bb.text(got[0], self.project, NOW), "board pipe: the file cannot be read (not a file): "
+                         "boards/pipe.md; it reads as on, with nothing to show")
+
+    def test_a_lanes_file_that_is_a_fifo_gives_no_extra_columns(self):
+        p = self.pipe("boards/lanes.md")
+        self.assertEqual(within(self, lambda: bb.lanes_columns(self.project), [p]), [])
+
+    def test_a_folder_named_by_from_is_not_a_file_either(self):
+        (self.records / "views").mkdir()
+        self.assertEqual(bb.rows(self.read(board(from_="views")), self.project)[2],
+                         "`from:` views is not a file: it is not read")
 
 
 class Read(Folder):
@@ -318,10 +370,9 @@ class Rows(Folder):
         self.assertEqual(f.stat().st_size, bb.FROM_MAX)
         self.assertEqual(bb.rows(b, self.project), ([["x", "7", "EX-7", "your yes"]], None, None))
         f.write_text(table + "x" * (bb.FROM_MAX - len(table) + 1), encoding="utf-8")
-        with mock.patch.object(Path, "read_text", side_effect=AssertionError("read the file")):
-            for fetch in (True, False):
-                self.assertEqual(bb.rows(b, self.project, fetch),
-                                 ([], None, "`from:` big.md is larger than 1 MB: it is not read"))
+        for fetch in (True, False):
+            self.assertEqual(bb.rows(b, self.project, fetch),
+                             ([], None, "`from:` big.md is larger than 1 MB: it is not read"))
         self.assertEqual(bb.text(b, self.project, NOW).splitlines()[-1],
                          "  rows: `from:` big.md is larger than 1 MB: it is not read")
 

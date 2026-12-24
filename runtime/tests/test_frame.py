@@ -109,14 +109,19 @@ class Text(tb.Folder):
         self.put("queue", board(from_="views/rows.md"))
         self.put("lanes", "columns: | Touches live? |\n")
         want = {f"{n}.md": 1 for n in ("back", "faulty", "lanes", "old", "queue", "rows", "smells", "stats")}
-        real = Path.read_text
+        real, real_file = Path.read_text, bb.file_text  # the definition is read by the first, the boards by the second
         for name, call in (("text", bf.text), ("session_text", lambda p, now: bf.session_text(p, None, now))):
             seen = collections.Counter()
 
             def counted(path, *args, seen=seen, **kw):
                 seen[path.name] += 1
                 return real(path, *args, **kw)
-            with self.subTest(call=name), mock.patch.object(Path, "read_text", counted):
+
+            def counted_file(path, *args, seen=seen, **kw):
+                seen[Path(path).name] += 1
+                return real_file(path, *args, **kw)
+            with self.subTest(call=name), mock.patch.object(Path, "read_text", counted), \
+                    mock.patch.object(bb, "file_text", counted_file):
                 self.assertIn("| ⬜ | 7 | EX-7 | your yes |", call(self.project, NOW))
                 self.assertEqual(dict(seen), {**want, bf.DEFINITION.name: 1})
 
@@ -174,6 +179,19 @@ class SessionText(tb.Folder):
         self.assertIn("\nBoards on demand (`bakehouse board <name>` prints one): stats\n", t)
         self.assertLess(full.index("\nBoards paused"), full.index("\nBoards in every reply"))
         self.assertLess(full.index("\nBoards on demand"), full.index("\nBoards in every reply"))
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "no os.mkfifo on this machine")
+    def test_a_fifo_in_the_records_does_not_hang_it_and_the_good_board_is_shown(self):
+        self.put("queue", GOOD)
+        self.put("named", board(board="named", from_="pipe"))
+        pipes = [self.records / n for n in ("pipe", "boards/own.md", "boards/lanes.md")]
+        for p in pipes:
+            os.mkfifo(p)
+        t = tb.within(self, lambda: bf.session_text(self.project, None, NOW), pipes)
+        for want in ("board queue: Queue", "board named: Queue", "  rows: `from:` pipe is not a file: it is not read",
+                     "board own: the file cannot be read (not a file): boards/own.md; it reads as on, with nothing "
+                     "to show"):
+            self.assertIn(want, t.splitlines())
 
     def test_the_fixed_length_is_one_number(self):
         self.assertEqual(bf.LIMIT, 6000)
