@@ -49,6 +49,15 @@ class TestScentsLooks(scents.Scratch):
         self.event("ops/events.jsonl", ts=row, kind="look", task="W1", look="l3", reach=["src/a.py"])
         self.assertEqual([x["id"] for x in self.order("W1")["looks"]], ["l1", "l3", "l2"])  # the row's own event
 
+    def test_a_correction_row_after_the_look_event_does_not_list_the_look_twice(self):  # fix round 1, item 7
+        row = self.stamp(3)
+        self.event("spend/ledger.jsonl", ts=row, kind="architect", task="W1", tokens=10, corrects=False)
+        self.event("ops/events.jsonl", ts=row, kind="look", task="W1", look="l1", reach=["src/a.py"])
+        self.event("spend/ledger.jsonl", ts=self.stamp(1), kind="architect", task="W1", tokens=12, corrects=True)
+        self.assertEqual([x["id"] for x in self.order("W1")["looks"]], ["l1"])
+        out = self.scents("--task", "W1").stdout.splitlines()
+        self.assertEqual(len([x for x in out if "earlier look" in x]), 1, out)
+
     def test_the_text_prints_the_looks_above_the_last_line(self):
         before = self.scents("--task", "W1").stdout.splitlines()
         self.assertFalse([x for x in before if "earlier look" in x], before)
