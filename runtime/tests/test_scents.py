@@ -251,6 +251,16 @@ class Behaviour(Scratch):
         self.assertIn("  importer: points down toward src/c.py", text)
         self.assertNotIn("(from None)", text)
 
+    def test_bk71_5_grounds_sharing_only_the_tracker_file_gather_nothing(self):
+        """BK71 expected (5), the owner's blind review's probe (F1): two work orders whose grounds share only the
+        tracker file; one has a layer-out ask; the other gathers nothing from it, and its reach stays R1."""
+        self.backlog('- id: A1\n- ground: "src/a.py" "docs/BACKLOG.md"\n\n'
+                     '- id: A2\n- ground: "src/b.py" "docs/BACKLOG.md"\n')
+        self.ask("A2", layer="out", area="the platform")
+        a1 = self.order("A1")
+        self.assertEqual(a1["scents"], [])
+        self.assertEqual(a1["reach"]["reach"], "R1", a1["reach"]["rule"])
+
 def load_tests(loader, tests, pattern):
     """Only this file's own tests: Scratch's base, test_door.Door, holds the door's tests."""
     suite = unittest.TestSuite()
