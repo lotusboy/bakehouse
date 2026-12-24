@@ -144,6 +144,28 @@ class TestFindingsTable(bk69.Looks):
                 self.assertEqual([(r["id"], r["disposition"]) for r in rows], [("F1", ""), ("F2", ""), ("F3", "")])
                 self.assertEqual(list(rows[0]), bakehouse_look.COLUMNS)
 
+    def test_the_parser_reads_no_other_form(self):  # fix round 1, F3: what "exactly the columns" still refuses
+        import bakehouse_look
+        head, cols, rule = TABLE.split("\n\n")[1], *TABLE.split("\n\n")[2].splitlines()[:2]
+        six = TABLE.replace(rule, rule + "---|").replace(" |\n", " | |\n").replace("||\n", "|||\n")
+        for name, text in (
+                ("a sixth column, last", six.replace(cols, cols + " notes |")),
+                ("a sixth column, in the middle", six.replace("| origin |", "| severity | origin |")),
+                ("a missing column", TABLE.replace("| origin ", "")),
+                ("the columns in another order", TABLE.replace("| origin | where |", "| where | origin |")),
+                ("another column name", TABLE.replace("| where |", "| site |")),
+                ("the table in a fence", "\n\n```markdown" + TABLE + "```\n"),
+                ("the words inside a longer title", TABLE.replace(head, "## Notes on the findings table we kept")),
+                ("words before", TABLE.replace(head, "## The findings table")),
+                ("words after", TABLE.replace(head, "## Findings table, as kept")),
+                ("a prefix that is not a number", TABLE.replace(head, "## Part 11: Findings table")),
+                ("another word", TABLE.replace(head, "## Findings tables")),
+                ("the columns under the next heading", TABLE.replace(head, head + "\n\nBelow.\n\n## Notes")),
+                ("no heading", TABLE.replace(head, "Findings table")),
+                ("no pipe before the columns", TABLE.replace(cols, cols[2:]).replace(rule, rule[1:]))):
+            with self.subTest(name):
+                self.assertIsNone(bakehouse_look.findings(bk69.REPORT + text))
+
     def test_the_parser_reads_the_last_table(self):
         import bakehouse_look
         rows = bakehouse_look.findings(bk69.REPORT + TABLE + TABLE.split("| F2")[0])
