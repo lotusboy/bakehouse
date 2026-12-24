@@ -345,6 +345,77 @@ class Behaviour(Scratch):
         self.assertIn("starts one door replay (bakehouse door --as-of) per work order in the window",
                       " ".join(self.scents("--help").stdout.split()))
 
+    def test_bk71_fix1_f1_whole_ground_rounds_and_a_pathless_andon_are_not_gathered(self):
+        """BK71 fix round 1, F1 (mutants R4, R7): another work order's rounds and its andon with no path sit on its
+        whole ground, so a work order sharing a code file with it gathers neither."""
+        self.backlog('- id: A1\n- ground: "src/a.py"\n\n- id: A2\n- ground: "src/a.py"\n')
+        self.event("ops/events.jsonl", ts=self.stamp(), kind="fix-round", task="A2", round=1)
+        self.event("ops/events.jsonl", ts=self.stamp(), kind="andon", task="A2", andonKind="wrong-layer")
+        self.assertEqual({s["smell"] for s in self.order("A2")["scents"]}, {"rounds", "andon"})
+        self.assertEqual(self.order("A1")["scents"], [])
+
+    def test_bk71_fix1_f1_chain_signals_outside_ground_is_placed_on_its_files(self):
+        """BK71 fix round 1, F1 (mutant R5): chain_signals' outside-ground sits on the files it names, so a work order
+        whose ground holds one of them gathers it."""
+        for rel in ("src/c.py", "src/d.py"):
+            self.write(rel, "x = 1\n")
+        self.backlog('- id: A2\n- ground: "src/b.py"\n\n- id: A3\n- ground: "src/c.py"\n')
+        self.review("A2", "## F1 (P3): what\nSite: src/c.py:3\nOrigin: this\n\n## F2 (P3): what\nSite: src/d.py:3\n"
+                          "Origin: this\n")
+        self.ask("A2", upstream="the feed")
+        got = [s for s in self.order("A3")["scents"] if s["smell"] == "outside-ground"]
+        self.assertEqual([(s["task"], s["toward"]) for s in got], [("A2", "src/c.py, src/d.py")])
+
+    def test_bk71_fix1_f1_a_look_with_a_reach_is_placed_on_its_reach(self):
+        """BK71 fix round 1, F1 (mutant R6): a look-did-not-settle whose look event names a reach sits on that reach,
+        so another work order whose ground holds it gathers it."""
+        self.backlog('- id: A2\n- ground: "src/b.py"\n\n- id: A5\n- ground: "src/b.py"\n')
+        self.event("ops/events.jsonl", ts=self.stamp(3), kind="look", task="A2", look="l2", reach=["src/b.py"])
+        self.event("ops/events.jsonl", ts=self.stamp(1), kind="andon", task="A2", andonKind="wrong-layer",
+                   path="src/b.py")
+        got = sorted((s["task"], s["smell"]) for s in self.order("A5")["scents"])
+        self.assertIn(("A2", "look-did-not-settle"), got)
+
+    def test_bk71_fix1_f2_same_file_reaches_a_work_order_through_a_ground_folder(self):
+        """BK71 fix round 1, F2 (mutant R1): a work order whose ground names a folder holding a same-file file gets
+        that file's same-file scent."""
+        (self.repo / ".team" / "binding.json").write_text(json.dumps({**TRACKED, "records": {"codeRoots": ["src"]}}))
+        self.write("src/s.py", "x = 1\n")
+        self.backlog('- id: A1\n- ground: "src/s.py" "src/x1.py"\n\n- id: A2\n- ground: "src/s.py" "src/x2.py"\n\n'
+                     '- id: A3\n- ground: "src/s.py" "src/x3.py"\n\n- id: A4\n- ground: "src"\n')
+        for task in ("A1", "A2", "A3"):
+            self.trouble(task)
+        self.ask("A4", upstream="the feed")
+        got = [(s["task"], s["where"]) for s in self.order("A4")["scents"] if s["smell"] == "same-file"]
+        self.assertEqual(got, [("A4", ["src/s.py"])])
+
+    def test_bk71_fix1_f3_fix_rounds_make_troubled_only_inside_the_window(self):
+        """BK71 fix round 1, F3 (mutants R2, R3): fix rounds of 2 or more make a work order troubled for same-file
+        when they are dated inside the window; asks and run folders dated before it do not count."""
+        (self.repo / ".team" / "binding.json").write_text(json.dumps({**TRACKED, "records": {"codeRoots": ["src"]}}))
+        self.write("src/s.py", "x = 1\n")
+        self.backlog('- id: A1\n- ground: "src/s.py" "src/x1.py"\n\n- id: A2\n- ground: "src/s.py" "src/x2.py"\n\n'
+                     '- id: A3\n- ground: "src/s.py" "src/x3.py"\n\n- id: A4\n- ground: "src/s.py"\n')
+        self.ask("A4", upstream="the feed")
+
+        def same():
+            return [s["where"] for s in self.order("A4")["scents"] if s["smell"] == "same-file"]
+        for task in ("A1", "A2", "A3"):  # in the window by an ask; their fix rounds are 30 days old
+            self.ask(task, upstream="the feed")
+            self.ask(task, days_ago=30, fixRound=2)
+        with self.subTest("old asks"):
+            self.assertEqual(same(), [])
+        for task in ("A1", "A2", "A3"):
+            for name in ("findings.md", "findings-fix1.md", "findings-fix2.md"):
+                self.review(task, "## F1 (P3): what\nSite: elsewhere.py:1\n", days_ago=30, file=name)
+        with self.subTest("old run folders"):
+            self.assertEqual(same(), [])
+        for task in ("A1", "A2", "A3"):
+            self.ask(task, fixRound=2)
+        with self.subTest("fix rounds inside the window"):
+            self.assertEqual(same(), [["src/s.py"]])
+
+
 def load_tests(loader, tests, pattern):
     """Only this file's own tests: Scratch's base, test_door.Door, holds the door's tests."""
     suite = unittest.TestSuite()
