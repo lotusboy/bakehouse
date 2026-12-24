@@ -3,7 +3,16 @@ report's text and writes nothing.
 
 A look report written to a brief with a `Reach:` line ends with one table under the heading HEADING, with the
 columns COLUMNS and the disposition cells empty. `spend.sh record --look-report` (spend.check_look) counts its rows
-against --look-findings; smells step 5 reads the disposition cells."""
+against --look-findings; smells step 5 reads the disposition cells.
+
+Fix round 1 (F1, d20261224-79b3ff): a table that is nearly in form is read too, because a table that does not read
+is only said, never refused, and its count is then not checked. Read as the heading (TITLE): HEADING's words in any
+case, after an optional number ("11.", "11", "11)", "5.2") and before an optional colon; nothing else in the
+heading. Read as the columns: a line that starts with `|` and holds COLUMNS in any case, exactly these five in this
+order. Lines that are not the columns
+may stand between the heading and the columns, up to the next heading. Not read: a sixth or a missing column,
+another order, a table inside a fence, the words inside a longer heading. A fence that opens after the heading ends
+the search under it, and an unclosed fence hides the rest of the report (bakehouse_ground's fence rule, unchanged)."""
 
 import re
 
@@ -11,6 +20,7 @@ import bakehouse_ground as ground  # its FENCE and HEADING: a fence and a headin
 
 HEADING = "Findings table"
 COLUMNS = ["id", "finding", "origin", "where", "disposition"]
+TITLE = re.compile(r"(?:\d+(?:\.\d+)*[.)]?\s+)?" + r"\s+".join(HEADING.split()) + r"\s*:?", re.IGNORECASE)
 
 
 def cells(line) -> list:
@@ -20,7 +30,8 @@ def cells(line) -> list:
 
 def findings(text):
     """The rows of the report's last findings table, each {column: cell}, a missing cell as ""; None when the
-    report has no HEADING heading followed by a table with COLUMNS. A line inside a fence is not read."""
+    report has no TITLE heading followed, before the next heading, by a table with COLUMNS. A line inside a fence is
+    not read."""
     rows, fence, state = None, None, None  # state: "head" after the heading, "rule" after the columns, then "rows"
     for line in text.splitlines():
         mark, head = ground.FENCE.match(line), ground.HEADING.match(line)
@@ -30,9 +41,9 @@ def findings(text):
         elif mark:
             fence, state = mark.group(1), None
         elif head:
-            state = "head" if head.group(2).strip().rstrip("#").strip() == HEADING else None
-        elif state == "head" and line.strip():
-            state = "rule" if line.lstrip().startswith("|") and cells(line) == COLUMNS else None
+            state = "head" if TITLE.fullmatch(head.group(2).strip().rstrip("#").strip()) else None
+        elif state == "head":  # any other line under the heading is passed over, until the columns
+            state = "rule" if line.lstrip().startswith("|") and [c.lower() for c in cells(line)] == COLUMNS else "head"
         elif state == "rule":
             state = "rows" if re.fullmatch(r"[|:\- ]+", line.strip()) and "-" in line else None
             rows = [] if state else rows

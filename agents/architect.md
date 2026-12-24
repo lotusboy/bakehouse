@@ -155,7 +155,8 @@ In this order, short declarative sentences, one idea each:
 
 The report ends with the findings table: this heading, these five columns in this order, one row per
 finding, and each disposition cell left empty. A `|` inside a cell is written `\|`. Write the table
-as plain report text, outside any code fence; the fence here only shows the form.
+as plain report text, outside any code fence; the fence here only shows the form. The heading's words
+are exactly `Findings table`, with no number before them, although the parts above are numbered.
 
 ```markdown
 ## Findings table

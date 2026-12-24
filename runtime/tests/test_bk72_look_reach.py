@@ -119,6 +119,31 @@ class TestFindingsTable(bk69.Looks):
             with self.subTest(text=text[-60:]):
                 self.assertIsNone(bakehouse_look.findings(text))
 
+    def test_the_parser_reads_the_near_forms(self):  # fix round 1, F1 and F3: each of (a) to (e), and no other
+        import bakehouse_look
+        head, cols, rule, row = TABLE.split("\n\n")[1], *TABLE.split("\n\n")[2].splitlines()[:3]
+        self.assertEqual((head, cols), ("## Findings table", "| id | finding | origin | where | disposition |"))
+        for name, text in (
+                ("(a) a numbered heading", TABLE.replace(head, "## 11. Findings table")),
+                ("(a) a number with no dot", TABLE.replace(head, "## 11 Findings table")),
+                ("(a) a number with a bracket", TABLE.replace(head, "## 11) Findings table")),
+                ("(a) a two-part number", TABLE.replace(head, "### 5.2 Findings table")),
+                ("(b) another case", TABLE.replace(head, "## Findings Table")),
+                ("(b) capitals", TABLE.replace(head, "## FINDINGS TABLE")),
+                ("(c) a colon", TABLE.replace(head, "## Findings table:")),
+                ("(a) (b) (c) at once", TABLE.replace(head, "## 11. findings Table: ##")),
+                ("(d) columns in another case", TABLE.replace(cols, "| ID | Finding | Origin | Where | Disposition |")),
+                ("(d) columns with other spaces", TABLE.replace(cols, "|id|finding|  origin  |where|disposition")),
+                ("(e) prose before the columns",
+                 TABLE.replace(head, head + "\n\nThree findings, all open.\nSee part 9.")),
+                ("(e) a list and a small table before the columns",
+                 TABLE.replace(head, head + "\n\n- one\n\n| a | b |\n|---|---|\n| 1 | 2 |"))):
+            with self.subTest(name):
+                rows = bakehouse_look.findings(bk69.REPORT + text)
+                self.assertIsNotNone(rows)
+                self.assertEqual([(r["id"], r["disposition"]) for r in rows], [("F1", ""), ("F2", ""), ("F3", "")])
+                self.assertEqual(list(rows[0]), bakehouse_look.COLUMNS)
+
     def test_the_parser_reads_the_last_table(self):
         import bakehouse_look
         rows = bakehouse_look.findings(bk69.REPORT + TABLE + TABLE.split("| F2")[0])
