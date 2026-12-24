@@ -89,7 +89,7 @@ import bakehouse_status
 import decision
 
 NOT_APPLIED = ("the rules of work order B are not applied: many-layers fired twice and 3 or more work orders along "
-               "one named path (R3), saturated (R4)")
+               "one named path (R3), saturated (R4); same-file is counted, as a here scent (BK71)")
 # shortcut: the andon kinds' points, read from their names in commands/change.md (no code maps them); upgrade when
 # smells step 6 or the owner names each kind's points
 ANDON_POINTS = {"unpredicted-move": "here", "mustnotmove-moved": "here", "gate-cannot-pass": "method",
@@ -354,7 +354,9 @@ def line(s, task=None) -> str:
 
 def main(argv, root) -> int:
     ap = argparse.ArgumentParser(prog="bakehouse scents", allow_abbrev=False,
-                                 description="The scents the records give and the reach a look should start at.")
+                                 description="The scents the records give and the reach a look should start at. "
+                                 "A run with no --task or paths starts one door replay (bakehouse door --as-of) per "
+                                 "work order in the window, each allowed 600 s.")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--task", dest="leave_out", metavar="WORK_ORDER", help="this work order's scents")
     ap.add_argument("--repo", help="default: the current folder")

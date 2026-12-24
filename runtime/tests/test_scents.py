@@ -336,6 +336,14 @@ class Behaviour(Scratch):
         self.assertEqual(sorted(text.split(head, 1)[1].split("\n", 1)[0].split(", ")), ["A1", "A2", "A3"])
         self.assertEqual(same(self.run_json("src/s.py")["paths"]), [(None, ["src/s.py"], "here", "")])
         self.assertEqual(same(self.run_json("src/a.py")["paths"]), [])
+    def test_bk71_3_4_same_file_is_said_counted_and_the_help_names_the_replays(self):
+        """BK71 expected (3): the text and --json say same-file is counted; expected (4): the help line says a run
+        with no --task or paths starts one door replay per work order in the window."""
+        self.assertIn("same-file is counted, as a here scent", self.run_json()["notApplied"])
+        self.assertIn("same-file is counted, as a here scent", self.order("A1")["reach"]["notApplied"])
+        self.assertIn("same-file is counted, as a here scent", self.scents().stdout.splitlines()[-1])
+        self.assertIn("starts one door replay (bakehouse door --as-of) per work order in the window",
+                      " ".join(self.scents("--help").stdout.split()))
 
 def load_tests(loader, tests, pattern):
     """Only this file's own tests: Scratch's base, test_door.Door, holds the door's tests."""
