@@ -43,6 +43,8 @@ columns: | | # | Item | Waits for |
 | ⏳ | 2 | EX-2 the second page | the review |
 """
 
+NO_RULES = GOOD[:GOOD.index("## Rules")] + GOOD[GOOD.index("## Rows"):]  # the heading and its lines
+
 
 def board(text=GOOD, **over):
     """GOOD with header lines replaced (key=value) or dropped (key=None); from_ is the `from:` line."""
@@ -137,7 +139,7 @@ class Read(Folder):
                   "row 1 has 3 cells; the columns are 4"),
                  (GOOD.replace("| | # | Item | Waits for |\n|---", "| | # | Thing | Waits for |\n|---"),
                   "the table's heading under `## Rows` is not the `columns:` line"),
-                 (GOOD.replace("## Rules\n", ""), "no `## Rules` heading"),
+                 (NO_RULES, "no `## Rules` heading"),
                  (GOOD[:GOOD.index("## Rows")], "no `## Rows` heading"),
                  (GOOD.replace("## Rows", "## Notes"), "`## Notes` is not a part of a board")]
         for text, want in cases:
@@ -219,7 +221,7 @@ class InForce(Folder):
         self.assertIn("reads as on", why)
 
     def test_a_fault_under_the_header_does_not_end_a_pause(self):
-        text = board(state="paused", until="2027-01-01").replace("## Rules\n", "")
+        text = board(NO_RULES, state="paused", until="2027-01-01")
         self.assertEqual(self.at(text), ("paused", None))
 
     def test_a_temporary_board_is_shown_and_stays_shown_after_its_time_with_a_line(self):

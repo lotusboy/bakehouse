@@ -1,0 +1,19 @@
+{
+  "_about": "The reply frame: the parts of a PM's reply, in order. This file is the frame's one definition (BK73): runtime/bakehouse_frame.py reads it, `bakehouse frame` prints it, and no copy of it goes into a project's records. The parts are bakehouse's and the same in every project; a project's own are its boards (<records>/boards/<name>.md) and its extra lanes columns (<records>/boards/lanes.md). Each part: id; marker, the text a reply carries for it (empty: the part has no fixed text and is found by its place); place; shown, when a reply holds it; holds, what it is. In the boards part's marker, <title> is a board's own title. A project's extra lanes columns follow the lanes marker's last column.",
+  "format": 1,
+  "parts": [
+    {"id": "headline", "marker": "", "place": "the first line", "shown": "always",
+     "holds": "One line: the result, or where things stand."},
+    {"id": "body", "marker": "", "place": "after the headline, up to the first board's title", "shown": "always",
+     "holds": "The PM's own answer, in its own words. It ends where the first board starts, so everything the PM said is above that line."},
+    {"id": "boards", "marker": "**<title>**", "place": "each board's title on a line of its own, the boards in name order",
+     "shown": "each board that is on and shown in every reply",
+     "holds": "The project's boards. Under its title, each board is a table with that board's columns, written by that board's rules."},
+    {"id": "from-you", "marker": "**From you:**", "place": "after the last board", "shown": "always",
+     "holds": "Two lines, in this order: `- Here, now:` the one question, or nothing; `- Waiting on you elsewhere:` each other place, or nothing."},
+    {"id": "lanes", "marker": "| Lane | Item | State | ETA |", "place": "after from you", "shown": "always",
+     "holds": "The lanes table. The first row is main: what the PM session holds. Then one row per lane, an empty lane too."},
+    {"id": "question", "marker": "", "place": "the last paragraph, alone", "shown": "when asking",
+     "holds": "The one question for the owner. Nothing follows it."}
+  ]
+}
