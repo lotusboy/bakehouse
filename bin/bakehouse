@@ -35,8 +35,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "runtime"))
 COMMANDS = {"record": "bakehouse_record", "sync": "records_sync", "reserve": "reserve", "ground": "bakehouse_ground",
-            "door": "bakehouse_door", "scents": "bakehouse_scents", "mode": "run_mode", "setup": "bakehouse_setup",
-            "status": "bakehouse_status", "frame": "bakehouse_frame", "board": "bakehouse_board"}
+            "door": "bakehouse_door", "scents": "bakehouse_scents", "mode": "run_mode", "frame": "bakehouse_frame",
+            "board": "bakehouse_board", "setup": "bakehouse_setup", "status": "bakehouse_status"}
 
 
 def run(argv) -> int:
