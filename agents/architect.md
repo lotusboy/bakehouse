@@ -170,3 +170,5 @@ are exactly `Findings table`, with no number before them, although the parts abo
 `spend.sh record --look-findings` is checked against the table's rows, so every finding of the report
 is one row and no other table follows it. A look with no finding keeps the heading, the column row
 and the rule row.
+Under the `Findings table` heading stands this look's table only. An earlier look's findings are
+cited there by id, not quoted as a table.

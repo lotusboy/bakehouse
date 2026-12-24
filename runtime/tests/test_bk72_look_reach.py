@@ -178,6 +178,33 @@ class TestFindingsTable(bk69.Looks):
             with self.subTest(name):
                 self.assertEqual([r["id"] for r in bakehouse_look.findings(bk69.REPORT + empty + rows)], ids)
 
+    def test_the_last_table_under_the_heading_counts(self):  # fix round 2, G1
+        import bakehouse_look
+        head, form = "\n\n## Findings table\n\n", TABLE.split("\n\n")[2].split("| F1")[0]  # the columns and the rule
+
+        def rows(*ids):
+            return "".join(f"| {i} | a | here | x | |\n" for i in ids)
+        quoted = "The earlier look had:\n\n" + form + rows("E1", "E2", "E3")
+        for name, text, ids in (
+                ("a quoted table, then the look's own", head + quoted + "\nThis look:\n\n" + form + rows("F1", "F2"),
+                 ["F1", "F2"]),
+                ("three tables", head + quoted + "\n" + form + rows("D1") + "\n" + form + rows("F1", "F2"),
+                 ["F1", "F2"]),
+                ("columns with no rule row between two tables",
+                 head + quoted + "\n" + form.splitlines()[0] + "\n\nThis look:\n\n" + form + rows("F1"), ["F1"]),
+                ("the look's own table has no row", head + quoted + "\nThis look:\n\n" + form, []),
+                ("the last table is not in form: the one before it counts",
+                 head + quoted + "\nThis look:\n\n" + form.splitlines()[0] + "\n" + rows("F1"), ["E1", "E2", "E3"]),
+                # left as it is: under a bold or a setext title the parser cannot tell an earlier look's table from
+                # this look's, so the only table under the heading is read
+                ("a bold title before the only table",
+                 head + "None here.\n\n**Appendix: the earlier look's table**\n\n" + form + rows("E1", "E2", "E3"),
+                 ["E1", "E2", "E3"]),
+                ("a setext title before the only table",
+                 head + "None.\n\nAppendix\n--------\n\n" + form + rows("E1", "E2", "E3"), ["E1", "E2", "E3"])):
+            with self.subTest(name):
+                self.assertEqual([r["id"] for r in bakehouse_look.findings(bk69.REPORT + text)], ids)
+
     def test_the_parser_reads_the_last_table(self):
         import bakehouse_look
         rows = bakehouse_look.findings(bk69.REPORT + TABLE + TABLE.split("| F2")[0])

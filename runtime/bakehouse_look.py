@@ -13,7 +13,12 @@ order. Lines that are not the columns
 may stand between the heading and the columns, up to the next heading. Not read: a sixth or a missing column,
 another order, a table inside a fence, the words inside a longer heading. A row with every cell empty is not
 counted (F6); a row with any text is. A fence that opens after the heading ends
-the search under it, and an unclosed fence hides the rest of the report (bakehouse_ground's fence rule, unchanged)."""
+the search under it, and an unclosed fence hides the rest of the report (bakehouse_ground's fence rule, unchanged).
+
+Fix round 2 (G1, d20261224-a70fa0): under one TITLE heading the last table in form counts, as across headings: the
+report ends with the look's own table, and a table quoted before it (an earlier look's) is passed over. A table
+that is not in form (no rule row, other columns) is passed over too, wherever it stands. Only a `#` heading ends the
+search: under a bold or a setext title the parser cannot tell an earlier look's table from this look's."""
 
 import re
 
@@ -31,8 +36,8 @@ def cells(line) -> list:
 
 def findings(text):
     """The rows of the report's last findings table, each {column: cell}, a missing cell as ""; None when the
-    report has no TITLE heading followed, before the next heading, by a table with COLUMNS. A line inside a fence is
-    not read."""
+    report has no TITLE heading followed, before the next heading, by a table with COLUMNS. Under one heading too,
+    the last table in form counts (G1). A line inside a fence is not read."""
     rows, fence, state = None, None, None  # state: "head" after the heading, "rule" after the columns, then "rows"
     for line in text.splitlines():
         mark, head = ground.FENCE.match(line), ground.HEADING.match(line)
@@ -46,12 +51,12 @@ def findings(text):
         elif state == "head":  # any other line under the heading is passed over, until the columns
             state = "rule" if line.lstrip().startswith("|") and [c.lower() for c in cells(line)] == COLUMNS else "head"
         elif state == "rule":
-            state = "rows" if re.fullmatch(r"[|:\- ]+", line.strip()) and "-" in line else None
-            rows = [] if state else rows
+            state = "rows" if re.fullmatch(r"[|:\- ]+", line.strip()) and "-" in line else "head"
+            rows = [] if state == "rows" else rows
         elif state == "rows":
             if line.lstrip().startswith("|"):
                 if any(cells(line)):  # fix round 1 (F6): a row with every cell empty is not a finding
                     rows.append(dict(zip(COLUMNS, cells(line)[:len(COLUMNS)] + [""] * len(COLUMNS))))
             else:
-                state = None
+                state = "head"  # fix round 2 (G1): a later table under the same heading replaces this one
     return rows
