@@ -4,7 +4,8 @@ Standard library only, Python 3.9 or later (a session start will read it). Run t
   bakehouse board [--json] [--repo <folder>]          every board with its state in force
   bakehouse board <name> [--json] [--repo <folder>]   one board, with its rows
 
-A board file, in this order (<name>: 1 to 32 lower-case letters, digits or hyphens):
+A board file (<name>: 1 to 32 lower-case letters, digits or hyphens). The header lines may be in any order: the
+order below is the usual one, and it is not checked.
   # <title>
   board: <name>                  the file's name
   source: records | command | tracker
@@ -21,6 +22,7 @@ A board file, in this order (<name>: 1 to 32 lower-case letters, digits or hyphe
   ## Rules     plain lines: how a row is written
   ## Rows      a table with the columns
 `boards/lanes.md` is reserved: its `columns:` line holds the project's extra lanes columns. README.md is no board.
+`bakehouse board lanes` and `bakehouse board README` say so (RESERVED); they do not say a file is missing.
 
 Constraints (each is why a line is where it is):
   1. A fault never hides a board (expected (3)): a header that does not read, or a pause or temporary state with no
@@ -50,6 +52,8 @@ sys.path.insert(0, str(HERE))
 
 FOLDER = "boards"  # in the records worktree
 LANES = "lanes"  # boards/lanes.md: the project's extra lanes columns, not a board
+RESERVED = ("README", LANES)  # names in boards/ that are not boards
+UNREAD = "the file cannot be read"  # how the problem of a board whose file cannot be read starts
 NAME = re.compile(r"[a-z0-9-]{1,32}")
 HEADER = ("board", "source", "from", "shown", "state", "until", "changed", "words", "decision", "columns")
 SOURCES = ("records", "command", "tracker")
@@ -127,7 +131,7 @@ def read(path) -> dict:
         lines = path.read_text(encoding="utf-8").splitlines()
     except (OSError, UnicodeDecodeError) as e:
         lines = []
-        bad.append(f"the file cannot be read ({e.__class__.__name__})")
+        bad.append(f"{UNREAD} ({e.__class__.__name__})")
     if not NAME.fullmatch(b["name"]):
         bad.append(f"the file's name {b['name']} is not 1 to 32 lower-case letters, digits or hyphens")
     for n, line in enumerate(lines, 1):
@@ -205,7 +209,7 @@ def boards(project) -> list:
     are not boards; a file with a name outside the form is still a board, with a problem (constraint 1)."""
     d = folder(project)
     files = sorted(d.glob("*.md"), key=lambda f: f.stem) if d.is_dir() else []
-    return [read(f) for f in files if f.stem not in ("README", LANES)]
+    return [read(f) for f in files if f.stem not in RESERVED]
 
 
 def lanes_columns(project) -> list:
@@ -286,8 +290,17 @@ def state_text(d) -> str:
     return s if d["state"] == d["inForce"] else f"{s} (written: {d['state']})"
 
 
+def unread(d):
+    """The one plain line for a board whose file cannot be read (every field of it is empty), or None."""
+    p = next((x for x in d["problems"] if x.startswith(UNREAD)), None)
+    return p and f"{p}: {d['file']}; it reads as on, with nothing to show"
+
+
 def render(d) -> str:
     """A board's data (what data() returns) as text: the frame prints the data it has already read."""
+    if unread(d):
+        return "\n".join([f"board {d['name']}: {unread(d)}"]
+                         + [f"  problem: {x}" for x in d["problems"] if not x.startswith(UNREAD)])
     out = [f"board {d['name']}: {d['title']}",
            f"  state: {state_text(d)}; shown: {d['shown']}; source: {d['source']} ({d['from']}); changed: "
            f"{d['changed']}; decision: {d['decision'] or '-'}", f"  words: {d['words']}"]
@@ -326,8 +339,11 @@ def main(argv, root=None) -> int:
     if a.name is not None:
         b = next((x for x in got if x["name"] == a.name), None)
         if b is None:
-            print(f"bakehouse board: no board {a.name} ({FOLDER}/{a.name}.md in the records); the boards here: "
-                  f"{', '.join(x['name'] for x in got) or 'none'}", file=sys.stderr)
+            what = (f"{a.name} is a reserved name and is not a board ({FOLDER}/{LANES}.md holds the lanes table's "
+                    f"extra columns, and {FOLDER}/README.md says what a board is)" if a.name in RESERVED
+                    else f"no board {a.name} ({FOLDER}/{a.name}.md in the records)")
+            print(f"bakehouse board: {what}; the boards here: {', '.join(x['name'] for x in got) or 'none'}",
+                  file=sys.stderr)
             return 1
         print(json.dumps({**head, "board": data(b, project)}, ensure_ascii=False, indent=2) if a.json
               else text(b, project))
@@ -342,9 +358,11 @@ def main(argv, root=None) -> int:
               f"the examples and their README are in {HERE.parent / 'templates' / FOLDER}")
     for b in got:
         d = data(b, project, fetch=False)
-        more = [x for x in d["problems"] if x != d["why"]]
-        print(f"{d['name']}: {state_text(d)}; shown {d['shown']}; source {d['source']}; {d['title']}")
-        for x in [d["why"]] if d["why"] else []:
+        gone = unread(d)
+        more = [x for x in d["problems"] if x != d["why"] and not x.startswith(UNREAD)]
+        print(f"{d['name']}: {gone}" if gone
+              else f"{d['name']}: {state_text(d)}; shown {d['shown']}; source {d['source']}; {d['title']}")
+        for x in [d["why"]] if d["why"] and not gone else []:
             print(f"  {x}")
         if more:
             print(f"  {len(more)} problem{'s' if len(more) != 1 else ''}: `bakehouse board {d['name']}` prints "

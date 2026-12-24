@@ -2279,7 +2279,7 @@ The frame's six parts, in order:
 
 **A board** is one file, `boards/<name>.md` in the records (`<name>`: 1 to 32 lower-case letters, digits or
 hyphens). It is the project's: the owner adds, pauses and removes a board, and bakehouse only reads it. The file is
-a title line, `# <title>`; then the header lines below; then `## Rules`, plain lines that say how a row is written;
+a title line, `# <title>`; then the header lines below, in any order (the order is not checked); then `## Rules`, plain lines that say how a row is written;
 then `## Rows`, a table with the columns.
 
 | Header line | Holds |
@@ -2298,7 +2298,8 @@ then `## Rows`, a table with the columns.
 How a board is read:
 
 - **A fault never hides a board.** A header that does not read, or a `paused` or `until` state with no `until:`,
-  or a pause whose `until:` is not a date or a time that reads, reads as on, with one line saying why. Each other problem is one sentence, printed with the board.
+  or a pause whose `until:` is not a date or a time that reads, reads as on, with one line saying why. Each other problem is one sentence, printed with the board. A board whose file cannot be read is one line that
+  says so.
 - **A pause ends by itself.** A pause with a date or a time ends at that time, and the board is on again. A
   condition in words does not pause a board: the board stays on, with one line naming the value and the two forms.
 - **A temporary board stays shown.** When its `until:` time has passed it is still shown, with a line saying so.
@@ -2316,7 +2317,8 @@ The two commands. Both write nothing. Exit codes: 0; 3, no team here; 4, setup i
   `boards/` folder it says so and exits 0. `--json` gives `present`, `lanesColumns` and `boards`.
 - `bakehouse board <name> [--json] [--repo <folder>]` prints one board: its state, rules and rows. A `command`
   board prints what its command prints. `--json` gives the same as data, in `board`. Exit 1: no board of that
-  name; stderr names the boards there.
+  name; stderr names the boards there. `lanes` and `README` are reserved names: stderr says the name is not a
+  board, not that a file is missing.
 - `bakehouse frame [--json] [--repo <folder>]` prints the six parts, then the names of the boards on demand and
   of the boards paused, then each board that is on and shown in every reply. In the frame a `command` board runs
   nothing: its line names `bakehouse board <name>`, which prints its rows. `--json` gives `parts`, `present`,

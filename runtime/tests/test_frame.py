@@ -68,6 +68,14 @@ class Text(tb.Folder):
         self.assertEqual([b["problems"] == [] for b in f["boards"]], [False, True])
         self.assertNotIn("Boards paused", bf.text(self.project, NOW))
 
+    def test_a_board_whose_file_cannot_be_read_is_in_the_frame_as_one_plain_line(self):
+        self.put("queue", GOOD)
+        (self.records / "boards" / "bad.md").write_bytes(b"\xff\xfe# Queue\n")
+        t = bf.text(self.project, NOW)
+        self.assertIn(f"board bad: {tb.GONE}", t.splitlines())
+        self.assertIn("board queue: Queue", t.splitlines())
+        self.assertNotIn("None", t)
+
     def test_each_part_prints_its_marker_and_when_it_is_shown(self):
         t = bf.text(self.project, NOW)
         for p in bf.parts():

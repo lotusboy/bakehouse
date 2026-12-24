@@ -44,6 +44,7 @@ columns: | | # | Item | Waits for |
 | ⏳ | 2 | EX-2 the second page | the review |
 """
 
+GONE = "the file cannot be read (UnicodeDecodeError): boards/bad.md; it reads as on, with nothing to show"
 NO_RULES = GOOD[:GOOD.index("## Rules")] + GOOD[GOOD.index("## Rows"):]  # the heading and its lines
 
 
@@ -141,6 +142,13 @@ class Read(Folder):
                 self.assertEqual(len(b["problems"]), 1, b["problems"])
                 self.assertIn(want, b["problems"][0])
                 self.assertEqual(b["faults"], 1)
+
+    def test_the_header_lines_read_in_any_order(self):
+        at = GOOD.index("\n\n## Rules")
+        head = GOOD[:at].split("\n")
+        b = self.read("\n".join([head[0]] + head[:0:-1]) + GOOD[at:])
+        self.assertEqual((b["problems"], b["faults"], b["board"], b["state"], b["columns"]),
+                         ([], 0, "queue", "on", ["", "#", "Item", "Waits for"]))
 
     def test_until_may_be_left_out_only_while_the_state_is_on(self):
         self.assertEqual(self.read(board(until=None))["problems"], [])
@@ -385,6 +393,10 @@ class Text(Folder):
         self.assertEqual(len([x for x in t.splitlines() if "has no `until:`" in x]), 1, t)
         self.assertIn("| ⏳ | 2 | EX-2 the second page | the review |", t)
 
+    def test_a_board_whose_file_cannot_be_read_prints_one_plain_line_that_says_so(self):
+        (self.records / "boards" / "bad.md").write_bytes(b"\xff\xfe# Queue\n")
+        self.assertEqual(bb.text(bb.boards(self.project)[0], self.project, NOW), f"board bad: {GONE}")
+
     def test_a_paused_and_a_temporary_board_print_their_until(self):
         self.assertIn("state: paused until 2027-01-01;",
                       bb.text(self.read(board(state="paused", until="2027-01-01")), self.project, NOW))
@@ -492,11 +504,32 @@ class Command(rf.Project):
 
     def test_a_board_that_is_not_there_is_exit_1_and_names_the_boards(self):
         self.put("queue", GOOD)
-        for name in ("stats", "../queue", "README"):
+        for name in ("stats", "../queue"):
             rc, out, err = self.board(name)
             self.assertEqual((rc, out), (1, ""))
             self.assertIn(f"bakehouse board: no board {name}", err)
             self.assertIn("the boards here: queue", err)
+
+    def test_lanes_and_readme_are_reserved_names_not_boards_and_are_not_called_missing(self):
+        self.put("queue", GOOD)
+        for there in (False, True):
+            for name in ("lanes", "README"):
+                with self.subTest(name=name, there=there):
+                    rc, out, err = self.board(name)
+                    self.assertEqual((rc, out, len(err.splitlines())), (1, "", 1))
+                    self.assertIn(f"bakehouse board: {name} is a reserved name and is not a board", err)
+                    self.assertNotIn("no board", err)
+                    self.assertIn("the boards here: queue", err)
+            self.put("lanes", "columns: | Touches live? |\n")
+            self.put("README", "# The reply frame\n")
+
+    def test_a_board_whose_file_cannot_be_read_is_listed_and_printed_as_one_plain_line(self):
+        self.put("queue", GOOD)
+        (self.records / "boards" / "bad.md").write_bytes(b"\xff\xfe# Queue\n")
+        rc, out, err = self.board()
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual(out.splitlines(), [f"bad: {GONE}", "queue: on; shown every reply; source records; Queue"])
+        self.assertEqual(self.board("bad"), (0, f"board bad: {GONE}\n", ""))
 
     def test_it_writes_nothing(self):
         self.put("queue", GOOD)
