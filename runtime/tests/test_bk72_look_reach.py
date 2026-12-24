@@ -75,6 +75,19 @@ class TestLookEventLevel(bk69.TestLookEventValues):
         self.assertIn("a look event needs OPS_FIELDS, a JSON object with look, area, signs, reach, read, report, "
                       "verdict, tally (spend.sh writes it)", p.stderr)  # the words before BK72: any other key
 
+    def test_ops_event_refuses_a_reach_level_on_a_fix_round_and_on_an_andon(self):  # fix round 1, F4
+        ask = "d20260102-aaaaaa"
+        for kind, good in (("fix-round", {"round": 1, "ask": ask, "opener": None, "findings": None}),
+                           ("andon", {"round": None, "andonKind": "wrong-layer", "path": "a.py", "ask": ask,
+                                      "outsideGround": None})):
+            with self.subTest(kind=kind):
+                argv = [str(self.rt / "ops-event.sh"), kind, "T1", "x"]
+                self.assertEqual(self.run_(argv, env={"OPS_FIELDS": json.dumps(good)}).returncode, 0)
+                p = self.run_(argv, env={"OPS_FIELDS": json.dumps(dict(good, reachLevel="R2"))})
+                self.assertEqual(p.returncode, 1, p.stdout)
+                self.assertIn(f"a {kind} event needs OPS_FIELDS, a JSON object with {', '.join(good)} "
+                              "(decision.sh writes it)", p.stderr)
+
     def test_ops_event_takes_the_two_new_verdicts(self):
         for verdict in ("refactor", "method"):
             with self.subTest(verdict=verdict):
