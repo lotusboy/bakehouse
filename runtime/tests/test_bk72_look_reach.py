@@ -166,6 +166,18 @@ class TestFindingsTable(bk69.Looks):
             with self.subTest(name):
                 self.assertIsNone(bakehouse_look.findings(bk69.REPORT + text))
 
+    def test_a_row_with_every_cell_empty_is_not_counted(self):  # fix round 1, F6
+        import bakehouse_look
+        empty = TABLE.split("| F1")[0]
+        for name, rows, ids in (("only an empty row", "| | | | | |\n", []),
+                                ("an empty row with no spaces", "||||||\n", []),
+                                ("an empty row between two rows", "| F1 | a | here | x | |\n| | | | | |\n"
+                                 "| F2 | b | here | y | |\n", ["F1", "F2"]),
+                                ("a row with any text", "| - | none | - | - | |\n", ["-"]),
+                                ("a row with one cell", "| | | | | open |\n", [""])):
+            with self.subTest(name):
+                self.assertEqual([r["id"] for r in bakehouse_look.findings(bk69.REPORT + empty + rows)], ids)
+
     def test_the_parser_reads_the_last_table(self):
         import bakehouse_look
         rows = bakehouse_look.findings(bk69.REPORT + TABLE + TABLE.split("| F2")[0])

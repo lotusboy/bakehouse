@@ -11,7 +11,8 @@ case, after an optional number ("11.", "11", "11)", "5.2") and before an optiona
 heading. Read as the columns: a line that starts with `|` and holds COLUMNS in any case, exactly these five in this
 order. Lines that are not the columns
 may stand between the heading and the columns, up to the next heading. Not read: a sixth or a missing column,
-another order, a table inside a fence, the words inside a longer heading. A fence that opens after the heading ends
+another order, a table inside a fence, the words inside a longer heading. A row with every cell empty is not
+counted (F6); a row with any text is. A fence that opens after the heading ends
 the search under it, and an unclosed fence hides the rest of the report (bakehouse_ground's fence rule, unchanged)."""
 
 import re
@@ -49,7 +50,8 @@ def findings(text):
             rows = [] if state else rows
         elif state == "rows":
             if line.lstrip().startswith("|"):
-                rows.append(dict(zip(COLUMNS, cells(line)[:len(COLUMNS)] + [""] * len(COLUMNS))))
+                if any(cells(line)):  # fix round 1 (F6): a row with every cell empty is not a finding
+                    rows.append(dict(zip(COLUMNS, cells(line)[:len(COLUMNS)] + [""] * len(COLUMNS))))
             else:
                 state = None
     return rows
