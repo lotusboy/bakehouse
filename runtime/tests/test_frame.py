@@ -3,7 +3,9 @@ runtime/reply-frame.json; `bakehouse frame` prints its six parts, then each boar
 session_text is that text for a session start, cut at a fixed length. Standard library only; nothing outside a
 temporary folder is read or written."""
 
+import ast
 import json
+import os
 import subprocess
 import sys
 import unittest
@@ -16,6 +18,7 @@ sys.path.insert(0, str(TESTS.parent))
 import bakehouse_board as bb  # noqa: E402
 import bakehouse_frame as bf  # noqa: E402
 import test_board as tb  # noqa: E402
+import test_python_check as pc  # noqa: E402
 import test_run_folders as rf  # noqa: E402
 
 NOW, GOOD, board = tb.NOW, tb.GOOD, tb.board
@@ -203,6 +206,45 @@ class Command(rf.Project):
         self.assertEqual((p.returncode, p.stdout), (2, ""))
         self.assertIn("bakehouse_frame.py is the `bakehouse frame` command", p.stderr)
         self.assertIn("bin/bakehouse frame", p.stderr)
+
+
+def imported(path):
+    """The first name of every module a file imports, at any depth: a lazy import inside a function too."""
+    nodes = list(ast.walk(ast.parse(path.read_text(encoding="utf-8"))))
+    return ({a.name.split(".")[0] for n in nodes if isinstance(n, ast.Import) for a in n.names}
+            | {("." * n.level + (n.module or "")).split(".")[0] for n in nodes if isinstance(n, ast.ImportFrom)})
+
+
+class Built(unittest.TestCase):
+    """The files as they are built: the definition read directly, the two modules under Python 3.9, and what they
+    import (the work order's layer line: locator only, and the frame reads the board)."""
+    MODULES = {"bakehouse_board": "board", "bakehouse_frame": "frame"}
+
+    def test_the_definition_file_holds_the_six_parts_in_order_each_with_its_five_fields(self):
+        d = json.loads((rf.RUNTIME / "reply-frame.json").read_text(encoding="utf-8"))
+        self.assertEqual([p.get("id") for p in d["parts"]], IDS)
+        for p in d["parts"]:
+            with self.subTest(part=p["id"]):
+                self.assertLessEqual({"id", "marker", "place", "shown", "holds"}, set(p))
+                self.assertTrue(all(isinstance(p[k], str) for k in ("marker", "place", "shown", "holds")))
+                self.assertTrue(p["place"] and p["shown"] and p["holds"])
+
+    @unittest.skipUnless(pc.old_python(), "no python3 older than 3.10 on this machine")
+    def test_both_modules_load_under_python_3_9_and_name_their_command_when_run_directly(self):
+        env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
+        code = f"import sys; sys.path.insert(0, sys.argv[1]); import {', '.join(self.MODULES)}"
+        p = subprocess.run([pc.old_python(), "-c", code, str(rf.RUNTIME)], capture_output=True, text=True, env=env)
+        self.assertEqual((p.returncode, p.stdout, p.stderr), (0, "", ""))
+        for mod, cmd in self.MODULES.items():
+            with self.subTest(module=mod):
+                p = subprocess.run([pc.old_python(), str(rf.RUNTIME / f"{mod}.py")], capture_output=True, text=True,
+                                   env=env)
+                self.assertEqual((p.returncode, p.stdout), (2, ""))
+                self.assertIn(f"{mod}.py is the `bakehouse {cmd}` command", p.stderr)
+
+    def test_the_two_modules_import_only_the_standard_library_locator_and_the_board(self):
+        own = {m: imported(rf.RUNTIME / f"{m}.py") - set(sys.stdlib_module_names) for m in self.MODULES}
+        self.assertEqual(own, {"bakehouse_board": {"locator"}, "bakehouse_frame": {"bakehouse_board", "locator"}})
 
 
 if __name__ == "__main__":

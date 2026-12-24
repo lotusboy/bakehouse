@@ -4,6 +4,7 @@ problems as sentences and the state in force at a given time, and a fault never 
 one line saying why. Standard library only; nothing outside a temporary folder is read or written."""
 
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -446,6 +447,26 @@ class Command(rf.Project):
         self.assertEqual((p.returncode, p.stdout), (2, ""))
         self.assertIn("bakehouse_board.py is the `bakehouse board` command", p.stderr)
         self.assertIn("bin/bakehouse board", p.stderr)
+
+
+class Templates(unittest.TestCase):
+    """templates/boards/: the README and the two example boards a project is given (expected (7))."""
+    FOLDER = rf.RUNTIME.parent / "templates" / "boards"
+
+    def test_each_example_board_reads_with_no_problem_and_no_fault(self):
+        for name in ("queue", "temporary"):
+            with self.subTest(board=name):
+                b = bb.read(self.FOLDER / f"{name}.md")
+                self.assertEqual((b["board"], b["problems"], b["faults"]), (name, [], 0))
+                self.assertTrue(b["rows"])
+                self.assertEqual(bb.in_force(b, NOW)[1], None)
+
+    def test_the_readme_and_the_examples_say_the_frame_is_built_in_and_hold_no_ticket_id_of_the_a_form(self):
+        for name in ("README.md", "queue.md", "temporary.md"):
+            with self.subTest(file=name):
+                text = (self.FOLDER / name).read_text(encoding="utf-8")
+                self.assertEqual(re.findall(r"\bA\d+\b", text), [])
+                self.assertIn("built into bakehouse", text)
 
 
 if __name__ == "__main__":
