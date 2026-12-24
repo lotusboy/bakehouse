@@ -281,6 +281,14 @@ class Command(rf.Project):
         self.assertEqual(self.git(self.records, "status", "--porcelain"), "")
         self.assertEqual(self.git(self.repo, "status", "--porcelain"), "")
 
+    def test_when_setup_is_needed_it_is_exit_4_and_names_the_fix(self):
+        some_boards(self.put)
+        self.git(self.repo, "config", "--unset", "bakehouse.records")
+        for args in ((), ("--json",)):
+            rc, out, err = self.frame(*args)
+            self.assertEqual((rc, out), (4, ""))
+            self.assertTrue(err.startswith("bakehouse: "), err)
+
     def test_outside_a_team_it_is_the_no_team_exit(self):
         d = self.t / "plain"
         subprocess.run(["git", "init", "-q", str(d)], check=True, env=self.env)

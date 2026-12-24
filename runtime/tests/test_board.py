@@ -4,6 +4,7 @@ problems as sentences and the state in force at a given time, and a fault never 
 one line saying why. Standard library only; nothing outside a temporary folder is read or written."""
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -254,6 +255,17 @@ class InForce(Folder):
         self.assertIn("its header does not read", why)
         self.assertIn("reads as on", why)
 
+    def test_a_pause_under_a_file_name_that_is_a_fault_does_not_count(self):
+        """Two faults of the name: outside the name form, and not the `board:` line's name."""
+        for name, text in (("My_Board", board(board="My_Board", state="paused", until="2999-01-01")),
+                           ("queue", board(board="other", state="paused", until="2999-01-01"))):
+            with self.subTest(file=name):
+                b = self.read(text, name)
+                self.assertEqual((b["faults"], len(b["problems"])), (1, 1))
+                state, why = bb.in_force(b, NOW)
+                self.assertEqual(state, "on")
+                self.assertIn("its header does not read, so its pause does not count", why)
+
     def test_a_fault_under_the_header_does_not_end_a_pause(self):
         text = board(NO_RULES, state="paused", until="2027-01-01")
         self.assertEqual(self.at(text), ("paused", None))
@@ -355,6 +367,32 @@ class Rows(Folder):
         argv = run.call_args[0][0]
         self.assertEqual(argv[-4:], [str(bb.HERE / "spend.sh"), "report", "--repo", str(self.root)])
         self.assertEqual((d["output"], d["note"], d["rows"]), (["by day", "2026-12-24 1,000"], None, []))
+
+    def test_a_command_runs_with_the_30_second_limit(self):
+        b = self.read(board(source="command", from_="status"))
+        done = SimpleNamespace(returncode=0, stdout="", stderr="")
+        with mock.patch.object(bb.subprocess, "run", return_value=done) as run:
+            bb.rows(b, self.project)
+        self.assertEqual((bb.TIMEOUT, run.call_args[1]["timeout"]), (30, 30))
+
+    def test_a_command_over_its_limit_is_stopped_and_is_one_line(self):
+        b = self.read(board(source="command", from_="status"))
+        sleeps = [sys.executable, "-c", "import time; time.sleep(20)"]
+        with mock.patch.dict(bb.COMMANDS, {"status": sleeps}), mock.patch.object(bb, "TIMEOUT", 0.2):
+            got = bb.rows(b, self.project)
+        self.assertEqual(got[:2], ([], []))
+        self.assertIn("`status` could not be run", got[2])
+        self.assertIn("(TimeoutExpired)", got[2])
+
+    def test_a_commands_environment_drops_claude_project_dir_and_keeps_the_rest(self):
+        b = self.read(board(source="command", from_="status"))
+        done = SimpleNamespace(returncode=0, stdout="", stderr="")
+        with mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": "/Users/Bob/other", "BK73_KEPT": "1"}), \
+                mock.patch.object(bb.subprocess, "run", return_value=done) as run:
+            bb.rows(b, self.project)
+        env = run.call_args[1]["env"]
+        self.assertNotIn("CLAUDE_PROJECT_DIR", env)
+        self.assertEqual((env["BK73_KEPT"], env["PATH"]), ("1", os.environ["PATH"]))
 
     def test_a_command_that_fails_or_hangs_is_one_line_and_never_raises(self):
         b = self.read(board(source="command", from_="status"))
@@ -541,6 +579,14 @@ class Command(rf.Project):
             self.assertEqual(self.board(*args)[0], 0)
         self.assertEqual(self.git(self.records, "status", "--porcelain"), before)
         self.assertEqual(self.git(self.repo, "status", "--porcelain"), "")
+
+    def test_when_setup_is_needed_it_is_exit_4_and_names_the_fix(self):
+        self.put("queue", GOOD)
+        self.git(self.repo, "config", "--unset", "bakehouse.records")
+        for args in ((), ("queue",), ("--json",)):
+            rc, out, err = self.board(*args)
+            self.assertEqual((rc, out), (4, ""))
+            self.assertTrue(err.startswith("bakehouse: "), err)
 
     def test_outside_a_team_it_is_the_no_team_exit(self):
         d = self.t / "plain"
