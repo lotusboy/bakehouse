@@ -14,7 +14,8 @@ Constraints (each is why a line is where it is):
   2. In the frame a command board runs nothing (fetch=False): a session start reads this text, and it names the
      command that prints the rows.
   3. session_text never raises into a hook, returns None when <records>/boards/ is absent (a project that has not
-     taken the boards sees no change), and is cut at LIMIT characters, then says so.
+     taken the boards sees no change), and is cut at LIMIT characters, then says so. The cut is from the end, so
+     text() names the boards on demand and the boards paused before any board's rows: a cut never drops them.
   4. This module imports bakehouse_board and locator only.
 """
 
@@ -69,15 +70,15 @@ def text(project, now=None) -> str:
         out.append(f"{n}. {p['id'].replace('-', ' ')} (shown: {p['shown']}; {mark}): {p.get('holds', '')}")
     if not f["present"]:
         out += ["", f"No boards here: {board.folder(project)}/ is absent."]
-    if f["boards"]:
-        out += ["", f"Boards in every reply ({len(f['boards'])}), in this order:"]
-        out += [board.text(b, project, now, fetch=False) for b in board.boards(project)
-                if b["name"] in [x["name"] for x in f["boards"]]]
-    if f["onDemand"]:
+    if f["onDemand"]:  # these two lines come before the boards' rows: session_text cuts from the end
         out += ["", "Boards on demand (`bakehouse board <name>` prints one): " + ", ".join(f["onDemand"])]
     if f["paused"]:
         out += ["", "Boards paused (each comes back by itself at its time): "
                 + ", ".join(f"{x['name']} until {x['until']}" for x in f["paused"])]
+    if f["boards"]:
+        out += ["", f"Boards in every reply ({len(f['boards'])}), in this order:"]
+        out += [board.text(b, project, now, fetch=False) for b in board.boards(project)
+                if b["name"] in [x["name"] for x in f["boards"]]]
     return "\n".join(out)
 
 

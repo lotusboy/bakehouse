@@ -135,6 +135,18 @@ class SessionText(tb.Folder):
         self.assertTrue(full.startswith(head + "\n"))
         self.assertGreater(len(head), bf.LIMIT - 200)
 
+    def test_a_cut_text_still_names_the_boards_paused_and_on_demand(self):
+        for n in range(6):
+            self.put(f"big{n}", board(GOOD + "| ⬜ | 3 | EX-3 a row | - |\n" * 30, board=f"big{n}"))
+        self.put("old", board(board="old", state="paused", until="2999-01-01"))
+        self.put("stats", board(board="stats", shown="on demand"))
+        full, t = bf.text(self.project, NOW), bf.session_text(self.project, None, NOW)
+        self.assertIn("(cut at ", t)
+        self.assertIn("\nBoards paused (each comes back by itself at its time): old until 2999-01-01\n", t)
+        self.assertIn("\nBoards on demand (`bakehouse board <name>` prints one): stats\n", t)
+        self.assertLess(full.index("\nBoards paused"), full.index("\nBoards in every reply"))
+        self.assertLess(full.index("\nBoards on demand"), full.index("\nBoards in every reply"))
+
     def test_the_fixed_length_is_one_number(self):
         self.assertEqual(bf.LIMIT, 6000)
 

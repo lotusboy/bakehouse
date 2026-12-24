@@ -2316,8 +2316,8 @@ The two commands. Both write nothing. Exit codes: 0; 3, no team here; 4, setup i
 - `bakehouse board <name> [--json] [--repo <folder>]` prints one board: its state, rules and rows. A `command`
   board prints what its command prints. `--json` gives the same as data, in `board`. Exit 1: no board of that
   name; stderr names the boards there.
-- `bakehouse frame [--json] [--repo <folder>]` prints the six parts, then each board that is on and shown in every
-  reply, then the names of the boards on demand and of the boards paused. In the frame a `command` board runs
+- `bakehouse frame [--json] [--repo <folder>]` prints the six parts, then the names of the boards on demand and
+  of the boards paused, then each board that is on and shown in every reply. In the frame a `command` board runs
   nothing: its line names `bakehouse board <name>`, which prints its rows. `--json` gives `parts`, `present`,
   `boards`, `onDemand` and `paused`.
 
