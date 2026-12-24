@@ -3,9 +3,13 @@
 line for the pairs under a ground folder. Standard library only. Each test builds a scratch project (test_scents');
 nothing outside a temporary folder is read or written."""
 import json
+import sys
 import unittest
 
 import test_scents as scents  # by module: a class imported by name would run its tests here too
+
+sys.path.insert(0, str(scents.RUNTIME))
+import bakehouse_scents  # noqa: E402
 
 PAIR = "points down toward src/c.py; where src/a.py; bakehouse door importers: src/c.py imports src/a.py (today's tree)"
 SIX = ["evidence", "points", "smell", "task", "toward", "where"]
@@ -74,6 +78,16 @@ class TestPairs(scents.Scratch):
         out = self.text("src/a.py")
         self.assertIn("  importer: " + PAIR + "; also from A1, A3", out[out.index(
             next(x for x in out if x.startswith("scents: src/a.py:"))):])
+
+    def test_fix1_f4_a_work_order_stands_once_in_from(self):
+        """fix round 1, F4 (mutant M8): pairs() names a work order once in `from`, however often the pair comes
+        from it, in the order first seen; the scents given are not changed. Through the function: the command gives
+        a pair once a work order, so only pairs() itself can be handed a repeat."""
+        one = bakehouse_scents.scent("importer", "A1", ["src/a.py"], "down", "src/c.py", "the record")
+        two = bakehouse_scents.scent("importer", "A2", ["src/a.py"], "down", "src/c.py", "the record")
+        got = bakehouse_scents.pairs([one, two, dict(one), dict(two), one])
+        self.assertEqual([(s["task"], s["from"]) for s in got], [("A1", ["A1", "A2"])])
+        self.assertNotIn("from", one)
 
     def test_a_ground_folder_prints_one_line_and_json_lists_each_pair(self):
         self.write("src/x.py", "import many.one\nimport many.two\n")
