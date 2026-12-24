@@ -197,6 +197,8 @@ class TestFindingsTable(bk69.Looks):
                 ("the look's own table has no row", head + quoted + "\nThis look:\n\n" + form, None),
                 ("two headings, each with a table in form", head + own + head + form + rows("G1"), None),
                 ("two headings, the second table empty", head + own + head + form, None),
+                # the last check's H1: an empty table in form counts as a table also when it stands first
+                ("an empty table in form, then the look's own", head + form + "\nThis look:\n\n" + own, None),
                 # a table not in form is passed over, and is not a second table
                 ("the last table is not in form: the one in form is read",
                  head + quoted + "\nThis look:\n\n" + cols + "\n" + rows("F1"), ["E1", "E2", "E3"]),
