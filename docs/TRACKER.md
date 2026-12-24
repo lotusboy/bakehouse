@@ -1451,3 +1451,6 @@ serves: the projects with a team: the start reach of every look on both known pr
 ground: "runtime/bakehouse_scents.py" "runtime/tests/test_scents.py" "docs/TOOLS.md" "docs/TRACKER.md"
 not this item: work order B2 of smells step 3 (reach-not-falling, overrun, fix-pressure, compensation, many-layers, saturated, and the R3 and R4 rules that read them), after the replay on the other two projects; same-file's threshold of 3, which that replay checks; --json spelling one work order two ways (backlog 91); writing scent events (smells step 6).
 branch: fix/BK71-scents-area
+route: normal (bakehouse door --task BK71, 2026-12-24 10:20: 4 files in the paths, fastMaxFiles 3; serious review findings on these paths in 14 days (BK70); docs/TOOLS.md and docs/TRACKER.md not counted, outside the code roots)
+BASE: 6a1e2ce
+record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-24-BK71-step1-review
