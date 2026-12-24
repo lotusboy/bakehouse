@@ -1750,7 +1750,9 @@ class TestGateIds(unittest.TestCase):
                 # (owner's yes 22 Dec, d20261222-eb3ed0); BK68 fix round 1: was 74, now 76
                 # (F1's --findings root, F4's empty --andon-path; owner's yes 22 Dec, d20261222-585262);
                 # fix round 2: was 76, now 77 (the andon path outside the repository; d20261223-13c5f1)
-                self.assertEqual(found, {"decision.py": 77, "spend.py": 34}[name])  # BK69: spend.py was 24 (8 look sites; 2 more in fix round 1)  # 0.18.40: spend.py was 21 (owner's yes 4 Dec 20:11)  # 0.18.7: decision.py was 62 (owner's yes 1 Dec 09:22)
+                # BK72: was 34, now 36 (the --look-level site and the --look-findings count site)
+                # (owner's yes 24 Dec, d20261224-d0244d)
+                self.assertEqual(found, {"decision.py": 77, "spend.py": 36}[name])  # BK69: spend.py was 24 (8 look sites; 2 more in fix round 1)  # 0.18.40: spend.py was 21 (owner's yes 4 Dec 20:11)  # 0.18.7: decision.py was 62 (owner's yes 1 Dec 09:22)
 
     def test_each_refusal_site_carries_its_own_gate_id(self):
         """Each site, found by its function and message, names the gate it is documented with. A site that
