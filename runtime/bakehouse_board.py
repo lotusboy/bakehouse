@@ -29,7 +29,8 @@ Constraints (each is why a line is where it is):
      rows cannot be read never hides another.
   2. A board never holds a command line: `from:` of a command source is a name in COMMANDS, a closed list, run with
      no shell and --repo; any other value is a fault and nothing runs.
-  3. A records source never reads outside the records worktree: the named file is resolved first (rows).
+  3. A records source never reads outside the records worktree: the named file is resolved first (rows). It never
+     reads a file larger than FROM_MAX either: a session start reads these rows.
   4. This module imports locator only (the work order's layer line), and that lazily in main.
 """
 
@@ -60,6 +61,7 @@ COMMANDS = {"spend status": [*_SPEND, "status"], "spend report": [*_SPEND, "repo
             "spend orders": [*_SPEND, "orders"],
             "status": [sys.executable, str(HERE.parent / "bin" / "bakehouse"), "status"]}
 TIMEOUT = 30  # seconds one command of a board may take
+FROM_MAX = 1024 * 1024  # bytes (1 MB): a records `from:` file larger than this is not read
 TIME = re.compile(r"(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2})Z)?")
 
 
@@ -261,6 +263,8 @@ def rows(b, project, fetch=True) -> tuple:
             f = (top / b["from"]).resolve()
             if top not in f.parents:
                 return [], None, f"`from: {b['from']}` is outside the records: it is not read"
+            if f.stat().st_size > FROM_MAX:
+                return [], None, f"`from:` {b['from']} is larger than 1 MB: it is not read"
             return table(f.read_text(encoding="utf-8").splitlines())[1], None, None
         except (OSError, ValueError, RuntimeError):
             return [], None, f"`from:` {b['from']} cannot be read"
@@ -282,8 +286,8 @@ def state_text(d) -> str:
     return s if d["state"] == d["inForce"] else f"{s} (written: {d['state']})"
 
 
-def text(b, project, now=None, fetch=True) -> str:
-    d = data(b, project, now, fetch)
+def render(d) -> str:
+    """A board's data (what data() returns) as text: the frame prints the data it has already read."""
     out = [f"board {d['name']}: {d['title']}",
            f"  state: {state_text(d)}; shown: {d['shown']}; source: {d['source']} ({d['from']}); changed: "
            f"{d['changed']}; decision: {d['decision'] or '-'}", f"  words: {d['words']}"]
@@ -295,6 +299,10 @@ def text(b, project, now=None, fetch=True) -> str:
         out += ["  rows:", f"    {row(d['columns'])}", "    |" + "---|" * len(d["columns"])]
         out += [f"    {row(r)}" for r in d["rows"]]
     return "\n".join(out + ([f"  rows: {d['note']}"] if d["note"] else []))
+
+
+def text(b, project, now=None, fetch=True) -> str:
+    return render(data(b, project, now, fetch))
 
 
 def main(argv, root=None) -> int:

@@ -2305,7 +2305,8 @@ How a board is read:
   Only the owner removes a board, by deleting its file.
 - **A board holds no command line.** A `command` board names one of the four commands above. bakehouse runs it
   with no shell, on the project, for at most 30 seconds. Any other value runs nothing and is a problem.
-- **A `records` board reads nothing outside the records.**
+- **A `records` board reads nothing outside the records.** A `from:` file larger than 1 MB is not read: the board
+  says so in one line.
 - `boards/lanes.md` is reserved and is not a board: its `columns:` line holds the project's extra columns of the
   lanes table, which follow ETA. `boards/README.md` is not a board either.
 

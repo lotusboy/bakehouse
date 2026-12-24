@@ -10,7 +10,8 @@ boards and its extra lanes columns (runtime/bakehouse_board.py).
 
 Constraints (each is why a line is where it is):
   1. frame() is the one reader of what a reply holds now; text, --json and session_text are built from it, so a
-     session start and a later reply check read the same thing.
+     session start and a later reply check read the same thing, and each board file and each `from:` file is read
+     once per frame.
   2. In the frame a command board runs nothing (fetch=False): a session start reads this text, and it names the
      command that prints the rows.
   3. session_text never raises into a hook, returns None when <records>/boards/ is absent (a project that has not
@@ -78,8 +79,7 @@ def text(project, now=None) -> str:
                 + ", ".join(f"{x['name']} until {x['until']}" for x in f["paused"])]
     if f["boards"]:
         out += ["", f"Boards in every reply ({len(f['boards'])}), in this order:"]
-        out += [board.text(b, project, now, fetch=False) for b in board.boards(project)
-                if b["name"] in [x["name"] for x in f["boards"]]]
+        out += [board.render(d) for d in f["boards"]]
     return "\n".join(out)
 
 

@@ -4,6 +4,7 @@ session_text is that text for a session start, cut at a fixed length. Standard l
 temporary folder is read or written."""
 
 import ast
+import collections
 import json
 import os
 import subprocess
@@ -91,6 +92,25 @@ class Text(tb.Folder):
         self.assertIn("board spend: Queue", t)
         self.assertIn("`bakehouse board spend` prints its rows", t)
         self.assertEqual(f["boards"][0]["output"], None)
+
+    def test_the_frame_reads_each_board_file_and_each_from_file_once(self):
+        some_boards(self.put)
+        (self.records / "views").mkdir()
+        (self.records / "views" / "rows.md").write_text("| | # | Item | Waits for |\n|---|---|---|---|\n"
+                                                        "| ⬜ | 7 | EX-7 | your yes |\n", encoding="utf-8")
+        self.put("queue", board(from_="views/rows.md"))
+        self.put("lanes", "columns: | Touches live? |\n")
+        want = {f"{n}.md": 1 for n in ("back", "faulty", "lanes", "old", "queue", "rows", "smells", "stats")}
+        real = Path.read_text
+        for name, call in (("text", bf.text), ("session_text", lambda p, now: bf.session_text(p, None, now))):
+            seen = collections.Counter()
+
+            def counted(path, *args, seen=seen, **kw):
+                seen[path.name] += 1
+                return real(path, *args, **kw)
+            with self.subTest(call=name), mock.patch.object(Path, "read_text", counted):
+                self.assertIn("| ⬜ | 7 | EX-7 | your yes |", call(self.project, NOW))
+                self.assertEqual(dict(seen), {**want, bf.DEFINITION.name: 1})
 
     def test_frame_is_the_one_reader_of_what_a_reply_holds_now(self):
         some_boards(self.put)

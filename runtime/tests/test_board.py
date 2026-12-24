@@ -290,6 +290,21 @@ class Rows(Folder):
                 self.assertIn("outside the records", d["note"])
                 self.assertNotIn("SECRET", bb.text(b, self.project, NOW))
 
+    def test_a_named_file_over_the_bound_is_not_read_and_the_board_says_so_in_one_line(self):
+        self.assertEqual(bb.FROM_MAX, 1024 * 1024)
+        table = "| | # | Item | Waits for |\n|---|---|---|---|\n| x | 7 | EX-7 | your yes |\n"
+        f, b = self.records / "big.md", self.read(board(from_="big.md"))
+        f.write_text(table + "x" * (bb.FROM_MAX - len(table)), encoding="utf-8")
+        self.assertEqual(f.stat().st_size, bb.FROM_MAX)
+        self.assertEqual(bb.rows(b, self.project), ([["x", "7", "EX-7", "your yes"]], None, None))
+        f.write_text(table + "x" * (bb.FROM_MAX - len(table) + 1), encoding="utf-8")
+        with mock.patch.object(Path, "read_text", side_effect=AssertionError("read the file")):
+            for fetch in (True, False):
+                self.assertEqual(bb.rows(b, self.project, fetch),
+                                 ([], None, "`from:` big.md is larger than 1 MB: it is not read"))
+        self.assertEqual(bb.text(b, self.project, NOW).splitlines()[-1],
+                         "  rows: `from:` big.md is larger than 1 MB: it is not read")
+
     def test_a_named_file_that_is_absent_gives_no_rows_and_a_line(self):
         d = bb.data(self.read(board(from_="views/none.md")), self.project, NOW)
         self.assertEqual(d["rows"], [])
