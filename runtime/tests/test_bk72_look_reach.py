@@ -162,7 +162,8 @@ class TestFindingsTable(bk69.Looks):
                 ("another word", TABLE.replace(head, "## Findings tables")),
                 ("the columns under the next heading", TABLE.replace(head, head + "\n\nBelow.\n\n## Notes")),
                 ("no heading", TABLE.replace(head, "Findings table")),
-                ("no pipe before the columns", TABLE.replace(cols, cols[2:]).replace(rule, rule[1:]))):
+                ("no pipe before the columns", TABLE.replace(cols, cols[2:]).replace(rule, rule[1:])),
+                ("a row of empty cells in place of the rule row", TABLE.replace(rule, "| | | | | |"))):  # G4
             with self.subTest(name):
                 self.assertIsNone(bakehouse_look.findings(bk69.REPORT + text))
 
