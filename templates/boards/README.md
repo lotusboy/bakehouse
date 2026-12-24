@@ -24,7 +24,7 @@ are examples with made-up rows; change or delete them. `bakehouse board` lists e
 - Add a board: copy `queue.md` to a new name, and set `board:` to that name.
 - Show it in every reply or only when asked: `shown: every reply` or `shown: on demand`.
 - Pause a board: set `state: paused` and `until:` to a date (`2026-12-31`), a time (`2026-12-31T14:30Z`, UTC) or a
-  condition in words.
+  condition in words. A date alone means the start of that day, UTC.
 - A temporary board: `state: until`, with `until:` saying when it ends.
 - Remove a board: delete its file.
 - Each change: set `changed:` to the date, `words:` to your own words, and `decision:` to the decision id, or `-`.
