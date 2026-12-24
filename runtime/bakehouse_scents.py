@@ -68,6 +68,12 @@ line per scent) and `Earlier looks:` (the paths form: the looks of the work orde
 order's whole ground prints `where the ground`. The bound is this view's alone: the scents held, the default text
 and --json are never cut; brief() names the order kept and the `left out:` line.
 
+The ground note (BK74 expected (6)): each work order listed gets `groundDropped`, the words of its ground: line
+outside quotes, which the door's reader does not read as paths (a list, empty when none). The text prints one line
+"  ground: <N> words outside quotes were not read as paths (<the first five>)" under the header, and the brief block
+prints it as its second line. A line that names no quoted path gives the work order no ground (decision.ground_paths:
+None), as a work order with no ground: line.
+
 The door: each work order's route is replayed as `bakehouse door --json --task <id> --as-of <now>` (paths:
 `bakehouse door --json --as-of <now> <paths>`), which records nothing and refuses nothing (bakehouse_door.py: a
 replay is never to_record, and its importers refuse nothing). Its route and reasons are printed beside the scents;
@@ -250,6 +256,21 @@ def scents_of(rec, task) -> tuple:
     looks = looks_of(rec, task, paths)
     settle = unsettled(task, looks, out)
     return out + ([settle] if settle else []), paths, looks
+
+
+def ground_dropped(rec, task) -> list:
+    """BK74 expected (6): the words of task's ground: line outside quotes, which are not read as paths (the door's
+    item_ground_dropped, from the copy the paths came from); [] when it has none or cannot be read."""
+    try:
+        return door.ground_line(rec.project, rec.binding, task, read=door.item_ground_dropped)[0] or []
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.CalledProcessError):
+        return []
+
+
+def ground_note(dropped) -> str:
+    """The note line of the text and of the brief block for a ground: line with dropped words."""
+    return (f"  ground: {len(dropped)} word{'s' if len(dropped) != 1 else ''} outside quotes were not read as paths "
+            f"({', '.join(dropped[:5])}{' ...' if len(dropped) > 5 else ''})")
 
 
 def area(task, paths, others) -> list:
@@ -455,7 +476,8 @@ def look_line(x) -> str:
 
 def brief(o, looks, as_of, bound) -> list:
     """BK74 expected (3): the lines of one block for an architect look's brief, from a block o whose scents still
-    hold `_at`: the `Reach:` line (the level, its rule, the paths), the `Scents:` line (the full counts by smell, the
+    hold `_at`: the `Reach:` line (the level, its rule, the paths), the ground note when words of the ground: line
+    were dropped, the `Scents:` line (the full counts by smell, the
     command and its time) with one line per scent, as lines() gives them, and the `Earlier looks:` lines (looks). A
     scent of the block's own work order whose where is its whole ground prints `where the ground`. The bound is a
     view's: when the scent lines do not fit in bound, the ones kept are the work order's own scents, then other work
@@ -473,6 +495,8 @@ def brief(o, looks, as_of, bound) -> list:
     top = [f"Reach: {level} ({why}), on {', '.join(o.get('ground') or o.get('paths') or []) or 'no ground: line'}.",
            (f"Scents: {n} scent{'s' if n != 1 else ''} ({', '.join(f'{k} {v}' for k, v in count.items())})" if n
             else "Scents: none") + f"; bakehouse scents {named}, as of {as_of}."]
+    if o.get("groundDropped"):  # BK74 (6): the block's second line, inside the bound
+        top.insert(1, ground_note(o["groundDropped"]))
     end = ["Earlier looks: " + (f"{len(looks)}." if looks else "none."), *map(look_line, looks)]
 
     def own(s):
@@ -551,7 +575,8 @@ def main(argv, root) -> int:
     for task in tasks:
         mine, ground_, seen = own[task.lower()]
         found_ = pairs(mine + area(task, ground_, others) + same_file(task, ground_, files, days))  # BK74 (1)
-        orders.append({"task": task, "ground": ground_, "scents": found_, "reach": reach(found_),
+        orders.append({"task": task, "ground": ground_, "groundDropped": ground_dropped(rec, task),  # BK74 (6)
+                       "scents": found_, "reach": reach(found_),
                        "looks": [{k: v for k, v in x.items() if not k.startswith("_")}  # BK72: oldest first
                                  for x in sorted(seen, key=lambda x: x["_at"]) if x["_shown"]],
                        "door": replay(project, as_of, task=task)})
@@ -588,6 +613,8 @@ def main(argv, root) -> int:
         d = o["door"]
         print(f"scents: {name}: {len(o['scents'])} scent{'s' if len(o['scents']) != 1 else ''}; start reach "
               f"{o['reach']['reach']} ({o['reach']['rule']})")
+        if o.get("groundDropped"):  # BK74 (6): under the header
+            print(ground_note(o["groundDropped"]))
         for x in lines(o):  # BK74 (2)
             print(x)
         for x in o.get("looks", []):  # BK72: a work order's earlier looks; the paths form has none of its own

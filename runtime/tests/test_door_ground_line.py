@@ -36,8 +36,9 @@ class DoorGroundLine(test_door.Door):
         return [p["path"] for p in self.door(*args)["ground"]["paths"]]
 
     def test_the_line_gives_the_paths(self):
-        self.tracker("### A7 thing\n\n- id: A7\n- need: x\n- ground: src/a.py src/many\n\n### A8 other\n\n- id: A8\n"
-                     "- ground: src/b.py\n")
+        # BK74: was `ground: src/a.py src/many` and `ground: src/b.py`, now each path in quotes (only quoted paths read)
+        self.tracker('### A7 thing\n\n- id: A7\n- need: x\n- ground: "src/a.py" "src/many"\n\n### A8 other\n\n'
+                     '- id: A8\n- ground: "src/b.py"\n')
         self.assertEqual(self.paths("--task", "A7"), ["src/a.py", "src/many"])
         self.assertEqual(self.paths("--task", "A8"), ["src/b.py"])
 
@@ -59,19 +60,22 @@ class DoorGroundLine(test_door.Door):
 
     def test_an_item_only_on_a_branch(self):
         self.tracker("- id: A8\n", commit=True)
-        self.tracker("- id: A8\n\n- id: A7\n- ground: src/b.py\n", branch="lane/a7")
+        # BK74: was `ground: src/b.py`, now `ground: "src/b.py"`
+        self.tracker('- id: A8\n\n- id: A7\n- ground: "src/b.py"\n', branch="lane/a7")
         self.assertEqual(self.paths("--task", "A7"), ["src/b.py"])
 
     def test_the_working_tree_wins(self):
-        self.tracker("- id: A7\n- ground: src/b.py\n", branch="lane/a7")
-        self.tracker("- id: A7\n- ground: src/a.py\n")
+        # BK74: was `ground: src/b.py` and `ground: src/a.py`, now each path in quotes
+        self.tracker('- id: A7\n- ground: "src/b.py"\n', branch="lane/a7")
+        self.tracker('- id: A7\n- ground: "src/a.py"\n')
         self.assertEqual(self.paths("--task", "A7"), ["src/a.py"])
 
     def test_the_newest_branch_wins(self):
         self.tracker("- id: A8\n", commit=True)
-        self.tracker("- id: A7\n- ground: src/b.py\n", branch="lane/a-old")  # first by name, older by date
+        # BK74: was `ground: src/b.py` here and `ground: src/a.py` below, now each path in quotes
+        self.tracker('- id: A7\n- ground: "src/b.py"\n', branch="lane/a-old")  # first by name, older by date
         self.git(self.repo, "checkout", "-q", "-b", "lane/z-new")
-        (self.repo / "docs" / "BACKLOG.md").write_text("- id: A7\n- ground: src/a.py\n")
+        (self.repo / "docs" / "BACKLOG.md").write_text('- id: A7\n- ground: "src/a.py"\n')
         self.git(self.repo, "add", "docs/BACKLOG.md")
         self.git(self.repo, "commit", "-q", "-m", "newer", env={**self.env, "GIT_COMMITTER_DATE": "@4000000000 +0000"})
         self.git(self.repo, "checkout", "-q", "main")

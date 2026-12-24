@@ -231,9 +231,20 @@ def looks(project, candidates, start, until) -> dict:
     return {w: seen[w] for w in sorted(seen, key=seen.get, reverse=True)}
 
 
-def item_ground(text, wo):
-    """The paths of the `ground:` line of the item whose `id:` field is wo, or None: the item runs from its `id:` line
-    to the next `id:` line; its first `ground:` line counts. Quoted paths (" or `) are unquoted."""
+def ground_words(raw) -> tuple:
+    """BK74 expected (5), the owner's rule (d20261224-bcf015): (the paths, the dropped words) of the text of a
+    `ground:` line. A backtick reads as a double quote. The paths are the quoted spans, as written, an empty one left
+    out. Outside the quotes the text is split on spaces: a token that is only commas is thrown away (a comma after a
+    closing quote), and every other token is a dropped word, never a path. Pure: it reads raw alone. shlex no longer
+    reads the line, so a single-quoted path and a backslash escape are not read (each is a dropped word)."""
+    raw = raw.replace("`", '"')
+    return ([p for p in re.findall(r'"([^"]*)"', raw) if p],
+            [w for w in re.sub(r'"[^"]*"', " ", raw).split() if w.strip(",")])
+
+
+def item_ground_line(text, wo):
+    """ground_words of the `ground:` line of the item whose `id:` field is wo, or None when it has none: the item
+    runs from its `id:` line to the next `id:` line; its first `ground:` line counts."""
     field = re.compile(r"^[\s>*\-]*id:\s*`?([^\s`]+)`?\s*$", re.I)
     mine = False
     for line in text.splitlines():
@@ -243,13 +254,31 @@ def item_ground(text, wo):
             continue
         g = re.match(r"^[\s>*\-]*ground:\s*(.*)$", line, re.I) if mine else None
         if g:
-            raw = g.group(1).replace("`", '"')
-            try:
-                words = shlex.split(raw)
-            except ValueError:
-                words = raw.replace('"', " ").split()
-            return [w for w in words if w] or None
+            return ground_words(g.group(1))
     return None
+
+
+def item_ground(text, wo):
+    """The paths of the `ground:` line of the item whose `id:` field is wo (item_ground_line), or None: no such line,
+    or an empty one. Quoted paths (" or `) are unquoted. BK74: a line with words and no quoted path gives an empty
+    list, not None, so ground_line stops at that copy and no older branch tip is read in its place."""
+    paths, dropped = item_ground_line(text, wo) or ([], [])
+    return paths if paths or dropped else None
+
+
+def item_ground_dropped(text, wo):
+    """BK74: the words of that line outside quotes, which are not read as paths ([] when it has none); None where
+    item_ground gives None, so ground_line (read=) reads the copy the paths came from."""
+    paths, dropped = item_ground_line(text, wo) or ([], [])
+    return dropped if paths or dropped else None
+
+
+def dropped_note(wo, dropped) -> str:
+    """BK74 expected (6): the note for a ground: line with words outside quotes: the count, the first five, the form.
+    The door, decision.py and the refusal (door:ground-form) each put their own start before it."""
+    return (f"{wo}'s ground: line has {len(dropped)} word{'s' if len(dropped) != 1 else ''} outside quotes, not read as"
+            f" paths ({', '.join(dropped[:5])}{' ...' if len(dropped) > 5 else ''}); the form is ground: "
+            '"<path>" "<path>"')
 
 
 def ground_line(project, binding, wo, read=None):
@@ -707,8 +736,14 @@ def main(argv, root) -> int:
             ap.error(f"{given} is a work-order id, not a path here: give it as --task {given}")
     if not a.paths:
         line, where = ground_line(found[0], found[1], a.leave_out)
+        # BK74 (6): the words outside quotes, from the copy the paths came from; a note, the route is as without them
+        dropped = ground_line(found[0], found[1], a.leave_out, read=item_ground_dropped)[0] if line is not None else []
+        if dropped:
+            print(f"bakehouse door: note: {dropped_note(a.leave_out, dropped)}", file=sys.stderr)
         if not line:
-            print(f"bakehouse door: {where}", file=sys.stderr)
+            print(f"bakehouse door: {where}" if line is None else f"bakehouse door: {a.leave_out}'s ground: line (in "
+                  f"{where}) names no path in quotes, so the door has no ground to read: write it as ground: "
+                  '"<path>" "<path>"', file=sys.stderr)
             return 2
         a.paths = line
         found = ground.prepare(ap, a, "--task", "bakehouse door")
