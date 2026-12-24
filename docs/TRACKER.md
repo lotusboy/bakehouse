@@ -1436,6 +1436,7 @@ branch: fix/BK70-scents
 route: look-around (bakehouse door --task BK70, 2026-12-23 20:19: an altitude trigger on an ask of 1 work order here (BK39); trouble counted from the look of 2026-12-13); the look is the smells step 3 architect report (2026-12-23 20:15, RESTRUCTURE mode, look event l20261223-scents-1, which designed this change)
 BASE: 58cb9a1
 record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-23-BK70-step1-review
+done: BK70 done, 2026-12-24; merged by pull request #63 (6a1e2ce); closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
 
 ## BK71: a work order's area holds only the scents that sit in its ground, and shared trouble shows as same-file (smells step 3, work order B1)
 
