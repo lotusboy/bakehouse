@@ -20,6 +20,10 @@
                                   branch; --start, once per project, records the floor (runtime/reserve.py)
   bakehouse mode show | set <fast|normal|full> --decision <id> [--why <text>] [--repo <folder>]   the project's
                                   running mode, set only by the owner with a decision (runtime/run_mode.py)
+  bakehouse frame [--json] [--repo <folder>]   the reply frame: the parts of a PM's reply, then each board that is
+                                  on and shown in every reply (runtime/bakehouse_frame.py)
+  bakehouse board [<name>] [--json] [--repo <folder>]   the project's boards with their state, or one board with
+                                  its rows; writes nothing (runtime/bakehouse_board.py)
   bakehouse run <script> [args]   run runtime/<script> with the args: the stable way to name a plugin script,
                                   since the plugin folder changes on every update
 """
@@ -31,8 +35,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "runtime"))
 COMMANDS = {"record": "bakehouse_record", "sync": "records_sync", "reserve": "reserve", "ground": "bakehouse_ground",
-            "door": "bakehouse_door", "scents": "bakehouse_scents", "mode": "run_mode", "setup": "bakehouse_setup",
-            "status": "bakehouse_status"}
+            "door": "bakehouse_door", "scents": "bakehouse_scents", "mode": "run_mode", "frame": "bakehouse_frame",
+            "board": "bakehouse_board", "setup": "bakehouse_setup", "status": "bakehouse_status"}
 
 
 def run(argv) -> int:

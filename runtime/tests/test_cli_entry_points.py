@@ -16,7 +16,8 @@ import test_spend_and_save_report as sr  # noqa: E402
 
 RUNTIME = Path(__file__).resolve().parent.parent
 COMMANDS = {"bakehouse_record": "record", "bakehouse_ground": "ground", "bakehouse_door": "door",
-            "bakehouse_setup": "setup", "bakehouse_status": "status", "bakehouse_scents": "scents"}
+            "bakehouse_setup": "setup", "bakehouse_status": "status", "bakehouse_scents": "scents",
+            "bakehouse_board": "board", "bakehouse_frame": "frame"}
 
 
 class DirectRun(unittest.TestCase):
