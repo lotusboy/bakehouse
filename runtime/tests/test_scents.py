@@ -300,6 +300,42 @@ class Behaviour(Scratch):
         self.review("A2", test_door.finding("F1", "P1", ""))
         self.assertEqual({s["smell"] for s in self.order("A2")["scents"]}, {"serious-finding", "look-did-not-settle"})
         self.assertEqual(self.order("A1")["scents"], [])
+    def test_bk71_2_a_file_three_troubled_grounds_name_gives_one_same_file_scent(self):
+        """BK71 expected (2): a tracked file under the code roots named in the ground lines of 3 or more troubled
+        work orders, with different ground lines, gives one same-file scent (points here, where the file, evidence the
+        work orders) to each work order whose ground holds it, and to the paths form's paths; 2 give none; a folder,
+        the tracker file, a file outside the code roots and 3 identical ground lines give none. expected (3): it is
+        a here scent, so the reach stays R1."""
+        (self.repo / ".team" / "binding.json").write_text(  # docs a code root: only the tracker rule leaves it out
+            json.dumps({**TRACKED, "records": {"codeRoots": ["src", "docs"]}}))
+        for rel in ("src/s.py", "src/a.py", "src/many/one.py", "top.md", "src/d.py"):
+            self.write(rel, "x = 1\n")
+        common = '"src/many" "docs/BACKLOG.md" "top.md"'
+        self.backlog(f'- id: A1\n- ground: "src/s.py" "src/a.py" {common}\n\n'
+                     f'- id: A2\n- ground: "src/s.py" "src/a.py" "src/b.py" {common}\n\n'
+                     f'- id: A3\n- ground: "src/s.py" "src/c.py" {common}\n\n'
+                     '- id: A4\n- ground: "src/s.py"\n\n- id: A5\n- ground: "src/x.py"\n\n'
+                     + "".join(f'- id: A{n}\n- ground: "src/d.py"\n\n' for n in (7, 8, 9)))
+        for task in ("A1", "A2", "A3", "A7", "A8", "A9"):
+            self.trouble(task)
+        self.ask("A4", upstream="the feed")
+        self.ask("A5", upstream="the feed")
+        every = {o["task"]: o for o in self.run_json()["workOrders"]}
+
+        def same(o):
+            return [(s["task"], s["where"], s["points"], s["toward"]) for s in o["scents"] if s["smell"] == "same-file"]
+        self.assertEqual(same(every["A4"]), [("A4", ["src/s.py"], "here", "")])
+        self.assertEqual(same(every["A1"]), [("A1", ["src/s.py"], "here", "")])
+        self.assertEqual(same(every["A5"]), [])
+        self.assertEqual(same(every["A7"]), [])  # three identical ground lines
+        self.assertEqual(every["A4"]["reach"]["reach"], "R1", every["A4"]["reach"]["rule"])
+        text = self.scents("--task", "A4").stdout
+        head = ("  same-file: points here; where src/s.py; the ground lines of 3 troubled work orders in the last 14 "
+                "days name it: ")
+        self.assertIn(head, text)
+        self.assertEqual(sorted(text.split(head, 1)[1].split("\n", 1)[0].split(", ")), ["A1", "A2", "A3"])
+        self.assertEqual(same(self.run_json("src/s.py")["paths"]), [(None, ["src/s.py"], "here", "")])
+        self.assertEqual(same(self.run_json("src/a.py")["paths"]), [])
 
 def load_tests(loader, tests, pattern):
     """Only this file's own tests: Scratch's base, test_door.Door, holds the door's tests."""
