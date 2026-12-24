@@ -1,0 +1,83 @@
+"""BK74 expected (7): at the door, a new work order (no door event on record) whose `ground:` line has words outside
+quotes is refused under the gate id door:ground-form: exit 2, one gate-refused event, no route printed or recorded.
+A work order with a door event gets the note; a replay (--as-of) and a run with paths refuse nothing. Standard library
+only. Each test builds a scratch project (test_scents'); nothing outside a temporary folder is read or written."""
+import json
+import subprocess
+import unittest
+
+import test_door
+import test_scents as scents  # by module: a class imported by name would run its tests here too
+
+REFUSAL = ("bakehouse door: A1's ground: line has text outside quotes (and, the, tests): write it as ground: "
+           '"<path>" "<path>", each path in double quotes with a space between; no route is recorded\n')
+
+
+class TestGroundForm(scents.Scratch):
+    def setUp(self):
+        super().setUp()
+        self.backlog('- id: A1\n- ground: "src/a.py", and the tests\n\n- id: A2\n- ground: "src/a.py", "src/b.py",\n\n'
+                     "- id: A3\n- ground: the parser and its tests\n")
+
+    def run_door(self, *args):
+        return subprocess.run([str(test_door.BAKEHOUSE), "door", *args], cwd=self.repo, capture_output=True,
+                              text=True, env=self.env)
+
+    def events(self):
+        return [json.loads(x) for x in (self.records() / "ops" / "events.jsonl").read_text().splitlines()]
+
+    def test_a_new_work_orders_line_with_words_is_refused_with_one_gate_event(self):
+        for args in (["--task", "A1"], ["--json", "--task", "A1"]):
+            with self.subTest(args=args):
+                p = self.run_door(*args)
+                self.assertEqual((p.returncode, p.stdout, p.stderr), (2, "", REFUSAL))
+        got = self.events()
+        self.assertEqual([(e["kind"], e["task"], e["gate"], e["outcome"], e["purpose"]) for e in got],
+                         [("gate-refused", "A1", "door:ground-form", "refused", "bakehouse door refused")] * 2)
+        self.assertEqual(got[0]["note"], REFUSAL.strip())  # no route recorded: no door event, so it stays new
+
+    def test_a_new_line_with_no_quoted_path_is_refused_under_the_same_gate(self):
+        p = self.run_door("--task", "A3")
+        self.assertEqual((p.returncode, p.stdout), (2, ""), p.stderr)
+        self.assertIn("A3's ground: line has text outside quotes (the, parser, and, its, tests)", p.stderr)
+        self.assertEqual([e.get("gate") for e in self.events()], ["door:ground-form"])
+
+    def test_a_comma_after_a_closing_quote_refuses_nothing(self):
+        p = self.run_door("--json", "--task", "A2")
+        self.assertEqual((p.returncode, p.stderr), (0, ""), p.stdout)
+        self.assertEqual([x["path"] for x in json.loads(p.stdout)["ground"]["paths"]], ["src/a.py", "src/b.py"])
+        self.assertEqual([e["kind"] for e in self.events()], ["door"])  # its route is recorded, as before
+
+    def test_a_work_order_with_a_door_event_gets_the_note_and_its_route(self):
+        self.event("ops/events.jsonl", ts=self.stamp(2), kind="door", task="A1", outcome="normal")
+        p = self.run_door("--json", "--task", "A1")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(p.stderr, "bakehouse door: note: A1's ground: line has 3 words outside quotes, not read as "
+                                   'paths (and, the, tests); the form is ground: "<path>" "<path>"\n')
+        self.assertIsNotNone(json.loads(p.stdout)["route"])
+        self.assertEqual([e["kind"] for e in self.events()], ["door", "door"])  # no gate event
+
+    def test_a_replay_and_given_paths_refuse_nothing_and_a_replay_writes_nothing(self):
+        before = self.ledgers()
+        p = self.run_door("--json", "--task", "A1", "--as-of", self.stamp(0))
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("bakehouse door: note: A1's ground: line has 3 words outside quotes", p.stderr)
+        p = self.run_door("--json", "--task", "A3", "--as-of", self.stamp(0))  # no ground to read: stops as a stop
+        self.assertEqual((p.returncode, p.stdout), (2, ""), p.stderr)
+        self.assertIn("A3's ground: line (in the working tree) names no path in quotes", p.stderr)
+        self.assertNotIn("has text outside quotes", p.stderr)
+        order = json.loads(self.scents("--json", "--task", "A1").stdout)["workOrders"][0]  # scents' own replay
+        self.assertIsNotNone(order["door"]["route"], order["door"])
+        self.assertEqual(self.ledgers(), before)
+        p = self.run_door("--json", "--task", "A3", "src/a.py")  # paths given: the line is not the ground
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertNotIn("gate-refused", (self.records() / "ops" / "events.jsonl").read_text())
+
+
+def load_tests(loader, tests, pattern):
+    """Only this file's own tests: Scratch's base, test_door.Door, holds the door's tests (as test_scents)."""
+    return unittest.TestSuite(TestGroundForm(n) for n in sorted(TestGroundForm.__dict__) if n.startswith("test_"))
+
+
+if __name__ == "__main__":
+    unittest.main()

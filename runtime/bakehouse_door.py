@@ -20,6 +20,13 @@ copy's reading (item_ground), so no older branch tip is read in its place. item_
 words through ground_line's read=, from the copy the paths came from; decision.ground_paths and `bakehouse scents`
 read the same two readers.
 
+BK74 (7), the door's first gate event: with --task, no paths and no --as-of, a work order with no door event on
+record (first_door gives None: a new work order, the owner's ruling d20261224-7a9235) whose line has words outside
+quotes is refused under the gate id `door:ground-form`: exit 2, the refusal names the form, one gate-refused event is
+written (gate_event.refused) and no route is printed or recorded. A work order that has a door event gets the note
+above instead. A replay (--as-of) refuses nothing and writes nothing. The door's other stops (no ground line, bad
+care limits, a bad prediction file, bad settings, git failed, the importer stop) write no gate event, as before.
+
 --task leaves that work order out of every count, as `ground --not` does. The window is the setting `days`.
 
 A work order "here" changed the paths in the window. A troubled work order is a work order here that, inside the
@@ -748,12 +755,25 @@ def main(argv, root) -> int:
         line, where = ground_line(found[0], found[1], a.leave_out)
         # BK74 (6): the words outside quotes, from the copy the paths came from; a note, the route is as without them
         dropped = ground_line(found[0], found[1], a.leave_out, read=item_ground_dropped)[0] if line is not None else []
-        if dropped:
+        # BK74 (7): a new work order (no door event on record, d20261224-7a9235) is refused; a replay refuses nothing
+        new = bool(dropped) and until is None and first_door(found[0], a.leave_out) is None
+        if dropped and not new:
             print(f"bakehouse door: note: {dropped_note(a.leave_out, dropped)}", file=sys.stderr)
-        if not line:
+        if not line and not new:
             print(f"bakehouse door: {where}" if line is None else f"bakehouse door: {a.leave_out}'s ground: line (in "
                   f"{where}) names no path in quotes, so the door has no ground to read: write it as ground: "
                   '"<path>" "<path>"', file=sys.stderr)
+            return 2
+        # the refusal stands after the stop above: the gate census (runtime/tests/test_gate_events.py refusal_forms)
+        # reads a return as covered by an event write placed before it, and that stop writes none
+        if new:
+            said_ = (f"bakehouse door: {a.leave_out}'s ground: line has text outside quotes ("
+                     f"{', '.join(dropped[:5])}{' ...' if len(dropped) > 5 else ''}): write it as ground: "
+                     '"<path>" "<path>", each path in double quotes with a space between; no route is recorded')
+            print(said_, file=sys.stderr)
+            gate_event.lost("bakehouse door", "door:ground-form", gate_event.refused(
+                gate="door:ground-form", purpose="bakehouse door refused", note=said_, task=a.leave_out,
+                path=str(found[0].root), wait=None))
             return 2
         a.paths = line
         found = ground.prepare(ap, a, "--task", "bakehouse door")
