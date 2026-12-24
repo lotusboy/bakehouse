@@ -1474,3 +1474,6 @@ ground: "agents/architect.md" "commands/change.md" "commands/refactor.md" "skill
 not this item: the hand-back gate, dispositions and the look-closed event (smells step 5, after this); the door's cover and reset reading look events (smells step 6, d20261222-38493f); the work order B2 rules of `bakehouse scents`.
 not touched: "runtime/agent-roles.py": uses spend.agents, read_events, start_up_file and start_up_medians, which BK72 keeps (mustNotMove: every existing `spend.sh record` call without the new flag, byte for byte); its own code does not change; "runtime/bakehouse_door.py": uses spend.read_events, which BK72 keeps (mustNotMove: the door, untouched); its own code does not change; "runtime/decision.py": uses spend.agents, read_events and stamp, which BK72 keeps (the same mustNotMove line); its own code does not change
 branch: fix/BK72-look-reach
+route: look-around (bakehouse door --task BK72, 2026-12-24 13:41); the look is the smells steps 4 and 5 architect look (2026-12-24 13:34, Fable, RESTRUCTURE), architect-report.md in the record folder
+BASE: 4eedd8a
+record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-24-BK72-step1-review
