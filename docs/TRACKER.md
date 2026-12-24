@@ -1454,3 +1454,4 @@ branch: fix/BK71-scents-area
 route: normal (bakehouse door --task BK71, 2026-12-24 10:20: 4 files in the paths, fastMaxFiles 3; serious review findings on these paths in 14 days (BK70); docs/TOOLS.md and docs/TRACKER.md not counted, outside the code roots)
 BASE: 6a1e2ce
 record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-24-BK71-step1-review
+fix round 1: the first review's F1 to F3 (P2: test gaps; 7 of the reviewer's 8 mutants survived test_scents; no code defect), each at reach 0; tests only, by the PM, no agent: 00638ce, five tests, each killing its mutant (8 of 8 killed); F4 (P3, origin BK70: area importer scents repeat a work order's own) left for a later work order; the owner's yes 2026-12-24 10:58 (d20261224-3170df)
