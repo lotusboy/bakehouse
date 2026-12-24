@@ -179,32 +179,44 @@ class TestFindingsTable(bk69.Looks):
             with self.subTest(name):
                 self.assertEqual([r["id"] for r in bakehouse_look.findings(bk69.REPORT + empty + rows)], ids)
 
-    def test_the_last_table_under_the_heading_counts(self):  # fix round 2, G1
+    def test_more_than_one_table_in_form_reads_as_no_table(self):  # fix round 3, G3 (round 2's G1 cases, re-read)
         import bakehouse_look
         head, form = "\n\n## Findings table\n\n", TABLE.split("\n\n")[2].split("| F1")[0]  # the columns and the rule
+        cols = form.splitlines()[0]
 
         def rows(*ids):
             return "".join(f"| {i} | a | here | x | |\n" for i in ids)
-        quoted = "The earlier look had:\n\n" + form + rows("E1", "E2", "E3")
+        quoted, own = "The earlier look had:\n\n" + form + rows("E1", "E2", "E3"), form + rows("F1", "F2")
         for name, text, ids in (
-                ("a quoted table, then the look's own", head + quoted + "\nThis look:\n\n" + form + rows("F1", "F2"),
-                 ["F1", "F2"]),
-                ("three tables", head + quoted + "\n" + form + rows("D1") + "\n" + form + rows("F1", "F2"),
-                 ["F1", "F2"]),
+                ("a quoted table, then the look's own", head + quoted + "\nThis look:\n\n" + own, None),
+                ("the look's own, then a quoted table", head + own + "\n" + quoted, None),
+                ("the look's own, then an empty table in form", head + own + "\nNothing more:\n\n" + form, None),
+                ("three tables", head + quoted + "\n" + form + rows("D1") + "\n" + own, None),
                 ("columns with no rule row between two tables",
-                 head + quoted + "\n" + form.splitlines()[0] + "\n\nThis look:\n\n" + form + rows("F1"), ["F1"]),
-                ("the look's own table has no row", head + quoted + "\nThis look:\n\n" + form, []),
-                ("the last table is not in form: the one before it counts",
-                 head + quoted + "\nThis look:\n\n" + form.splitlines()[0] + "\n" + rows("F1"), ["E1", "E2", "E3"]),
-                # left as it is: under a bold or a setext title the parser cannot tell an earlier look's table from
-                # this look's, so the only table under the heading is read
+                 head + quoted + "\n" + cols + "\n\nThis look:\n\n" + form + rows("F1"), None),
+                ("the look's own table has no row", head + quoted + "\nThis look:\n\n" + form, None),
+                ("two headings, each with a table in form", head + own + head + form + rows("G1"), None),
+                ("two headings, the second table empty", head + own + head + form, None),
+                # a table not in form is passed over, and is not a second table
+                ("the last table is not in form: the one in form is read",
+                 head + quoted + "\nThis look:\n\n" + cols + "\n" + rows("F1"), ["E1", "E2", "E3"]),
+                ("a table not in form before the one in form and after it",
+                 head + cols + "\n" + rows("X1") + "\n" + own + "\n| a | b |\n|---|---|\n| 1 | 2 |\n\n" + cols + "\n",
+                 ["F1", "F2"]),
+                ("a fenced table in form beside the one in form", head + own + "\n```\n" + form + rows("X1") + "```\n",
+                 ["F1", "F2"]),
+                ("a second heading with no table in form", head + own + head + "Nothing more.\n", ["F1", "F2"]),
+                ("one empty table in form, alone", head + form, []),
+                # under a bold or a setext title the parser cannot tell an earlier look's table from this look's: the
+                # only table under the heading is read
                 ("a bold title before the only table",
                  head + "None here.\n\n**Appendix: the earlier look's table**\n\n" + form + rows("E1", "E2", "E3"),
                  ["E1", "E2", "E3"]),
                 ("a setext title before the only table",
                  head + "None.\n\nAppendix\n--------\n\n" + form + rows("E1", "E2", "E3"), ["E1", "E2", "E3"])):
             with self.subTest(name):
-                self.assertEqual([r["id"] for r in bakehouse_look.findings(bk69.REPORT + text)], ids)
+                got = bakehouse_look.findings(bk69.REPORT + text)
+                self.assertEqual(got if got is None else [r["id"] for r in got], ids)
 
     def test_a_rule_row_among_the_rows_is_not_counted(self):  # fix round 2, G2
         import bakehouse_look
@@ -219,10 +231,9 @@ class TestFindingsTable(bk69.Looks):
             with self.subTest(name):
                 self.assertEqual([r["id"] for r in bakehouse_look.findings(bk69.REPORT + empty + rows)], ids)
 
-    def test_the_parser_reads_the_last_table(self):
+    def test_two_tables_under_two_headings_read_as_no_table(self):  # fix round 3, G3: was "the last table" is read
         import bakehouse_look
-        rows = bakehouse_look.findings(bk69.REPORT + TABLE + TABLE.split("| F2")[0])
-        self.assertEqual([r["id"] for r in rows], ["F1"])
+        self.assertIsNone(bakehouse_look.findings(bk69.REPORT + TABLE + TABLE.split("| F2")[0]))
 
     def test_a_findings_count_that_differs_from_the_table_is_refused(self):
         self.with_table()

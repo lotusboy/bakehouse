@@ -171,4 +171,5 @@ are exactly `Findings table`, with no number before them, although the parts abo
 is one row and no other table follows it. A look with no finding keeps the heading, the column row
 and the rule row.
 Under the `Findings table` heading stands this look's table only. An earlier look's findings are
-cited there by id, not quoted as a table.
+cited there by id, not quoted as a table: a second table in this form, anywhere in the report, leaves
+the findings table unread.

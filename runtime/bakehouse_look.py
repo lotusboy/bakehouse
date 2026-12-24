@@ -16,10 +16,13 @@ counted (F6), nor is a rule row among the rows (G2: cells of dashes and colons o
 other row is counted. A fence that opens after the heading ends
 the search under it, and an unclosed fence hides the rest of the report (bakehouse_ground's fence rule, unchanged).
 
-Fix round 2 (G1, d20261224-a70fa0): under one TITLE heading the last table in form counts, as across headings: the
-report ends with the look's own table, and a table quoted before it (an earlier look's) is passed over. A table
-that is not in form (no rule row, other columns) is passed over too, wherever it stands. Only a `#` heading ends the
-search: under a bold or a setext title the parser cannot tell an earlier look's table from this look's."""
+Fix round 3 (G3, d20261224-af77b3): the report holds exactly one findings table in form. A table in form is a column
+row and then a rule row, under a TITLE heading, outside a fence; it may have no row. More than one in the whole report,
+under one heading or under several, reads as no table (None): the parser does not choose which is the look's own.
+This withdraws round 2's "the last table under the heading counts" (G1) and the first build's "the last heading's
+table counts". A table that is not in form (no rule row, other columns, in a fence) is passed over and is not a
+second table. Only a `#` heading ends the search under a heading: under a bold or a setext title the only table is
+read."""
 
 import re
 
@@ -41,10 +44,11 @@ def rule(line) -> bool:
 
 
 def findings(text):
-    """The rows of the report's last findings table, each {column: cell}, a missing cell as ""; None when the
-    report has no TITLE heading followed, before the next heading, by a table with COLUMNS. Under one heading too,
-    the last table in form counts (G1). A line inside a fence is not read."""
-    rows, fence, state = None, None, None  # state: "head" after the heading, "rule" after the columns, then "rows"
+    """The rows of the report's one findings table, each {column: cell}, a missing cell as ""; a table with no row
+    gives []. None when the report has no table in form, or more than one (fix round 3, G3): a table in form is a
+    column row (COLUMNS) and then a rule row, under a TITLE heading and before the next heading, outside a fence."""
+    # state: "head" after the heading, "rule" after the columns, then "rows"; tables: how many tables in form
+    rows, tables, fence, state = None, 0, None, None
     for line in text.splitlines():
         mark, head = ground.FENCE.match(line), ground.HEADING.match(line)
         if fence:
@@ -58,12 +62,13 @@ def findings(text):
             state = "rule" if line.lstrip().startswith("|") and [c.lower() for c in cells(line)] == COLUMNS else "head"
         elif state == "rule":
             state = "rows" if rule(line) else "head"
-            rows = [] if state == "rows" else rows
+            if state == "rows":
+                rows, tables = [], tables + 1
         elif state == "rows":
             if line.lstrip().startswith("|"):
                 # fix round 1 (F6): a row with every cell empty is not a finding; fix round 2 (G2): nor is a rule row
                 if any(cells(line)) and not rule(line):
                     rows.append(dict(zip(COLUMNS, cells(line)[:len(COLUMNS)] + [""] * len(COLUMNS))))
             else:
-                state = "head"  # fix round 2 (G1): a later table under the same heading replaces this one
-    return rows
+                state = "head"  # fix round 2 (G1): the search goes on under the same heading, for a second table
+    return rows if tables == 1 else None
