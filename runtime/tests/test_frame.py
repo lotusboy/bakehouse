@@ -355,6 +355,7 @@ class Built(unittest.TestCase):
                 self.assertEqual((p.returncode, p.stdout), (2, ""))
                 self.assertIn(f"{mod}.py is the `bakehouse {cmd}` command", p.stderr)
 
+    @unittest.skipUnless(hasattr(sys, "stdlib_module_names"), "sys.stdlib_module_names is Python 3.10 or later")
     def test_the_two_modules_import_only_the_standard_library_locator_and_the_board(self):
         own = {m: imported(rf.RUNTIME / f"{m}.py") - set(sys.stdlib_module_names) for m in self.MODULES}
         self.assertEqual(own, {"bakehouse_board": {"locator"}, "bakehouse_frame": {"bakehouse_board", "locator"}})
