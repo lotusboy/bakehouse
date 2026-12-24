@@ -100,9 +100,17 @@ class TestPairs(scents.Scratch):
         out = self.text("--task", "A4")
         self.assertEqual([x for x in out if x.startswith("  importer")],
                          ["  importer: points down; where src/many/ (a ground folder): 3 pairs, 2 files in it imported "
-                          "by 2 files outside it; most imported: src/many/one.py (2), src/many/two.py (1); --json "
-                          "lists each pair"])
+                          "by 2 files, 2 of them outside it; most imported: src/many/one.py (2), src/many/two.py (1); "
+                          "--json lists each pair"])
         self.assertTrue(out[0].startswith("scents: A4: 4 scents; "), out[0])  # the count is the pairs', not the lines'
+        # fix round 1, F3: an importer inside the folder is counted as an importer, not as one outside it
+        self.write("src/many/five.py", "import many.one\n")
+        self.backlog('- id: A4\n- ground: "src/many/"\n\n- id: A7\n- ground: "src/many/one.py"\n')
+        self.window("A7")
+        self.assertEqual([x for x in self.text("--task", "A4") if x.startswith("  importer")],
+                         ["  importer: points down; where src/many/ (a ground folder): 4 pairs, 2 files in it imported "
+                          "by 3 files, 2 of them outside it; most imported: src/many/one.py (3), src/many/two.py (1); "
+                          "--json lists each pair"])
 
 
 def load_tests(loader, tests, pattern):

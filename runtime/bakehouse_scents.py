@@ -439,8 +439,9 @@ def line(s, task=None) -> str:
 def lines(o) -> list:
     """A block's scents as text (BK74 expected (2)): line() for each, but the importer pairs under a ground entry that
     is a folder (a paths form's path too) print as one line, where the first of them stands: the pairs, the files
-    and the three most imported. --json lists each pair. An importer's where is one .py file, so an entry that holds
-    it and is not it is a folder."""
+    in the folder they name, the files that import them and how many of those are outside the folder (a pair
+    gathered from another work order can have its importer inside it), and the three most imported. --json lists
+    each pair. An importer's where is one .py file, so an entry that holds it and is not it is a folder."""
     out, at = [], {}
     for s in o["scents"]:
         g = next((g for g in (o.get("ground") or o.get("paths") or []) if s["smell"] == "importer"
@@ -460,10 +461,12 @@ def lines(o) -> list:
             for s in found:
                 files[s["where"][0]] = files.get(s["where"][0], 0) + 1
             top = sorted(files, key=lambda f: (-files[f], f))[:3]
-            outside = {s["toward"] for s in found if not ground.under(s["toward"], os.path.normpath(g))}
+            by = {s["toward"] for s in found}  # fix round 1, F3: every importer, then how many are outside
+            outside = {f for f in by if not ground.under(f, os.path.normpath(g))}
             out[i] = (f"  importer: points down; where {g} (a ground folder): {len(found)} pair"
                       f"{'s' if len(found) != 1 else ''}, {len(files)} file{'s' if len(files) != 1 else ''} in it "
-                      f"imported by {len(outside)} file{'s' if len(outside) != 1 else ''} outside it; most imported: "
+                      f"imported by {len(by)} file{'s' if len(by) != 1 else ''}, {len(outside)} of them outside it; "
+                      "most imported: "
                       + ", ".join(f"{f} ({files[f]})" for f in top) + "; --json lists each pair")
     return out
 
