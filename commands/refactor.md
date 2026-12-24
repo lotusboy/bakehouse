@@ -414,7 +414,19 @@ in REDESIGN mode a redesign of the owning step, a smaller part of it, and accept
 gate (byte-identical or predicted moves), hours,
 tokens, what it leaves unsolved, and any meaning the owner must define first, with the moves it
 would cause.
+Reach: [bakehouse scents: the proposed start reach, R1 to R4, with its rule] on [the part's paths].
+Scents: [bakehouse scents: each scent line, or "none"].
+Earlier looks: [bakehouse scents: each "earlier look" line with its report path, or "none"].
+With the `Reach:` line, report in the look form (your section 5): it keeps the options, the
+recommendation and the question asked for above, and it ends with the findings table.
 ```
+
+Fill `Reach:`, `Scents:` and `Earlier looks:` from one run of `bakehouse scents <the part's paths>`
+(`bakehouse scents --task <id>` when the look is for one work order): its scent lines, its proposed
+start reach with the rule, and each `earlier look` line. The architect starts at that reach and reads
+the earlier looks first (agents/architect.md, section 5). Its report still gives the problem, its
+cause, the options, one recommendation and one question that step 5 puts to the owner: the tension
+and the bottleneck are the problem and its cause.
 
 ### Engineer brief
 

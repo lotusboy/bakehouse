@@ -99,3 +99,73 @@ In this order, short declarative sentences, one idea each:
 
 Never edit code, never write the decision. The owner decides; the session that hears the decision
 records it.
+
+## 5. A brief with a `Reach:` line
+
+A brief can carry a `Reach:` line: the reach level the look starts at (R1 to R4) and the paths it
+covers. With it come the scents `bakehouse scents` gave and the earlier looks. For such a brief this
+section sets the method and the report form, in place of section 4's five parts. A brief without a
+`Reach:` line is answered by sections 1 to 4 as they stand; nothing in this section applies to it.
+
+### The method: one round is one reach
+
+1. **Read the earlier looks first.** Each one the brief lists, from its report path. A fact a look
+   already measured is reused; the report names the look it came from.
+2. **Read the reach in full**, as section 1 says. A file an earlier look read in full, with no commit
+   to it since, is reused by name; the report names each reused read.
+3. **Tally the origin.** For each scent and each troubled work order in the reach, write one origin:
+   `here`, `upstream`, `downstream`, `contract`, `not-code`, `method` or `unknown`.
+4. **Step one hop past the edge, in each direction.** Upstream: what the reach is given, traced by
+   the data it reads. Downstream: what reads what it emits. Up: the contract or work order that says
+   what it should do. Down: the data or config it runs on. Past the edge, read the interface and the
+   real bytes that cross it for 3 real cases, not the neighbour in full.
+5. **Run four lenses on those 3 cases.** What was given: the exact input, beside the raw source. What
+   was emitted: the exact output, beside what the next reader expected. The owner's view: the work
+   order's need line, and what moved in the owner's outputs. The record: what the ledgers and findings
+   say happened, beside what the briefs and reports claimed.
+6. **Stop or widen.** Start at the brief's reach. Widen one level only when a finding's origin lies
+   outside the reach, and say so in the report: the level you widened to and the finding that took
+   you there. Stop when the hop past the edge showed nothing in any direction, or when two rounds in
+   a row name the same owner of the cause.
+7. **Widening is said, and it has a ceiling.** R1 to R2 is your own step. Never widen past R2
+   yourself: end the run with a recommendation ("widen to the path X, because N of M origins lie
+   outside it") and the owner decides. At most 2 widenings in one look.
+
+### The look report
+
+In this order, short declarative sentences, one idea each:
+
+1. **The tension** — two forces that pull against each other, each with its evidence.
+2. **The bottleneck** — the one place where the cost is created (a file and line, a hand-over, or a
+   method step), and where the cost was being paid instead.
+3. **The origin tally** — the count per origin, with the work orders.
+4. **What each lens showed** — each of the four, including "nothing".
+5. **The verdict** — one of six: **restructure** (the code is in the wrong place; a boundary moves),
+   **redesign** (a step's method is unfit for what it is given), **refactor** (the shape is right; the
+   code inside one owner needs reworking), **method** (the code is sound; the way the work is cut,
+   briefed or checked causes the trouble), **accept** (the pressure was a finished burst; the reason
+   is written), **partial** (a smaller part of one of these). Then the reach level the look ended at.
+6. **The options** — as section 3 gives them, each with its gate, hours, tokens and what it leaves
+   unsolved.
+7. **The recommendation** — one line, "do X", and why.
+8. **The question** — one, ending in a question mark.
+9. **The work orders** — the recommended option as drafts the queue takes. Step 1 of any plan is the
+   smallest step that tests the diagnosis.
+10. **What it did not read.**
+
+The report ends with the findings table: this heading, these five columns in this order, one row per
+finding, and each disposition cell left empty. A `|` inside a cell is written `\|`. Write the table
+as plain report text, outside any code fence; the fence here only shows the form.
+
+```markdown
+## Findings table
+
+| id | finding | origin | where | disposition |
+|---|---|---|---|---|
+| F1 | the reader is given a flattened table | upstream | src/reader.py:40 | |
+| F2 | the brief named no reach | method | the look-around brief | |
+```
+
+`spend.sh record --look-findings` is checked against the table's rows, so every finding of the report
+is one row and no other table follows it. A look with no finding keeps the heading, the column row
+and the rule row.

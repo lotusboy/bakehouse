@@ -1,7 +1,10 @@
 """BK72 expected (4): `bakehouse scents` gives each earlier look that overlaps a work order (id, date, level, verdict,
-report path): `--json` under `looks`, the text above its last line. Standard library only. Each test builds a scratch
-project (test_scents'); nothing outside a temporary folder is read or written."""
+report path): `--json` under `looks`, the text above its last line. Expected (2): the findings table the architect's
+prompt shows is one the parser reads. Standard library only. Each test builds a scratch project (test_scents');
+nothing outside a temporary folder is read or written."""
 import json
+import re
+import sys
 import unittest
 
 import test_scents as scents  # by module: a class imported by name would run its tests here too
@@ -60,9 +63,27 @@ class TestScentsLooks(scents.Scratch):
         self.assertTrue(out[0].startswith("scents: W1: ") and out[-2].startswith("  door replay as of "), out)
 
 
+class TestPromptForm(unittest.TestCase):
+    def test_the_parser_reads_the_table_the_architect_prompt_shows(self):
+        """A prompt whose example drifts from runtime/bakehouse_look.py (another heading, a column renamed) fails."""
+        sys.path.insert(0, str(scents.RUNTIME))
+        import bakehouse_look
+        text = (scents.RUNTIME.parent / "agents" / "architect.md").read_text(encoding="utf-8")
+        self.assertIsNone(bakehouse_look.findings(text))  # the prompt shows the form in a fence: not a table of its own
+        shown = [b for b in re.findall(r"^```markdown\n(.*?)^```$", text, re.S | re.M) if bakehouse_look.HEADING in b]
+        self.assertEqual(len(shown), 1, shown)
+        rows = bakehouse_look.findings(shown[0])
+        self.assertEqual([r["id"] for r in rows], ["F1", "F2"])
+        for r in rows:
+            self.assertEqual((list(r), r["disposition"]), (bakehouse_look.COLUMNS, ""))
+            self.assertTrue(all(r[c] for c in bakehouse_look.COLUMNS[:4]), r)
+        self.assertIn(" | ".join(bakehouse_look.COLUMNS), shown[0])
+
+
 def load_tests(loader, tests, pattern):
     """Only this file's own tests: Scratch's base, test_door.Door, holds the door's tests (as test_scents)."""
-    return unittest.TestSuite(TestScentsLooks(n) for n in sorted(TestScentsLooks.__dict__) if n.startswith("test_"))
+    return unittest.TestSuite(case(n) for case in (TestScentsLooks, TestPromptForm)
+                              for n in sorted(case.__dict__) if n.startswith("test_"))
 
 
 if __name__ == "__main__":
