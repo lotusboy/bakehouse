@@ -33,7 +33,8 @@ Constraints (each is why a line is where it is):
   2. A board never holds a command line: `from:` of a command source is a name in COMMANDS, a closed list, run with
      no shell and --repo; any other value is a fault and nothing runs.
   3. A records source never reads outside the records worktree: the named file is resolved first (rows). It never
-     reads a file larger than FROM_MAX either: a session start reads these rows.
+     reads more than FROM_MAX bytes and one of it either (the read is bounded, not a size check before it): a
+     session start reads these rows.
   4. This module imports locator only (the work order's layer line), and that lazily in main.
 """
 
@@ -67,7 +68,7 @@ COMMANDS = {"spend status": [*_SPEND, "status"], "spend report": [*_SPEND, "repo
             "spend orders": [*_SPEND, "orders"],
             "status": [sys.executable, str(HERE.parent / "bin" / "bakehouse"), "status"]}
 TIMEOUT = 30  # seconds one command of a board may take
-FROM_MAX = 1024 * 1024  # bytes (1 MB): a records `from:` file larger than this is not read
+FROM_MAX = 1024 * 1024  # bytes (1 MB): a records `from:` file gives no rows past it; its read stops one byte on
 TIME = re.compile(r"(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2})Z)?")
 
 
@@ -94,14 +95,18 @@ def when(text):
         return None
 
 
-def file_text(path) -> tuple:
+def file_text(path, most=None) -> tuple:
     """(a regular file's text, None), or (None, why it is not read). A path that is not a regular file (a FIFO, a
-    device, a folder) is never opened: a read of a FIFO waits for a writer. Raises as a read does (OSError,
-    UnicodeDecodeError)."""
+    device, a folder) is never opened: a read of a FIFO waits for a writer. With `most` (FROM_MAX, its one use) the read
+    itself takes at most that many bytes and one more, so a file that grows after any size check is still bounded.
+    Raises as a read does (OSError, UnicodeDecodeError)."""
     if not stat.S_ISREG(os.stat(path).st_mode):
         return None, "not a file"
     with open(path, "rb") as f:
-        return f.read().decode("utf-8"), None
+        raw = f.read(-1 if most is None else most + 1)
+    if most is not None and len(raw) > most:
+        return None, "larger than 1 MB"
+    return raw.decode("utf-8"), None
 
 
 def table(lines) -> tuple:
@@ -281,9 +286,7 @@ def rows(b, project, fetch=True) -> tuple:
             f = (top / b["from"]).resolve()
             if top not in f.parents:
                 return [], None, f"`from: {b['from']}` is outside the records: it is not read"
-            if f.stat().st_size > FROM_MAX:
-                return [], None, f"`from:` {b['from']} is larger than 1 MB: it is not read"
-            got, why = file_text(f)
+            got, why = file_text(f, FROM_MAX)
             if why:
                 return [], None, f"`from:` {b['from']} is {why}: it is not read"
             return table(got.splitlines())[1], None, None

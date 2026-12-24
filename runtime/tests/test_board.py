@@ -376,6 +376,21 @@ class Rows(Folder):
         self.assertEqual(bb.text(b, self.project, NOW).splitlines()[-1],
                          "  rows: `from:` big.md is larger than 1 MB: it is not read")
 
+    def test_the_read_itself_is_bounded_when_the_size_reported_is_small_and_the_content_large(self):
+        table = "| | # | Item | Waits for |\n|---|---|---|---|\n| x | 7 | EX-7 | your yes |\n"
+        f, b = self.records / "grew.md", self.read(board(from_="grew.md"))
+        f.write_text(table + "x" * bb.FROM_MAX, encoding="utf-8")
+        real, sizes = os.stat, []
+
+        def small(path, *args, **kw):  # the file as it was before it grew
+            got = real(path, *args, **kw)
+            sizes.append(got.st_size)
+            return SimpleNamespace(st_size=10, st_mode=got.st_mode)
+        with mock.patch.object(os, "stat", small), mock.patch.object(bb, "table", wraps=bb.table) as parsed:
+            got = bb.rows(b, self.project)
+        self.assertEqual(got, ([], None, "`from:` grew.md is larger than 1 MB: it is not read"))
+        self.assertEqual((parsed.call_count, max(sizes) > bb.FROM_MAX), (0, True))
+
     def test_a_named_file_that_is_absent_gives_no_rows_and_a_line(self):
         d = bb.data(self.read(board(from_="views/none.md")), self.project, NOW)
         self.assertEqual(d["rows"], [])
