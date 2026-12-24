@@ -1518,5 +1518,6 @@ not touched: "runtime/bakehouse_ground.py": uses decision.OWNER_FILE and chain_f
 not this item: a look-around work order whose ground names a folder gets no scent; an importer pair that points at a file inside the block's own ground (the look's F8); a work order with no ground, or a path outside the repository, still gets a named reach, and how a work order says it touches nothing in the repository; run time (one door replay per work order); `looks_of` listing one architect spend row a work order. These are B2's second part.
 steps: in order, one or more commits each, tests first: 1 the grouping alone (BK72's block reads 33); 2 the brief block and the three prompt texts; 3 the ground reader, its two readers and the three notes; 4 the door's refusal, the gate id and the census.
 branch: fix/BK74-scents-brief-ground
+route: look-around (bakehouse door --task BK74, 2026-12-24 19:29); the look is l20261224-scents-b2-1 (2026-12-24 19:23, Fable), architect-report.md in the record folder
 BASE: fdb7f06
 record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-24-BK74-step1-review
