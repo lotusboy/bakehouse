@@ -140,11 +140,22 @@ class SessionText(tb.Folder):
 
     def test_it_never_raises_into_a_hook(self):
         self.put("queue", GOOD)
-        with mock.patch.object(bf, "DEFINITION", self.records / "none.json"):
-            t = bf.session_text(self.project, None, NOW)
-        self.assertEqual(len(t.splitlines()), 1)
-        self.assertIn("the reply frame could not be read", t)
-        self.assertIn("`bakehouse frame`", t)
+        (self.records / "words.json").write_text("not JSON: a ValueError, not an OSError")
+        for name in ("none.json", "words.json"):
+            with self.subTest(definition=name), mock.patch.object(bf, "DEFINITION", self.records / name):
+                t = bf.session_text(self.project, None, NOW)
+                self.assertEqual(len(t.splitlines()), 1)
+                self.assertIn("the reply frame could not be read", t)
+                self.assertIn("`bakehouse frame`", t)
+
+    def test_a_board_whose_from_cannot_be_resolved_is_shown_with_a_line_beside_the_good_board(self):
+        tb.bad_from(self.put, self.records)
+        t = bf.session_text(self.project, None, NOW)
+        self.assertEqual([x.split(":")[0] for x in t.splitlines() if x.startswith("board ")],
+                         ["board loop", "board nul", "board queue"])
+        self.assertEqual(len([x for x in t.splitlines() if x.startswith("  rows: `from:`") and "cannot be read" in x]),
+                         2, t)
+        self.assertIn("| ⏳ | 2 | EX-2 the second page | the review |", t)
 
 
 class Command(rf.Project):
@@ -178,6 +189,16 @@ class Command(rf.Project):
         self.assertEqual([b["name"] for b in d["boards"]], ["back", "faulty", "queue", "smells"])
         self.assertEqual(d["boards"][2]["rows"][0], ["✅", "1", "EX-1 the first page", "-"])
         self.assertEqual((d["onDemand"], d["paused"]), (["stats"], [{"name": "old", "until": "2999-01-01"}]))
+
+    def test_a_board_whose_from_cannot_be_resolved_does_not_stop_the_frame(self):
+        tb.bad_from(self.put, self.records)
+        rc, out, err = self.frame()
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual([x.split(":")[0] for x in out.splitlines() if x.startswith("board ")],
+                         ["board loop", "board nul", "board queue"])
+        self.assertEqual(len([x for x in out.splitlines() if "cannot be read" in x]), 2, out)
+        rc, out, err = self.frame("--json")
+        self.assertEqual((rc, err, [b["name"] for b in json.loads(out)["boards"]]), (0, "", ["loop", "nul", "queue"]))
 
     def test_with_no_boards_folder_it_prints_the_parts_and_exits_0(self):
         rc, out, err = self.frame()

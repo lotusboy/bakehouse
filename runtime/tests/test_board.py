@@ -61,6 +61,14 @@ def board(text=GOOD, **over):
     return "\n".join(out)
 
 
+def bad_from(put, records):
+    """GOOD beside two boards whose `from:` cannot be resolved: a NUL byte, and a symlink loop inside the records."""
+    put("queue", GOOD)
+    put("nul", board(board="nul", from_="views/a\x00b.md"))
+    put("loop", board(board="loop", from_="loop.md"))
+    (records / "loop.md").symlink_to(records / "loop.md")
+
+
 class Folder(unittest.TestCase):
     """A scratch records folder with boards/ in it; no git: the reader needs a project's `records` and `root` only."""
 
@@ -270,6 +278,16 @@ class Rows(Folder):
         self.assertEqual(d["rows"], [])
         self.assertIn("views/none.md cannot be read", d["note"])
 
+    def test_a_from_that_cannot_be_resolved_gives_no_rows_and_a_line_and_never_raises(self):
+        bad_from(self.put, self.records)
+        for b in bb.boards(self.project)[:2]:
+            for fetch in (True, False):
+                with self.subTest(board=b["name"], fetch=fetch):
+                    got = bb.rows(b, self.project, fetch)
+                    self.assertEqual(got[:2], ([], None))
+                    self.assertIn("cannot be read", got[2])
+                    self.assertIn("rows: `from:`", bb.text(b, self.project, NOW, fetch).splitlines()[-1])
+
     def test_a_tracker_board_gives_the_rows_the_file_holds_and_says_whose_they_are(self):
         b = self.read(board(source="tracker", from_="the binding's tracker"))
         d = bb.data(b, self.project, NOW)
@@ -304,7 +322,8 @@ class Rows(Folder):
         with mock.patch.object(bb.subprocess, "run", return_value=failed):
             d = bb.data(b, self.project, NOW)
         self.assertEqual(d["note"], "`status` ended with exit 1: bakehouse status: the ledger is BROKEN")
-        for e in (subprocess.TimeoutExpired("x", 1), OSError("no bash")):
+        for e in (subprocess.TimeoutExpired("x", 1), OSError("no bash"),
+                  UnicodeDecodeError("utf-8", b"\xff", 0, 1, "its output is not UTF-8")):
             with mock.patch.object(bb.subprocess, "run", side_effect=e):
                 d = bb.data(b, self.project, NOW)
             self.assertEqual(d["output"], [])
@@ -415,6 +434,18 @@ class Command(rf.Project):
         self.assertIn("rows (what `status` prints):", out)
         for line in status.splitlines():
             self.assertIn("    " + line, out.splitlines())
+
+    def test_a_from_that_cannot_be_resolved_stops_neither_the_list_nor_one_board(self):
+        bad_from(self.put, self.records)
+        rc, out, err = self.board()
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual([x.split(":")[0] for x in out.splitlines() if not x.startswith(" ")], ["loop", "nul", "queue"])
+        for name in ("loop", "nul"):
+            rc, out, err = self.board(name)
+            self.assertEqual((rc, err), (0, ""))
+            self.assertIn("cannot be read", out.splitlines()[-1])
+        rc, out, err = self.board("--json")
+        self.assertEqual((rc, err, [x["rows"] for x in json.loads(out)["boards"][:2]]), (0, "", [[], []]))
 
     def test_a_board_that_is_not_there_is_exit_1_and_names_the_boards(self):
         self.put("queue", GOOD)

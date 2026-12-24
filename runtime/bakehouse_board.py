@@ -23,7 +23,8 @@ A board file, in this order (<name>: 1 to 32 lower-case letters, digits or hyphe
 
 Constraints (each is why a line is where it is):
   1. A fault never hides a board (expected (3)): a header that does not read, or a pause or temporary state with no
-     `until:`, reads as on, with one line saying why (in_force). read() never raises.
+     `until:`, reads as on, with one line saying why (in_force). read() and rows() never raise: one board whose
+     rows cannot be read never hides another.
   2. A board never holds a command line: `from:` of a command source is a name in COMMANDS, a closed list, run with
      no shell and --repo; any other value is a fault and nothing runs.
   3. A records source never reads outside the records worktree: the named file is resolved first (rows).
@@ -231,7 +232,8 @@ def in_force(b, now=None) -> tuple:
 
 def rows(b, project, fetch=True) -> tuple:
     """(rows as cells, a command's output lines or None, one line about them or None). fetch False: a command source
-    runs nothing (the frame, read at a session start, names the command that prints them)."""
+    runs nothing (the frame, read at a session start, names the command that prints them). Never raises: rows that
+    cannot be read are one line (constraint 1)."""
     if b["source"] == "command":
         argv = COMMANDS.get(b["from"])
         if argv is None:
@@ -242,19 +244,19 @@ def rows(b, project, fetch=True) -> tuple:
             p = subprocess.run([*argv, "--repo", str(project.root)], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                text=True, timeout=TIMEOUT,
                                env={k: v for k, v in os.environ.items() if k != "CLAUDE_PROJECT_DIR"})
-        except (OSError, subprocess.SubprocessError) as e:
-            return [], [], f"`{b['from']}` could not be run ({e.__class__.__name__})"
+        except (OSError, ValueError, subprocess.SubprocessError) as e:  # ValueError: output that is not UTF-8
+            return [], [], f"`{b['from']}` could not be run, or what it printed does not read ({e.__class__.__name__})"
         err = (p.stderr.strip().splitlines() or [""])[0]
         return [], p.stdout.splitlines(), (f"`{b['from']}` ended with exit {p.returncode}: {err}" if p.returncode
                                            else None)
     if b["source"] == "records" and b["from"] and b["from"] != THIS:
-        top = Path(project.records).resolve()
-        f = (top / b["from"]).resolve()
-        if top not in f.parents:
-            return [], None, f"`from: {b['from']}` is outside the records: it is not read"
-        try:
+        try:  # the resolve too: a NUL byte is a ValueError, a symlink loop a RuntimeError (or an OSError)
+            top = Path(project.records).resolve()
+            f = (top / b["from"]).resolve()
+            if top not in f.parents:
+                return [], None, f"`from: {b['from']}` is outside the records: it is not read"
             return table(f.read_text(encoding="utf-8").splitlines())[1], None, None
-        except (OSError, UnicodeDecodeError):
+        except (OSError, ValueError, RuntimeError):
             return [], None, f"`from:` {b['from']} cannot be read"
     return b["rows"], None, ("the PM writes these rows: bakehouse does not fetch a tracker yet"
                              if b["source"] == "tracker" else None)
