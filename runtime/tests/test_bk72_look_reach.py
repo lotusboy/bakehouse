@@ -116,6 +116,22 @@ class TestFindingsTable(bk69.Looks):
         self.refused(self.look("a1", *bk69.LOOK[:6], "--look-findings", "2"), "spend:look-report",
                      '--look-findings 2 differs from the report\'s findings table ("Findings table"): 3 rows')
 
+    def test_a_findings_count_above_the_table_is_refused(self):  # fix round 1, F2: the other direction
+        self.with_table()
+        self.refused(self.look("a1", *bk69.LOOK[:6], "--look-findings", "4"), "spend:look-report",
+                     '--look-findings 4 differs from the report\'s findings table ("Findings table"): 3 rows')
+
+    def test_a_findings_count_above_an_empty_table_is_refused(self):  # fix round 1, F2
+        self.with_table(TABLE.split("| F1")[0])
+        self.refused(self.look("a1", *bk69.LOOK[:6], "--look-findings", "1"), "spend:look-report",
+                     '--look-findings 1 differs from the report\'s findings table ("Findings table"): 0 rows')
+        self.setUp()
+        self.with_table(TABLE.split("| F1")[0])
+        p = self.look("a1", *bk69.LOOK[:6], "--look-findings", "0")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(self.looks()[0]["tally"], {"findings": 0, "disposed": None})
+        self.assertNotIn("findings table", p.stdout)
+
     def test_a_findings_count_that_matches_the_table_is_written_with_no_extra_line(self):
         self.with_table()
         p = self.look("a1", *bk69.LOOK)
