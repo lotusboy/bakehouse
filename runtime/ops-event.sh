@@ -104,6 +104,7 @@ FIELDS = {"fix-round": ["round", "ask", "opener", "findings"],
           "andon": ["round", "andonKind", "path", "ask", "outsideGround"],
           # BK69: written by spend.sh record --look-report; the look's task is the event's own task field
           "look": ["look", "area", "signs", "reach", "read", "report", "verdict", "tally"]}
+OPTIONAL = {"look": ["reachLevel"]}  # BK72: written last, only by spend.sh record --look-level
 fields = os.environ.get("OPS_FIELDS")
 if fields and kind not in FIELDS:
     sys.exit(f"ops-event: OPS_FIELDS is written only on a {' or '.join(FIELDS)} event, not on {kind}")
@@ -112,7 +113,7 @@ if kind in FIELDS:
         fields = json.loads(fields or "")
     except ValueError:
         fields = None
-    if not isinstance(fields, dict) or sorted(fields) != sorted(FIELDS[kind]):
+    if not isinstance(fields, dict) or sorted(set(fields) - set(OPTIONAL.get(kind, []))) != sorted(FIELDS[kind]):
         sys.exit(f"ops-event: a {kind} event needs OPS_FIELDS, a JSON object with {', '.join(FIELDS[kind])}"
                  f" ({'spend' if kind == 'look' else 'decision'}.sh writes it)")
 if kind in ("fix-round", "andon"):  # BK68's own checks
@@ -139,7 +140,7 @@ if kind in ("fix-round", "andon"):  # BK68's own checks
 if kind == "look":  # BK69: each value of a look event (spend.sh record --look-report writes it)
     if os.environ.get("OPS_TS"):  # fix round 1 (F5): spend.sh refuses a back-dated look (F2)
         sys.exit("ops-event: a look event is not back-dated (OPS_TS): spend.sh writes it when the look ends")
-    from spend import LOOK_SIGNS, LOOK_VERDICTS  # the one list of each
+    from spend import LOOK_LEVELS, LOOK_SIGNS, LOOK_VERDICTS  # the one list of each
     lid = re.compile(r"l\d{8}-[a-z0-9]+(-[a-z0-9]+)*-\d+")
     def paths(v):  # fix round 1 (F5): from the repository root, as spend.sh stores them
         return isinstance(v, list) and all(isinstance(x, str) and x and not x.startswith(("/", "~"))
@@ -155,6 +156,7 @@ if kind == "look":  # BK69: each value of a look event (spend.sh record --look-r
         ("read", paths(fields["read"])),
         ("report", fields["report"] == f"looks/{look}.md"),
         ("verdict", fields["verdict"] in LOOK_VERDICTS),
+        ("reachLevel", "reachLevel" not in fields or fields["reachLevel"] in LOOK_LEVELS),  # BK72
         ("tally", isinstance(tally, dict) and sorted(tally) == ["disposed", "findings"] and tally["disposed"] is None
          and isinstance(n, int) and not isinstance(n, bool) and n >= 0)) if not ok]
     if bad:
@@ -184,7 +186,7 @@ if outcome == "turn-cap":
 if gate:
     ev["gate"] = gate
 if kind in FIELDS:
-    ev.update((k, fields[k]) for k in FIELDS[kind])
+    ev.update((k, fields[k]) for k in FIELDS[kind] + [k for k in OPTIONAL.get(kind, []) if k in fields])
 receipt = os.environ.get("OPS_RECEIPT")
 if not receipt and os.environ.get("OPS_RECEIPT_FILE"):  # BK50: predict-gate's way, no environment-string cap
     try:
