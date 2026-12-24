@@ -1,0 +1,209 @@
+"""Tests for BK73: the reply frame and `bakehouse frame` (runtime/bakehouse_frame.py). The frame's one definition is
+runtime/reply-frame.json; `bakehouse frame` prints its six parts, then each board that is on and shown in every reply;
+session_text is that text for a session start, cut at a fixed length. Standard library only; nothing outside a
+temporary folder is read or written."""
+
+import json
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+from unittest import mock
+
+TESTS = Path(__file__).resolve().parent
+sys.path.insert(0, str(TESTS))
+sys.path.insert(0, str(TESTS.parent))
+import bakehouse_board as bb  # noqa: E402
+import bakehouse_frame as bf  # noqa: E402
+import test_board as tb  # noqa: E402
+import test_run_folders as rf  # noqa: E402
+
+NOW, GOOD, board = tb.NOW, tb.GOOD, tb.board
+IDS = ["headline", "body", "boards", "from-you", "lanes", "question"]
+
+
+def some_boards(put):
+    """Six boards: two on in every reply (one a pause that has ended), one with a fault, one temporary, one on demand,
+    one paused."""
+    put("queue", GOOD)
+    put("back", board(board="back", state="paused", until="2000-01-01"))
+    put("faulty", board(board="faulty", state="paused"))
+    put("smells", board(board="smells", state="until", until="the smells work ends"))
+    put("stats", board(board="stats", source="command", from_="spend report", shown="on demand"))
+    put("old", board(board="old", state="paused", until="2999-01-01"))
+
+
+class Text(tb.Folder):
+    def test_the_frame_prints_its_six_parts_in_order_then_the_boards_on_in_every_reply(self):
+        some_boards(self.put)
+        t = bf.text(self.project, NOW)
+        at = [t.index(f"{n}. {i}") for n, i in enumerate(["headline", "body", "boards", "from you", "lanes",
+                                                         "question"], 1)]
+        self.assertEqual(at, sorted(at))
+        self.assertIn("built into bakehouse", t.splitlines()[0])
+        shown = [x.split(":")[0] for x in t.splitlines() if x.startswith("board ")]
+        self.assertEqual(shown, ["board back", "board faulty", "board queue", "board smells"])
+        self.assertGreater(t.index("board back"), at[-1])
+        self.assertIn("| ⏳ | 2 | EX-2 the second page | the review |", t)
+        self.assertIn("Boards on demand (`bakehouse board <name>` prints one): stats", t)
+        self.assertIn("old until 2999-01-01", [x for x in t.splitlines() if x.startswith("Boards paused")][0])
+        self.assertNotIn("stats until", t)
+
+    def test_a_board_with_a_fault_is_in_the_frame_with_its_line(self):
+        self.put("faulty", board(board="faulty", state="paused", shown="sometimes"))
+        t = bf.text(self.project, NOW)
+        self.assertIn("board faulty: Queue", t)
+        self.assertIn("reads as on", t)
+        self.assertNotIn("Boards paused", t)
+
+    def test_each_part_prints_its_marker_and_when_it_is_shown(self):
+        t = bf.text(self.project, NOW)
+        for p in bf.parts():
+            line = [x for x in t.splitlines() if x.split(". ", 1)[-1].startswith(p["id"].replace("-", " "))][0]
+            self.assertIn(p["shown"], line)
+            if p["marker"]:
+                self.assertIn(f"`{p['marker']}`", line)
+
+    def test_the_lanes_part_carries_the_projects_extra_columns(self):
+        self.assertIn("`| Lane | Item | State | ETA |`", bf.text(self.project, NOW))
+        self.put("lanes", "columns: | Touches live? | Needs a hold? |\n")
+        t = bf.text(self.project, NOW)
+        self.assertIn("`| Lane | Item | State | ETA | Touches live? | Needs a hold? |`", t)
+        lanes = [p for p in bf.frame(self.project, NOW)["parts"] if p["id"] == "lanes"][0]
+        self.assertEqual(lanes["marker"], "| Lane | Item | State | ETA | Touches live? | Needs a hold? |")
+
+    def test_a_command_board_in_the_frame_runs_nothing_and_names_the_command_that_prints_its_rows(self):
+        self.put("spend", board(board="spend", source="command", from_="spend status"))
+        with mock.patch.object(bb.subprocess, "run", side_effect=AssertionError("ran a command")):
+            t = bf.text(self.project, NOW)
+            f = bf.frame(self.project, NOW)
+        self.assertIn("board spend: Queue", t)
+        self.assertIn("`bakehouse board spend` prints its rows", t)
+        self.assertEqual(f["boards"][0]["output"], None)
+
+    def test_frame_is_the_one_reader_of_what_a_reply_holds_now(self):
+        some_boards(self.put)
+        f = bf.frame(self.project, NOW)
+        self.assertEqual([p["id"] for p in f["parts"]], IDS)
+        self.assertEqual([b["name"] for b in f["boards"]], ["back", "faulty", "queue", "smells"])
+        self.assertEqual([b["marker"] for b in f["boards"]], ["**Queue**"] * 4)
+        self.assertEqual((f["onDemand"], f["paused"], f["present"]),
+                         (["stats"], [{"name": "old", "until": "2999-01-01"}], True))
+
+    def test_with_no_boards_folder_the_frame_prints_its_parts_and_says_so(self):
+        (self.records / "boards").rmdir()
+        t = bf.text(self.project, NOW)
+        self.assertIn("6. question", t)
+        self.assertIn("No boards here", t)
+        self.assertEqual((bf.frame(self.project, NOW)["boards"], bf.frame(self.project, NOW)["present"]), ([], False))
+
+
+class SessionText(tb.Folder):
+    def test_it_is_the_frames_text(self):
+        some_boards(self.put)
+        self.assertEqual(bf.session_text(self.project, None, NOW), bf.text(self.project, NOW))
+        self.assertEqual(bf.session_text(self.project, "a-session-id", NOW), bf.text(self.project, NOW))
+        self.assertIn("1. headline", bf.session_text(self.project))
+
+    def test_it_is_none_when_the_boards_folder_is_absent(self):
+        (self.records / "boards").rmdir()
+        self.assertIsNone(bf.session_text(self.project, None, NOW))
+
+    def test_an_empty_boards_folder_still_gives_the_frame(self):
+        self.assertIn("1. headline", bf.session_text(self.project, None, NOW))
+
+    def test_it_is_cut_at_a_fixed_length_and_then_says_so_naming_the_command(self):
+        for n in range(40):
+            self.put(f"b{n:02d}", board(board=f"b{n:02d}"))
+        full = bf.text(self.project, NOW)
+        self.assertGreater(len(full), bf.LIMIT)
+        t = bf.session_text(self.project, None, NOW)
+        head, last = t.rsplit("\n", 1)
+        self.assertEqual(last, f"(cut at {bf.LIMIT:,} characters of {len(full):,}: `bakehouse frame` prints the rest)")
+        self.assertLessEqual(len(head), bf.LIMIT)
+        self.assertTrue(full.startswith(head + "\n"))
+        self.assertGreater(len(head), bf.LIMIT - 200)
+
+    def test_the_fixed_length_is_one_number(self):
+        self.assertEqual(bf.LIMIT, 6000)
+
+    def test_a_text_of_exactly_the_length_is_not_cut(self):
+        self.put("queue", GOOD)
+        full = bf.text(self.project, NOW)
+        with mock.patch.object(bf, "LIMIT", len(full)):
+            self.assertEqual(bf.session_text(self.project, None, NOW), full)
+        with mock.patch.object(bf, "LIMIT", len(full) - 1):
+            self.assertIn("(cut at ", bf.session_text(self.project, None, NOW))
+
+    def test_it_never_raises_into_a_hook(self):
+        self.put("queue", GOOD)
+        with mock.patch.object(bf, "DEFINITION", self.records / "none.json"):
+            t = bf.session_text(self.project, None, NOW)
+        self.assertEqual(len(t.splitlines()), 1)
+        self.assertIn("the reply frame could not be read", t)
+        self.assertIn("`bakehouse frame`", t)
+
+
+class Command(rf.Project):
+    """`bakehouse frame` in a scratch project with a records worktree."""
+
+    def put(self, name, text):
+        (self.records / "boards").mkdir(exist_ok=True)
+        (self.records / "boards" / f"{name}.md").write_text(text, encoding="utf-8")
+
+    def frame(self, *args, cwd=None):
+        p = subprocess.run([sys.executable, str(rf.BAKEHOUSE), "frame", *args], cwd=cwd or self.repo,
+                           capture_output=True, text=True, env=self.env)
+        return p.returncode, p.stdout, p.stderr
+
+    def test_it_prints_the_frame_then_each_board_on_in_every_reply(self):
+        some_boards(self.put)
+        rc, out, err = self.frame()
+        self.assertEqual((rc, err), (0, ""))
+        self.assertTrue(out.startswith("The reply frame"), out)
+        self.assertEqual([x.split(":")[0] for x in out.splitlines() if x.startswith("board ")],
+                         ["board back", "board faulty", "board queue", "board smells"])
+
+    def test_json_gives_the_parts_and_the_boards(self):
+        some_boards(self.put)
+        rc, out, err = self.frame("--json")
+        d = json.loads(out)
+        self.assertEqual((rc, err, d["format"], d["team"], d["present"]), (0, "", 1, True, True))
+        self.assertEqual([p["id"] for p in d["parts"]], IDS)
+        for p in d["parts"]:
+            self.assertEqual({"id", "marker", "shown"} - set(p), set())
+        self.assertEqual([b["name"] for b in d["boards"]], ["back", "faulty", "queue", "smells"])
+        self.assertEqual(d["boards"][2]["rows"][0], ["✅", "1", "EX-1 the first page", "-"])
+        self.assertEqual((d["onDemand"], d["paused"]), (["stats"], [{"name": "old", "until": "2999-01-01"}]))
+
+    def test_with_no_boards_folder_it_prints_the_parts_and_exits_0(self):
+        rc, out, err = self.frame()
+        self.assertEqual((rc, err), (0, ""))
+        self.assertIn("6. question", out)
+        self.assertIn("No boards here", out)
+
+    def test_it_writes_nothing(self):
+        some_boards(self.put)
+        self.git(self.records, "add", "-A")
+        self.git(self.records, "commit", "-q", "-m", "boards")
+        for args in ((), ("--json",)):
+            self.assertEqual(self.frame(*args)[0], 0)
+        self.assertEqual(self.git(self.records, "status", "--porcelain"), "")
+        self.assertEqual(self.git(self.repo, "status", "--porcelain"), "")
+
+    def test_outside_a_team_it_is_the_no_team_exit(self):
+        d = self.t / "plain"
+        subprocess.run(["git", "init", "-q", str(d)], check=True, env=self.env)
+        rc, out, err = self.frame(cwd=d)
+        self.assertEqual((rc, out), (3, ""))
+        self.assertIn("no team here", err)
+
+    def test_run_directly_the_module_names_its_command(self):
+        p = subprocess.run([sys.executable, str(rf.RUNTIME / "bakehouse_frame.py")], capture_output=True, text=True)
+        self.assertEqual((p.returncode, p.stdout), (2, ""))
+        self.assertIn("bakehouse_frame.py is the `bakehouse frame` command", p.stderr)
+        self.assertIn("bin/bakehouse frame", p.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()
