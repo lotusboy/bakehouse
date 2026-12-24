@@ -7,6 +7,29 @@ CI's Tag Release job tags the merge commit `vX.Y.Z` (message `vX.Y.Z — <title>
 "bakehouse X.Y.Z", whose notes are the line "bakehouse X.Y.Z: <title>" and then the section. With no section for the
 version, the job refuses and tags nothing. Releases before 0.18.52 have their notes on their tags and GitHub Releases.
 
+## [0.18.72] — smells step 3: bakehouse scents, the read-only scent script
+
+Two work orders (BK70 and BK71) on two pull requests (#63 and #64), built in the owner's fast running mode. Together
+they are step 3 of the smells work: a read-only script that reads a project's records and says where a look should
+start. Each work order had a two-pass review by an agent, fix rounds, and the whole suite as CI runs it. Each closed,
+and passed close --merged, under the running mode with no override.
+
+1. `bakehouse scents [--json] [--task <id> | <path>...]` (BK70). It lists the scents a project's records give: rounds,
+   fix-of-fix, outside-ground, layer-out, two-owners, upstream-named, pm-cause, serious-finding, importer, andon and
+   look-did-not-settle, each from the record it reads, with its points and toward. It proposes a start reach from R1
+   to R4 by the smells design's rule. It runs the door only as a replay (`--as-of`), and it writes nothing to the
+   ledgers or the records.
+2. The area and same-file (BK71). A work order's area takes in another work order's scent only when the scent sits
+   on a file of its own in this ground (a finding's Site, an importer, outside-ground's files, an andon's path, a
+   look's reach). Scents from asks and fix rounds, which sit on their work order's whole ground, no longer spread. A
+   new smell, same-file, gives one here scent for a code file named in the ground lines of 3 or more troubled work
+   orders. On this project's records, 48 work orders: area scents 8,664 to 2,609, and the proposed reach is R1 for 11
+   work orders, from 1.
+
+This release changes no gate, record format, hook or refusal. Named limits: area importer scents mostly repeat a work
+order's own (logged); the rules for many-layers, saturated and named paths come in a later step, after the replay on
+the other projects.
+
 ## [0.18.71] — smells step 2: write-once review records, fix-round and andon events, the look event
 
 Three work orders (BK67, BK68 and BK69) on three pull requests (#59, #60 and #61), built in the owner's fast running
