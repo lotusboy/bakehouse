@@ -2158,12 +2158,20 @@ every check is on: each of its dials is at its highest level. runtime/run-modes.
 `fast`, `normal` and `full`.
 
 At step 4.3 of the change job the PM runs `bakehouse door --task <id>`, which reads the paths from the work order's own `ground:` line
-(and stops, naming the line, when there is none, so the line is written first). It gives one of
+(and stops, naming the line, when there is none, so the line is written first). The line is read by one rule (BK74):
+each path stands in double quotes (or backticks) with a space between, `ground: "<path>" "<path>"`; a comma after a
+closing quote is dropped; a word outside quotes is not read as a path. For a line with such words the door prints one
+note on stderr (the count, the first five words, the form), `decision.sh` prints the same note where it reads the
+ground, and a line that names no quoted path gives no ground. It gives one of
 three routes, and the route is the work order's care level: how much care it gets.
 
 `bakehouse scents --task <id>` (BK70) prints the scents the records give for a work order and its ground (other work
 orders' scents on the same paths, each naming its task) and the reach a look should start at (R1 to R4, with its
-rule); it writes nothing and runs the door only as a replay (`--as-of`).
+rule); it writes nothing and runs the door only as a replay (`--as-of`). It holds each importer where/toward pair
+once in a block, with `from`, the work orders it comes from (BK74). `bakehouse scents --brief [N] --task <id>` (or
+with paths) prints one block of at most 40 lines for an architect look's brief: the `Reach:` line, the `Scents:`
+lines and the `Earlier looks:` lines, with a `left out:` line when scent lines were cut and a `ground:` note line
+when the ground line has words outside quotes.
 
 A work order "here" changed the paths in the window. A **troubled** work order is one here that, in the
 window, reached a fix round of 2 or more (its round count, "Decision triggers": asks, run folder names, and

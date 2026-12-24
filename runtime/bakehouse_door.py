@@ -10,6 +10,16 @@ tracker.file): the item runs from its `id:` field line to the next one, and its 
 working tree's copy is read first, else the newest branch tip that has the item with a line. No line: exit 2, naming
 it, so the line is written before the door runs.
 
+BK74 (the owner's rule, d20261224-bcf015): the line is read by ground_words alone. Each path stands in double quotes
+(a backtick reads as one), with a space between: ground: "<path>" "<path>". A comma after a closing quote is thrown
+away; every other word outside quotes is dropped and never read as a path (shlex no longer reads the line, so a
+single-quoted path and a backslash escape are not read). For a line with dropped words the door prints one stderr
+note (dropped_note: the count, the first five, the form) and routes on the quoted paths; the JSON keys do not
+change. A line with words and no quoted path stops the door, exit 2, naming the form: its empty list is that
+copy's reading (item_ground), so no older branch tip is read in its place. item_ground_dropped gives the dropped
+words through ground_line's read=, from the copy the paths came from; decision.ground_paths and `bakehouse scents`
+read the same two readers.
+
 --task leaves that work order out of every count, as `ground --not` does. The window is the setting `days`.
 
 A work order "here" changed the paths in the window. A troubled work order is a work order here that, inside the
