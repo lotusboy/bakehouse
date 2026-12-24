@@ -182,9 +182,9 @@ model for that one dispatch, and only with the owner's yes.
      (`spend.sh record --kind architect --task <id>`, with `--look-report <report>` and the `--look-*` flags,
      so the report is kept in the records and the look has an event). Its answer decides: a fix in this work order, or a
      new work order for the owning layer.
-     Before the dispatch, run `bakehouse scents --task <id>` (or `bakehouse scents <paths>`) and put into the
-     architect's brief its scent lines, the proposed start reach as a `Reach:` line (the level, then the paths) and
-     each `earlier look` line with its report path. Record the look with `--look-level`, the reach level its report
+     Before the dispatch, run `bakehouse scents --brief --task <id>` (or `bakehouse scents --brief <paths>`) and
+     paste its block into the architect's brief as it is: the `Reach:` line (the level, then the paths), the
+     `Scents:` lines and the `Earlier looks:` lines with their report paths. Record the look with `--look-level`, the reach level its report
      says it ended at, and with `--look-findings` as the row count of its findings table.
   2. An ANDON or P1 finding is fixed whatever its reach. A P2 or P3 finding with reach 0, in code the
      work order did not change, goes into a new work order, logged in the tracker at once with the

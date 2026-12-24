@@ -3,7 +3,7 @@ start at. Standard library only. Run through bin/bakehouse. It reads the decisio
 folders, git and the tracker file, by the decision ledger's, the door's and the ground's own helpers, called
 unchanged; it writes nothing and uses no network.
 
-  bakehouse scents [--json] [--task <id> | <path>...] [--repo <folder>]
+  bakehouse scents [--json | --brief [N]] [--task <id> | <path>...] [--repo <folder>]
 
 --task: that work order's scents. Paths: the scents of the work orders that changed them in the window (as
 `bakehouse ground` gives them), and the paths' importers and area. Neither: every work order with a record (an ask,
@@ -61,6 +61,13 @@ names only the work orders it was gathered from). The header's count is the coun
 a pair line "; also from <ids>" when it has more sources than its task, and prints the pairs under a ground entry
 that is a folder as one line (lines()); --json lists every pair, and `format` stays 1.
 
+The brief block (BK74 expected (3)): `--brief [N]` with --task or paths prints one block of at most N lines
+(BRIEF_LINES, 40, when N is not given; nothing is stored) for an architect look's brief, which the three prompt texts
+ask a PM to paste as it is: `Reach:` (the level, its rule, the paths), `Scents:` (the full counts by smell, then one
+line per scent) and `Earlier looks:` (the paths form: the looks of the work orders it lists). A scent on its work
+order's whole ground prints `where the ground`. The bound is this view's alone: the scents held, the default text
+and --json are never cut; brief() names the order kept and the `left out:` line.
+
 The door: each work order's route is replayed as `bakehouse door --json --task <id> --as-of <now>` (paths:
 `bakehouse door --json --as-of <now> <paths>`), which records nothing and refuses nothing (bakehouse_door.py: a
 replay is never to_record, and its importers refuse nothing). Its route and reasons are printed beside the scents;
@@ -108,6 +115,7 @@ NOT_APPLIED = ("the rules of work order B are not applied: many-layers fired twi
 ANDON_POINTS = {"unpredicted-move": "here", "mustnotmove-moved": "here", "gate-cannot-pass": "method",
                 "wrong-layer": "out", "brief-contradicts": "up", "need-not-shown": "up"}
 SIDES = ("up", "down", "out")
+BRIEF_LINES = 40  # BK74 expected (3): the brief block's bound; --brief N changes it for one run; nothing is stored
 
 
 def scent(smell, task, where, points, toward, evidence, at=None, place=None) -> dict:
@@ -439,18 +447,75 @@ def lines(o) -> list:
     return out
 
 
+def look_line(x) -> str:
+    """One earlier look as text (BK72), in the default text and in the brief block."""
+    return (f"  earlier look {x['id'] or '(an architect spend row)'} ({x['date']}): {x['level']}, "
+            f"verdict {x['verdict'] or '-'}, report {x['report'] or '-'}")
+
+
+def brief(o, looks, as_of, bound) -> list:
+    """BK74 expected (3): the lines of one block for an architect look's brief, from a block o whose scents still
+    hold `_at`: the `Reach:` line (the level, its rule, the paths), the `Scents:` line (the full counts by smell, the
+    command and its time) with one line per scent, as lines() gives them, and the `Earlier looks:` lines (looks). A
+    scent of the block's own work order whose where is its whole ground prints `where the ground`. The bound is a
+    view's: when the scent lines do not fit in bound, the ones kept are the work order's own scents, then other work
+    orders' newest first, then the importer pairs, and a last `left out:` line gives the count by smell and the
+    command that prints them all.
+    shortcut: the earlier look lines are never cut, so a block with more than bound - 4 of them is longer than
+    bound; upgrade when a work order has that many looks."""
+    task = o.get("task")
+    named = f"--task {task}" if task else " ".join(o["paths"])
+    level, _, why = o["reach"]["rule"].partition(": ")
+    count = {}
+    for s in o["scents"]:
+        count[s["smell"]] = count.get(s["smell"], 0) + 1
+    n = len(o["scents"])
+    top = [f"Reach: {level} ({why}), on {', '.join(o.get('ground') or o.get('paths') or []) or 'no ground: line'}.",
+           (f"Scents: {n} scent{'s' if n != 1 else ''} ({', '.join(f'{k} {v}' for k, v in count.items())})" if n
+            else "Scents: none") + f"; bakehouse scents {named}, as of {as_of}."]
+    end = ["Earlier looks: " + (f"{len(looks)}." if looks else "none."), *map(look_line, looks)]
+
+    def own(s):
+        return (s["task"] or "").lower() == (task or "").lower()
+    found = [{**s, "where": ["the ground"]} if task and own(s) and s["where"] and s["where"] == o.get("ground") else s
+             for s in o["scents"]]
+    body, room = lines({**o, "scents": found}), bound - len(top) - len(end)
+    if len(body) > room:
+        found.sort(key=lambda s: (2, 0) if s["smell"] == "importer" else (0, 0) if own(s) else (1, -(s["_at"] or 0)))
+        body = lines({**o, "scents": found})
+        kept, left = body[:max(room - 1, 0)], {}
+        for x in body[len(kept):]:
+            smell = x[2:].split(":", 1)[0].split(" (", 1)[0]
+            left[smell] = left.get(smell, 0) + 1
+        n = len(body) - len(kept)
+        body = kept + [f"  left out: {n} scent line{'s' if n != 1 else ''} ("
+                       + ", ".join(f"{k} {v}" for k, v in left.items()) + f"): this block is bounded at {bound} lines; "
+                       f"bakehouse scents --brief {len(top) + len(body) + len(end)} {named} prints them all, and "
+                       "--json lists every scent"]
+    return top + body + end
+
+
 def main(argv, root) -> int:
     ap = argparse.ArgumentParser(prog="bakehouse scents", allow_abbrev=False,
                                  description="The scents the records give and the reach a look should start at. "
                                  "A run with no --task or paths starts one door replay (bakehouse door --as-of) per "
                                  "work order in the window, each allowed 600 s.")
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--brief", nargs="?", type=int, const=BRIEF_LINES, metavar="N",
+                    help="one block for an architect look's brief (its Reach:, Scents: and Earlier looks: lines), at "
+                    f"most N lines, {BRIEF_LINES} when N is not given; with --task or paths")
     ap.add_argument("--task", dest="leave_out", metavar="WORK_ORDER", help="this work order's scents")
     ap.add_argument("--repo", help="default: the current folder")
     ap.add_argument("paths", nargs="*", metavar="path", help="relative to the repository root")
+    # BK74: --brief takes N only when a number follows it, so `--brief <paths>` reads the paths as paths
+    argv = [f"--brief={BRIEF_LINES}" if x == "--brief" and not (argv[i + 1:i + 2] and argv[i + 1].isdigit()) else x
+            for i, x in enumerate(argv)]
     a = ap.parse_intermixed_args(argv)
     if a.leave_out and a.paths:
         ap.error("give --task <work order> or paths, not both")
+    if a.brief is not None and (a.json or a.brief < 5 or not (a.leave_out or a.paths)):
+        ap.error("--brief [N] prints one text block of at most N lines (5 or more) for --task <work order> or for "
+                 "paths; it is not given with --json")
     found = ground.prepare(ap, a, "--task", "bakehouse scents")
     if isinstance(found, int):
         return found
@@ -504,6 +569,12 @@ def main(argv, root) -> int:
                     + same_file(None, paths, files, days)),
                  "door": replay(project, as_of, paths=paths)}
         extra["reach"] = reach(extra["scents"])
+    if a.brief is not None:  # BK74 (3): one block, the paths' own or the work order's; no door line, no last line
+        o = extra or orders[0]
+        seen = {(x["id"], x["date"]): x for w in orders for x in w["looks"]}  # the paths form: its work orders' looks
+        sys.stdout.reconfigure(errors="surrogateescape")
+        print("\n".join(brief(o, sorted(seen.values(), key=lambda x: stamp(x["date"]) or 0), as_of, a.brief)))
+        return 0
     for o in orders + ([extra] if extra else []):
         o["scents"] = [{k: v for k, v in s.items() if not k.startswith("_")} for s in o["scents"]]
     out = {"format": 1, "team": True, "project": str(project.root), "asOf": as_of, "days": days,
@@ -520,8 +591,7 @@ def main(argv, root) -> int:
         for x in lines(o):  # BK74 (2)
             print(x)
         for x in o.get("looks", []):  # BK72: a work order's earlier looks; the paths form has none of its own
-            print(f"  earlier look {x['id'] or '(an architect spend row)'} ({x['date']}): {x['level']}, "
-                  f"verdict {x['verdict'] or '-'}, report {x['report'] or '-'}")
+            print(look_line(x))
         print(f"  door replay as of {d['asOf']}: " + (f"{d['route']} ({', '.join(d['reasons'])})" if d["route"]
                                                       else f"not replayed: {d['error']}"))
     if not orders and not extra:
