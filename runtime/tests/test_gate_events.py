@@ -1525,6 +1525,8 @@ SITE_GATES = [
         "records-check:binding-records",
     ),
     ('spend.py', 'check_look', '--look-area {}: a slug of lower-case let', 'spend:look-area'),  # BK69 (owner's yes 23 Dec 14:20, d20261223-b9d498)
+    ('spend.py', 'check_look', '--look-findings {} differs from the repo', 'spend:look-report'),  # BK72: new row, the count site (owner's yes 24 Dec, d20261224-adf161)
+    ('spend.py', 'check_look', '--look-level {} is not one of {}', 'spend:look-level'),  # BK72: new row, the new id (owner's yes 24 Dec, d20261224-de70a0)
     ('spend.py', 'check_look', '--look-report is for --kind architect, a', 'spend:look-kind'),  # BK69 (owner's yes 23 Dec 14:20, d20261223-b9d498)
     ('spend.py', 'check_look', '--look-report is not back-dated (SPEND_T', 'spend:look-kind'),  # BK69 fix round 1 (owner's yes 23 Dec 15:24, d20261223-e78479)
     ('spend.py', 'check_look', '--look-report needs --look-area, --look-', 'spend:look-flags'),  # BK69 (owner's yes 23 Dec 14:20, d20261223-b9d498)
@@ -1714,7 +1716,8 @@ class TestGateIds(unittest.TestCase):
         # decision:backfill-rounds (owner's yes 22 Dec, d20261222-eb3ed0)
         # BK69: was 95, now 102 with spend:look-kind, -flags, -report, -area, -signs, -verdict and -path (owner's
         # yes 23 Dec 14:20, d20261223-b9d498)
-        self.assertEqual(len(code), 102)  # 0.17.0: was 75, now 76 with dispatch:door (owner's yes 13:42). 51, plus V12b's new id, V12c's predict-gate:anchor and stop:seal, less decision:questions-ref (R0), plus dispatch:role-table (R0.1 S6), plus R1's 12 (unattended mode, assumed answers, spend:headroom), plus R1 fix1's 4 (unattended-on, unattended-config, assumed-agreed, assumed-blind), plus 0.7.2's assumed-category and categories-config
+        # BK72: was 102, now 103 with spend:look-level (owner's yes 24 Dec, d20261224-de70a0)
+        self.assertEqual(len(code), 103)  # 0.17.0: was 75, now 76 with dispatch:door (owner's yes 13:42). 51, plus V12b's new id, V12c's predict-gate:anchor and stop:seal, less decision:questions-ref (R0), plus dispatch:role-table (R0.1 S6), plus R1's 12 (unattended mode, assumed answers, spend:headroom), plus R1 fix1's 4 (unattended-on, unattended-config, assumed-agreed, assumed-blind), plus 0.7.2's assumed-category and categories-config
 
     def test_no_refusal_in_decision_or_spend_is_without_a_gate(self):
         """Every fail() outside resolve_project passes a gate id, so a refusal added without one fails here."""
