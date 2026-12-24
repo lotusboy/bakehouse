@@ -10,8 +10,9 @@ boards and its extra lanes columns (runtime/bakehouse_board.py).
 
 Constraints (each is why a line is where it is):
   1. frame() is the one reader of what a reply holds now; text, --json and session_text are built from it, so a
-     session start and a later reply check read the same thing, and each board file and each `from:` file is read
-     once per frame.
+     session start and a later reply check read the same thing, and a frame reads each board file once and, for each
+     board, its `from:` file once. That is one read per board: two boards that name one file read it twice. A
+     paused or an on-demand board's `from:` file is read too, though no row of it is shown.
   2. In the frame a command board runs nothing (fetch=False): a session start reads this text, and it names the
      command that prints the rows.
   3. session_text never raises into a hook, returns None when <records>/boards/ is absent (a project that has not

@@ -2323,7 +2323,9 @@ The two commands. Both write nothing. Exit codes: 0; 3, no team here; 4, setup i
 - `bakehouse frame [--json] [--repo <folder>]` prints the six parts, then the names of the boards on demand and
   of the boards paused, then each board that is on and shown in every reply. In the frame a `command` board runs
   nothing: its line names `bakehouse board <name>`, which prints its rows. `--json` gives `parts`, `present`,
-  `boards`, `onDemand` and `paused`.
+  `boards`, `onDemand` and `paused`. A frame reads each board file once and, for each board, its `from:` file
+  once: two boards that name one file read it twice, and a paused or an on-demand board's `from:` file is read
+  though no row of it is shown.
 
 `bakehouse_frame.session_text(project, session=None, now=None)` returns the frame's text for a session start, or
 `None` when the records have no `boards/` folder. It is never longer than 6,000 characters: a longer text is cut at a line
