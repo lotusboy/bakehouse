@@ -391,6 +391,36 @@ class Rows(Folder):
         self.assertEqual(got, ([], None, "`from:` grew.md is larger than 1 MB: it is not read"))
         self.assertEqual((parsed.call_count, max(sizes) > bb.FROM_MAX), (0, True))
 
+    def test_the_read_of_a_from_file_asks_for_no_more_than_the_bound_and_one_byte(self):
+        """The second fix round's check, S1: a read with no limit prints the same line, so the size asked for is
+        what this pins."""
+        f, b = self.records / "huge.md", self.read(board(from_="huge.md"))
+        f.write_bytes(b"x" * (bb.FROM_MAX * 3))
+        asked, got = [], []
+
+        class Watched:
+            def __init__(self, fh):
+                self.fh = fh
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                self.fh.close()
+
+            def read(self, n=-1):
+                asked.append(n)
+                data = self.fh.read(n)
+                got.append(len(data))
+                return data
+
+        def watched(path, *args, **kw):
+            return Watched(open(path, *args, **kw))
+        with mock.patch.object(bb, "open", watched, create=True):
+            out = bb.rows(b, self.project)
+        self.assertEqual(out, ([], None, "`from:` huge.md is larger than 1 MB: it is not read"))
+        self.assertEqual((asked, got), ([bb.FROM_MAX + 1], [bb.FROM_MAX + 1]))
+
     def test_a_named_file_that_is_absent_gives_no_rows_and_a_line(self):
         d = bb.data(self.read(board(from_="views/none.md")), self.project, NOW)
         self.assertEqual(d["rows"], [])
