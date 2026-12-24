@@ -1367,6 +1367,16 @@
    "note": "the five items below it carry no rule word"
   },
   {
+   "id": "architect-07",
+   "file": "agents/architect.md",
+   "sentences": [
+    "Never widen past R2 yourself: end the run with a recommendation (\"widen to the path X, because N of M origins lie outside it\") and the owner decides."
+   ],
+   "enforcer": "prompt",
+   "proof": "prompt only: no tool, hook or review brief checks it",
+   "note": "BK72 (smells step 4): section 5 applies only to a brief with a Reach: line"
+  },
+  {
    "id": "blast-radius-01",
    "file": "agents/blast-radius.md",
    "sentences": [
@@ -2240,6 +2250,16 @@
    "enforcer": "code",
    "proof": "test_bk66_olive_reports.AlwaysRunTestsAtDispatch.test_fast_refuses_a_brief_that_misses_a_listed_file",
    "note": "BK66 (72, d20261221-479f7e): dispatch:always-run-tests"
+  },
+  {
+   "id": "bakehouse-change-94",
+   "file": "commands/change.md",
+   "sentences": [
+    "`spend.sh record` refuses a count that differs from the table (`spend:look-report`)."
+   ],
+   "enforcer": "code",
+   "proof": "test_bk72_look_reach.TestFindingsTable.test_a_findings_count_that_differs_from_the_table_is_refused",
+   "note": "BK72 expected (7): the count site under spend:look-report"
   }
  ],
  "notRules": [

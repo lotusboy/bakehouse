@@ -505,9 +505,11 @@ def mirror_to_ops(project, a):
 
 LOOK_SIGNS = ("look-visits", "look-findings", "look-fix-round", "look-altitude", "asked")  # BK69: the door's four
 # look reasons (bakehouse_door.py), and a look asked for with no door reason
-LOOK_VERDICTS = ("restructure", "redesign", "accept", "partial")  # BK69
+LOOK_VERDICTS = ("restructure", "redesign", "refactor", "method", "accept", "partial")  # BK69; BK72: refactor and
+# method (the smells design's verdicts, d20261222-c053dd)
+LOOK_LEVELS = ("R1", "R2", "R3", "R4")  # BK72: a look's reach level, the look event's reachLevel
 LOOK_NEEDS = ("look_area", "look_signs", "look_verdict", "look_findings")
-LOOK_FLAGS = LOOK_NEEDS + ("look_reach", "look_read")
+LOOK_FLAGS = LOOK_NEEDS + ("look_reach", "look_read", "look_level")
 
 
 def check_look(project, a):
@@ -542,8 +544,15 @@ def check_look(project, a):
              "spend:look-signs")
     if a.look_verdict not in LOOK_VERDICTS:
         fail(f"--look-verdict {a.look_verdict!r} is not one of {', '.join(LOOK_VERDICTS)}", "spend:look-verdict")
+    if a.look_level is not None and a.look_level not in LOOK_LEVELS:  # BK72
+        fail(f"--look-level {a.look_level!r} is not one of {', '.join(LOOK_LEVELS)}", "spend:look-level")
+    import bakehouse_look  # BK72; lazy: only a look reads it
+    rows = bakehouse_look.findings(report.read_text(encoding="utf-8", errors="replace"))
+    if rows is not None and len(rows) != a.look_findings:
+        fail(f"--look-findings {a.look_findings} differs from the report's findings table "
+             f"(\"{bakehouse_look.HEADING}\"): {len(rows)} row{'s' if len(rows) != 1 else ''}", "spend:look-report")
     import decision  # lazy, as stamp(): decision imports spend
-    out = {"signs": signs}
+    out = {"signs": signs, "table": rows is not None}
     for k in ("reach", "read"):
         out[k] = []
         for x in (getattr(a, f"look_{k}") or "").split(","):
@@ -588,6 +597,8 @@ def look_event(project, a, look, report, fields):
     fields = {"look": look, "area": a.look_area, "signs": fields["signs"], "reach": fields["reach"],
               "read": fields["read"], "report": report, "verdict": a.look_verdict,
               "tally": {"findings": a.look_findings, "disposed": None}}  # disposed: smells step 5
+    if a.look_level is not None:  # BK72: last, and only when given: a look without it is the event it was
+        fields["reachLevel"] = a.look_level
     err = decision.ops_event(project, "look", a.task or "-", "look", fields, note=f"spend.sh: agent={a.agent}")
     if err:
         return f"ops ledger: look event {look} NOT written ({err}); the spend row and {report} stand"
@@ -725,6 +736,11 @@ def cmd_record(a):
         print(mirror_to_ops(project, a))
     if look:  # BK69: with --repo and --no-ops too: the look event is not the agent-run row
         print(look_event(project, a, look, report, look_fields))
+        if not look_fields["table"]:  # BK72: said, not refused: a brief without a Reach: line asks for no table
+            import bakehouse_look
+            print(f"look {look}: its report has no findings table (a \"{bakehouse_look.HEADING}\" heading, then the "
+                  f"columns {', '.join(bakehouse_look.COLUMNS)}); --look-findings {a.look_findings} is not checked "
+                  "against it")
 
 
 def needs_lesson(a, here):
@@ -933,6 +949,8 @@ def main():
     r.add_argument("--look-findings", type=count_arg, help="the look's findings count")
     r.add_argument("--look-reach", help="the paths the look reached, comma-separated (kept from the repository root)")
     r.add_argument("--look-read", help="the paths the look read, comma-separated (kept from the repository root)")
+    r.add_argument("--look-level", help="the reach level the look ended at, R1 to R4 (BK72): the look event's "
+                   "reachLevel")
     r.set_defaults(fn=cmd_record, record_parser=r)
 
     w = sub.add_parser("wave", help="open, close or raise a wave")

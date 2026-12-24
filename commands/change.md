@@ -302,6 +302,14 @@ Find where this work order stands before doing anything else. Run `git fetch` fi
      reason says the look's reset changed the route: without it the route would be higher. The owner's go
      here, given with the architect's report, covers the engineer's and the reviewer's spend (steps 6.1 and
      7); the prediction is its own ask (step 6.2).
+     The architect's brief carries its reach. Before the dispatch, run `bakehouse scents --task {id}`
+     (with no work order yet, `bakehouse scents <paths>`) and put three things from its output into
+     the brief: its scent lines; the proposed start reach, as a line `Reach: <R1 to R4> on <the work
+     order's ground paths>`, with its rule; and each `earlier look` line, with its report path. The
+     architect then starts at that reach and its report ends with a findings table
+     (agents/architect.md, section 5). Record the look with `--look-level <the reach level its report
+     says it ended at>` beside the other `--look-*` flags, and give `--look-findings` the table's row
+     count. `spend.sh record` refuses a count that differs from the table (`spend:look-report`).
    - **fast**: the owner's go here covers the engineer's and the reviewer's spend (steps 6.1 and 7) and
      the prediction (step 6.2). The review is the fast form (the [reviewer brief](#reviewer-brief)).
    - **normal**: the owner's go here covers the engineer's and the reviewer's spend (steps 6.1 and 7).

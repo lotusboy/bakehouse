@@ -197,7 +197,8 @@ class TestLookRefusals(Looks):
 
     def test_a_verdict_not_in_the_list_is_refused(self):
         self.refused(self.look("a1", *LOOK[:4], "--look-verdict", "maybe", *LOOK[6:]), "spend:look-verdict",
-                     "'maybe' is not one of restructure, redesign, accept, partial")
+                     "'maybe' is not one of restructure, redesign, refactor, method, accept, partial")  # BK72: was
+        # "restructure, redesign, accept, partial", now the six verdicts
 
     def test_a_reach_or_read_path_outside_the_repository_is_refused(self):
         for flag in ("--look-reach", "--look-read"):

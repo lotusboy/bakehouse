@@ -48,6 +48,12 @@ look-did-not-settle: one reach above that look's; look-did-not-settle at R3 or a
 applies. The rules whose smells come in work order B (many-layers, saturated, 3 or more work orders along one named
 path) are not applied, and the output says so.
 
+The earlier looks (BK72 expected (4)): each work order listed also gets `looks`, the looks look-did-not-settle reads
+(looks_of), oldest first, each with id, date, level, verdict and report (the report's path in the records); an
+architect spend row has a date and R1 only, and is left out when a look event of its work order is dated at or after
+it (one look, recorded with --look-report, wrote both). The text prints each as "  earlier look ..." after the work
+order's scents. The paths form's own entry (`paths`) has no `looks`.
+
 The door: each work order's route is replayed as `bakehouse door --json --task <id> --as-of <now>` (paths:
 `bakehouse door --json --as-of <now> <paths>`), which records nothing and refuses nothing (bakehouse_door.py: a
 replay is never to_record, and its importers refuse nothing). Its route and reasons are printed beside the scents;
@@ -170,7 +176,7 @@ def serious(rec, task) -> list:
 
 
 def scents_of(rec, task) -> tuple:
-    """(task's scents, its ground: paths or None)."""
+    """(task's scents, its ground: paths or None, its earlier looks: looks_of)."""
     paths = decision.ground_paths(rec.project, task)
     where = paths or []
     asks, ops = rec.mine(rec.asks, task), rec.mine(rec.ops, task)
@@ -226,8 +232,9 @@ def scents_of(rec, task) -> tuple:
                              ANDON_POINTS.get(kind, "unknown"), "",
                              f"andon event {e.get('ts')}: {kind}, ask {e.get('ask')}", stamp(e.get("ts")),
                              None if isinstance(e.get("path"), str) and e["path"] else ()))
-    settle = unsettled(rec, task, paths, out)
-    return out + ([settle] if settle else []), paths
+    looks = looks_of(rec, task, paths)
+    settle = unsettled(task, looks, out)
+    return out + ([settle] if settle else []), paths, looks
 
 
 def area(task, paths, others) -> list:
@@ -274,32 +281,50 @@ def same_file(task, paths, files, days) -> list:
 
 
 def look_level(e) -> int:
-    """A look's reach as 1 to 4. shortcut: a look event records the paths of its reach, not an R level, and an
-    architect spend row records neither; both read as R1 (the smells design: today's architect reads R1); upgrade when a
-    look event records its level."""
+    """A look's reach as 1 to 4: a look event's reachLevel (BK72: `spend.sh record --look-level` writes it).
+    shortcut: a look event without one (the flag is optional) and an architect spend row, which records no reach,
+    read as R1 (the smells design: today's architect reads R1); upgrade when every look records its level."""
     r = e.get("reachLevel") if isinstance(e, dict) else None
     return int(r[1]) if isinstance(r, str) and r in ("R1", "R2", "R3", "R4") else 1
 
 
-def unsettled(rec, task, paths, found):
-    """look-did-not-settle: the latest look on task (a look event with its task, or with a reach that overlaps its
-    ground; an architect spend row as the door's looks reads it), then scents of task dated after it, in its reach."""
-    looks = []
+def looks_of(rec, task, paths) -> list:
+    """The earlier looks on task (BK72 expected (4); the list unsettled() built, moved here), in the records' order: a
+    look event with its task, or with a reach that overlaps its ground; then the task's latest architect spend row,
+    as the door's looks reads it. Each is {id, date, level, verdict, report}: a spend row has no id, verdict or
+    report. What unsettled() reads is beside them and not printed (_at, _level, _reach, _what, _placed). _shown is
+    False for the spend row when a look event of task is dated at or after it: a look recorded with --look-report
+    wrote both, and is listed once, by its event."""
+    looks, mine = [], []
     for e in rec.ops:
         if e.get("kind") != "look" or (t := stamp(e.get("ts"))) is None:
             continue
         reach = [p for p in e.get("reach") or [] if isinstance(p, str)]
-        if str(e.get("task") or "").lower() == task.lower() or any(
-                ground.under(p, r) or ground.under(r, p) for p in paths or [] for r in reach):
-            looks.append((t, look_level(e), reach or paths, f"look {e.get('look')} ({e.get('ts')})", bool(reach)))
+        own = str(e.get("task") or "").lower() == task.lower()
+        if own or any(ground.under(p, r) or ground.under(r, p) for p in paths or [] for r in reach):
+            mine += [t] if own else []
+            looks.append({"id": e.get("look"), "date": e.get("ts"), "level": f"R{look_level(e)}",
+                          "verdict": e.get("verdict"), "report": e.get("report"), "_at": t, "_level": look_level(e),
+                          "_reach": reach or paths, "_what": f"look {e.get('look')} ({e.get('ts')})",
+                          "_placed": bool(reach), "_shown": True})
     arch = door.looks(rec.project, [task], 0, None)
     if arch:
         t = arch[task]
-        looks.append((t, 1, paths, f"architect run of {task} "
-                      f"({datetime.fromtimestamp(t).astimezone().isoformat(timespec='seconds')})", False))
+        when = datetime.fromtimestamp(t).astimezone().isoformat(timespec='seconds')
+        looks.append({"id": None, "date": when, "level": "R1", "verdict": None, "report": None, "_at": t, "_level": 1,
+                      "_reach": paths, "_what": f"architect run of {task} ({when})", "_placed": False,
+                      "_shown": not any(m >= t for m in mine)})
+    return looks
+
+
+def unsettled(task, looks, found):
+    """look-did-not-settle: the latest look on task (looks_of: a look event with its task, or with a reach that
+    overlaps its ground; an architect spend row as the door's looks reads it), then scents of task dated after it, in
+    its reach."""
     if not looks:
         return None
-    t, level, reach, what, placed = max(looks, key=lambda x: x[0])
+    t, level, reach, what, placed = (max(looks, key=lambda x: x["_at"])[k]
+                                     for k in ("_at", "_level", "_reach", "_what", "_placed"))
     after = [s for s in found if s["_at"] is not None and s["_at"] > t
              and (not reach or any(ground.under(w, r) for w in s["where"] for r in reach))]
     if not after:
@@ -389,7 +414,7 @@ def main(argv, root) -> int:
         tasks = list(dict.fromkeys(wo for p in s["paths"] for wo in p.get("workOrders", [])))
     else:
         tasks = window
-    own = {}  # {task, lower case: (its own scents, its ground)}, each read once
+    own = {}  # {task, lower case: (its own scents, its ground, its earlier looks)}, each read once
     for task in [*window, *tasks]:
         if task.lower() not in own:
             own[task.lower()] = scents_of(rec, task)
@@ -397,9 +422,11 @@ def main(argv, root) -> int:
     files = shared(rec, window, own, now.timestamp() - days * 86400, now.timestamp())
     orders = []
     for task in tasks:
-        mine, ground_ = own[task.lower()]
+        mine, ground_, seen = own[task.lower()]
         found_ = mine + area(task, ground_, others) + same_file(task, ground_, files, days)
         orders.append({"task": task, "ground": ground_, "scents": found_, "reach": reach(found_),
+                       "looks": [{k: v for k, v in x.items() if not k.startswith("_")}  # BK72: oldest first
+                                 for x in sorted(seen, key=lambda x: x["_at"]) if x["_shown"]],
                        "door": replay(project, as_of, task=task)})
     extra = None
     if paths:  # the paths' own importers, the area's scents on them, and the route
@@ -429,6 +456,9 @@ def main(argv, root) -> int:
               f"{o['reach']['reach']} ({o['reach']['rule']})")
         for s in o["scents"]:
             print(line(s, o.get("task")))
+        for x in o.get("looks", []):  # BK72: a work order's earlier looks; the paths form has none of its own
+            print(f"  earlier look {x['id'] or '(an architect spend row)'} ({x['date']}): {x['level']}, "
+                  f"verdict {x['verdict'] or '-'}, report {x['report'] or '-'}")
         print(f"  door replay as of {d['asOf']}: " + (f"{d['route']} ({', '.join(d['reasons'])})" if d["route"]
                                                       else f"not replayed: {d['error']}"))
     if not orders and not extra:
