@@ -546,8 +546,13 @@ def check_look(project, a):
         fail(f"--look-verdict {a.look_verdict!r} is not one of {', '.join(LOOK_VERDICTS)}", "spend:look-verdict")
     if a.look_level is not None and a.look_level not in LOOK_LEVELS:  # BK72
         fail(f"--look-level {a.look_level!r} is not one of {', '.join(LOOK_LEVELS)}", "spend:look-level")
+    import bakehouse_look  # BK72; lazy: only a look reads it
+    rows = bakehouse_look.findings(report.read_text(encoding="utf-8", errors="replace"))
+    if rows is not None and len(rows) != a.look_findings:
+        fail(f"--look-findings {a.look_findings} differs from the report's findings table "
+             f"(\"{bakehouse_look.HEADING}\"): {len(rows)} row{'s' if len(rows) != 1 else ''}", "spend:look-report")
     import decision  # lazy, as stamp(): decision imports spend
-    out = {"signs": signs}
+    out = {"signs": signs, "table": rows is not None}
     for k in ("reach", "read"):
         out[k] = []
         for x in (getattr(a, f"look_{k}") or "").split(","):
@@ -731,6 +736,11 @@ def cmd_record(a):
         print(mirror_to_ops(project, a))
     if look:  # BK69: with --repo and --no-ops too: the look event is not the agent-run row
         print(look_event(project, a, look, report, look_fields))
+        if not look_fields["table"]:  # BK72: said, not refused: a brief without a Reach: line asks for no table
+            import bakehouse_look
+            print(f"look {look}: its report has no findings table (a \"{bakehouse_look.HEADING}\" heading, then the "
+                  f"columns {', '.join(bakehouse_look.COLUMNS)}); --look-findings {a.look_findings} is not checked "
+                  "against it")
 
 
 def needs_lesson(a, here):
