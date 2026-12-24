@@ -205,6 +205,19 @@ class TestFindingsTable(bk69.Looks):
             with self.subTest(name):
                 self.assertEqual([r["id"] for r in bakehouse_look.findings(bk69.REPORT + text)], ids)
 
+    def test_a_rule_row_among_the_rows_is_not_counted(self):  # fix round 2, G2
+        import bakehouse_look
+        empty, one, two = TABLE.split("| F1")[0], "| F1 | a | here | x | |\n", "| F2 | b | here | y | |\n"
+        for name, rows, ids in (("a rule row between two rows", one + "|---|---|---|---|---|\n" + two, ["F1", "F2"]),
+                                ("an aligned rule row between", one + "| :-- | --- | --- | --- | --: |\n" + two,
+                                 ["F1", "F2"]),
+                                ("a rule row last", one + two + "|---|---|---|---|---|\n", ["F1", "F2"]),
+                                ("a rule row only", "|---|---|---|---|---|\n", []),
+                                ("a row of dashes and empty cells", one + "| - | - | - | - | |\n", ["F1"]),
+                                ("a row with a word still counts", one + "| - | none | - | - | |\n", ["F1", "-"])):
+            with self.subTest(name):
+                self.assertEqual([r["id"] for r in bakehouse_look.findings(bk69.REPORT + empty + rows)], ids)
+
     def test_the_parser_reads_the_last_table(self):
         import bakehouse_look
         rows = bakehouse_look.findings(bk69.REPORT + TABLE + TABLE.split("| F2")[0])
