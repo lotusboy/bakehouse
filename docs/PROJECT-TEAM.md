@@ -2259,6 +2259,75 @@ stays refused (`dispatch:door`) until each importer is in the ground or on the `
 `--task` (paths given) the door prints the importers and changes nothing else. Its limits: no `importlib` or
 attribute use is seen, and a re-export through an `__init__.py` makes the package the importer.
 
+## The reply frame and its boards
+
+**The reply frame** (BK73) is the shape of a PM's reply to the owner. It is built into bakehouse: its one definition
+is `runtime/reply-frame.json`, the same in every project, and no copy of it goes into a project's records. A
+project's own are its boards and its extra lanes columns. In this release nothing prints the frame by itself and
+nothing checks a reply against it: the session start and the reply check are later work orders.
+
+The frame's six parts, in order:
+
+| Part | In a reply | Shown |
+|---|---|---|
+| headline | the first line: the result, or where things stand | always |
+| body | the PM's own answer, after the headline; it ends where the first board starts | always |
+| boards | each board's title on a line of its own, `**<title>**`, then its table; the boards in name order | each board that is on and shown in every reply |
+| from you | `**From you:**`, then two lines: `- Here, now:` and `- Waiting on you elsewhere:` | always |
+| lanes | the lanes table, `\| Lane \| Item \| State \| ETA \|`; its first row is main, what the PM session holds | always |
+| question | the last paragraph, alone: the one question for the owner | when asking |
+
+**A board** is one file, `boards/<name>.md` in the records (`<name>`: 1 to 32 lower-case letters, digits or
+hyphens). It is the project's: the owner adds, pauses and removes a board, and bakehouse only reads it. The file is
+a title line, `# <title>`; then the header lines below; then `## Rules`, plain lines that say how a row is written;
+then `## Rows`, a table with the columns.
+
+| Header line | Holds |
+|---|---|
+| `board:` | the file's name |
+| `source:` | `records`, `command` or `tracker` |
+| `from:` | `records`: `this file`, or a file inside the records, whose first table gives the rows. `command`: one of `spend status`, `spend report`, `spend orders`, `status`. `tracker`: the tracker, in words; the PM writes the rows in the file, and no tracker is fetched yet |
+| `shown:` | `every reply` or `on demand` |
+| `state:` | `on`, `paused` (not shown) or `until` (shown, and temporary). `paused` and `until` need an `until:` line |
+| `until:` | a date (`YYYY-MM-DD`), a time (`YYYY-MM-DDTHH:MMZ`, UTC) or a condition in words. A date alone means the start of that day, UTC. `-`, or no line, while the state is `on` |
+| `changed:` | the date of the last change, `YYYY-MM-DD` |
+| `words:` | the owner's words that made or last changed the board |
+| `decision:` | the decision id, or `-` |
+| `columns:` | the table's columns, written as a table row: `\| col \| col \|` |
+
+How a board is read:
+
+- **A fault never hides a board.** A header that does not read, or a `paused` or `until` state with no `until:`,
+  reads as on, with one line saying why. Each other problem is one sentence, printed with the board.
+- **A pause ends by itself.** A pause with a date or a time ends at that time, and the board is on again. A pause
+  until a condition in words holds until the owner changes the file.
+- **A temporary board stays shown.** When its `until:` time has passed it is still shown, with a line saying so.
+  Only the owner removes a board, by deleting its file.
+- **A board holds no command line.** A `command` board names one of the four commands above. bakehouse runs it
+  with no shell, on the project, for at most 30 seconds. Any other value runs nothing and is a problem.
+- **A `records` board reads nothing outside the records.**
+- `boards/lanes.md` is reserved and is not a board: its `columns:` line holds the project's extra columns of the
+  lanes table, which follow ETA. `boards/README.md` is not a board either.
+
+The two commands. Both write nothing. Exit codes: 0; 3, no team here; 4, setup is needed; 2, bad usage.
+
+- `bakehouse board [--json] [--repo <folder>]` lists every board, in name order, with its state in force. With no
+  `boards/` folder it says so and exits 0. `--json` gives `present`, `lanesColumns` and `boards`.
+- `bakehouse board <name> [--json] [--repo <folder>]` prints one board: its state, rules and rows. A `command`
+  board prints what its command prints. `--json` gives the same as data, in `board`. Exit 1: no board of that
+  name; stderr names the boards there.
+- `bakehouse frame [--json] [--repo <folder>]` prints the six parts, then each board that is on and shown in every
+  reply, then the names of the boards on demand and of the boards paused. In the frame a `command` board runs
+  nothing: its line names `bakehouse board <name>`, which prints its rows. `--json` gives `parts`, `present`,
+  `boards`, `onDemand` and `paused`.
+
+`bakehouse_frame.session_text(project, session=None, now=None)` returns the frame's text for a session start, or
+`None` when the records have no `boards/` folder. It is cut at 6,000 characters, and then its last line says so and
+names `bakehouse frame`. Nothing calls it in this release.
+
+The plugin's `templates/boards/` holds a README for the owner and two example boards with made-up rows, `queue.md`
+and `temporary.md`. `bakehouse setup` does not copy them in this release.
+
 ## How bakehouse's tools are designed
 
 For whoever adds a tool or changes one.
