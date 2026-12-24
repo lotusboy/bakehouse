@@ -158,6 +158,24 @@ class SessionText(tb.Folder):
         with mock.patch.object(bf, "LIMIT", len(full) - 1):
             self.assertIn("(cut at ", bf.session_text(self.project, None, NOW))
 
+    def test_what_it_returns_is_never_longer_than_the_fixed_length(self):
+        self.put("queue", GOOD)
+        full = bf.text(self.project, NOW)
+        for limit in range(len(full) - 1, len(full) - 200, -1):  # from one under the whole text, down
+            with mock.patch.object(bf, "LIMIT", limit):
+                t = bf.session_text(self.project, None, NOW)
+            self.assertLessEqual(len(t), limit)
+            self.assertTrue(t.endswith(f"(cut at {limit:,} characters of {len(full):,}: `bakehouse frame` prints "
+                                       "the rest)"), t[-90:])
+        with mock.patch.object(bf, "text", return_value="x" * 9000):  # no line end before the limit
+            t = bf.session_text(self.project, None, NOW)
+        self.assertEqual(t, "(cut at 6,000 characters of 9,000: `bakehouse frame` prints the rest)")
+        with mock.patch.object(bf, "text", side_effect=ValueError("y" * 9000)):  # the error line
+            t = bf.session_text(self.project, None, NOW)
+        self.assertEqual((len(t), len(t.splitlines())), (bf.LIMIT, 1))
+        self.assertTrue(t.startswith("bakehouse frame: the reply frame could not be read (ValueError('yyy"))
+        self.assertTrue(t.endswith("y): run `bakehouse frame`"))
+
     def test_it_never_raises_into_a_hook(self):
         self.put("queue", GOOD)
         (self.records / "words.json").write_text("not JSON: a ValueError, not an OSError")

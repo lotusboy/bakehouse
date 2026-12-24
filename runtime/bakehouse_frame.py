@@ -14,7 +14,8 @@ Constraints (each is why a line is where it is):
   2. In the frame a command board runs nothing (fetch=False): a session start reads this text, and it names the
      command that prints the rows.
   3. session_text never raises into a hook, returns None when <records>/boards/ is absent (a project that has not
-     taken the boards sees no change), and is cut at LIMIT characters, then says so. The cut is from the end, so
+     taken the boards sees no change), and is never longer than LIMIT characters, its says-so line and its error line
+     included: a longer text is cut at a line end, and its last line then says so. The cut is from the end, so
      text() names the boards on demand and the boards paused before any board's rows: a cut never drops them.
   4. This module imports bakehouse_board and locator only.
 """
@@ -83,18 +84,21 @@ def text(project, now=None) -> str:
 
 
 def session_text(project, session=None, now=None):
-    """The frame's text for a session start, or None when <records>/boards/ is absent (constraint 3). `session` is
-    not read yet: the reply mode (a later work order) is per session, and the signature is fixed now."""
+    """The frame's text for a session start, never longer than LIMIT, or None when <records>/boards/ is absent
+    (constraint 3). `session` is not read yet: the reply mode (a later work order) is per session, and the signature
+    is fixed now."""
     try:
         if not board.folder(project).is_dir():
             return None
         t = text(project, now)
     except Exception as e:  # noqa: BLE001 - a notice never stops a session
-        return f"bakehouse frame: the reply frame could not be read ({e!r}): run `bakehouse frame`"
+        head, tail = "bakehouse frame: the reply frame could not be read (", "): run `bakehouse frame`"
+        return head + repr(e)[:max(LIMIT - len(head) - len(tail), 0)] + tail
     if len(t) <= LIMIT:
         return t
-    return (t[:t.rfind("\n", 0, LIMIT + 1)]
-            + f"\n(cut at {LIMIT:,} characters of {len(t):,}: `bakehouse frame` prints the rest)")
+    says = f"(cut at {LIMIT:,} characters of {len(t):,}: `bakehouse frame` prints the rest)"
+    cut = t.rfind("\n", 0, max(LIMIT - len(says), 0))  # the last line end that leaves room for the says-so line
+    return ((t[:cut] + "\n" if cut > 0 else "") + says)[:LIMIT]
 
 
 def main(argv, root=None) -> int:

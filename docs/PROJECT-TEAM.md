@@ -2322,8 +2322,8 @@ The two commands. Both write nothing. Exit codes: 0; 3, no team here; 4, setup i
   `boards`, `onDemand` and `paused`.
 
 `bakehouse_frame.session_text(project, session=None, now=None)` returns the frame's text for a session start, or
-`None` when the records have no `boards/` folder. It is cut at 6,000 characters, and then its last line says so and
-names `bakehouse frame`. Nothing calls it in this release.
+`None` when the records have no `boards/` folder. It is never longer than 6,000 characters: a longer text is cut at a line
+end, and its last line then says so and names `bakehouse frame`. Nothing calls it in this release.
 
 The plugin's `templates/boards/` holds a README for the owner and two example boards with made-up rows, `queue.md`
 and `temporary.md`. `bakehouse setup` does not copy them in this release.
