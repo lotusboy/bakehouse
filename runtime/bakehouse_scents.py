@@ -54,6 +54,13 @@ architect spend row has a date and R1 only, and is left out when a look event of
 it (one look, recorded with --look-report, wrote both). The text prints each as "  earlier look ..." after the work
 order's scents. The paths form's own entry (`paths`) has no `looks`.
 
+Importer pairs (BK74 expected (1), (2)): a block holds each importer where/toward pair once (pairs()), however many
+of the work orders gathered have it. Such a scent keeps its six fields and gains `from`, the work orders it comes
+from, the block's own first; `task` is the first of `from` (the paths form's own pair has no task, and its `from`
+names only the work orders it was gathered from). The header's count is the count of the scents held. The text ends
+a pair line "; also from <ids>" when it has more sources than its task, and prints the pairs under a ground entry
+that is a folder as one line (lines()); --json lists every pair, and `format` stays 1.
+
 The door: each work order's route is replayed as `bakehouse door --json --task <id> --as-of <now>` (paths:
 `bakehouse door --json --as-of <now> <paths>`), which records nothing and refuses nothing (bakehouse_door.py: a
 replay is never to_record, and its importers refuse nothing). Its route and reasons are printed beside the scents;
@@ -247,6 +254,28 @@ def area(task, paths, others) -> list:
             if paths and len(decision.outside_ground(paths, s["_place"])) < len(s["_place"])]
 
 
+def pairs(found) -> list:
+    """BK74 expected (1): found with each importer where/toward pair held once, where it first stands: an importer
+    scent is a fact about today's tree, and area() gathers it again from every work order whose ground holds the
+    file. The pair is the first one's six fields and gains `from`, the work orders it comes from in found's order
+    (the block's own first: its own scents come first); `task` is the first of `from`. The paths form's own pair has
+    no task (None), and its `from` holds only the work orders the pair was gathered from. Every other scent is
+    passed on as it is; no scent given is changed (others' are shared between blocks). Lossless: reach() reads the
+    same from found and from this."""
+    out, at = [], {}
+    for s in found:
+        if s["smell"] != "importer":
+            out.append(s)
+            continue
+        key = (tuple(s["where"]), s["toward"])
+        if key not in at:
+            at[key] = {**s, "from": []}
+            out.append(at[key])
+        if s["task"] and s["task"] not in at[key]["from"]:
+            at[key]["from"].append(s["task"])
+    return out
+
+
 def shared(rec, window, own, start, end) -> dict:
     """same-file (BK71 expected (2)): {file: the troubled work orders in the window whose ground: line names it}, for
     each file named in the ground lines of 3 or more of them with different ground lines. Troubled as the door's
@@ -374,7 +403,40 @@ def line(s, task=None) -> str:
     return (f"  {s['smell']}" + (f" (from {s['task']})" if s["task"] and s["task"].lower() != (task or "").lower()
                                  else "")
             + f": points {s['points']}" + (f" toward {s['toward']}" if s["toward"] else "")
-            + f"; where {', '.join(s['where']) or '-'}; {s['evidence']}")
+            + f"; where {', '.join(s['where']) or '-'}; {s['evidence']}"
+            + (f"; also from {', '.join(more)}" if (more := [t for t in s.get("from", []) if t != s["task"]]) else ""))
+
+
+def lines(o) -> list:
+    """A block's scents as text (BK74 expected (2)): line() for each, but the importer pairs under a ground entry that
+    is a folder (a paths form's path too) print as one line, where the first of them stands: the pairs, the files
+    and the three most imported. --json lists each pair. An importer's where is one .py file, so an entry that holds
+    it and is not it is a folder."""
+    out, at = [], {}
+    for s in o["scents"]:
+        g = next((g for g in (o.get("ground") or o.get("paths") or []) if s["smell"] == "importer"
+                  and os.path.normpath(g) != s["where"][0] and ground.under(s["where"][0], os.path.normpath(g))),
+                 None)
+        if g is None:
+            out.append(line(s, o.get("task")))
+        elif g in at:
+            at[g].append(s)
+        else:
+            at[g] = [s]
+            out.append((g, at[g]))
+    for i, x in enumerate(out):
+        if not isinstance(x, str):
+            g, found = x
+            files = {}
+            for s in found:
+                files[s["where"][0]] = files.get(s["where"][0], 0) + 1
+            top = sorted(files, key=lambda f: (-files[f], f))[:3]
+            outside = {s["toward"] for s in found if not ground.under(s["toward"], os.path.normpath(g))}
+            out[i] = (f"  importer: points down; where {g} (a ground folder): {len(found)} pair"
+                      f"{'s' if len(found) != 1 else ''}, {len(files)} file{'s' if len(files) != 1 else ''} in it "
+                      f"imported by {len(outside)} file{'s' if len(outside) != 1 else ''} outside it; most imported: "
+                      + ", ".join(f"{f} ({files[f]})" for f in top) + "; --json lists each pair")
+    return out
 
 
 def main(argv, root) -> int:
@@ -423,7 +485,7 @@ def main(argv, root) -> int:
     orders = []
     for task in tasks:
         mine, ground_, seen = own[task.lower()]
-        found_ = mine + area(task, ground_, others) + same_file(task, ground_, files, days)
+        found_ = pairs(mine + area(task, ground_, others) + same_file(task, ground_, files, days))  # BK74 (1)
         orders.append({"task": task, "ground": ground_, "scents": found_, "reach": reach(found_),
                        "looks": [{k: v for k, v in x.items() if not k.startswith("_")}  # BK72: oldest first
                                  for x in sorted(seen, key=lambda x: x["_at"]) if x["_shown"]],
@@ -435,10 +497,11 @@ def main(argv, root) -> int:
         except subprocess.CalledProcessError as e:
             print(f"bakehouse scents: git failed reading importers: {e}", file=sys.stderr)
             imps = {}
-        extra = {"paths": paths, "scents": [scent("importer", None, [g], "down", f,
-                                                  f"bakehouse door importers: {f} imports {g} (today's tree)")
-                                            for g, fs in imps.items() for f in fs] + area("", paths, others)
-                 + same_file(None, paths, files, days),
+        extra = {"paths": paths, "scents": pairs(  # BK74 (1)
+                    [scent("importer", None, [g], "down", f,
+                           f"bakehouse door importers: {f} imports {g} (today's tree)")
+                     for g, fs in imps.items() for f in fs] + area("", paths, others)
+                    + same_file(None, paths, files, days)),
                  "door": replay(project, as_of, paths=paths)}
         extra["reach"] = reach(extra["scents"])
     for o in orders + ([extra] if extra else []):
@@ -454,8 +517,8 @@ def main(argv, root) -> int:
         d = o["door"]
         print(f"scents: {name}: {len(o['scents'])} scent{'s' if len(o['scents']) != 1 else ''}; start reach "
               f"{o['reach']['reach']} ({o['reach']['rule']})")
-        for s in o["scents"]:
-            print(line(s, o.get("task")))
+        for x in lines(o):  # BK74 (2)
+            print(x)
         for x in o.get("looks", []):  # BK72: a work order's earlier looks; the paths form has none of its own
             print(f"  earlier look {x['id'] or '(an architect spend row)'} ({x['date']}): {x['level']}, "
                   f"verdict {x['verdict'] or '-'}, report {x['report'] or '-'}")
