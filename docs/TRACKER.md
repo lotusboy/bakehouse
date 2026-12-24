@@ -1473,3 +1473,6 @@ serves: the projects with a team: the reply shape of all 3 known projects (bakeh
 ground: "bin/bakehouse" "runtime/bakehouse_board.py" "runtime/bakehouse_frame.py" "runtime/reply-frame.json" "templates/boards/" "runtime/tests/" "docs/PROJECT-TEAM.md" "docs/TOOLS.md" "docs/TRACKER.md"
 not this item: setup writing the defaults and SessionStart printing the frame (F2); the timed modes and their hook (F3); the reply check (step 3); stats by model (it needs a total by model in spend.py).
 branch: fix/BK73-reply-frame-model
+route: look-around (bakehouse door --task BK73, 2026-12-24 13:41); the look is the reply frame architect look (2026-12-24 13:36, Fable), architect-report.md in the record folder
+BASE: 4eedd8a
+record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-24-BK73-step1-review
