@@ -8,6 +8,8 @@
                                   these files or folders lately (runtime/bakehouse_ground.py)
   bakehouse door [--json] [--task <id>] [--as-of <ISO time>] [--repo <folder>] <path>...   the route a work order on
                                   these paths takes: fast, normal or look-around (runtime/bakehouse_door.py)
+  bakehouse scents [--json] [--task <id> | <path>...] [--repo <folder>]   the scents the records give and the
+                                  reach a look should start at; writes nothing (runtime/bakehouse_scents.py)
   bakehouse record commit <record folder> -m <message> [-m ...]   check and commit one run folder on the records
                                   branch (runtime/bakehouse_record.py)
   bakehouse record ledgers -m <message> [-m ...]   commit the ledgers' files, modes/, TOOLS.md and the driver
@@ -29,7 +31,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "runtime"))
 COMMANDS = {"record": "bakehouse_record", "sync": "records_sync", "reserve": "reserve", "ground": "bakehouse_ground",
-            "door": "bakehouse_door", "mode": "run_mode", "setup": "bakehouse_setup", "status": "bakehouse_status"}
+            "door": "bakehouse_door", "scents": "bakehouse_scents", "mode": "run_mode", "setup": "bakehouse_setup",
+            "status": "bakehouse_status"}
 
 
 def run(argv) -> int:

@@ -1,0 +1,389 @@
+"""`bakehouse scents` (BK70, smells step 3 work order A): each scent the records give and the reach a look should
+start at. Standard library only. Run through bin/bakehouse. It reads the decision, ops and spend ledgers, the run
+folders, git and the tracker file, by the decision ledger's, the door's and the ground's own helpers, called
+unchanged; it writes nothing and uses no network.
+
+  bakehouse scents [--json] [--task <id> | <path>...] [--repo <folder>]
+
+--task: that work order's scents. Paths: the scents of the work orders that changed them in the window (as
+`bakehouse ground` gives them), and the paths' importers and area. Neither: every work order with a record (an ask,
+an ops event, a run folder, a spend row) in the window. The window is the door's setting `days` (decision-config
+"door", a project's own value first), ending now. A work order's scents read all its records, in the window or not.
+
+Each work order listed gets its own scents and its area's (expected (2), the smells design's start rule step 1):
+the scents of the other work orders in the window whose where paths overlap its ground: line (a shared file, or a
+file under a ground folder, matched by decision.outside_ground as chain_signals matches). Each keeps the task it
+came from (the text names it: "smell (from <task>)"); the start reach reads them all. A work order without a
+readable ground gets no area scents.
+
+A scent has six fields (the smells design): smell, task, where (paths; a Site as its file), points (here, up, down, out,
+method, unknown; wider for look-did-not-settle), toward (a path or layer, or empty), evidence (the record). The 11
+smells, each from the function or stored field named:
+  rounds               decision.rounds (the round count) and the fix-round ops events; here, up from the project's
+                       stepBackRound (default 3)
+  fix-of-fix           the ask's fix-of-fix trigger, and decision.chain_signals now (fix round: the count + 1); here
+  outside-ground       the ask's outside-ground trigger, and chain_signals now (outside_ground); out, toward the files
+  layer-out            decision.fires(ask, "layer"); out, toward the ask's area (the layer named)
+  two-owners           decision.fires(ask, "owners"): owners 2 or more; out
+  upstream-named       the ask's upstream text; up, toward empty until smells step 6
+  pm-cause             the ask's pmCause; method
+  serious-finding      bakehouse_ground.folder_findings with SERIOUS (a closed work order: its close receipt's); here
+  importer             bakehouse_door.importers on the work order's ground: line (today's tree); down, toward the
+                       importer
+  andon                andon ops events; points by the andon's kind (ANDON_POINTS)
+  look-did-not-settle  look ops events (by task, or a reach that overlaps the work order's ground) and architect
+                       spend rows (bakehouse_door.looks), then scents dated after the latest look in its reach; wider
+
+The proposed start reach (the smells design; the work order's expected (3)): R1 when every scent points here (or there
+are none, or none has a toward); R2 on that side when a scent points up, down or out with a toward;
+look-did-not-settle: one reach above that look's; look-did-not-settle at R3 or above: R4, offered. The highest one
+applies. The rules whose smells come in work order B (many-layers, saturated, 3 or more work orders along one named
+path) are not applied, and the output says so.
+
+The door: each work order's route is replayed as `bakehouse door --json --task <id> --as-of <now>` (paths:
+`bakehouse door --json --as-of <now> <paths>`), which records nothing and refuses nothing (bakehouse_door.py: a
+replay is never to_record, and its importers refuse nothing). Its route and reasons are printed beside the scents;
+none of the 11 smells is read from it.
+
+Constraints this module keeps (what, why, where):
+  1. The door is run only with --as-of: without it, --task appends a door event (bakehouse_door.py main, to_record)
+     and can refuse with exit 2 (refused). BK70 expected (4).
+  2. decision.architect_run is never called: it reads the global decision._PROJECT (decision.py architect_run),
+     which only resolve_project sets.
+  3. chain_signals is given a SimpleNamespace: it reads only a.task, a.fix_round and a.pm_cause (decision.py
+     chain_signals). pm_cause is None, so the stored pmCause is the only pm-cause source.
+  4. decision imports bakehouse_ground and bakehouse_door only inside functions (a cycle at import time
+     otherwise); this module imports all three at its top, after them, as the door does.
+  5. A closed work order's run folders are read from its close receipt (bakehouse_ground.kept_runs), as ground and
+     the door read them; chain_signals then reads none of them (chain_findings skips a receipt's folder).
+  6. Nothing is written: no ledger line, no file, no door event (BK70 mustNotMove; runtime/tests/test_scents.py).
+
+Exit 0; 2 bad usage, or a binding without tracker.id or code roots; 3 no team here; 4 setup needed (as ground).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+from datetime import datetime, time as day_start
+from pathlib import Path
+from types import SimpleNamespace
+
+import bakehouse_door as door
+import bakehouse_ground as ground
+import bakehouse_status
+import decision
+
+NOT_APPLIED = ("the rules of work order B are not applied: many-layers fired twice and 3 or more work orders along "
+               "one named path (R3), saturated (R4)")
+# shortcut: the andon kinds' points, read from their names in commands/change.md (no code maps them); upgrade when
+# smells step 6 or the owner names each kind's points
+ANDON_POINTS = {"unpredicted-move": "here", "mustnotmove-moved": "here", "gate-cannot-pass": "method",
+                "wrong-layer": "out", "brief-contradicts": "up", "need-not-shown": "up"}
+SIDES = ("up", "down", "out")
+
+
+def scent(smell, task, where, points, toward, evidence, at=None) -> dict:
+    """One scent's six fields; at (seconds since the epoch, or None) is when its record was written, for
+    look-did-not-settle, and is not printed."""
+    return {"smell": smell, "task": task, "where": list(where), "points": points, "toward": toward or "",
+            "evidence": evidence, "_at": at}
+
+
+def stamp(ts):
+    t = decision.when(ts)
+    return t.timestamp() if t is not None else None
+
+
+class Records:
+    """What every work order's scents read, read once."""
+
+    def __init__(self, project, binding, rx, roots):
+        self.project, self.binding, self.rx, self.roots = project, binding, rx, roots
+        self.events = decision.read_events(project)
+        self.asks = [e for e in self.events if isinstance(e, dict) and e.get("kind") == "ask"]
+        self.ops = [e for f in project.read_files("ops_ledger") for e in bakehouse_status.ops_rows(f)
+                    if isinstance(e, dict)]
+        self.spent = decision.spend_rows(project)
+        self.kept = ground.kept_runs(project, binding, rx)
+        self.runs = ground.run_folders(project, binding, rx, self.kept)[0]  # as decision.run_folders_of reads them
+        self.multi = decision.multi_step(self.runs, binding)
+        self.rounds = decision.rounds(self.runs, self.events, self.spent, self.multi)
+        self.step = decision.step_back_round(project)
+        try:  # the files git tracks, as decision.chain_signals builds them for decision.site_path
+            self.had = set(ground.git_out(project.root, "ls-files", "-z").decode("utf-8", "surrogateescape")
+                           .split("\0"))
+        except (OSError, ValueError, subprocess.CalledProcessError):
+            self.had = set()
+
+    def mine(self, rows, task):
+        return [e for e in rows if str(e.get("task") or "").lower() == task.lower()]
+
+    def tasks(self, start, end) -> list:
+        """The work orders with a record dated in [start, end], in the order first seen."""
+        out = {}
+        for e in [*self.asks, *self.ops, *[r for r in self.spent if isinstance(r, dict)]]:
+            t, w = stamp(e.get("ts")), e.get("task")
+            if isinstance(w, str) and self.rx.fullmatch(w) and t is not None and start <= t <= end:
+                out.setdefault(w.lower(), w)
+        for wo, day, *_ in self.runs:
+            t = datetime.combine(day, day_start()).timestamp()
+            if isinstance(wo, str) and start <= t <= end:
+                out.setdefault(wo.lower(), wo)
+        return list(out.values())
+
+
+def serious(rec, task) -> list:
+    """[(the run folder's name, its date, a serious finding)] of task's run folders, as serious_findings reads them,
+    with each finding's id (folder_findings)."""
+    out = []
+    mine = [r for r in rec.runs if str(r[0]).lower() == task.lower()]
+    wanted = [oid for *_, files, disk in mine if files and disk is False for oid in files.values() if oid]
+    blobs = ground.read_objects(rec.project.root, list(dict.fromkeys(wanted))) if wanted else {}
+    for wo, day, folder, files, disk in mine:
+        name = folder.rsplit("/", 1)[-1]
+        if disk is None:  # read from its close receipt
+            for fid, severity, where, origin in rec.kept[name]["serious"]:
+                out.append((name, day, {"id": fid, "severity": severity, "site": where, "origin": origin}))
+            continue
+        walk = {at: dict.fromkeys(names) for at, _, names in os.walk(folder)} if disk else {}
+        for (a, n), oid in (files or {}).items():
+            walk.setdefault(f"{folder}/{a}" if a else folder, {})[n] = blobs.get(oid, b"")
+        out += [(name, day, f) for f in ground.folder_findings(wo, walk).values() if f["severity"] in ground.SERIOUS]
+    return out
+
+
+def scents_of(rec, task) -> tuple:
+    """(task's scents, its ground: paths or None)."""
+    paths = decision.ground_paths(rec.project, task)
+    where = paths or []
+    asks, ops = rec.mine(rec.asks, task), rec.mine(rec.ops, task)
+    out = []
+    n = rec.rounds.get(task.lower(), 0)
+    rounds_ev = [e for e in ops if e.get("kind") == "fix-round"]
+    if n >= 1 or rounds_ev:
+        last = max([t for e in rounds_ev if (t := stamp(e.get("ts"))) is not None], default=None)
+        out.append(scent("rounds", task, where, "up" if n >= rec.step else "here", "",
+                         f"round count {n} (decision.rounds; up from stepBackRound {rec.step}); "
+                         f"{len(rounds_ev)} fix-round event{'s' if len(rounds_ev) != 1 else ''}", last))
+    for e in asks:
+        at, did, trig = stamp(e.get("ts")), e.get("id"), e.get("triggers") or []
+        if "fix-of-fix" in trig:
+            out.append(scent("fix-of-fix", task, where, "here", "", f"ask {did}: trigger fix-of-fix", at))
+        if "outside-ground" in trig:
+            out.append(scent("outside-ground", task, where, "out", "", f"ask {did}: trigger outside-ground", at))
+        if decision.fires(e, "layer"):
+            out.append(scent("layer-out", task, where, "out", e.get("area") or "", f"ask {did}: layer out", at))
+        if decision.fires(e, "owners"):
+            out.append(scent("two-owners", task, where, "out", "",
+                             f"ask {did}: owners {e['owners']}" + (f" ({e['area']})" if e.get("area") else ""), at))
+        if isinstance(e.get("upstream"), str) and e["upstream"].strip():
+            out.append(scent("upstream-named", task, where, "up", "", f"ask {did}: upstream: {e['upstream']}", at))
+        if isinstance(e.get("pmCause"), str) and e["pmCause"].strip():
+            out.append(scent("pm-cause", task, where, "method", "", f"ask {did}: pmCause: {e['pmCause']}", at))
+    for name, _, what in decision.chain_signals(SimpleNamespace(task=task, fix_round=n + 1, pm_cause=None),
+                                                rec.project, rec.runs):
+        if name == "fix-of-fix":
+            out.append(scent("fix-of-fix", task, where, "here", "", f"chain_signals now: {what}"))
+        elif name == "outside-ground":
+            # shortcut: the files are read back from chain_signals' text (", " between them); upgrade when a file
+            # name holds ", " or chain_signals returns the list
+            out.append(scent("outside-ground", task, where, "out", what.split(": ", 1)[-1],
+                             f"chain_signals now: {what}"))
+    for folder, day, f in serious(rec, task):
+        cut = decision.site_path(f.get("site"), rec.had)  # the Site's file; prose or an untracked file: as written
+        out.append(scent("serious-finding", task, [cut] if cut else [f["site"]] if f.get("site") else where, "here", "",
+                         f"{folder}: {f['id']} ({f['severity']})", datetime.combine(day, day_start()).timestamp()))
+    if paths:
+        try:
+            imps, _ = door.importers(rec.project.root, rec.roots, paths)
+        except subprocess.CalledProcessError as e:
+            print(f"bakehouse scents: {task}: git failed reading importers: {e}", file=sys.stderr)
+            imps = {}
+        out += [scent("importer", task, [g], "down", f, f"bakehouse door importers: {f} imports {g} (today's tree)")
+                for g, fs in imps.items() for f in fs]
+    for e in ops:
+        if e.get("kind") == "andon":
+            kind = e.get("andonKind")
+            out.append(scent("andon", task, [e["path"]] if isinstance(e.get("path"), str) and e["path"] else where,
+                             ANDON_POINTS.get(kind, "unknown"), "",
+                             f"andon event {e.get('ts')}: {kind}, ask {e.get('ask')}", stamp(e.get("ts"))))
+    settle = unsettled(rec, task, paths, out)
+    return out + ([settle] if settle else []), paths
+
+
+def area(task, paths, others) -> list:
+    """The scents of the other work orders in the window (others: {task: its own scents}) whose where paths overlap
+    task's ground (paths): a shared file, or a file under a ground folder, matched as chain_signals matches a file
+    against a ground (decision.outside_ground). Each keeps the task it came from."""
+    return [s for t, found in others.items() if t.lower() != task.lower() for s in found
+            if paths and len(decision.outside_ground(paths, s["where"])) < len(s["where"])]
+
+
+def look_level(e) -> int:
+    """A look's reach as 1 to 4. shortcut: a look event records the paths of its reach, not an R level, and an
+    architect spend row records neither; both read as R1 (the smells design: today's architect reads R1); upgrade when a
+    look event records its level."""
+    r = e.get("reachLevel") if isinstance(e, dict) else None
+    return int(r[1]) if isinstance(r, str) and r in ("R1", "R2", "R3", "R4") else 1
+
+
+def unsettled(rec, task, paths, found):
+    """look-did-not-settle: the latest look on task (a look event with its task, or with a reach that overlaps its
+    ground; an architect spend row as the door's looks reads it), then scents of task dated after it, in its reach."""
+    looks = []
+    for e in rec.ops:
+        if e.get("kind") != "look" or (t := stamp(e.get("ts"))) is None:
+            continue
+        reach = [p for p in e.get("reach") or [] if isinstance(p, str)]
+        if str(e.get("task") or "").lower() == task.lower() or any(
+                ground.under(p, r) or ground.under(r, p) for p in paths or [] for r in reach):
+            looks.append((t, look_level(e), reach or paths, f"look {e.get('look')} ({e.get('ts')})"))
+    arch = door.looks(rec.project, [task], 0, None)
+    if arch:
+        t = arch[task]
+        looks.append((t, 1, paths, f"architect run of {task} "
+                      f"({datetime.fromtimestamp(t).astimezone().isoformat(timespec='seconds')})"))
+    if not looks:
+        return None
+    t, level, reach, what = max(looks, key=lambda x: x[0])
+    after = [s for s in found if s["_at"] is not None and s["_at"] > t
+             and (not reach or any(ground.under(w, r) for w in s["where"] for r in reach))]
+    if not after:
+        return None
+    return scent("look-did-not-settle", task, reach or [], "wider", "",
+                 f"{what}, R{level}; then {len(after)} scent{'s' if len(after) != 1 else ''} in its reach: "
+                 + "; ".join(f"{s['smell']} ({s['evidence']})" for s in after[:3]) + (" ..." if len(after) > 3 else ""),
+                 t) | {"_level": level}
+
+
+def reach(found) -> dict:
+    """The proposed start reach by the rule (expected (3)): {reach, rule, side}."""
+    best = (1, "R1: every scent points here, or none points up, down or out with a toward", [])
+    sides = sorted({s["points"] for s in found if s["points"] in SIDES and s["toward"]})
+    if sides:
+        best = (2, f"R2 on the {', '.join(sides)} side: a scent points {', '.join(sides)} with a toward", sides)
+    for s in found:
+        if s["smell"] == "look-did-not-settle":
+            level = s.get("_level", 1)
+            got = (4, f"R4, offered: look-did-not-settle at R{level}", []) if level >= 3 else \
+                (level + 1, f"R{level + 1}: look-did-not-settle on the area, one reach above that look's R{level}", [])
+            if got[0] > best[0]:
+                best = got
+    return {"reach": f"R{best[0]}", "rule": best[1], "side": best[2], "notApplied": NOT_APPLIED}
+
+
+def replay(project, as_of, task=None, paths=()) -> dict:
+    """The door's route as a replay (--as-of: it records nothing and refuses nothing): {asOf, route, reasons} or
+    {asOf, route: None, error}."""
+    cmd = [sys.executable, str(Path(__file__).resolve().parents[1] / "bin" / "bakehouse"), "door", "--json",
+           *(["--task", task] if task else []), "--as-of", as_of, "--repo", str(project.root), *paths]
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+    except subprocess.TimeoutExpired:
+        return {"asOf": as_of, "route": None, "error": "the door replay timed out after 600 s"}
+    try:
+        out = json.loads(p.stdout)
+        return {"asOf": as_of, "route": out["route"], "reasons": [r["rule"] for r in out["reasons"]]}
+    except (ValueError, KeyError, TypeError):
+        lines = p.stderr.strip().splitlines()
+        return {"asOf": as_of, "route": None, "error": lines[-1] if lines else f"exit {p.returncode}"}
+
+
+def line(s, task=None) -> str:
+    """One scent as text; another work order's (an area scent) names the task it came from. Ids compare without
+    regard to case, as main() reads them."""
+    return (f"  {s['smell']}" + (f" (from {s['task']})" if s["task"] and s["task"].lower() != (task or "").lower()
+                                 else "")
+            + f": points {s['points']}" + (f" toward {s['toward']}" if s["toward"] else "")
+            + f"; where {', '.join(s['where']) or '-'}; {s['evidence']}")
+
+
+def main(argv, root) -> int:
+    ap = argparse.ArgumentParser(prog="bakehouse scents", allow_abbrev=False,
+                                 description="The scents the records give and the reach a look should start at.")
+    ap.add_argument("--json", action="store_true")
+    ap.add_argument("--task", dest="leave_out", metavar="WORK_ORDER", help="this work order's scents")
+    ap.add_argument("--repo", help="default: the current folder")
+    ap.add_argument("paths", nargs="*", metavar="path", help="relative to the repository root")
+    a = ap.parse_intermixed_args(argv)
+    if a.leave_out and a.paths:
+        ap.error("give --task <work order> or paths, not both")
+    found = ground.prepare(ap, a, "--task", "bakehouse scents")
+    if isinstance(found, int):
+        return found
+    project, binding, rx, roots, paths = found
+    try:
+        days = door.settings(project)["days"]
+    except (OSError, ValueError, AttributeError) as e:
+        print(f"bakehouse scents: the door settings ({project.decision_config} over the defaults): {e}",
+              file=sys.stderr)
+        return 2
+    now = datetime.now()
+    as_of = now.isoformat(timespec="seconds")  # no offset: the door reads it as local time
+    rec = Records(project, binding, rx, roots)
+    window = rec.tasks(now.timestamp() - days * 86400, now.timestamp())
+    if a.leave_out:
+        tasks = [a.leave_out]
+    elif paths:
+        try:
+            s = ground.gather(*found, days, None)[0]
+        except subprocess.CalledProcessError as e:
+            print(f"bakehouse scents: git log failed: {e}", file=sys.stderr)
+            return 1
+        tasks = list(dict.fromkeys(wo for p in s["paths"] for wo in p.get("workOrders", [])))
+    else:
+        tasks = window
+    own = {}  # {task, lower case: (its own scents, its ground)}, each read once
+    for task in [*window, *tasks]:
+        if task.lower() not in own:
+            own[task.lower()] = scents_of(rec, task)
+    others = {t: own[t.lower()][0] for t in window}
+    orders = []
+    for task in tasks:
+        mine, ground_ = own[task.lower()]
+        found_ = mine + area(task, ground_, others)
+        orders.append({"task": task, "ground": ground_, "scents": found_, "reach": reach(found_),
+                       "door": replay(project, as_of, task=task)})
+    extra = None
+    if paths:  # the paths' own importers, the area's scents on them, and the route
+        try:
+            imps, _ = door.importers(project.root, roots, paths)
+        except subprocess.CalledProcessError as e:
+            print(f"bakehouse scents: git failed reading importers: {e}", file=sys.stderr)
+            imps = {}
+        extra = {"paths": paths, "scents": [scent("importer", None, [g], "down", f,
+                                                  f"bakehouse door importers: {f} imports {g} (today's tree)")
+                                            for g, fs in imps.items() for f in fs] + area("", paths, others),
+                 "door": replay(project, as_of, paths=paths)}
+        extra["reach"] = reach(extra["scents"])
+    for o in orders + ([extra] if extra else []):
+        o["scents"] = [{k: v for k, v in s.items() if not k.startswith("_")} for s in o["scents"]]
+    out = {"format": 1, "team": True, "project": str(project.root), "asOf": as_of, "days": days,
+           "workOrders": orders, "paths": extra, "notApplied": NOT_APPLIED}
+    sys.stdout.reconfigure(errors="surrogateescape")
+    if a.json:
+        print(json.dumps(out, indent=2))
+        return 0
+    for o in orders + ([extra] if extra else []):
+        name = o.get("task") or " ".join(o["paths"])
+        d = o["door"]
+        print(f"scents: {name}: {len(o['scents'])} scent{'s' if len(o['scents']) != 1 else ''}; start reach "
+              f"{o['reach']['reach']} ({o['reach']['rule']})")
+        for s in o["scents"]:
+            print(line(s, o.get("task")))
+        print(f"  door replay as of {d['asOf']}: " + (f"{d['route']} ({', '.join(d['reasons'])})" if d["route"]
+                                                      else f"not replayed: {d['error']}"))
+    if not orders and not extra:
+        print(f"scents: no work order with a record in the last {days} days")
+    print(f"scents: {NOT_APPLIED}")
+    return 0
+
+
+if __name__ == "__main__":  # run directly, it would print nothing: name the command that runs it (as 0.18.30)
+    print("bakehouse_scents.py is the `bakehouse scents` command: run it as bin/bakehouse scents ... "
+          "(in the plugin, ${CLAUDE_PLUGIN_ROOT}/bin/bakehouse scents)", file=sys.stderr)
+    sys.exit(2)
