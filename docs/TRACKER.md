@@ -1521,3 +1521,4 @@ branch: fix/BK74-scents-brief-ground
 route: look-around (bakehouse door --task BK74, 2026-12-24 19:29); the look is l20261224-scents-b2-1 (2026-12-24 19:23, Fable), architect-report.md in the record folder
 BASE: fdb7f06
 record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-24-BK74-step1-review
+amended: 2026-12-24 20:45 after the engineer's andon before step 4 (the owner's yes d20261224-98c7e9): expected (8): runtime/tests/test_gate_events.py also gains, in EXCLUDED, the key ("bakehouse_door.py", "main", "return") with its reason, and in EXCLUDED_COUNT the same key with 7. Cause: TOOL_FILES is also read by refusal_forms, which counts the door's seven exits that write no gate event; the work order had named gate_sites only. The count stays 7 after step 4.
