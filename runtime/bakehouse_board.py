@@ -12,7 +12,8 @@ A board file, in this order (<name>: 1 to 32 lower-case letters, digits or hyphe
                                  tracker: the tracker (the PM writes the rows: no tracker is fetched yet)
   shown: every reply | on demand
   state: on | paused | until     paused: not shown; until: shown, temporary. Both need `until:`
-  until: <YYYY-MM-DD, or YYYY-MM-DDTHH:MMZ (UTC; a date alone is the start of that day), or a condition in words>
+  until: <YYYY-MM-DD, or YYYY-MM-DDTHH:MMZ (UTC; a date alone is the start of that day)>   a pause needs one of
+                                 these two; a temporary board (state until) may name a condition in words instead
   changed: <YYYY-MM-DD>
   words: <the owner's words that made or last changed it>
   decision: <decision id, or ->
@@ -23,7 +24,8 @@ A board file, in this order (<name>: 1 to 32 lower-case letters, digits or hyphe
 
 Constraints (each is why a line is where it is):
   1. A fault never hides a board (expected (3)): a header that does not read, or a pause or temporary state with no
-     `until:`, reads as on, with one line saying why (in_force). read() and rows() never raise: one board whose
+     `until:`, or a pause whose `until:` is not a date or a time that reads, reads as on, with one line saying why
+     (in_force): a pause always ends by itself. read() and rows() never raise: one board whose
      rows cannot be read never hides another.
   2. A board never holds a command line: `from:` of a command source is a name in COMMANDS, a closed list, run with
      no shell and --repo; any other value is a fault and nothing runs.
@@ -74,7 +76,8 @@ def row(cs) -> str:
 
 
 def when(text):
-    """The UTC time a `until:` value names, or None when it is a condition in words (or does not read)."""
+    """The UTC time a `until:` value names, or None when it does not read as one (a temporary board's condition in
+    words; under a pause that is a fault)."""
     m = TIME.fullmatch(text or "")
     try:
         return datetime.strptime(f"{m.group(1)}T{m.group(2) or '00:00'}", "%Y-%m-%dT%H:%M").replace(
@@ -104,7 +107,10 @@ def state_fault(b):
         return f"`state: {st}` is not one of {', '.join(STATES)}, so the board reads as on"
     if st != "on" and not b["until"]:
         return (f"`state: {st}` has no `until:`, so the board reads as on: a pause or a temporary board always names "
-                "a date or a condition")
+                "a date or a time; a temporary board may name a condition instead")
+    if st == "paused" and when(b["until"]) is None:
+        return (f"`state: paused` with `until: {b['until']}`: a pause needs a date or a time that reads (YYYY-MM-DD or "
+                "YYYY-MM-DDTHH:MMZ), so the pause does not count and the board reads as on")
     return None
 
 

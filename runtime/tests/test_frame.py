@@ -59,6 +59,14 @@ class Text(tb.Folder):
         self.assertIn("reads as on", t)
         self.assertNotIn("Boards paused", t)
 
+    def test_a_pause_on_a_condition_in_words_does_not_pause_so_the_board_is_in_the_frame(self):
+        self.put("queue", board(state="paused", until="the release is out"))
+        self.put("temp", board(board="temp", state="until", until="the release is out"))
+        f = bf.frame(self.project, NOW)
+        self.assertEqual(([b["name"] for b in f["boards"]], f["paused"]), (["queue", "temp"], []))
+        self.assertEqual([b["problems"] == [] for b in f["boards"]], [False, True])
+        self.assertNotIn("Boards paused", bf.text(self.project, NOW))
+
     def test_each_part_prints_its_marker_and_when_it_is_shown(self):
         t = bf.text(self.project, NOW)
         for p in bf.parts():

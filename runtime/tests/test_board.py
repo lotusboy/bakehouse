@@ -123,7 +123,9 @@ class Read(Folder):
                  (board(state=None), "no `state:` line"),
                  (board(state="paused"), "`state: paused` has no `until:`"),
                  (board(state="until", until=None), "`state: until` has no `until:`"),
-                 (board(state="paused", until="2026-13-45"), "`until: 2026-13-45` looks like a time but does not read"),
+                 (board(state="until", until="2026-13-45"), "`until: 2026-13-45` looks like a time but does not read"),
+                 (board(state="paused", until="2026-13-45"), "`state: paused` with `until: 2026-13-45`: a pause needs"),
+                 (board(state="paused", until="tomorrow"), "`state: paused` with `until: tomorrow`: a pause needs"),
                  (board(changed="yesterday"), "`changed: yesterday` is not a date (YYYY-MM-DD)"),
                  (board(words=""), "`words:` is empty"),
                  (board(decision=None), "no `decision:` line"),
@@ -206,8 +208,23 @@ class InForce(Folder):
         self.assertEqual(self.at(text, datetime(2026, 12, 24, 23, 59, 59, tzinfo=timezone.utc)), ("paused", None))
         self.assertEqual(self.at(text, datetime(2026, 12, 25, 0, 0, tzinfo=timezone.utc))[0], "on")
 
-    def test_a_pause_until_a_condition_in_words_stays_paused(self):
-        self.assertEqual(self.at(board(state="paused", until="the release is out")), ("paused", None))
+    def test_a_pause_whose_until_is_not_a_date_or_a_time_that_reads_is_on_with_one_line_naming_it(self):
+        for until in ("the release is out", "tomorrow", "never", "next week", "Dec 31", "31-12-2026", "2026/12/31",
+                      "20261231", "2027", "12-31", "2026-13-45", "2026-12-31T14:30", "2026-12-31 14:30Z"):
+            with self.subTest(until=until):
+                b = self.read(board(state="paused", until=until))
+                for now in (NOW, datetime(2099, 1, 1, tzinfo=timezone.utc)):
+                    state, why = bb.in_force(b, now)
+                    self.assertEqual(state, "on")
+                    for want in (f"`until: {until}`", "YYYY-MM-DD", "YYYY-MM-DDTHH:MMZ", "reads as on"):
+                        self.assertIn(want, why)
+                    self.assertNotIn("\n", why)
+                self.assertEqual((b["problems"], b["faults"]), ([why], 1))
+
+    def test_a_pause_until_a_far_date_holds_there_is_no_furthest_date(self):
+        text = board(state="paused", until="9999-12-31")
+        self.assertEqual(self.read(text)["problems"], [])
+        self.assertEqual(self.at(text, datetime(2099, 1, 1, tzinfo=timezone.utc)), ("paused", None))
 
     def test_a_pause_with_no_until_reads_as_on_with_one_line_saying_why(self):
         for text in (board(state="paused"), board(state="paused", until=None), board(state="paused", until="")):
@@ -446,6 +463,17 @@ class Command(rf.Project):
             self.assertIn("cannot be read", out.splitlines()[-1])
         rc, out, err = self.board("--json")
         self.assertEqual((rc, err, [x["rows"] for x in json.loads(out)["boards"][:2]]), (0, "", [[], []]))
+
+    def test_a_pause_on_a_condition_in_words_is_listed_as_on_with_its_one_line(self):
+        self.put("queue", board(state="paused", until="the release is out"))
+        rc, out, err = self.board()
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual(out.splitlines()[0], "queue: on (written: paused); shown every reply; source records; Queue")
+        self.assertEqual(len([x for x in out.splitlines() if "`until: the release is out`" in x and "YYYY-MM-DD" in x]),
+                         1, out)
+        self.assertEqual(len(out.splitlines()), 2, out)
+        b = json.loads(self.board("queue", "--json")[1])["board"]
+        self.assertEqual((b["inForce"], b["problems"]), ("on", [b["why"]]))
 
     def test_a_board_that_is_not_there_is_exit_1_and_names_the_boards(self):
         self.put("queue", GOOD)

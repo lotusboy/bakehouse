@@ -76,7 +76,7 @@ def text(project, now=None) -> str:
     if f["onDemand"]:
         out += ["", "Boards on demand (`bakehouse board <name>` prints one): " + ", ".join(f["onDemand"])]
     if f["paused"]:
-        out += ["", "Boards paused (each comes back at its time; a condition is ended by the owner): "
+        out += ["", "Boards paused (each comes back by itself at its time): "
                 + ", ".join(f"{x['name']} until {x['until']}" for x in f["paused"])]
     return "\n".join(out)
 

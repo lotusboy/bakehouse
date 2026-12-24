@@ -2289,7 +2289,7 @@ then `## Rows`, a table with the columns.
 | `from:` | `records`: `this file`, or a file inside the records, whose first table gives the rows. `command`: one of `spend status`, `spend report`, `spend orders`, `status`. `tracker`: the tracker, in words; the PM writes the rows in the file, and no tracker is fetched yet |
 | `shown:` | `every reply` or `on demand` |
 | `state:` | `on`, `paused` (not shown) or `until` (shown, and temporary). `paused` and `until` need an `until:` line |
-| `until:` | a date (`YYYY-MM-DD`), a time (`YYYY-MM-DDTHH:MMZ`, UTC) or a condition in words. A date alone means the start of that day, UTC. `-`, or no line, while the state is `on` |
+| `until:` | a date (`YYYY-MM-DD`) or a time (`YYYY-MM-DDTHH:MMZ`, UTC). A date alone means the start of that day, UTC. A pause needs one of these two; a temporary board (`until`) may name a condition in words instead. `-`, or no line, while the state is `on` |
 | `changed:` | the date of the last change, `YYYY-MM-DD` |
 | `words:` | the owner's words that made or last changed the board |
 | `decision:` | the decision id, or `-` |
@@ -2298,9 +2298,9 @@ then `## Rows`, a table with the columns.
 How a board is read:
 
 - **A fault never hides a board.** A header that does not read, or a `paused` or `until` state with no `until:`,
-  reads as on, with one line saying why. Each other problem is one sentence, printed with the board.
-- **A pause ends by itself.** A pause with a date or a time ends at that time, and the board is on again. A pause
-  until a condition in words holds until the owner changes the file.
+  or a pause whose `until:` is not a date or a time that reads, reads as on, with one line saying why. Each other problem is one sentence, printed with the board.
+- **A pause ends by itself.** A pause with a date or a time ends at that time, and the board is on again. A
+  condition in words does not pause a board: the board stays on, with one line naming the value and the two forms.
 - **A temporary board stays shown.** When its `until:` time has passed it is still shown, with a line saying so.
   Only the owner removes a board, by deleting its file.
 - **A board holds no command line.** A `command` board names one of the four commands above. bakehouse runs it
