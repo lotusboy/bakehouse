@@ -10,6 +10,26 @@ tracker.file): the item runs from its `id:` field line to the next one, and its 
 working tree's copy is read first, else the newest branch tip that has the item with a line. No line: exit 2, naming
 it, so the line is written before the door runs.
 
+BK74 (the owner's rule, d20261224-bcf015): the line is read by ground_words alone. Each path stands in double quotes
+(a backtick reads as one), with a space between: ground: "<path>" "<path>". A comma after a closing quote is thrown
+away; every other word outside quotes is dropped and never read as a path (shlex no longer reads the line, so a
+single-quoted path and a backslash escape are not read). For a line with dropped words the door prints one stderr
+note (dropped_note: the count, the first five, the form) and routes on the quoted paths; the JSON keys do not
+change. A line with words and no quoted path stops the door, exit 2, naming the form: its empty list is that
+copy's reading (item_ground), so no older branch tip is read in its place. item_ground_dropped gives the dropped
+words through ground_line's read=, from the copy the paths came from; decision.ground_paths and `bakehouse scents`
+read the same two readers.
+
+BK74 (7), the door's first gate event: with --task and no --as-of, the paths given or not (fix round 1, F2: a run
+with given paths reads the line for this refusal alone and prints no note), a work order with no door event on
+record (first_door gives None: a new work order, the owner's ruling d20261224-7a9235) whose line has words outside
+quotes is refused under the gate id `door:ground-form`: exit 2, the refusal names the form, one gate-refused event is
+written (gate_event.refused) and no route is printed or recorded. A work order that has a door event gets the note
+above instead; when its line names no quoted path at all (bare paths) it has no ground, and the door stops as for a
+missing line, naming the form (fix round 3, M1, d20261225-0784df). A replay (--as-of) refuses nothing and writes
+nothing. The door's other stops (no ground line, bad care limits, a bad prediction file, bad settings, git failed,
+the importer stop) write no gate event, as before.
+
 --task leaves that work order out of every count, as `ground --not` does. The window is the setting `days`.
 
 A work order "here" changed the paths in the window. A troubled work order is a work order here that, inside the
@@ -231,9 +251,20 @@ def looks(project, candidates, start, until) -> dict:
     return {w: seen[w] for w in sorted(seen, key=seen.get, reverse=True)}
 
 
-def item_ground(text, wo):
-    """The paths of the `ground:` line of the item whose `id:` field is wo, or None: the item runs from its `id:` line
-    to the next `id:` line; its first `ground:` line counts. Quoted paths (" or `) are unquoted."""
+def ground_words(raw) -> tuple:
+    """BK74 expected (5), the owner's rule (d20261224-bcf015): (the paths, the dropped words) of the text of a
+    `ground:` line. A backtick reads as a double quote. The paths are the quoted spans, as written, an empty one left
+    out. Outside the quotes the text is split on spaces: a token that is only commas is thrown away (a comma after a
+    closing quote), and every other token is a dropped word, never a path. Pure: it reads raw alone. shlex no longer
+    reads the line, so a single-quoted path and a backslash escape are not read (each is a dropped word)."""
+    raw = raw.replace("`", '"')
+    return ([p for p in re.findall(r'"([^"]*)"', raw) if p],
+            [w for w in re.sub(r'"[^"]*"', " ", raw).split() if w.strip(",")])
+
+
+def item_ground_line(text, wo):
+    """ground_words of the `ground:` line of the item whose `id:` field is wo, or None when it has none: the item
+    runs from its `id:` line to the next `id:` line; its first `ground:` line counts."""
     field = re.compile(r"^[\s>*\-]*id:\s*`?([^\s`]+)`?\s*$", re.I)
     mine = False
     for line in text.splitlines():
@@ -243,13 +274,31 @@ def item_ground(text, wo):
             continue
         g = re.match(r"^[\s>*\-]*ground:\s*(.*)$", line, re.I) if mine else None
         if g:
-            raw = g.group(1).replace("`", '"')
-            try:
-                words = shlex.split(raw)
-            except ValueError:
-                words = raw.replace('"', " ").split()
-            return [w for w in words if w] or None
+            return ground_words(g.group(1))
     return None
+
+
+def item_ground(text, wo):
+    """The paths of the `ground:` line of the item whose `id:` field is wo (item_ground_line), or None: no such line,
+    or an empty one. Quoted paths (" or `) are unquoted. BK74: a line with words and no quoted path gives an empty
+    list, not None, so ground_line stops at that copy and no older branch tip is read in its place."""
+    paths, dropped = item_ground_line(text, wo) or ([], [])
+    return paths if paths or dropped else None
+
+
+def item_ground_dropped(text, wo):
+    """BK74: the words of that line outside quotes, which are not read as paths ([] when it has none); None where
+    item_ground gives None, so ground_line (read=) reads the copy the paths came from."""
+    paths, dropped = item_ground_line(text, wo) or ([], [])
+    return dropped if paths or dropped else None
+
+
+def dropped_note(wo, dropped) -> str:
+    """BK74 expected (6): the note for a ground: line with words outside quotes: the count, the first five, the form.
+    The door, decision.py and the refusal (door:ground-form) each put their own start before it."""
+    return (f"{wo}'s ground: line has {len(dropped)} word{'s' if len(dropped) != 1 else ''} outside quotes, not read as"
+            f" paths ({', '.join(dropped[:5])}{' ...' if len(dropped) > 5 else ''}); the form is ground: "
+            '"<path>" "<path>"')
 
 
 def ground_line(project, binding, wo, read=None):
@@ -705,15 +754,45 @@ def main(argv, root) -> int:
     for given in a.paths:  # 0.18.14: a work-order id given as a path, with no such path here
         if found[2].fullmatch(given) and not os.path.lexists(found[0].root / given):
             ap.error(f"{given} is a work-order id, not a path here: give it as --task {given}")
-    if not a.paths:
-        line, where = ground_line(found[0], found[1], a.leave_out)
-        if not line:
-            print(f"bakehouse door: {where}", file=sys.stderr)
+    own = not a.paths  # the paths are the work order's own ground: line
+    # fix round 1, F2 (d20261224-cffb54): with --task and given paths the line is read too, for the refusal alone
+    if own or (a.leave_out and until is None):
+        line, where, dropped = None, None, []
+        if own:
+            line, where = ground_line(found[0], found[1], a.leave_out)
+            # BK74 (6): the words outside quotes, from the copy the paths came from; a note, the route is as without
+            dropped = ground_line(found[0], found[1], a.leave_out, read=item_ground_dropped)[0] if line is not None \
+                else []
+        else:  # fix round 2, G1: the place too, for the refusal's text
+            dropped, where = ground_line(found[0], found[1], a.leave_out, read=item_ground_dropped)
+            dropped = dropped or []
+        # BK74 (7): a new work order (no door event on record, d20261224-7a9235) is refused; a replay refuses nothing
+        new = bool(dropped) and until is None and first_door(found[0], a.leave_out) is None
+        if own and dropped and not new:
+            print(f"bakehouse door: note: {dropped_note(a.leave_out, dropped)}", file=sys.stderr)
+        if own and not line and not new:
+            print(f"bakehouse door: {where}" if line is None else f"bakehouse door: {a.leave_out}'s ground: line (in "
+                  f"{where}) names no path in quotes, so the door has no ground to read: write it as ground: "
+                  '"<path>" "<path>"', file=sys.stderr)
             return 2
-        a.paths = line
-        found = ground.prepare(ap, a, "--task", "bakehouse door")
-        if isinstance(found, int):
-            return found
+        # the refusal stands after the stop above, inside this block: the gate census (runtime/tests/
+        # test_gate_events.py refusal_forms) reads a return as covered by an event write placed before it in its
+        # list, and the door's other stops write none. One site for both forms (paths given or not).
+        if new:
+            # fix round 2, G1 (d20261225-551ed1): the copy the line was read from, as the stop above names it
+            said_ = (f"bakehouse door: {a.leave_out}'s ground: line (in {where}) has text outside quotes ("
+                     f"{', '.join(dropped[:5])}{' ...' if len(dropped) > 5 else ''}): write it as ground: "
+                     '"<path>" "<path>", each path in double quotes with a space between; no route is recorded')
+            print(said_, file=sys.stderr)
+            gate_event.lost("bakehouse door", "door:ground-form", gate_event.refused(
+                gate="door:ground-form", purpose="bakehouse door refused", note=said_, task=a.leave_out,
+                path=str(found[0].root), wait=None))
+            return 2
+        if own:
+            a.paths = line
+            found = ground.prepare(ap, a, "--task", "bakehouse door")
+            if isinstance(found, int):
+                return found
     project, binding, _, _, paths = found
     try:
         care = care_limits(binding)

@@ -34,7 +34,8 @@ class TestScentsLooks(scents.Scratch):
         self.assertEqual(o["looks"], [
             {"id": "l1", "date": old, "level": "R1", "verdict": None, "report": None},
             {"id": "l2", "date": new, "level": "R2", "verdict": "method", "report": "looks/l2.md"}])
-        self.assertEqual(sorted(o), ["door", "ground", "looks", "reach", "scents", "task"])
+        # BK74: was ["door", "ground", "looks", "reach", "scents", "task"], now with groundDropped (the ground note)
+        self.assertEqual(sorted(o), ["door", "ground", "groundDropped", "looks", "reach", "scents", "task"])
         self.assertEqual([x["id"] for x in self.order("W2")["looks"]], ["l1", "l3"])
 
     def test_an_architect_spend_row_shows_once(self):

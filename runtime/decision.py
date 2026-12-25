@@ -492,7 +492,7 @@ def cmd_ask(a):
         held = sorted({e["fixRound"] for e in fix_round_asks([d["ask"] for d in earlier.values()], a.task)}
                      | ({a.fix_round} if a.fix_round is not None else set()))
         rel = andon_rel
-        paths = ground_paths(project, a.task)
+        paths = ground_paths(project, a.task, note=True)
         lost = ops_event(project, "andon", a.task, f"andon {a.andon}",
                          {"round": held[-1] if held else None, "andonKind": a.andon, "path": rel, "ask": did,
                           "outsideGround": None if paths is None else bool(outside_ground(paths, [rel]))},
@@ -1033,16 +1033,22 @@ def runs_relative(project, path):
         return None
 
 
-def ground_paths(project, task):
+def ground_paths(project, task, note=False):
     """BK61: the paths of task's `ground:` line, as bakehouse door reads them (ground_line), or None when there is
-    none or it cannot be read."""
+    none or it cannot be read. BK74: None also for a line that names no quoted path (the door's empty list), so an
+    andon's outsideGround does not turn true for every path; note: print one stderr note when the line has words
+    outside quotes, which are not read as paths (the door's dropped_note; a print, not a refusal)."""
     import subprocess
     import bakehouse_door as door  # lazy: the door imports decision; only an outside-ground check reads it
     try:
         binding = json.loads(project.binding.read_text(encoding="utf-8"))
-        return door.ground_line(project, binding, task)[0]
+        paths = door.ground_line(project, binding, task)[0]
+        dropped = door.ground_line(project, binding, task, read=door.item_ground_dropped)[0] if note else None
     except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.CalledProcessError):
         return None
+    if dropped:
+        print(f"decision: note: {door.dropped_note(task, dropped)}", file=sys.stderr)
+    return paths or None
 
 
 def outside_ground(paths, files) -> list:
@@ -1077,7 +1083,7 @@ def chain_signals(a, project, runs) -> list:
     # only the findings this work order caused (Origin this...) count: an earlier or elsewhere note is not its spread
     sites = sorted({p for _, f in found if re.match(r"this\b", f.get("origin", ""), re.I)
                     and (p := site_path(f.get("site", ""), had)) is not None})
-    paths = ground_paths(project, a.task) if len(sites) >= 2 else None
+    paths = ground_paths(project, a.task, note=True) if len(sites) >= 2 else None
     if paths:
         outside = outside_ground(paths, sites)
         if len(outside) >= 2:

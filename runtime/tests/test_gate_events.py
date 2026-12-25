@@ -1049,12 +1049,15 @@ GATE_ARG = {
     "BadInput": 1,
 }  # where the gate id sits
 EVENT_CALLS = ("refusal_event", "refused")  # calls that write a refusal event
+# BK74: was five files, now six with bakehouse_door.py, whose first gate id is door:ground-form (the owner's yes
+# 24 Dec, d20261224-7a9235); the tests below keep "the five tools" in their names
 TOOL_FILES = (
     "decision.py",
     "spend.py",
     "predict-gate.py",
     "records-check.py",
     "agent-roles.py",
+    "bakehouse_door.py",
 )
 
 
@@ -1290,6 +1293,8 @@ SITE_GATES = [
         "bakehouse agent-roles: role '{}' require",
         "stop:run-record",
     ),
+    # BK74: was absent, now the door's first gate id (the owner's yes 24 Dec, d20261224-7a9235)
+    ("bakehouse_door.py", "main", "refused", "door:ground-form"),
     ('decision.py', 'answer_assumed', '--agreed is not given with --assumed: an', 'decision:assumed-agreed'),
     ('decision.py', 'answer_assumed', 'an assumed answer gives both --assumed a', 'decision:assumed-estimate'),
     ('decision.py', 'answer_assumed', 'an assumed answer is the recommendation ', 'decision:assumed-choice'),
@@ -1665,6 +1670,13 @@ EXCLUDED = {
         "backfill",
         "return",
     ): "boundary 3: the close-receipt event itself could not be written",
+    # BK74: was absent, now excluded (owner's yes 24 Dec, d20261224-98c7e9): bakehouse_door.py joined TOOL_FILES
+    (
+        "bakehouse_door.py",
+        "main",
+        "return",
+    ): "exits of the door that write no gate event (no ground line, bad care limits, a bad prediction file, bad "
+       "settings, git failed, the importer stop), pinned by count",
 }
 EXCLUDED_COUNT = {
     ("decision.py", "fail", "sys.exit"): 1,
@@ -1675,6 +1687,7 @@ EXCLUDED_COUNT = {
     ("predict-gate.py", "run_close", "return"): 1,
     ("predict-gate.py", "main", "return"): 1,
     ("records-check.py", "backfill", "return"): 1,
+    ("bakehouse_door.py", "main", "return"): 7,  # BK74: was absent, now 7 (owner's yes 24 Dec, d20261224-98c7e9)
 }
 
 
@@ -1685,8 +1698,10 @@ class TestGateIds(unittest.TestCase):
         "predict-gate.py",
         "records-check.py",
         "agent-roles.py",
+        "bakehouse_door.py",  # BK74: was absent, now read by the census (the owner's yes 24 Dec, d20261224-7a9235)
     )
-    ID = r"(?:decision|spend|predict-gate|records-check|dispatch|stop):[a-z0-9-]+"
+    # BK74: was (?:decision|spend|predict-gate|records-check|dispatch|stop), now with door
+    ID = r"(?:decision|spend|predict-gate|records-check|dispatch|stop|door):[a-z0-9-]+"
 
     def test_every_gate_id_in_code_is_in_the_docs_table_and_back(self):
         code = {
@@ -1717,7 +1732,8 @@ class TestGateIds(unittest.TestCase):
         # BK69: was 95, now 102 with spend:look-kind, -flags, -report, -area, -signs, -verdict and -path (owner's
         # yes 23 Dec 14:20, d20261223-b9d498)
         # BK72: was 102, now 103 with spend:look-level (owner's yes 24 Dec, d20261224-de70a0)
-        self.assertEqual(len(code), 103)  # 0.17.0: was 75, now 76 with dispatch:door (owner's yes 13:42). 51, plus V12b's new id, V12c's predict-gate:anchor and stop:seal, less decision:questions-ref (R0), plus dispatch:role-table (R0.1 S6), plus R1's 12 (unattended mode, assumed answers, spend:headroom), plus R1 fix1's 4 (unattended-on, unattended-config, assumed-agreed, assumed-blind), plus 0.7.2's assumed-category and categories-config
+        # BK74: was 103, now 104 with door:ground-form (owner's yes 24 Dec, d20261224-7a9235)
+        self.assertEqual(len(code), 104)  # 0.17.0: was 75, now 76 with dispatch:door (owner's yes 13:42). 51, plus V12b's new id, V12c's predict-gate:anchor and stop:seal, less decision:questions-ref (R0), plus dispatch:role-table (R0.1 S6), plus R1's 12 (unattended mode, assumed answers, spend:headroom), plus R1 fix1's 4 (unattended-on, unattended-config, assumed-agreed, assumed-blind), plus 0.7.2's assumed-category and categories-config
 
     def test_no_refusal_in_decision_or_spend_is_without_a_gate(self):
         """Every fail() outside resolve_project passes a gate id, so a refusal added without one fails here."""

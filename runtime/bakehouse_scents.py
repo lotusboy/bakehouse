@@ -3,7 +3,7 @@ start at. Standard library only. Run through bin/bakehouse. It reads the decisio
 folders, git and the tracker file, by the decision ledger's, the door's and the ground's own helpers, called
 unchanged; it writes nothing and uses no network.
 
-  bakehouse scents [--json] [--task <id> | <path>...] [--repo <folder>]
+  bakehouse scents [--json | --brief [N]] [--task <id> | <path>...] [--repo <folder>]
 
 --task: that work order's scents. Paths: the scents of the work orders that changed them in the window (as
 `bakehouse ground` gives them), and the paths' importers and area. Neither: every work order with a record (an ask,
@@ -54,6 +54,26 @@ architect spend row has a date and R1 only, and is left out when a look event of
 it (one look, recorded with --look-report, wrote both). The text prints each as "  earlier look ..." after the work
 order's scents. The paths form's own entry (`paths`) has no `looks`.
 
+Importer pairs (BK74 expected (1), (2)): a block holds each importer where/toward pair once (pairs()), however many
+of the work orders gathered have it. Such a scent keeps its six fields and gains `from`, the work orders it comes
+from, the block's own first; `task` is the first of `from` (the paths form's own pair has no task, and its `from`
+names only the work orders it was gathered from). The header's count is the count of the scents held. The text ends
+a pair line "; also from <ids>" when it has more sources than its task, and prints the pairs under a ground entry
+that is a folder as one line (lines()); --json lists every pair, and `format` stays 1.
+
+The brief block (BK74 expected (3)): `--brief [N]` with --task or paths prints one block of at most N lines
+(BRIEF_LINES, 40, when N is not given; nothing is stored) for an architect look's brief, which the three prompt texts
+ask a PM to paste as it is: `Reach:` (the level, its rule, the paths), `Scents:` (the full counts by smell, then one
+line per scent) and `Earlier looks:` (the paths form: the looks of the work orders it lists). A scent on its work
+order's whole ground prints `where the ground`. The bound is this view's alone: the scents held, the default text
+and --json are never cut; brief() names the order kept and the `left out:` line.
+
+The ground note (BK74 expected (6)): each work order listed gets `groundDropped`, the words of its ground: line
+outside quotes, which the door's reader does not read as paths (a list, empty when none). The text prints one line
+"  ground: <N> words outside quotes were not read as paths (<the first five>)" under the header, and the brief block
+prints it as its second line. A line that names no quoted path gives the work order no ground (decision.ground_paths:
+None), as a work order with no ground: line.
+
 The door: each work order's route is replayed as `bakehouse door --json --task <id> --as-of <now>` (paths:
 `bakehouse door --json --as-of <now> <paths>`), which records nothing and refuses nothing (bakehouse_door.py: a
 replay is never to_record, and its importers refuse nothing). Its route and reasons are printed beside the scents;
@@ -101,6 +121,7 @@ NOT_APPLIED = ("the rules of work order B are not applied: many-layers fired twi
 ANDON_POINTS = {"unpredicted-move": "here", "mustnotmove-moved": "here", "gate-cannot-pass": "method",
                 "wrong-layer": "out", "brief-contradicts": "up", "need-not-shown": "up"}
 SIDES = ("up", "down", "out")
+BRIEF_LINES = 40  # BK74 expected (3): the brief block's bound; --brief N changes it for one run; nothing is stored
 
 
 def scent(smell, task, where, points, toward, evidence, at=None, place=None) -> dict:
@@ -237,6 +258,21 @@ def scents_of(rec, task) -> tuple:
     return out + ([settle] if settle else []), paths, looks
 
 
+def ground_dropped(rec, task) -> list:
+    """BK74 expected (6): the words of task's ground: line outside quotes, which are not read as paths (the door's
+    item_ground_dropped, from the copy the paths came from); [] when it has none or cannot be read."""
+    try:
+        return door.ground_line(rec.project, rec.binding, task, read=door.item_ground_dropped)[0] or []
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.CalledProcessError):
+        return []
+
+
+def ground_note(dropped) -> str:
+    """The note line of the text and of the brief block for a ground: line with dropped words."""
+    return (f"  ground: {len(dropped)} word{'s' if len(dropped) != 1 else ''} outside quotes were not read as paths "
+            f"({', '.join(dropped[:5])}{' ...' if len(dropped) > 5 else ''})")
+
+
 def area(task, paths, others) -> list:
     """The scents of the other work orders in the window (others: {task: its own scents}) whose place (BK71: the
     paths the scent sits on, scent()'s place) overlaps task's ground (paths): a shared file, or a file under a ground
@@ -245,6 +281,28 @@ def area(task, paths, others) -> list:
     from."""
     return [s for t, found in others.items() if t.lower() != task.lower() for s in found
             if paths and len(decision.outside_ground(paths, s["_place"])) < len(s["_place"])]
+
+
+def pairs(found) -> list:
+    """BK74 expected (1): found with each importer where/toward pair held once, where it first stands: an importer
+    scent is a fact about today's tree, and area() gathers it again from every work order whose ground holds the
+    file. The pair is the first one's six fields and gains `from`, the work orders it comes from in found's order
+    (the block's own first: its own scents come first); `task` is the first of `from`. The paths form's own pair has
+    no task (None), and its `from` holds only the work orders the pair was gathered from. Every other scent is
+    passed on as it is; no scent given is changed (others' are shared between blocks). Lossless: reach() reads the
+    same from found and from this."""
+    out, at = [], {}
+    for s in found:
+        if s["smell"] != "importer":
+            out.append(s)
+            continue
+        key = (tuple(s["where"]), s["toward"])
+        if key not in at:
+            at[key] = {**s, "from": []}
+            out.append(at[key])
+        if s["task"] and s["task"] not in at[key]["from"]:
+            at[key]["from"].append(s["task"])
+    return out
 
 
 def shared(rec, window, own, start, end) -> dict:
@@ -374,7 +432,97 @@ def line(s, task=None) -> str:
     return (f"  {s['smell']}" + (f" (from {s['task']})" if s["task"] and s["task"].lower() != (task or "").lower()
                                  else "")
             + f": points {s['points']}" + (f" toward {s['toward']}" if s["toward"] else "")
-            + f"; where {', '.join(s['where']) or '-'}; {s['evidence']}")
+            + f"; where {', '.join(s['where']) or '-'}; {s['evidence']}"
+            + (f"; also from {', '.join(more)}" if (more := [t for t in s.get("from", []) if t != s["task"]]) else ""))
+
+
+def lines(o) -> list:
+    """A block's scents as text (BK74 expected (2)): line() for each, but the importer pairs under a ground entry that
+    is a folder (a paths form's path too) print as one line, where the first of them stands: the pairs, the files
+    in the folder they name, the files that import them and how many of those are outside the folder (a pair
+    gathered from another work order can have its importer inside it), and the three most imported. --json lists
+    each pair. An importer's where is one .py file, so an entry that holds it and is not it is a folder."""
+    out, at = [], {}
+    for s in o["scents"]:
+        g = next((g for g in (o.get("ground") or o.get("paths") or []) if s["smell"] == "importer"
+                  and os.path.normpath(g) != s["where"][0] and ground.under(s["where"][0], os.path.normpath(g))),
+                 None)
+        if g is None:
+            out.append(line(s, o.get("task")))
+        elif g in at:
+            at[g].append(s)
+        else:
+            at[g] = [s]
+            out.append((g, at[g]))
+    for i, x in enumerate(out):
+        if not isinstance(x, str):
+            g, found = x
+            files = {}
+            for s in found:
+                files[s["where"][0]] = files.get(s["where"][0], 0) + 1
+            top = sorted(files, key=lambda f: (-files[f], f))[:3]
+            by = {s["toward"] for s in found}  # fix round 1, F3: every importer, then how many are outside
+            outside = {f for f in by if not ground.under(f, os.path.normpath(g))}
+            out[i] = (f"  importer: points down; where {g} (a ground folder): {len(found)} pair"
+                      f"{'s' if len(found) != 1 else ''}, {len(files)} file{'s' if len(files) != 1 else ''} in it "
+                      f"imported by {len(by)} file{'s' if len(by) != 1 else ''}, {len(outside)} of them outside it; "
+                      "most imported: "
+                      + ", ".join(f"{f} ({files[f]})" for f in top) + "; --json lists each pair")
+    return out
+
+
+def look_line(x) -> str:
+    """One earlier look as text (BK72), in the default text and in the brief block."""
+    return (f"  earlier look {x['id'] or '(an architect spend row)'} ({x['date']}): {x['level']}, "
+            f"verdict {x['verdict'] or '-'}, report {x['report'] or '-'}")
+
+
+def brief(o, looks, as_of, bound) -> list:
+    """BK74 expected (3): the lines of one block for an architect look's brief, from a block o whose scents still
+    hold `_at`: the `Reach:` line (the level, its rule, the paths), the ground note when words of the ground: line
+    were dropped, the `Scents:` line (the full counts by smell, the
+    command and its time) with one line per scent, as lines() gives them, and the `Earlier looks:` lines (looks). A
+    scent of the block's own work order whose where is its whole ground prints `where the ground`. The bound is a
+    view's, and it holds for every bound from 5 (fix round 1, F1): when the scent lines and the look lines do not
+    all fit, one `left out:` line stands above `Earlier looks:`. The newest looks are kept first, as many as fit;
+    then the scent lines, in this order: the work order's own scents, other work orders' newest first, the importer
+    pairs. The `left out:` line counts what it left out, the scent lines by smell and the look lines, never a 0, and
+    names the command that prints them all. The `Scents:` and `Earlier looks:` lines keep the full counts."""
+    task = o.get("task")
+    named = f"--task {task}" if task else " ".join(o["paths"])
+    level, _, why = o["reach"]["rule"].partition(": ")
+    count = {}
+    for s in o["scents"]:
+        count[s["smell"]] = count.get(s["smell"], 0) + 1
+    n = len(o["scents"])
+    top = [f"Reach: {level} ({why}), on {', '.join(o.get('ground') or o.get('paths') or []) or 'no ground: line'}.",
+           (f"Scents: {n} scent{'s' if n != 1 else ''} ({', '.join(f'{k} {v}' for k, v in count.items())})" if n
+            else "Scents: none") + f"; bakehouse scents {named}, as of {as_of}."]
+    if o.get("groundDropped"):  # BK74 (6): the block's second line, inside the bound
+        top.insert(1, ground_note(o["groundDropped"]))
+    head = "Earlier looks: " + (f"{len(looks)}." if looks else "none.")
+
+    def own(s):
+        return (s["task"] or "").lower() == (task or "").lower()
+    found = [{**s, "where": ["the ground"]} if task and own(s) and s["where"] and s["where"] == o.get("ground") else s
+             for s in o["scents"]]
+    body, room = lines({**o, "scents": found}), bound - len(top) - 1
+    if len(body) + len(looks) <= room:
+        return top + body + [head, *map(look_line, looks)]
+    full = len(top) + len(body) + 1 + len(looks)
+    found.sort(key=lambda s: (2, 0) if s["smell"] == "importer" else (0, 0) if own(s) else (1, -(s["_at"] or 0)))
+    body = lines({**o, "scents": found})
+    shown = looks[max(len(looks) - (room - 1), 0):]  # looks is oldest first: the newest that fit, one line kept back
+    kept, left = body[:room - 1 - len(shown)], {}
+    for x in body[len(kept):]:
+        smell = x[2:].split(":", 1)[0].split(" (", 1)[0]
+        left[smell] = left.get(smell, 0) + 1
+    n, m = len(body) - len(kept), len(looks) - len(shown)
+    out = ([f"{n} scent line{'s' if n != 1 else ''} ({', '.join(f'{k} {v}' for k, v in left.items())})"] if n else []) \
+        + ([f"{m} earlier look line{'s' if m != 1 else ''}"] if m else [])
+    return top + kept + [f"  left out: {' and '.join(out)}: this block is bounded at {bound} lines; bakehouse scents "
+                         f"--brief {full} {named} prints them all, and --json lists every scent",
+                         head, *map(look_line, shown)]
 
 
 def main(argv, root) -> int:
@@ -383,12 +531,21 @@ def main(argv, root) -> int:
                                  "A run with no --task or paths starts one door replay (bakehouse door --as-of) per "
                                  "work order in the window, each allowed 600 s.")
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--brief", nargs="?", type=int, const=BRIEF_LINES, metavar="N",
+                    help="one block for an architect look's brief (its Reach:, Scents: and Earlier looks: lines), at "
+                    f"most N lines, {BRIEF_LINES} when N is not given; with --task or paths")
     ap.add_argument("--task", dest="leave_out", metavar="WORK_ORDER", help="this work order's scents")
     ap.add_argument("--repo", help="default: the current folder")
     ap.add_argument("paths", nargs="*", metavar="path", help="relative to the repository root")
+    # BK74: --brief takes N only when a number follows it, so `--brief <paths>` reads the paths as paths
+    argv = [f"--brief={BRIEF_LINES}" if x == "--brief" and not (argv[i + 1:i + 2] and argv[i + 1].isdigit()) else x
+            for i, x in enumerate(argv)]
     a = ap.parse_intermixed_args(argv)
     if a.leave_out and a.paths:
         ap.error("give --task <work order> or paths, not both")
+    if a.brief is not None and (a.json or a.brief < 5 or not (a.leave_out or a.paths)):
+        ap.error("--brief [N] prints one text block of at most N lines (5 or more) for --task <work order> or for "
+                 "paths; it is not given with --json")
     found = ground.prepare(ap, a, "--task", "bakehouse scents")
     if isinstance(found, int):
         return found
@@ -423,8 +580,9 @@ def main(argv, root) -> int:
     orders = []
     for task in tasks:
         mine, ground_, seen = own[task.lower()]
-        found_ = mine + area(task, ground_, others) + same_file(task, ground_, files, days)
-        orders.append({"task": task, "ground": ground_, "scents": found_, "reach": reach(found_),
+        found_ = pairs(mine + area(task, ground_, others) + same_file(task, ground_, files, days))  # BK74 (1)
+        orders.append({"task": task, "ground": ground_, "groundDropped": ground_dropped(rec, task),  # BK74 (6)
+                       "scents": found_, "reach": reach(found_),
                        "looks": [{k: v for k, v in x.items() if not k.startswith("_")}  # BK72: oldest first
                                  for x in sorted(seen, key=lambda x: x["_at"]) if x["_shown"]],
                        "door": replay(project, as_of, task=task)})
@@ -435,12 +593,19 @@ def main(argv, root) -> int:
         except subprocess.CalledProcessError as e:
             print(f"bakehouse scents: git failed reading importers: {e}", file=sys.stderr)
             imps = {}
-        extra = {"paths": paths, "scents": [scent("importer", None, [g], "down", f,
-                                                  f"bakehouse door importers: {f} imports {g} (today's tree)")
-                                            for g, fs in imps.items() for f in fs] + area("", paths, others)
-                 + same_file(None, paths, files, days),
+        extra = {"paths": paths, "scents": pairs(  # BK74 (1)
+                    [scent("importer", None, [g], "down", f,
+                           f"bakehouse door importers: {f} imports {g} (today's tree)")
+                     for g, fs in imps.items() for f in fs] + area("", paths, others)
+                    + same_file(None, paths, files, days)),
                  "door": replay(project, as_of, paths=paths)}
         extra["reach"] = reach(extra["scents"])
+    if a.brief is not None:  # BK74 (3): one block, the paths' own or the work order's; no door line, no last line
+        o = extra or orders[0]
+        seen = {(x["id"], x["date"]): x for w in orders for x in w["looks"]}  # the paths form: its work orders' looks
+        sys.stdout.reconfigure(errors="surrogateescape")
+        print("\n".join(brief(o, sorted(seen.values(), key=lambda x: stamp(x["date"]) or 0), as_of, a.brief)))
+        return 0
     for o in orders + ([extra] if extra else []):
         o["scents"] = [{k: v for k, v in s.items() if not k.startswith("_")} for s in o["scents"]]
     out = {"format": 1, "team": True, "project": str(project.root), "asOf": as_of, "days": days,
@@ -454,11 +619,12 @@ def main(argv, root) -> int:
         d = o["door"]
         print(f"scents: {name}: {len(o['scents'])} scent{'s' if len(o['scents']) != 1 else ''}; start reach "
               f"{o['reach']['reach']} ({o['reach']['rule']})")
-        for s in o["scents"]:
-            print(line(s, o.get("task")))
+        if o.get("groundDropped"):  # BK74 (6): under the header
+            print(ground_note(o["groundDropped"]))
+        for x in lines(o):  # BK74 (2)
+            print(x)
         for x in o.get("looks", []):  # BK72: a work order's earlier looks; the paths form has none of its own
-            print(f"  earlier look {x['id'] or '(an architect spend row)'} ({x['date']}): {x['level']}, "
-                  f"verdict {x['verdict'] or '-'}, report {x['report'] or '-'}")
+            print(look_line(x))
         print(f"  door replay as of {d['asOf']}: " + (f"{d['route']} ({', '.join(d['reasons'])})" if d["route"]
                                                       else f"not replayed: {d['error']}"))
     if not orders and not extra:
