@@ -1868,6 +1868,16 @@ def run_released(wo: str, repo_arg: str | None, binding_arg: str | None) -> int:
         raise BadInput(f"{wo!r} does not match the binding's tracker id form {form!r}")
     if git(repo, "rev-parse", "--verify", "-q", "HEAD", check=False).returncode != 0:
         raise BadInput(f"{repo} has no commit: the view reads the work order's commits from git")
+    # fix round 1: the view walks HEAD, so a checkout that does not hold the job's commits would print no line, as
+    # a job that edited no released test does. The item's branch (locator.work_order_branch), when it exists and
+    # HEAD does not hold its tip, is bad input; no branch line, a branch that is gone, a merged one: as before
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import locator
+    branch = locator.work_order_branch(repo, b, wo)
+    if branch and locator.branch_tip(repo, branch) and not is_ancestor(repo, f"refs/heads/{branch}", "HEAD"):
+        raise BadInput(f"{repo} is on {locator.off_branch(repo, branch)}, which does not hold the tip of {wo}'s "
+                       f"branch {branch}: the view reads the commits HEAD holds. Run it in the checkout on {branch}, "
+                       "or pass --repo <that checkout>; no line is printed")
     for line in released_view(repo, b, wo, form):
         print(line)
     return 0

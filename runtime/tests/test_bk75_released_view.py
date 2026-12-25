@@ -298,6 +298,54 @@ class ReleasedView(rf.Project):
         self.assertEqual(self.git(self.records, "status", "--porcelain"), "")
 
 
+class TheJobsBranch(rf.Project):
+    """Fix round 1: `released` in a checkout whose HEAD does not hold the tip of the item's branch."""
+    LINE = "released file tests/test_app.py: commit {}, released lines changed, forced by: expected (1)"
+
+    def setUp(self):
+        super().setUp()
+        self.commit("released tests, and the item", {"tests/test_app.py": OLD,
+                                                     "T.md": "id: W-1\nneed: n\nbranch: fix/W-1-job\n"})
+        self.git(self.repo, "checkout", "-q", "-b", "fix/W-1-job")
+        self.commit("W-1: the test that pins v", {"tests/test_app.py": NEW}, FORCED)
+        self.line = self.LINE.format(self.git(self.repo, "rev-parse", "HEAD")[:8])
+
+    def test_on_the_job_s_branch_the_lines_are_printed(self):
+        self.assertEqual(self.gate("released", "W-1"), (0, self.line + "\n"))
+
+    def test_another_branch_checked_out_while_the_job_s_branch_is_unmerged_is_bad_input(self):
+        before = self.events()
+        self.git(self.repo, "checkout", "-q", "main")
+        rc, out = self.gate("released", "W-1")
+        self.assertEqual(rc, 2, out)
+        self.assertNotIn("released file", out)
+        self.assertEqual(len(out.splitlines()), 1, out)
+        for words in ("predict-gate: bad input: ", "is on main at ",
+                      "does not hold the tip of W-1's branch fix/W-1-job",
+                      "Run it in the checkout on fix/W-1-job, or pass --repo <that checkout>"):
+            self.assertIn(words, out)
+        self.assertEqual(self.events(), before)
+        # a detached HEAD at the branch's tip holds it
+        self.git(self.repo, "checkout", "-q", "--detach", "fix/W-1-job")
+        self.assertEqual(self.gate("released", "W-1"), (0, self.line + "\n"))
+
+    def test_the_job_s_branch_merged_into_head_prints_the_lines(self):
+        self.git(self.repo, "checkout", "-q", "main")
+        self.git(self.repo, "merge", "-q", "--no-ff", "-m", "merge the job", "fix/W-1-job")
+        self.assertEqual(self.gate("released", "W-1"), (0, self.line + "\n"))
+
+    def test_the_job_s_branch_deleted_reads_as_before(self):
+        self.git(self.repo, "checkout", "-q", "main")
+        self.git(self.repo, "branch", "-q", "-D", "fix/W-1-job")
+        self.assertEqual(self.gate("released", "W-1"), (0, ""))
+
+    def test_an_item_with_no_branch_line_reads_as_before(self):
+        self.git(self.repo, "checkout", "-q", "main")
+        self.commit("the item, no branch line", {"T.md": "id: W-1\nneed: n\n"})
+        self.git(self.repo, "branch", "-q", "-D", "fix/W-1-job")
+        self.assertEqual(self.gate("released", "W-1"), (0, ""))
+
+
 class CloseShowsTheView(rf.Project):
     def flow(self, tests, plain=False):
         """unsealed_flow, with the work order's test commit (if any) beside its code commit; plain: a commit
