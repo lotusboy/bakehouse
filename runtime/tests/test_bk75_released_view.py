@@ -303,6 +303,26 @@ class ReleasedView(rf.Project):
             f"released file tests/test_app.py: commit {first}, renamed to tests/test_new.py, no forced-by line",
             f"released file tests/test_new.py: commit {self.head()}, released lines changed, no forced-by line"])
 
+    def test_a_named_ancestor_dated_after_its_named_child_is_still_listed(self):
+        # fix round 2 (F10): the work order's first commit is found by ancestry, not by commit date
+        def dated(msg, files, when):
+            self.write(self.repo, files)
+            self.git(self.repo, "add", "-A")
+            self.git(self.repo, "commit", "-q", "-m", msg, env=dict(self.env, GIT_AUTHOR_DATE=when,
+                                                                    GIT_COMMITTER_DATE=when))
+            return self.head()
+        a = dated("W-1: A, edits a released test", {"tests/test_app.py": NEW}, "2026-11-10T12:00:10+00:00")
+        self.git(self.repo, "checkout", "-q", "-b", "one")
+        f = dated("W-1: F, its child, dated before it", {"src/app.py": "v = 2\n", "tests/test_other.py": NEW},
+                  "2026-11-10T12:00:05+00:00")
+        self.git(self.repo, "checkout", "-q", "-b", "two", "main")
+        dated("W-2: X, a second lane", {"src/y.py": "y\n"}, "2026-11-10T12:00:20+00:00")
+        self.git(self.repo, "checkout", "-q", "one")
+        self.git(self.repo, "merge", "-q", "--no-ff", "-m", "W-1: merge two", "two")
+        self.assertCountEqual(self.view(), [
+            f"released file tests/test_app.py: commit {a}, released lines changed, no forced-by line",
+            f"released file tests/test_other.py: commit {f}, released lines changed, no forced-by line"])
+
     def test_one_line_per_commit_and_file_oldest_first(self):
         self.commit("W-1: the test that pins v", {"tests/test_app.py": NEW}, FORCED)
         first = self.head()

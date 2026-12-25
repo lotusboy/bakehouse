@@ -1114,7 +1114,9 @@ released files a work order changed", has the line's form and the limits. A comm
 first commit whose subject holds no tracker id is listed too, its line ending `, commit names no work order`. One
 made before that first commit is not listed: the reviewer's own diff of the test roots covers it. In a checkout
 whose HEAD does not hold the tip of the item's branch, while that branch exists, the command prints one message
-and exits 2.
+and exits 2. Where that branch is not a local branch of the repository the view runs in (a clone that never had
+it, or a branch that is gone), the view cannot tell a missing job from a merged one and prints as before, with
+exit 0.
 
 **The record folder line.** A brief names its record folder; the dispatch hook and the stop check
 read that line:

@@ -378,7 +378,9 @@ One more bad input: when the item's `branch:` line names a branch that exists an
 command prints one message that names the branch, prints no line and exits 2. Run it in the checkout on that
 branch, or pass `--repo <that checkout>`. An item with no `branch:` line, a branch that is gone, a branch merged
 into HEAD and a binding with no tracker file read as before. Close's print has no such check: close has its own
-branch check.
+branch check. Named limit: where the item's branch is not a local branch of the repository the view runs in (a
+clone that never had it, or a branch that is gone), the view cannot tell a missing job from a merged one and
+prints as before, with exit 0.
 
 **Close needs an owned repository.** The ops ledger is kept only for a repository whose binding says
 `"owned": true` (`ops-event.sh` refuses any other). In another party's repository close cannot record

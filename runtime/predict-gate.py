@@ -1815,8 +1815,10 @@ def released_view(repo: Path, b: dict, wo: str, form) -> list:
     # then reads the subject alone. The walk runs from it to HEAD (fix round 1): a commit in between whose subject
     # holds no tracker id at all is read too, and its lines end `, commit names no work order`
     first = next((c for c, s in (x.split("\x01", 1) for x in git(
-        repo, "log", "HEAD", "--no-merges", "--reverse", "--fixed-strings", f"--grep={wo}",
+        repo, "log", "HEAD", "--no-merges", "--reverse", "--topo-order", "--fixed-strings", f"--grep={wo}",
         "--format=%H%x01%s").stdout.splitlines()) if names_wo(s, wo, form)), None)
+    # --topo-order (fix round 2): parents come before children in this search, whatever their commit dates, so no
+    # commit that names the work order is an ancestor of `first`, and none is cut off by `first^..HEAD`
     if first is None:
         return []
     root = git(repo, "rev-parse", "-q", "--verify", f"{first}^", check=False).returncode != 0
