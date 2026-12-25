@@ -1822,7 +1822,7 @@ def released_view(repo: Path, b: dict, wo: str, form) -> list:
     if first is None:
         return []
     root = git(repo, "rev-parse", "-q", "--verify", f"{first}^", check=False).returncode != 0
-    log = git(repo, "log", "HEAD" if root else f"{first}^..HEAD", "--no-merges", "--reverse", "-M", "--raw",
+    log = git(repo, "log", "HEAD" if root else f"{first}^..HEAD", "-c", "--reverse", "-M", "--raw",
               "--numstat",
               f"--format=%x00%H%x01%s%x01%(trailers:key={FORCED_TRAILER},valueonly,unfold,separator=%x02)%x01",
               "--", *rc.test_roots(b, contracts)).stdout
@@ -1834,7 +1834,11 @@ def released_view(repo: Path, b: dict, wo: str, form) -> list:
         if not named and not plain:  # another work order's commit
             continue
         forced = "; ".join(v.strip() for v in forced.split("\x02") if v.strip())
-        raw = [x[1:].split("\t") for x in body.split("\n") if x.startswith(":")]
+        # fix round 3: merges are walked too. -c (git's combined diff) gives a merge a raw line, starting `::`, only
+        # for a file whose content in the merge differs from its content in every parent: one status letter per
+        # parent, and no rename pair (a rename made in a merge reads as the old name removed)
+        merge = any(x.startswith("::") for x in body.split("\n"))
+        raw = [x.lstrip(":").split("\t") for x in body.split("\n") if x.startswith(":")]
         # shortcut: a commit that changes lines an earlier commit of the same work order added to a released file
         # reads as `released lines changed`, upgrade to a diff against the file before the work order if that
         # line is ever put to the owner wrongly
@@ -1842,18 +1846,29 @@ def released_view(repo: Path, b: dict, wo: str, form) -> list:
                if x and not x.startswith(":") and x.count("\t") >= 2}
         for meta, path, *new in raw:
             status = meta.split()[-1][:1]
-            if (status == "A" and named) or path in own:
+            if merge:
+                # never `added lines only`: numstat reads a merge against its first parent alone, and the line must
+                # not look more harmless than the merge is
+                kinds = set(meta.split()[-1])
+                if path in own:  # the work order's own file prints no merge line
+                    own -= {path} if kinds == {"D"} else set()
+                    continue
+                if kinds == {"A"}:  # a file the merge itself adds: not own, and not a released file
+                    continue
+                what = "removed" if kinds == {"D"} else "released lines changed"
+            elif (status == "A" and named) or path in own:
                 own.discard(path)
                 if status != "D":
                     own.add(new[0] if new else path)
                 continue
-            if status == "A":  # a file a commit with no id adds: not the work order's own, and not a released file
+            elif status == "A":  # a file a commit with no id adds: not own, and not a released file
                 continue
-            what = ("removed" if status == "D" else f"renamed to {new[0]}" if status == "R" else
-                    "released lines changed" if cut.get(path, True) else "added lines only")
+            else:
+                what = ("removed" if status == "D" else f"renamed to {new[0]}" if status == "R" else
+                        "released lines changed" if cut.get(path, True) else "added lines only")
             out.append(f"released file {path}: commit {commit[:8]}, {what}" + (
                 f", forced by: {forced}" if forced else "" if what == "added lines only" else ", no forced-by line")
-                + (", commit names no work order" if plain else ""))
+                + (", commit names no work order" if plain else "") + (", merge commit" if merge else ""))
     return out
 
 

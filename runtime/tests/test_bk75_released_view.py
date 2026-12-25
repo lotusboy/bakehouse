@@ -323,6 +323,66 @@ class ReleasedView(rf.Project):
             f"released file tests/test_app.py: commit {a}, released lines changed, no forced-by line",
             f"released file tests/test_other.py: commit {f}, released lines changed, no forced-by line"])
 
+    def merge(self, subject, *branches, files=None, rm=()):
+        """A merge commit of the branches into the one checked out; files are written, and rm removed, before it
+        is committed."""
+        self.git(self.repo, "merge", "-q", "--no-commit", "--no-ff", *branches, check=False)
+        for path in rm:
+            self.git(self.repo, "rm", "-q", path)
+        self.write(self.repo, files or {})
+        self.git(self.repo, "add", "-A")
+        self.git(self.repo, "commit", "-q", "-m", subject)
+        return self.head()
+
+    def lane(self, name, files):
+        self.git(self.repo, "checkout", "-q", "-b", name)
+        self.commit(f"W-2: the lane {name}", files)
+        self.git(self.repo, "checkout", "-q", "main")
+
+    def test_a_conflict_resolved_by_hand_in_a_merge_is_listed(self):
+        self.commit("W-1: the change", {"src/app.py": "v = 2\n"})
+        self.lane("lane", {"tests/test_app.py": OLD.replace("== 1", "== 5")})
+        self.commit("W-1: the test that pins v", {"tests/test_app.py": NEW}, FORCED)
+        forced = self.head()
+        m = self.merge("W-1: merge the lane", "lane", files={"tests/test_app.py": OLD.replace("== 1", "== 3")})
+        self.assertEqual(self.view(), [
+            f"released file tests/test_app.py: commit {forced}, released lines changed, forced by: expected (1)",
+            f"released file tests/test_app.py: commit {m}, released lines changed, no forced-by line, merge commit"])
+
+    def test_a_merge_edited_before_its_commit_is_listed_and_a_clean_merge_is_not(self):
+        self.commit("W-1: the change", {"src/app.py": "v = 2\n"})
+        self.lane("clean", {"src/y.py": "y\n"})
+        self.merge("W-1: merge the clean lane", "clean")
+        self.assertEqual(self.view(), [])
+        self.lane("lane", {"src/z.py": "z\n"})
+        m = self.merge("W-1: merge the lane", "lane", files={"tests/test_app.py": MORE, "tests/test_m.py": OLD})
+        # added lines in a merge are not judged harmless, and a file the merge adds is not a released file
+        self.assertEqual(self.view(), [f"released file tests/test_app.py: commit {m}, released lines changed, "
+                                       "no forced-by line, merge commit"])
+
+    def test_a_merge_that_names_no_work_order_carries_both_endings_and_another_work_order_s_merge_none(self):
+        self.commit("W-1: the change", {"src/app.py": "v = 2\n", "tests/test_new.py": OLD})
+        self.lane("lane", {"src/z.py": "z\n"})
+        self.merge("W-2: merge for another job", "lane", files={"tests/test_other.py": NEW})
+        self.assertEqual(self.view(), [])
+        self.lane("two", {"src/y.py": "y\n"})
+        m = self.merge("Merge the lane two", "two", files={"tests/test_app.py": NEW, "tests/test_new.py": NEW},
+                       rm=("tests/test_other.py",))
+        self.assertEqual(len(self.git(self.repo, "rev-list", "--parents", "-1", "HEAD").split()), 3)
+        self.assertEqual(self.view(), [
+            f"released file tests/test_app.py: commit {m}, " + NO_ID + ", merge commit",
+            f"released file tests/test_other.py: commit {m}, removed, no forced-by line, commit names no work order, "
+            "merge commit"])
+
+    def test_a_merge_of_three_parents_is_listed(self):
+        self.commit("W-1: the change", {"src/app.py": "v = 2\n"})
+        self.lane("one", {"src/y.py": "y\n"})
+        self.lane("two", {"src/z.py": "z\n"})
+        m = self.merge("W-1: merge two lanes", "one", "two", files={"tests/test_app.py": NEW})
+        self.assertEqual(len(self.git(self.repo, "rev-list", "--parents", "-1", "HEAD").split()), 4)
+        self.assertEqual(self.view(), [f"released file tests/test_app.py: commit {m}, released lines changed, "
+                                       "no forced-by line, merge commit"])
+
     def test_one_line_per_commit_and_file_oldest_first(self):
         self.commit("W-1: the test that pins v", {"tests/test_app.py": NEW}, FORCED)
         first = self.head()
@@ -470,6 +530,25 @@ class CloseShowsTheView(rf.Project):
         (event,) = self.closed()
         self.assertEqual([x for x in event["note"].split("; ") if x.startswith("note: ")], [])
         for word in ("released file", "names no work order", "tests/test_app.py"):
+            self.assertNotIn(word, self.ledger.read_text())
+
+    def test_close_prints_a_merge_line_and_its_event_does_not_hold_it(self):
+        self.flow(tests=False)
+        self.git(self.repo, "checkout", "-q", "-b", "lane")
+        self.commit("W-2: the lane", {"notes.txt": "n\n"})
+        self.git(self.repo, "checkout", "-q", "main")
+        self.git(self.repo, "merge", "-q", "--no-commit", "--no-ff", "lane")
+        self.write(self.repo, {"tests/test_app.py": NEW})
+        self.git(self.repo, "add", "-A")
+        self.git(self.repo, "commit", "-q", "-m", "W-1: merge the lane")
+        line = (f"released file tests/test_app.py: commit {self.git(self.repo, 'rev-parse', 'HEAD')[:8]}, released "
+                "lines changed, no forced-by line, merge commit")
+        rc, out = self.gate("close", "W-1")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual([x for x in out.splitlines() if "released file" in x], [line])
+        (event,) = self.closed()
+        self.assertEqual([x for x in event["note"].split("; ") if x.startswith("note: ")], [])
+        for word in ("released file", "merge commit", "tests/test_app.py"):
             self.assertNotIn(word, self.ledger.read_text())
 
     def test_a_close_with_no_released_file_changed_prints_no_line(self):
