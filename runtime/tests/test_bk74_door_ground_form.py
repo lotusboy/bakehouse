@@ -9,8 +9,9 @@ import unittest
 import test_door
 import test_scents as scents  # by module: a class imported by name would run its tests here too
 
-REFUSAL = ("bakehouse door: A1's ground: line has text outside quotes (and, the, tests): write it as ground: "
-           '"<path>" "<path>", each path in double quotes with a space between; no route is recorded\n')
+REFUSAL = ("bakehouse door: A1's ground: line (in the working tree) has text outside quotes (and, the, tests): "
+           'write it as ground: "<path>" "<path>", each path in double quotes with a space between; no route is '
+           "recorded\n")
 
 
 class TestGroundForm(scents.Scratch):
@@ -39,7 +40,8 @@ class TestGroundForm(scents.Scratch):
     def test_a_new_line_with_no_quoted_path_is_refused_under_the_same_gate(self):
         p = self.run_door("--task", "A3")
         self.assertEqual((p.returncode, p.stdout), (2, ""), p.stderr)
-        self.assertIn("A3's ground: line has text outside quotes (the, parser, and, its, tests)", p.stderr)
+        self.assertIn("A3's ground: line (in the working tree) has text outside quotes (the, parser, and, its, tests)",
+                      p.stderr)
         self.assertEqual([e.get("gate") for e in self.events()], ["door:ground-form"])
 
     def test_a_comma_after_a_closing_quote_refuses_nothing(self):
@@ -78,8 +80,8 @@ class TestGroundForm(scents.Scratch):
         self.assertEqual((p.returncode, p.stdout, p.stderr), (2, "", REFUSAL))
         p = self.run_door("--task", "A3", "src/b.py")  # words alone
         self.assertEqual((p.returncode, p.stdout), (2, ""), p.stderr)
-        self.assertIn("bakehouse door: A3's ground: line has text outside quotes (the, parser, and, its, tests)",
-                      p.stderr)
+        self.assertIn("bakehouse door: A3's ground: line (in the working tree) has text outside quotes (the, parser, "
+                      "and, its, tests)", p.stderr)
         self.assertEqual([(e["kind"], e["task"], e.get("gate")) for e in self.events()],
                          [("gate-refused", "A1", "door:ground-form"), ("gate-refused", "A3", "door:ground-form")])
 
@@ -94,6 +96,19 @@ class TestGroundForm(scents.Scratch):
                 self.assertEqual((p.returncode, p.stderr), (0, ""), p.stdout)
                 self.assertEqual([x["path"] for x in json.loads(p.stdout)["ground"]["paths"]], args[-1:])
         self.assertNotIn("gate-refused", (self.records() / "ops" / "events.jsonl").read_text())
+
+    def test_fix2_g1_the_refusal_names_the_copy_the_line_was_read_from(self):
+        """fix round 2, G1: a line that stands only on a branch tip refuses with that branch named, the paths given
+        or not, so the reader knows which copy to put right."""
+        self.git(self.repo, "checkout", "-q", "-b", "lane/a9")
+        self.backlog('- id: A9\n- ground: "src/a.py", and the tests\n')
+        self.git(self.repo, "checkout", "-q", "main")
+        for args in (["--task", "A9"], ["--task", "A9", "src/b.py"]):
+            with self.subTest(args=args):
+                p = self.run_door(*args)
+                self.assertEqual((p.returncode, p.stdout), (2, ""), p.stderr)
+                self.assertIn("A9's ground: line (in refs/heads/lane/a9) has text outside quotes (and, the, tests)",
+                              p.stderr)
 
 
 def load_tests(loader, tests, pattern):

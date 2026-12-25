@@ -761,8 +761,9 @@ def main(argv, root) -> int:
             # BK74 (6): the words outside quotes, from the copy the paths came from; a note, the route is as without
             dropped = ground_line(found[0], found[1], a.leave_out, read=item_ground_dropped)[0] if line is not None \
                 else []
-        else:
-            dropped = ground_line(found[0], found[1], a.leave_out, read=item_ground_dropped)[0] or []
+        else:  # fix round 2, G1: the place too, for the refusal's text
+            dropped, where = ground_line(found[0], found[1], a.leave_out, read=item_ground_dropped)
+            dropped = dropped or []
         # BK74 (7): a new work order (no door event on record, d20261224-7a9235) is refused; a replay refuses nothing
         new = bool(dropped) and until is None and first_door(found[0], a.leave_out) is None
         if own and dropped and not new:
@@ -776,7 +777,8 @@ def main(argv, root) -> int:
         # test_gate_events.py refusal_forms) reads a return as covered by an event write placed before it in its
         # list, and the door's other stops write none. One site for both forms (paths given or not).
         if new:
-            said_ = (f"bakehouse door: {a.leave_out}'s ground: line has text outside quotes ("
+            # fix round 2, G1 (d20261225-551ed1): the copy the line was read from, as the stop above names it
+            said_ = (f"bakehouse door: {a.leave_out}'s ground: line (in {where}) has text outside quotes ("
                      f"{', '.join(dropped[:5])}{' ...' if len(dropped) > 5 else ''}): write it as ground: "
                      '"<path>" "<path>", each path in double quotes with a space between; no route is recorded')
             print(said_, file=sys.stderr)
