@@ -1799,7 +1799,10 @@ def released_view(repo: Path, b: dict, wo: str, form) -> list:
     """The released files the work order's commits changed (BK75): one line per commit and file, oldest commit
     first. A released file is a file under the binding's test roots (records-check's test_roots: records.testRoots,
     else the shipped ones), fixtures included, that a commit naming the work order (names_wo, close's own tie)
-    changes, removes or renames, and that no commit naming the work order added before. Each line names the file,
+    changes, removes or renames, and that no commit naming the work order added before. From the work order's first
+    commit to HEAD a commit whose subject holds no tracker id (locator.first_id) is read as well: its lines end
+    `, commit names no work order`, and a file it adds is neither listed nor the work order's own. Each line names
+    the file,
     the commit, what the commit did to it (`released lines changed`, `added lines only`, `removed`, `renamed to`)
     and the commit's Released-test-forced-by trailer or `no forced-by line`; a file the commit only added lines to
     owes no trailer. A view: it reads git, the binding and the shipped contracts, writes nothing, refuses nothing."""
@@ -1807,15 +1810,26 @@ def released_view(repo: Path, b: dict, wo: str, form) -> list:
     contracts = rc.load_contracts()
     if errs := rc.binding_errors(b, contracts):
         raise BadInput("; ".join(errs))
-    # --grep bounds the walk to commits whose message holds the id; names_wo then reads the subject alone
-    log = git(repo, "log", "HEAD", "--no-merges", "--reverse", "-M", "--raw", "--numstat",
-              "--fixed-strings", f"--grep={wo}",
+    import locator
+    # the work order's first commit: --grep bounds that search to commits whose message holds the id, and names_wo
+    # then reads the subject alone. The walk runs from it to HEAD (fix round 1): a commit in between whose subject
+    # holds no tracker id at all is read too, and its lines end `, commit names no work order`
+    first = next((c for c, s in (x.split("\x01", 1) for x in git(
+        repo, "log", "HEAD", "--no-merges", "--reverse", "--fixed-strings", f"--grep={wo}",
+        "--format=%H%x01%s").stdout.splitlines()) if names_wo(s, wo, form)), None)
+    if first is None:
+        return []
+    root = git(repo, "rev-parse", "-q", "--verify", f"{first}^", check=False).returncode != 0
+    log = git(repo, "log", "HEAD" if root else f"{first}^..HEAD", "--no-merges", "--reverse", "-M", "--raw",
+              "--numstat",
               f"--format=%x00%H%x01%s%x01%(trailers:key={FORCED_TRAILER},valueonly,unfold,separator=%x02)%x01",
               "--", *rc.test_roots(b, contracts)).stdout
     own, out = set(), []  # own: the files the work order added, under their latest name
     for chunk in log.split("\0")[1:]:
         commit, subject, forced, body = chunk.split("\x01", 3)
-        if not names_wo(subject, wo, form):
+        named = names_wo(subject, wo, form)
+        plain = locator.first_id(subject, wo, form) is None
+        if not named and not plain:  # another work order's commit
             continue
         forced = "; ".join(v.strip() for v in forced.split("\x02") if v.strip())
         raw = [x[1:].split("\t") for x in body.split("\n") if x.startswith(":")]
@@ -1826,15 +1840,18 @@ def released_view(repo: Path, b: dict, wo: str, form) -> list:
                if x and not x.startswith(":") and x.count("\t") >= 2}
         for meta, path, *new in raw:
             status = meta.split()[-1][:1]
-            if status == "A" or path in own:
+            if (status == "A" and named) or path in own:
                 own.discard(path)
                 if status != "D":
                     own.add(new[0] if new else path)
                 continue
+            if status == "A":  # a file a commit with no id adds: not the work order's own, and not a released file
+                continue
             what = ("removed" if status == "D" else f"renamed to {new[0]}" if status == "R" else
                     "released lines changed" if cut.get(path, True) else "added lines only")
             out.append(f"released file {path}: commit {commit[:8]}, {what}" + (
-                f", forced by: {forced}" if forced else "" if what == "added lines only" else ", no forced-by line"))
+                f", forced by: {forced}" if forced else "" if what == "added lines only" else ", no forced-by line")
+                + (", commit names no work order" if plain else ""))
     return out
 
 

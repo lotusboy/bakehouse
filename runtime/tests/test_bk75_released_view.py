@@ -19,6 +19,7 @@ OLD = "def test_v():\n    assert v == 1\n"
 NEW = "def test_v():\n    assert v == 2\n"
 MORE = OLD + "\n\ndef test_w():\n    assert w == 5\n"
 FORCED = "Released-test-forced-by: expected (1)"
+NO_ID = "released lines changed, no forced-by line, commit names no work order"
 
 
 def text(name):
@@ -201,6 +202,52 @@ class ReleasedView(rf.Project):
                                        "changed, forced by: expected (1)"])
         self.assertEqual(len(self.view("W-2")), 2)
 
+    def test_a_commit_that_names_no_work_order_is_listed_after_the_work_order_s_first_commit(self):
+        self.commit("W-1: the change", {"src/app.py": "v = 2\n"})
+        self.commit("fix the failing test", {"tests/test_app.py": NEW})
+        self.assertEqual(self.view(), [f"released file tests/test_app.py: commit {self.head()}, " + NO_ID])
+        self.commit("and its trailer", {"tests/test_other.py": MORE, "tests/test_app.py": OLD}, FORCED)
+        self.assertEqual(self.view()[1:], [
+            f"released file tests/test_app.py: commit {self.head()}, released lines changed, forced by: expected (1), "
+            "commit names no work order",
+            f"released file tests/test_other.py: commit {self.head()}, added lines only, forced by: expected (1), "
+            "commit names no work order"])
+
+    def test_a_file_a_commit_with_no_id_adds_is_not_listed_and_is_not_the_work_order_s_own(self):
+        self.commit("W-1: the change", {"src/app.py": "v = 2\n"})
+        self.commit("a new test, no id", {"tests/test_plain.py": OLD})
+        self.assertEqual(self.view(), [])
+        self.commit("W-1: and its value", {"tests/test_plain.py": NEW})
+        self.assertEqual(self.view(), [f"released file tests/test_plain.py: commit {self.head()}, released lines "
+                                       "changed, no forced-by line"])
+
+    def test_a_commit_with_no_id_that_changes_the_work_order_s_own_file_is_not_listed(self):
+        self.commit("W-1: a new test", {"tests/test_new.py": OLD})
+        self.commit("its value, no id", {"tests/test_new.py": NEW})
+        self.assertEqual(self.view(), [])
+
+    def test_a_subject_that_names_another_work_order_first_is_not_listed(self):
+        self.commit("W-1: the change", {"src/app.py": "v = 2\n"})
+        self.commit("W-2: fix the test of W-1", {"tests/test_app.py": NEW})
+        self.assertEqual(self.view(), [])
+
+    def test_a_named_merge_that_brings_in_a_commit_with_no_id_lists_that_commit(self):
+        self.commit("W-1: the change", {"src/app.py": "v = 2\n"})
+        self.git(self.repo, "checkout", "-q", "-b", "side")
+        self.commit("fix the failing test", {"tests/test_app.py": NEW})
+        plain = self.head()
+        self.git(self.repo, "checkout", "-q", "main")
+        self.commit("W-1: more", {"src/app.py": "v = 3\n"})
+        self.git(self.repo, "merge", "-q", "--no-ff", "-m", "W-1: merge side", "side")
+        self.assertEqual(self.view(), [f"released file tests/test_app.py: commit {plain}, " + NO_ID])
+
+    def test_a_commit_with_no_id_before_the_work_order_s_first_commit_is_not_listed(self):
+        # the named limit: the reviewer's own diff of the test roots covers it
+        self.commit("fix a test, before the job", {"tests/test_app.py": NEW})
+        self.assertEqual(self.view(), [])
+        self.commit("W-1: the change", {"src/app.py": "v = 2\n"})
+        self.assertEqual(self.view(), [])
+
     def test_one_line_per_commit_and_file_oldest_first(self):
         self.commit("W-1: the test that pins v", {"tests/test_app.py": NEW}, FORCED)
         first = self.head()
@@ -252,8 +299,9 @@ class ReleasedView(rf.Project):
 
 
 class CloseShowsTheView(rf.Project):
-    def flow(self, tests):
-        """unsealed_flow, with the work order's test commit (if any) beside its code commit."""
+    def flow(self, tests, plain=False):
+        """unsealed_flow, with the work order's test commit (if any) beside its code commit; plain: a commit
+        with no id in its subject that changes a released file."""
         self.commit("released tests", {"tests/test_app.py": OLD, "tests/test_other.py": OLD})
         self.rcommit("W-1: prediction", {"moves.prediction.json": rf.GOOD_P, "moves.baseline.json": rf.BASE_M})
         self.commit("W-1: the change", {"src/app.py": "v = 2\n"})
@@ -265,6 +313,10 @@ class CloseShowsTheView(rf.Project):
             self.commit("W-1: another", {"tests/test_other.py": NEW})
             lines.append(f"released file tests/test_other.py: commit {self.git(self.repo, 'rev-parse', 'HEAD')[:8]}, "
                          "released lines changed, no forced-by line")
+        if plain:
+            self.commit("fix the failing test", {"tests/test_app.py": NEW})
+            lines.append(f"released file tests/test_app.py: commit {self.git(self.repo, 'rev-parse', 'HEAD')[:8]}, "
+                         + NO_ID)
         self.rcommit("W-1: measurement", {"moves.measured.json": rf.PASS_M})
         return lines
 
@@ -284,6 +336,17 @@ class CloseShowsTheView(rf.Project):
         (event,) = self.closed()
         self.assertEqual([x for x in event["note"].split("; ") if x.startswith("note: ")], [])
         for word in ("released file", "forced", "tests/test_app.py", "tests/test_other.py"):
+            self.assertNotIn(word, self.ledger.read_text())
+
+    def test_close_prints_the_line_of_a_commit_that_names_no_work_order_and_its_event_does_not_hold_it(self):
+        lines = self.flow(tests=False, plain=True)
+        self.assertEqual(len(lines), 1)
+        rc, out = self.gate("close", "W-1")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual([x for x in out.splitlines() if "released file" in x], lines)
+        (event,) = self.closed()
+        self.assertEqual([x for x in event["note"].split("; ") if x.startswith("note: ")], [])
+        for word in ("released file", "names no work order", "tests/test_app.py"):
             self.assertNotIn(word, self.ledger.read_text())
 
     def test_a_close_with_no_released_file_changed_prints_no_line(self):
