@@ -341,8 +341,12 @@ file under the binding's test roots (`records.testRoots`, else the shipped `test
 from the repository root; fixtures included) that the commit changes, removes or renames, oldest commit first.
 A file the work order itself added before is not listed. "Before" is commit order, so a released file that is
 removed and then added again stays listed as removed. A commit that names another work order is not read: a
-commit is tied to a work order as close ties it, by the first tracker id in its subject. The walk is bounded by
-git's own search for the id in commit messages. A line reads:
+commit is tied to a work order as close ties it, by the first tracker id in its subject. The walk runs from the
+work order's first commit (the first whose subject names it, found by git's own search for the id in commit
+messages) to HEAD. In that range a commit whose subject holds no tracker id at all is read too: its lines end
+`, commit names no work order`, and a file it adds is neither listed nor the work order's own. Named limit: a
+commit with no tracker id made before the work order's first commit is not listed; the reviewer's own diff of the
+test roots from BASE to the head covers it. A line reads:
 
 ```text
 released file <path>: commit <8 hex>, <what>, <forced by: <the trailer> | no forced-by line>
@@ -369,6 +373,12 @@ changes lines an earlier commit of the same work order added to a released file 
 `released lines changed`; the view does not check that a commit with the trailer holds only that one file; a
 squash merge drops the commits, so the lasting copy is the owner's answer in the decision ledger and the pull
 request's text. The PM runs the view before each round's review (`/bakehouse:change`, step 6.7).
+
+One more bad input: when the item's `branch:` line names a branch that exists and HEAD does not hold its tip, the
+command prints one message that names the branch, prints no line and exits 2. Run it in the checkout on that
+branch, or pass `--repo <that checkout>`. An item with no `branch:` line, a branch that is gone, a branch merged
+into HEAD and a binding with no tracker file read as before. Close's print has no such check: close has its own
+branch check.
 
 **Close needs an owned repository.** The ops ledger is kept only for a repository whose binding says
 `"owned": true` (`ops-event.sh` refuses any other). In another party's repository close cannot record

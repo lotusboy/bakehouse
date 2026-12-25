@@ -40,6 +40,18 @@ quotes. The owner decides each such commit before the review. Every other failin
 an andon, as before: one you cannot tie to a quoted line, one you would have to delete, skip, rename
 or loosen, and any test in a refactor step.
 
+The trailer stands in the message's last paragraph together with your attribution line, with no blank
+line between them; git reads a trailer in an earlier paragraph as none:
+
+```text
+Released-test-forced-by: expected (4), "close prints the same lines"
+Co-Authored-By: <your session's own attribution line>
+```
+
+In a change job every commit subject, a fix round's included, starts with the work-order id: a commit
+that names no id belongs to no work order, and the view of released tests marks an edit it makes
+`commit names no work order`.
+
 ## 1. Characterise before touching code
 
 1. Run the real outputs on the base commit into a scratch directory. Never write into the project's

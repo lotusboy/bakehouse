@@ -1110,7 +1110,11 @@ the test is edited in a commit that holds only that file, and the trailer, in th
 names the line by number or quotes it (agents/engineer.md). A file with added lines only owes no trailer. The
 PM puts the lines to the owner once per round, before that round's review (`/bakehouse:change`, step 6.7), and
 the first close prints the same lines. The view writes nothing and decides nothing. docs/PREDICT-GATE.md, "The
-released files a work order changed", has the line's form and the limits.
+released files a work order changed", has the line's form and the limits. A commit made since the work order's
+first commit whose subject holds no tracker id is listed too, its line ending `, commit names no work order`. One
+made before that first commit is not listed: the reviewer's own diff of the test roots covers it. In a checkout
+whose HEAD does not hold the tip of the item's branch, while that branch exists, the command prints one message
+and exits 2.
 
 **The record folder line.** A brief names its record folder; the dispatch hook and the stop check
 read that line:

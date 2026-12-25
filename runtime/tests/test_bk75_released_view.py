@@ -91,6 +91,41 @@ class TheTexts(unittest.TestCase):
                       "`Released-test-forced-by: reverted, the owner's refusal <decision id>`"):
             self.assertIn(words, gate)
 
+    def test_fix_round_1_the_texts_say_where_to_run_the_view_and_what_each_kind_of_line_asks(self):
+        change, engineer = text("commands/change.md"), text("agents/engineer.md")
+        step6 = change[change.index("7. **Released tests the change edited"):change.index("### 7. Review")]
+        for words in ("yourself, in the checkout on the job's branch", "it prints one message and exits 2",
+                      "A line that ends `, commit names no work order`", "said as such",
+                      "so is a commit that holds more than that one file",
+                      "its subject starts with the work-order id",
+                      "typed in (a bare `git revert --no-edit` gives neither)",
+                      "A line whose trailer starts `reverted, the owner's refusal` is the owner's own decision "
+                      "carried out: it is not put to the owner again."):
+            self.assertIn(words, step6)
+        brief = change[change.index("### Reviewer brief"):]
+        for words in ("the commit of a forced-by line holds only that file",
+                      "for it check only that the file is back to its content on BASE",
+                      "`git diff --name-status --diff-filter=MDR <BASE> <head> -- <the test roots>`: a changed "
+                      "released file with no line above is a finding."):
+            self.assertIn(words, brief)
+        # under predictions off the brief keeps the rule and the subject sentence (F3)
+        off = change[change.index("[running mode, predictions off:"):]
+        self.assertIn('keep two parts of the block all the same: its sentences from "A released test" to "stays an '
+                      'andon.", and its sentence "Every commit subject, a fix round\'s included, starts with the '
+                      'work-order id: a commit that names no id belongs to no work order."].', off)
+        self.assertEqual(change.count("Every commit subject, a fix round's included, starts with the work-order id"),
+                         2)
+        for t in (change, engineer):
+            self.assertIn("attribution line, with no blank line between them", t)
+        for words in ("every commit subject, a fix round's included, starts with the work-order id",
+                      "Released-test-forced-by: expected (4), \"close prints the same lines\" Co-Authored-By: "):
+            self.assertIn(words, engineer)
+        for name in ("docs/PROJECT-TEAM.md", "docs/PREDICT-GATE.md"):
+            for words in ("`, commit names no work order`", "exits 2", "before the work order's first commit",
+                          "the reviewer's own diff of the test roots"):
+                self.assertIn(words, text(name).replace("before that first commit", "before the work order's "
+                                                                                    "first commit"), name)
+
 
 class OwnBinding(unittest.TestCase):
     def test_this_repository_s_binding_names_its_test_folder_as_a_test_root(self):
