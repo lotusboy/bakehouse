@@ -7,6 +7,58 @@ CI's Tag Release job tags the merge commit `vX.Y.Z` (message `vX.Y.Z — <title>
 "bakehouse X.Y.Z", whose notes are the line "bakehouse X.Y.Z: <title>" and then the section. With no section for the
 version, the job refuses and tags nothing. Releases before 0.18.52 have their notes on their tags and GitHub Releases.
 
+## [0.18.73] — the look's reach and report form, the scents brief block and the ground-line rule, the reply frame's files
+
+Three work orders (BK72, BK73 and BK74) on three pull requests (#67, #66 and #68), built in the owner's fast running
+mode. BK72 is step 4 of the smells work, BK74 is the next part of step 3, and BK73 is the first step of the reply
+frame. Each work order had an architect look first, a two-pass review by an agent, fix rounds, and the whole suite as
+CI runs it. Each closed, and passed close --merged, under the running mode with no override.
+
+1. The look's reach and report form (BK72). `spend.sh record --kind architect --look-report` takes
+   `--look-level R1|R2|R3|R4`, written as the look event's `reachLevel`; a level outside the list, or with no look
+   report, is refused under the new gate id `spend:look-level`. The verdict list is six: restructure, redesign,
+   refactor, method, accept, partial. `agents/architect.md` holds the reach method and the look report form, which
+   apply only when the brief has a `Reach:` line. The report ends with exactly one findings table under the heading
+   `Findings table`; `runtime/bakehouse_look.py` is its one parser. A `--look-findings` count that differs from the
+   table is refused under `spend:look-report`. A report whose table does not read is recorded, and one line says the
+   count was not checked. `bakehouse scents` prints each work order's earlier looks; `--json` has them under `looks`.
+   The gate census goes from 102 to 103.
+2. The reply frame's files (BK73). `runtime/reply-frame.json` is the frame's one definition: six parts in order
+   (headline, body, boards, from you, lanes, question). A board is a file the project owns,
+   `<records>/boards/<name>.md`; `runtime/bakehouse_board.py` is its one reader, and `templates/boards/` holds a
+   README and two examples. `bakehouse board` lists the project's boards with their state, `bakehouse board <name>`
+   prints one, and `bakehouse frame` prints the frame's parts and each board that is on. All three write nothing, and
+   each takes `--json`. A board is on, paused until a date or a time that reads, or temporary. A pause with no readable
+   date is a fault that is said, not a pause. No new gate id.
+3. Scents hold each importer pair once, and print a bounded block (BK74). A block holds one importer scent per
+   where/toward pair, with `from` naming the work orders it comes from; pairs under a ground folder print as one
+   line. `bakehouse scents --brief [N] --task <id>` (or with paths) prints one block of at most N lines, 40 by
+   default: the `Reach:` line, the `Scents:` lines, one `left out:` line that counts what was cut, and the
+   `Earlier looks:` lines. The change job, the refactor job and the PM skill ask for that block pasted into a look's
+   brief as it is.
+4. The ground-line rule (BK74). A work order's `ground:` line is read by one rule: each path stands in double quotes
+   (or backticks); a comma after a closing quote is dropped; text outside quotes is never a path. `ground_words()` is
+   the one reader behind the door, `decision.py` and scents. When words were dropped, each prints one note with the
+   count and the first five words, and scents' `--json` gains `groundDropped`. The door refuses a new work order whose
+   line has text outside quotes, under the new gate id `door:ground-form`: exit 2, one gate-refused event, no route
+   recorded. "New" means the work order has no door event on record: a work order in flight gets the note and its
+   quoted paths are read. A line with no quoted path at all gives no ground, in flight too: the door prints the note,
+   then stops and names the form. A replay (`--as-of`) refuses nothing and writes nothing. The gate census now reads
+   `bakehouse_door.py` and goes from 103 to 104.
+
+This release changes behaviour in two places. The door: the refusal `door:ground-form`, and a `ground:` line of bare
+paths now reads as no ground (item 4). `spend.sh record`: a `--look-findings` count that differs from the report's
+findings table is refused (item 1). No record format or hook changes.
+
+Upgrading: before this release a line of bare paths (`ground: src/a.py src/b.py`) read as paths. Now it reads as no
+ground, and the door stops on it until each path is in quotes. To list such lines first:
+`grep -n 'ground:' <the tracker file> | grep -v '"'`.
+
+Named limits, each logged: a look whose table does not read is said, not refused (smells step 5); setup writes no
+default boards and the session start does not print the frame yet (the reply frame's next step); a ground folder
+written with a trailing slash does not exclude the importers inside it (released behaviour, found during this work);
+a folder ground gets no scent of its own; the door's seven other exits write no gate event and are pinned by count.
+
 ## [0.18.72] — smells step 3: bakehouse scents, the read-only scent script
 
 Two work orders (BK70 and BK71) on two pull requests (#63 and #64), built in the owner's fast running mode. Together
