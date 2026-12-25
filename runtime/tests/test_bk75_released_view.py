@@ -77,6 +77,19 @@ class TheTexts(unittest.TestCase):
         self.assertIn("once per round", t)
         self.assertIn("Never open a pull request with a line that has no decision.", t)
 
+    def test_the_two_docs_describe_the_trailer_the_view_the_command_and_the_lines_at_close(self):
+        for name in ("docs/PROJECT-TEAM.md", "docs/PREDICT-GATE.md"):
+            t = text(name)
+            for words in ("`Released-test-forced-by:`", f"{COMMAND} <", "`records.testRoots`", "`tests/` and `test/`",
+                          "`no forced-by line`", "`added lines only`", "first close"):
+                self.assertIn(words, t, name)
+        gate = text("docs/PREDICT-GATE.md")
+        for words in ("released file <path>: commit <8 hex>, <what>, <forced by: <the trailer> | no forced-by line>",
+                      "`released files: the view could not be built (<why>)`", "on a refused close too",
+                      "They are not among the notes that enter the `work-order-closed` event",
+                      "`Released-test-forced-by: reverted, the owner's refusal <decision id>`"):
+            self.assertIn(words, gate)
+
 
 class OwnBinding(unittest.TestCase):
     def test_this_repository_s_binding_names_its_test_folder_as_a_test_root(self):

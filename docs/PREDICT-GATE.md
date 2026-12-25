@@ -335,6 +335,41 @@ receipts in every mode (a named limit). A close that
 cannot be recorded is refused. Exit 2 is bad input: an id that does not match, no commit, or a
 repository with no team (below).
 
+**The released files a work order changed (BK75).** `predict-gate.sh released <work-order> [--repo DIR]
+[--binding FILE]` prints a view built from git: one line for each commit that names the work order and each
+file under the binding's test roots (`records.testRoots`, else the shipped `tests/` and `test/`, each matched
+from the repository root; fixtures included) that the commit changes, removes or renames, oldest commit first.
+A file the work order itself added before is not listed. "Before" is commit order, so a released file that is
+removed and then added again stays listed as removed. A commit that names another work order is not read: a
+commit is tied to a work order as close ties it, by the first tracker id in its subject. The walk is bounded by
+git's own search for the id in commit messages. A line reads:
+
+```text
+released file <path>: commit <8 hex>, <what>, <forced by: <the trailer> | no forced-by line>
+```
+
+`<what>` is `released lines changed` (the commit removed or changed a line of the file), `added lines only`
+(it owes no forced-by line, and none is printed unless the commit has one), `removed`, or `renamed to <new>`
+(one line, under the old name; a later change to the new name is listed under that name). The forced-by part
+is the commit's `Released-test-forced-by:` trailer, read from git's own trailer block (the message's last
+paragraph), never from the subject; with none, the line ends `no forced-by line`. A change engineer writes the
+trailer on the commit that edits a released test a work order line forces, a commit that holds only that file
+(agents/engineer.md). A fix round's revert of an edit the owner refused carries
+`Released-test-forced-by: reverted, the owner's refusal <decision id>`.
+
+The command prints the lines and nothing else, exits 0 with or without a line, and writes nothing: no event,
+for bad input neither (exit 2: an id that does not match, a malformed `records.testRoots`, no commit). With
+`--binding FILE` it reads that file as it is and needs no team in the repository. Without it, it finds the
+binding as close does, so a clone with no records pointer is refused. The first close (not `--merged`) prints
+the same lines after its notes, as lines of its own, on a refused close too. They are not among the notes that
+enter the `work-order-closed` event, and close decides nothing by them: no refusal, no exit code and no event
+comes from the view. A view that cannot be built prints one line,
+`released files: the view could not be built (<why>)`, and changes no result. Named limits: a commit that
+changes lines an earlier commit of the same work order added to a released file reads as
+`released lines changed`; the view does not check that a commit with the trailer holds only that one file; a
+squash merge drops the commits, so the lasting copy is the owner's answer in the decision ledger and the pull
+request's text. The PM runs the view before each round's review (`/bakehouse:change`, step 6.7).
+
 **Close needs an owned repository.** The ops ledger is kept only for a repository whose binding says
 `"owned": true` (`ops-event.sh` refuses any other). In another party's repository close cannot record
 a pass, so it cannot close. That party's own review closes the work there.
