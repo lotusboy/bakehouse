@@ -181,5 +181,78 @@ class ReleasedView(rf.Project):
         self.assertEqual(self.git(self.records, "status", "--porcelain"), "")
 
 
+class CloseShowsTheView(rf.Project):
+    def flow(self, tests):
+        """unsealed_flow, with the work order's test commit (if any) beside its code commit."""
+        self.commit("released tests", {"tests/test_app.py": OLD, "tests/test_other.py": OLD})
+        self.rcommit("W-1: prediction", {"moves.prediction.json": rf.GOOD_P, "moves.baseline.json": rf.BASE_M})
+        self.commit("W-1: the change", {"src/app.py": "v = 2\n"})
+        lines = []
+        if tests:
+            self.commit("W-1: the test that pins v", {"tests/test_app.py": NEW}, FORCED)
+            lines.append(f"released file tests/test_app.py: commit {self.git(self.repo, 'rev-parse', 'HEAD')[:8]}, "
+                         "released lines changed, forced by: expected (1)")
+            self.commit("W-1: another", {"tests/test_other.py": NEW})
+            lines.append(f"released file tests/test_other.py: commit {self.git(self.repo, 'rev-parse', 'HEAD')[:8]}, "
+                         "released lines changed, no forced-by line")
+        self.rcommit("W-1: measurement", {"moves.measured.json": rf.PASS_M})
+        return lines
+
+    def closed(self):
+        return [e for e in self.events() if e["kind"] == "work-order-closed"]
+
+    def test_the_first_close_prints_the_view_s_lines_and_the_closed_event_does_not_hold_them(self):
+        lines = self.flow(tests=True)
+        rc, view = self.gate("released", "W-1")
+        self.assertEqual((rc, view.splitlines()), (0, lines))
+        rc, out = self.gate("close", "W-1")
+        self.assertEqual(rc, 0, out)
+        shown = out.splitlines()
+        self.assertEqual([x for x in shown if "released file" in x], lines)
+        self.assertLess(shown.index(lines[-1]), shown.index(next(x for x in shown if x.startswith("Result: CLOSED"))))
+        self.assertLess(shown.index(next(x for x in shown if x.startswith("Work order W-1: "))), shown.index(lines[0]))
+        (event,) = self.closed()
+        self.assertEqual([x for x in event["note"].split("; ") if x.startswith("note: ")], [])
+        for word in ("released file", "forced", "tests/test_app.py", "tests/test_other.py"):
+            self.assertNotIn(word, self.ledger.read_text())
+
+    def test_a_close_with_no_released_file_changed_prints_no_line(self):
+        self.assertEqual(self.flow(tests=False), [])
+        rc, out = self.gate("close", "W-1")
+        self.assertEqual(rc, 0, out)
+        self.assertNotIn("released file", out)
+        self.assertEqual(len(self.closed()), 1)
+
+    def test_a_refused_close_prints_the_view_s_lines_and_keeps_its_exit_code(self):
+        lines = self.flow(tests=True)
+        self.commit("W-1: late code", {"src/app.py": "v = 3\n"})
+        rc, out = self.gate("close", "W-1")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("Result: REFUSED", out)
+        self.assertEqual([x for x in out.splitlines() if "released file" in x], lines)
+        for e in self.events():
+            self.assertNotIn("released file", json.dumps(e))
+
+    def test_close_merged_does_not_print_the_view(self):
+        self.flow(tests=True)
+        rc, out = self.gate("close", "W-1")
+        self.assertEqual(rc, 0, out)
+        rc, out = self.gate("close", "W-1", "--merged")
+        self.assertNotIn("released file", out)
+
+    def test_a_view_that_cannot_be_built_changes_no_close_result(self):
+        self.flow(tests=True)
+        self.bind(dict(self.binding, records={"testRoots": "tests/"}))
+        self.commit("W-1: a binding the view cannot read")
+        rc, out = self.gate("close", "W-1")
+        self.assertIn("released files: the view could not be built", out)
+        self.assertNotIn("released file tests/", out)
+        self.bind(self.binding)
+        self.commit("W-1: the binding as it was")
+        again, out2 = self.gate("close", "W-1")
+        self.assertEqual((rc, [x for x in out.splitlines() if x.startswith("Result: ")]),
+                         (again, [x for x in out2.splitlines() if x.startswith("Result: ")]))
+
+
 if __name__ == "__main__":
     unittest.main()

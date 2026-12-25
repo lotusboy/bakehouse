@@ -2126,6 +2126,15 @@ def run_close(wo: str, repo_arg: str | None, binding_arg: str | None, merged: bo
         print(f"  {s}")
     for n in notes:
         print(f"  note: {n}")
+    if not merged:
+        # BK75: the released files this work order's commits changed, as `released <id>` prints them. Lines of
+        # their own: never in `notes`, which is joined into the work-order-closed event. A view: no error of
+        # its own changes what close decides
+        try:
+            for line in released_view(repo, b, wo, form):
+                print(line)
+        except Exception as e:  # noqa: BLE001 - a view's BadInput, a git error, a load error, ...
+            print(f"released files: the view could not be built ({e})")
     override = os.environ.get(CLOSE_OVERRIDE, "").strip()
     if refused:
         ids = {refusal_id(r): r for r in refused}
