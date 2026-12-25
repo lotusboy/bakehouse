@@ -248,6 +248,26 @@ class ReleasedView(rf.Project):
         self.commit("W-1: the change", {"src/app.py": "v = 2\n"})
         self.assertEqual(self.view(), [])
 
+    def test_a_repository_with_no_commit_is_bad_input(self):
+        empty, other = self.t / "empty", self.t / "a-binding.json"
+        self.git(self.t, "init", "-q", "-b", "main", str(empty))
+        other.write_text(json.dumps(self.binding))
+        rc, out = self.gate("released", "W-1", "--repo", str(empty), "--binding", str(other))
+        self.assertEqual(rc, 2, out)
+        self.assertIn("has no commit: the view reads the work order's commits from git", out)
+
+    def test_a_file_the_work_order_added_and_removed_is_no_longer_its_own(self):
+        self.commit("W-1: a new test", {"tests/test_new.py": OLD})
+        self.git(self.repo, "rm", "-q", "tests/test_new.py")
+        self.commit("W-1: the new test is gone")
+        self.git(self.repo, "mv", "tests/test_app.py", "tests/test_new.py")
+        self.commit("W-1: a released test takes its name")
+        first = self.head()
+        self.commit("W-1: and changes", {"tests/test_new.py": NEW})
+        self.assertEqual(self.view(), [
+            f"released file tests/test_app.py: commit {first}, renamed to tests/test_new.py, no forced-by line",
+            f"released file tests/test_new.py: commit {self.head()}, released lines changed, no forced-by line"])
+
     def test_one_line_per_commit_and_file_oldest_first(self):
         self.commit("W-1: the test that pins v", {"tests/test_app.py": NEW}, FORCED)
         first = self.head()
