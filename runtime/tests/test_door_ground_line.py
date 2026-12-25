@@ -89,7 +89,9 @@ class DoorGroundLine(test_door.Door):
         self.assertIn("--task", p.stderr)
 
     def test_given_paths_still_win(self):
-        self.tracker("- id: A7\n- ground: src/b.py\n")
+        # BK74: was `ground: src/b.py`, now `ground: "src/b.py"` (owner's yes 24 Dec, d20261224-5f21db): with --task
+        # and a given path, a new work order's line with words outside quotes is refused (fix round 1, F2)
+        self.tracker('- id: A7\n- ground: "src/b.py"\n')
         self.assertEqual(self.paths("--task", "A7", "src/a.py"), ["src/a.py"])
 
     def test_no_paths_and_no_task_is_bad_usage(self):

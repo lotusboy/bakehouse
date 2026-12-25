@@ -2073,7 +2073,7 @@ refusals can be counted per tool and per check. The event is ops-event.sh's, wit
 | `stop:seal` | agent-roles.py (SubagentStop) | a change job stops with a moves file whose bytes no seal in its project's ops ledger names (sent back once) |
 | `stop:run-record` | agent-roles.py (SubagentStop) | a role with `run_record` stops without writing its record |
 | `stop:record-artefacts` | agent-roles.py (SubagentStop) | a record folder lacks its job's artefacts |
-| `door:ground-form` | bakehouse door | `bakehouse door --task <id>` with no paths and no `--as-of`, for a work order with no door event on record, whose `ground:` line has words outside quotes (BK74): write it as `ground: "<path>" "<path>"`; no route is recorded. A work order that has a door event gets a note instead |
+| `door:ground-form` | bakehouse door | `bakehouse door --task <id>` with no `--as-of`, with or without given paths, for a work order with no door event on record, whose `ground:` line has words outside quotes (BK74): write it as `ground: "<path>" "<path>"`; no route is recorded. A work order that has a door event gets a note instead |
 
 **Limits.**
 - `ops-gap.sh` reads the newest `ts` in the ledger, and an automated refusal event moves it. So a lapse
@@ -2164,8 +2164,8 @@ each path stands in double quotes (or backticks) with a space between, `ground: 
 closing quote is dropped; a word outside quotes is not read as a path. For a line with such words the door prints one
 note on stderr (the count, the first five words, the form), `decision.sh` prints the same note where it reads the
 ground, and a line that names no quoted path gives no ground. A new work order, one with no door event on record,
-is refused instead under the gate id `door:ground-form` (exit 2, no route recorded), until its line has the form. It
-gives one of
+is refused instead under the gate id `door:ground-form` (exit 2, no route recorded), until its line has the form;
+that holds also when the paths are given beside `--task`. It gives one of
 three routes, and the route is the work order's care level: how much care it gets.
 
 `bakehouse scents --task <id>` (BK70) prints the scents the records give for a work order and its ground (other work

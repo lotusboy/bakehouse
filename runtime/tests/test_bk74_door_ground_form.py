@@ -57,7 +57,7 @@ class TestGroundForm(scents.Scratch):
         self.assertIsNotNone(json.loads(p.stdout)["route"])
         self.assertEqual([e["kind"] for e in self.events()], ["door", "door"])  # no gate event
 
-    def test_a_replay_and_given_paths_refuse_nothing_and_a_replay_writes_nothing(self):
+    def test_a_replay_refuses_nothing_and_writes_nothing(self):
         before = self.ledgers()
         p = self.run_door("--json", "--task", "A1", "--as-of", self.stamp(0))
         self.assertEqual(p.returncode, 0, p.stderr)
@@ -68,9 +68,31 @@ class TestGroundForm(scents.Scratch):
         self.assertNotIn("has text outside quotes", p.stderr)
         order = json.loads(self.scents("--json", "--task", "A1").stdout)["workOrders"][0]  # scents' own replay
         self.assertIsNotNone(order["door"]["route"], order["door"])
+        p = self.run_door("--json", "--task", "A1", "--as-of", self.stamp(0), "src/b.py")  # a replay with paths
+        self.assertEqual((p.returncode, p.stderr), (0, ""), p.stdout)
         self.assertEqual(self.ledgers(), before)
-        p = self.run_door("--json", "--task", "A3", "src/a.py")  # paths given: the line is not the ground
-        self.assertEqual(p.returncode, 0, p.stderr)
+
+    def test_fix1_f2_given_paths_refuse_a_new_work_order_whose_line_has_words(self):
+        """fix round 1, F2: with --task and given paths the same refusal, one event a refused run, no route."""
+        p = self.run_door("--json", "--task", "A1", "src/b.py")
+        self.assertEqual((p.returncode, p.stdout, p.stderr), (2, "", REFUSAL))
+        p = self.run_door("--task", "A3", "src/b.py")  # words alone
+        self.assertEqual((p.returncode, p.stdout), (2, ""), p.stderr)
+        self.assertIn("bakehouse door: A3's ground: line has text outside quotes (the, parser, and, its, tests)",
+                      p.stderr)
+        self.assertEqual([(e["kind"], e["task"], e.get("gate")) for e in self.events()],
+                         [("gate-refused", "A1", "door:ground-form"), ("gate-refused", "A3", "door:ground-form")])
+
+    def test_fix1_f2_the_paths_runs_that_stay_as_they_were(self):
+        """fix round 1, F2, unchanged: paths with no --task; a work order with no ground: line; a line with only a
+        comma outside quotes; a work order that has a door event (no refusal and no note)."""
+        self.event("ops/events.jsonl", ts=self.stamp(2), kind="door", task="A1", outcome="normal")
+        for args in (["src/a.py"], ["--task", "A5", "src/a.py"], ["--task", "A2", "src/a.py"],
+                     ["--task", "A1", "src/b.py"]):
+            with self.subTest(args=args):
+                p = self.run_door("--json", *args)
+                self.assertEqual((p.returncode, p.stderr), (0, ""), p.stdout)
+                self.assertEqual([x["path"] for x in json.loads(p.stdout)["ground"]["paths"]], args[-1:])
         self.assertNotIn("gate-refused", (self.records() / "ops" / "events.jsonl").read_text())
 
 

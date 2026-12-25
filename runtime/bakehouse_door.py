@@ -20,7 +20,8 @@ copy's reading (item_ground), so no older branch tip is read in its place. item_
 words through ground_line's read=, from the copy the paths came from; decision.ground_paths and `bakehouse scents`
 read the same two readers.
 
-BK74 (7), the door's first gate event: with --task, no paths and no --as-of, a work order with no door event on
+BK74 (7), the door's first gate event: with --task and no --as-of, the paths given or not (fix round 1, F2: a run
+with given paths reads the line for this refusal alone and prints no note), a work order with no door event on
 record (first_door gives None: a new work order, the owner's ruling d20261224-7a9235) whose line has words outside
 quotes is refused under the gate id `door:ground-form`: exit 2, the refusal names the form, one gate-refused event is
 written (gate_event.refused) and no route is printed or recorded. A work order that has a door event gets the note
@@ -751,21 +752,29 @@ def main(argv, root) -> int:
     for given in a.paths:  # 0.18.14: a work-order id given as a path, with no such path here
         if found[2].fullmatch(given) and not os.path.lexists(found[0].root / given):
             ap.error(f"{given} is a work-order id, not a path here: give it as --task {given}")
-    if not a.paths:
-        line, where = ground_line(found[0], found[1], a.leave_out)
-        # BK74 (6): the words outside quotes, from the copy the paths came from; a note, the route is as without them
-        dropped = ground_line(found[0], found[1], a.leave_out, read=item_ground_dropped)[0] if line is not None else []
+    own = not a.paths  # the paths are the work order's own ground: line
+    # fix round 1, F2 (d20261224-cffb54): with --task and given paths the line is read too, for the refusal alone
+    if own or (a.leave_out and until is None):
+        line, where, dropped = None, None, []
+        if own:
+            line, where = ground_line(found[0], found[1], a.leave_out)
+            # BK74 (6): the words outside quotes, from the copy the paths came from; a note, the route is as without
+            dropped = ground_line(found[0], found[1], a.leave_out, read=item_ground_dropped)[0] if line is not None \
+                else []
+        else:
+            dropped = ground_line(found[0], found[1], a.leave_out, read=item_ground_dropped)[0] or []
         # BK74 (7): a new work order (no door event on record, d20261224-7a9235) is refused; a replay refuses nothing
         new = bool(dropped) and until is None and first_door(found[0], a.leave_out) is None
-        if dropped and not new:
+        if own and dropped and not new:
             print(f"bakehouse door: note: {dropped_note(a.leave_out, dropped)}", file=sys.stderr)
-        if not line and not new:
+        if own and not line and not new:
             print(f"bakehouse door: {where}" if line is None else f"bakehouse door: {a.leave_out}'s ground: line (in "
                   f"{where}) names no path in quotes, so the door has no ground to read: write it as ground: "
                   '"<path>" "<path>"', file=sys.stderr)
             return 2
-        # the refusal stands after the stop above: the gate census (runtime/tests/test_gate_events.py refusal_forms)
-        # reads a return as covered by an event write placed before it, and that stop writes none
+        # the refusal stands after the stop above, inside this block: the gate census (runtime/tests/
+        # test_gate_events.py refusal_forms) reads a return as covered by an event write placed before it in its
+        # list, and the door's other stops write none. One site for both forms (paths given or not).
         if new:
             said_ = (f"bakehouse door: {a.leave_out}'s ground: line has text outside quotes ("
                      f"{', '.join(dropped[:5])}{' ...' if len(dropped) > 5 else ''}): write it as ground: "
@@ -775,10 +784,11 @@ def main(argv, root) -> int:
                 gate="door:ground-form", purpose="bakehouse door refused", note=said_, task=a.leave_out,
                 path=str(found[0].root), wait=None))
             return 2
-        a.paths = line
-        found = ground.prepare(ap, a, "--task", "bakehouse door")
-        if isinstance(found, int):
-            return found
+        if own:
+            a.paths = line
+            found = ground.prepare(ap, a, "--task", "bakehouse door")
+            if isinstance(found, int):
+                return found
     project, binding, _, _, paths = found
     try:
         care = care_limits(binding)
