@@ -455,6 +455,9 @@ sealed at that commit too ("Seals", below).
    forced-by line`. A line whose trailer starts `reverted, the owner's refusal` is the owner's own decision carried
    out: it is not put to the owner again. If the work order line cannot then be met, that is item 4's andon. In a fix
    round, ask once more before that round's re-check, for the lines no earlier answer for this work order names.
+   A line that ends `, merge commit` is a merge whose content of that file differs from every parent's: it goes
+   into the question as a line with no forced-by line. An `added lines only` line is still read for a loosening
+   (a skip, an expected failure, an early return, a weaker assertion), which stays an andon.
    Under the running mode's `engineer_tests touched`, a forced test outside the touched set first fails at the
    PM's suite gate in step 9: it is handled as a fix round's forced edit, with its own commit, its trailer and
    the owner's answer before that round's re-check.
@@ -858,6 +861,9 @@ when the change is undone (run it on BASE with the edit applied); the commit of 
 carried out: for it check only that the file is back to its content on BASE. A changed released file with no forced-by
 line is a finding. Then run your own diff of the test roots from BASE to the head, `git diff --name-status
 --diff-filter=MDR <BASE> <head> -- <the test roots>`: a changed released file with no line above is a finding.
+A line that ends `, merge commit` is checked as a line with no forced-by line: say what the merge changed in the
+file, and why. An `added lines only` line is still read for a loosening (a skip, an expected failure, an early
+return, a weaker assertion): one is a finding.
 Serves: [tracker: the item's serves: line]. Open findings.md with your own count of what the change
 touches, in scope against out of scope, and say whether the prediction's first line is true.
 Always map each acceptance criterion (the expected moves, the must-not-move outputs, the evidence no longer

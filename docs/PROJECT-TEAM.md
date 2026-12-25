@@ -1116,7 +1116,10 @@ made before that first commit is not listed: the reviewer's own diff of the test
 whose HEAD does not hold the tip of the item's branch, while that branch exists, the command prints one message
 and exits 2. Where that branch is not a local branch of the repository the view runs in (a clone that never had
 it, or a branch that is gone), the view cannot tell a missing job from a merged one and prints as before, with
-exit 0.
+exit 0. A merge commit whose content of a released file differs from every parent's is listed too, its line
+ending `, merge commit`. Two more limits: a commit on the job's branch whose subject names another work order
+first is not listed; and after the default branch is merged into the job's branch, its commits with no tracker
+id are listed with `, commit names no work order`.
 
 **The record folder line.** A brief names its record folder; the dispatch hook and the stop check
 read that line:

@@ -126,6 +126,20 @@ class TheTexts(unittest.TestCase):
                 self.assertIn(words, text(name).replace("before that first commit", "before the work order's "
                                                                                     "first commit"), name)
 
+    def test_fix_round_3_the_texts_name_the_merge_line_and_read_added_lines_for_a_loosening(self):
+        change = text("commands/change.md")
+        step6 = change[change.index("7. **Released tests the change edited"):change.index("### 7. Review")]
+        brief = change[change.index("### Reviewer brief"):]
+        loose = ("An `added lines only` line is still read for a loosening (a skip, an expected failure, an early "
+                 "return, a weaker assertion)")
+        for part, more in ((step6, ", which stays an andon."), (brief, ": one is a finding.")):
+            self.assertIn(loose + more, part)
+            self.assertIn("A line that ends `, merge commit` is", part)
+        for name in ("docs/PROJECT-TEAM.md", "docs/PREDICT-GATE.md"):
+            for words in ("`, merge commit`", "whose subject names another work order first is not listed",
+                          "after the default branch is merged into the job's branch"):
+                self.assertIn(words, text(name), name)
+
 
 class OwnBinding(unittest.TestCase):
     def test_this_repository_s_binding_names_its_test_folder_as_a_test_root(self):

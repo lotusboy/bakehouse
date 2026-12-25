@@ -374,6 +374,15 @@ changes lines an earlier commit of the same work order added to a released file 
 squash merge drops the commits, so the lasting copy is the owner's answer in the decision ledger and the pull
 request's text. The PM runs the view before each round's review (`/bakehouse:change`, step 6.7).
 
+Merge commits are walked too. A merge prints one line for each released file whose content in the merge differs
+from its content in every parent (a conflict resolved by hand, a merge edited before its commit); a clean merge
+prints no line. Such a line ends `, merge commit`, after `, commit names no work order` when the merge's subject
+holds no tracker id. A merge line reads `released lines changed` or `removed`, never `added lines only`: a merge
+is not judged by its added lines. A rename made inside a merge prints `removed` under the old name. A file the
+work order added prints no merge line. Two more named limits: a commit on the job's branch whose subject names
+another work order first is not listed; and after the default branch is merged into the job's branch, its
+commits with no tracker id are listed with `, commit names no work order`.
+
 One more bad input: when the item's `branch:` line names a branch that exists and HEAD does not hold its tip, the
 command prints one message that names the branch, prints no line and exits 2. Run it in the checkout on that
 branch, or pass `--repo <that checkout>`. An item with no `branch:` line, a branch that is gone, a branch merged
