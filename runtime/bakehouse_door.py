@@ -25,8 +25,10 @@ with given paths reads the line for this refusal alone and prints no note), a wo
 record (first_door gives None: a new work order, the owner's ruling d20261224-7a9235) whose line has words outside
 quotes is refused under the gate id `door:ground-form`: exit 2, the refusal names the form, one gate-refused event is
 written (gate_event.refused) and no route is printed or recorded. A work order that has a door event gets the note
-above instead. A replay (--as-of) refuses nothing and writes nothing. The door's other stops (no ground line, bad
-care limits, a bad prediction file, bad settings, git failed, the importer stop) write no gate event, as before.
+above instead; when its line names no quoted path at all (bare paths) it has no ground, and the door stops as for a
+missing line, naming the form (fix round 3, M1, d20261225-0784df). A replay (--as-of) refuses nothing and writes
+nothing. The door's other stops (no ground line, bad care limits, a bad prediction file, bad settings, git failed,
+the importer stop) write no gate event, as before.
 
 --task leaves that work order out of every count, as `ground --not` does. The window is the setting `days`.
 

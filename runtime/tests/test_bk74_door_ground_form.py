@@ -110,6 +110,20 @@ class TestGroundForm(scents.Scratch):
                 self.assertIn("A9's ground: line (in refs/heads/lane/a9) has text outside quotes (and, the, tests)",
                               p.stderr)
 
+    def test_fix3_m1_a_line_of_bare_paths_stops_the_door_in_flight_too(self):
+        """fix round 3, M1 (the owner's ruling d20261225-0784df): a ground: line with no quoted path gives no ground.
+        A work order with a door event gets the note, then the plain stop that names the form: exit 2, no gate event
+        and no new door event. Before BK74 such a line read as two paths."""
+        self.backlog("- id: A4\n- ground: src/a.py src/b.py\n")
+        self.event("ops/events.jsonl", ts=self.stamp(2), kind="door", task="A4", outcome="normal")
+        p = self.run_door("--json", "--task", "A4")
+        self.assertEqual((p.returncode, p.stdout), (2, ""), p.stderr)
+        self.assertEqual(p.stderr, "bakehouse door: note: A4's ground: line has 2 words outside quotes, not read as "
+                                   'paths (src/a.py, src/b.py); the form is ground: "<path>" "<path>"\n'
+                                   "bakehouse door: A4's ground: line (in the working tree) names no path in quotes, "
+                                   'so the door has no ground to read: write it as ground: "<path>" "<path>"\n')
+        self.assertEqual([e["kind"] for e in self.events()], ["door"])  # the one written above: no refusal, no route
+
 
 def load_tests(loader, tests, pattern):
     """Only this file's own tests: Scratch's base, test_door.Door, holds the door's tests (as test_scents)."""
