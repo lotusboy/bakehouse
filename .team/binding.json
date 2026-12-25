@@ -8,7 +8,7 @@
     "predictedMoves": {"gates": ".team/gates.json#gates", "prediction": "moves.prediction.json"}
   },
   "branches": {"refactor": "refactor/{id}-step{n}-{name}", "change": "fix/{id}-{name}"},
-  "records": {"codeRoots": ["runtime/", "bin/", "hooks/"]},
+  "records": {"codeRoots": ["runtime/", "bin/", "hooks/"], "testRoots": ["runtime/tests/"]},
   "mutation": {"command": ["bash", "tools/run-tests.sh"], "timeout": 900,
                "tests": [{"files": "runtime/predict-gate.py", "tests": ["runtime/tests/test_predict_gate.py", "runtime/tests/test_trailer_cutoff.py", "runtime/tests/test_decision_refusal_order.py", "runtime/tests/test_seal_on_branch.py", "runtime/tests/test_item_branch.py", "runtime/tests/test_gate_event_wait.py", "runtime/tests/test_close_receipts.py", "runtime/tests/test_gate_events.py"]},
                          {"files": "runtime/decision.py", "tests": ["runtime/tests/test_decision_stamp_mark.py", "runtime/tests/test_decision_refusal_order.py", "runtime/tests/test_decision_ledger.py", "runtime/tests/test_spend_latest_answer.py", "runtime/tests/test_decision_now_stamp.py", "runtime/tests/test_decision_int_ts.py", "runtime/tests/test_spend_ts_stamp.py", "runtime/tests/test_spend_close_named_waves.py", "runtime/tests/test_gate_event_wait.py", "runtime/tests/test_spend_orders.py", "runtime/tests/test_round_count.py", "runtime/tests/test_door_imports.py"]},
