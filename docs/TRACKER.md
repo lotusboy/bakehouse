@@ -1502,6 +1502,7 @@ branch: fix/BK73-reply-frame-model
 route: look-around (bakehouse door --task BK73, 2026-12-24 13:41); the look is the reply frame architect look (2026-12-24 13:36, Fable), architect-report.md in the record folder
 BASE: 4eedd8a
 record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-24-BK73-step1-review
+done: BK73 done, 2026-12-25; merged by pull request #66 (c76c653); closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
 
 ## BK74: scents holds each importer pair once, prints a bounded block for a look's brief, and a ground line is read by one rule (smells step 3, work order B2, first part)
 
