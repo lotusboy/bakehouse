@@ -21,6 +21,63 @@ MORE = OLD + "\n\ndef test_w():\n    assert w == 5\n"
 FORCED = "Released-test-forced-by: expected (1)"
 
 
+def text(name):
+    """A shipped text, its line breaks and indents read as single spaces."""
+    return " ".join((rf.RUNTIME.parent / name).read_text(encoding="utf-8").split())
+
+
+COMMAND = "predict-gate.sh released"
+TRAILER = "`Released-test-forced-by: <the line, by number or quoted>`"
+FOUR = ("it passed on BASE", "quote the work order line (the need, an expected line by number, or an amendment) "
+        "that says the pinned behaviour changes", "quote the assertion that pins the old behaviour",
+        "the least edit changes only the pinned value or text")
+
+
+class TheTexts(unittest.TestCase):
+    def test_the_engineer_s_prompt_and_brief_say_when_a_released_test_is_forced(self):
+        for name in ("agents/engineer.md", "commands/change.md"):
+            t = text(name)
+            for words in (*FOUR, TRAILER, "in a commit that holds only that file", "before a sealed measurement",
+                          "delete, skip, rename or loosen, and any test in a refactor step"):
+                self.assertIn(words, t, name)
+
+    def test_the_sentences_that_forbid_a_test_edit_stand_as_they_were(self):
+        self.assertEqual(text("agents/engineer.md").count("Never adjust outputs or tests to pass."), 1)
+        for name in ("commands/change.md", "commands/refactor.md"):
+            self.assertEqual(text(name).count("Never edit a test or an output to make a gate pass."), 2, name)
+        change = text("commands/change.md")
+        self.assertIn("Never edit a test or an output to make a gate pass. A forced released test (agents/engineer.md)"
+                      " is not a test fix to pass a gate: it is listed and decided (step 6.7).", change)
+        self.assertIn("Never edit a test or an output to make a gate pass. A released test (a file under the "
+                      "binding's test roots that this work order did not add)", change)
+
+    def test_the_change_command_puts_the_view_before_the_review_and_into_the_pull_request(self):
+        t = text("commands/change.md")
+        step6, rest = t[t.index("### 6. Engineer"):t.index("### 7. Review")], t[t.index("### 7. Review"):]
+        for words in ("7. **Released tests the change edited (PM → owner).**", f"`bakehouse run {COMMAND} {{id}}`",
+                      "With no line, dispatch the reviewer at once.", "in one question",
+                      "A refused line opens a fix round (step 8) before the review",
+                      "`Released-test-forced-by: reverted, the owner's refusal <decision id>`",
+                      "Under the running mode's `engineer_tests touched`"):
+            self.assertIn(words, step6)
+        self.assertIn("as soon as the engineer reports and step 6.7 is done", rest)
+        step9 = rest[rest.index("### 9. Gates and pull request"):rest.index("### 10. Close")]
+        self.assertEqual(step9.count(f"{COMMAND} {{id}}"), 2)  # the lines at close, and the pull request's text
+        brief = rest[rest.index("### Reviewer brief"):]
+        for words in (f"Released tests this change edited: [PM: the lines of `bakehouse run {COMMAND} {{id}}`",
+                      "the quoted work order line does say this behaviour changes",
+                      "the edit changes only the pinned value or text",
+                      "the test still fails when the change is undone",
+                      "A changed released file with no forced-by line is a finding."):
+            self.assertIn(words, brief)
+
+    def test_the_pm_skill_asks_once_per_round_and_opens_no_pull_request_before_the_answer(self):
+        t = text("skills/pm/SKILL.md")
+        self.assertIn(f"`bakehouse run {COMMAND} <id>`", t)
+        self.assertIn("once per round", t)
+        self.assertIn("Never open a pull request with a line that has no decision.", t)
+
+
 class OwnBinding(unittest.TestCase):
     def test_this_repository_s_binding_names_its_test_folder_as_a_test_root(self):
         binding = json.loads((rf.RUNTIME.parent / ".team" / "binding.json").read_text())

@@ -436,10 +436,28 @@ sealed at that commit too ("Seals", below).
    no Agent tool.
 6. Record each run (owned repos only), with `{id}` as the task:
    `bakehouse run ops-event.sh agent-run {id} "engineer: <id>" <model> - - <tokens> <seconds> <outcome>`.
+7. **Released tests the change edited (PM → owner).** When the engineer reports, run
+   `bakehouse run predict-gate.sh released {id}` yourself: the view is built from git, not from the engineer's
+   list. It prints one line for each released file a commit of this work order changed: the file, the commit,
+   what the commit did to it, and the commit's `Released-test-forced-by:` line or `no forced-by line`. A released
+   file is a file under the binding's test roots (`records.testRoots`, else `tests/` and `test/`) that this work
+   order did not add. With no line, dispatch the reviewer at once. Otherwise put every line to the owner in one
+   question before the reviewer is dispatched (`decision.sh ask --task {id}`): for each line the file, the
+   pinned value before and after, and the work order line the engineer quotes; a `no forced-by line` is said as
+   such. A refused line opens a fix round (step 8) before the review: in it that line's commit is reverted and
+   the code is changed until that test passes as released. The revert is itself a commit that changes a released
+   file, so its message carries the trailer
+   `Released-test-forced-by: reverted, the owner's refusal <decision id>`, and the view prints that in place of
+   `no forced-by line`. If the work order line cannot then be met, that is item 4's andon. In a fix round, ask
+   once more before that round's re-check, for the lines no earlier answer for this work order names.
+   Under the running mode's `engineer_tests touched`, a forced test outside the touched set first fails at the
+   PM's suite gate in step 9: it is handled as a fix round's forced edit, with its own commit, its trailer and
+   the owner's answer before that round's re-check.
 
 ### 7. Review (PM, then `role:change:reviewer`)
 
-Dispatch the reviewer from this session as soon as the engineer reports. A reviewer started inside
+Dispatch the reviewer from this session as soon as the engineer reports and step 6.7 is done: at once when
+the view prints no line, else after the owner's answer. A reviewer started inside
 another agent dies when that agent hands back. Fill the [reviewer brief](#reviewer-brief). Save it
 in the record folder it names, as `brief.reviewer.first.md`, as step 6.1 does. On fast, fill its fast
 form. State its cost in one line. The owner's go at step 4.3 covers it on every route: dispatch without a
@@ -540,6 +558,9 @@ round N saves its filled brief first, as step 6.1 does, as `brief.engineer.fix<N
    A non-zero exit stops the job here: no pull request. Every refusal reason is listed in bakehouse
    `docs/PREDICT-GATE.md`, "Closing a work order". The pass is the command's exit 0, never a
    reading: close writes its `work-order-closed` line only on exit 0.
+   After its notes, this close prints the lines of `bakehouse run predict-gate.sh released {id}` as lines of
+   its own; they are not in the event and change no result. A line there that has no owner's decision yet goes
+   to the owner (step 6.7) before the pull request.
    The owner's exception only:
    `PREDICT_GATE_CLOSE_OVERRIDE="<reason> | covers: R-xxxxxx,..." bakehouse run predict-gate.sh close <id>`,
    naming every refusal id the close lists (each refusal is listed as `R-xxxxxx: <text>`), which is
@@ -548,9 +569,10 @@ round N saves its filled brief first, as step 6.1 does, as `brief.engineer.fix<N
    until the owner decides how such a job closes.
 2. **A branch the job opened**: push it and open a pull request into `origin/<default>`, with the
    repo host's own tool. Its text opens with the `need` and `decided`, then the measured moves
-   against the prediction. Then commit the pull request's link into the item, by path, with the
-   trailer, and push the branch again. If no tool is available, give the owner the branch name and
-   the pull request text.
+   against the prediction, then the lines of `bakehouse run predict-gate.sh released {id}`, each with the
+   owner's decision id, or "released tests edited: none". Then commit the pull request's link into the item,
+   by path, with the trailer, and push the branch again. If no tool is available, give the owner the branch
+   name and the pull request text.
 3. **A branch the job did not open** (the `branch:` line named it): open no pull request. The
    branch's own pull request carries the change. Tell the owner the change is done on that branch,
    with its commits and gate results.
@@ -621,7 +643,8 @@ not a gate.
    `expected` and `mustNotMove` entry of the work order appears in it by key. A prose prediction may
    sit beside it; it is not the prediction.
 5. An unpredicted move stops the job. It goes to the owner, not into a test fix. Never edit a test or
-   an output to make a gate pass.
+   an output to make a gate pass. A forced released test (agents/engineer.md) is not a test fix to pass a
+   gate: it is listed and decided (step 6.7).
 
 A round that moves nothing says so: its prediction declares `"noMoves": true` and lists no move. It is
 accepted only beside its measured pair, and only when that pair shows 0 moved keys; a key that moves in
@@ -753,6 +776,15 @@ command, pass and when]. The gates that prove the need: [work order: gates].
   holds `base.sha` and `head.sha`). The role hook sends you back once for a moves file whose bytes no seal
   names. Afterwards read it back exactly; stop on any unpredicted move. Never edit a
   test or an output to make a gate pass.
+  A released test (a file under the binding's test roots that this work order did not add) that fails after
+  your change is forced only when all four hold: it passed on BASE; you quote the work order line (the need, an
+  expected line by number, or an amendment) that says the pinned behaviour changes; you quote the assertion
+  that pins the old behaviour; and the least edit changes only the pinned value or text and keeps the test's
+  name and every other assertion. Then edit it in a commit that holds only that file, with the trailer
+  `Released-test-forced-by: <the line, by number or quoted>` in the message's last paragraph, make every such
+  edit before a sealed measurement, and carry on; your report lists each such commit with the two quotes.
+  Every other failing released test, one you would have to delete, skip, rename or loosen, and any test in a
+  refactor step, stays an andon.
   The record folder holds, before close: the prediction, moves.baseline.json, moves.measured.json
   (one of each per round) and result.md. For each predicted move that did not happen (section 2 of
   `bakehouse run predict-gate.sh check`), write one line of reason in moves.missed.json beside the measured file
@@ -809,6 +841,11 @@ must-not-move output byte-identical; the evidence no longer shows the failure.
 Gate commands: [as given to the engineer, resolved from the binding].
 Prose gates to run and record: [preflight: check 4 ids, read from the binding's gate list, or "none"].
 Known suspects: [the engineer's report: its found-not-fixed list].
+Released tests this change edited: [PM: the lines of `bakehouse run predict-gate.sh released {id}`, pasted, each
+with the owner's decision id; or "none"]. For each line, check three things and write a finding when one fails:
+the quoted work order line does say this behaviour changes; the edit changes only the pinned value or text; the
+test still fails when the change is undone (run it on BASE with the edit applied). A changed released file with
+no forced-by line is a finding.
 Serves: [tracker: the item's serves: line]. Open findings.md with your own count of what the change
 touches, in scope against out of scope, and say whether the prediction's first line is true.
 Always map each acceptance criterion (the expected moves, the must-not-move outputs, the evidence no longer
