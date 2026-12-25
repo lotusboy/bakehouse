@@ -1543,3 +1543,4 @@ serves: the owner's engineer sessions in every project with a team: 4 of the 4 r
 ground: "agents/engineer.md" "commands/change.md" "skills/pm/SKILL.md" "runtime/predict-gate.py" "runtime/rules.json" "runtime/tests/" "docs/PROJECT-TEAM.md" "docs/TRACKER.md"
 not this item: a refusal at close when a changed released test has no row (a new gate id; to be asked after this rule has run on two real work orders); a hint at the work-order step that names tests by file (measured: not usable); the refactor job.
 branch: fix/BK75-released-tests-list
+route: look-around (bakehouse door --task BK75, 2026-12-25 10:23: 3 troubled work orders here since the look of 2026-12-24 19:25 (BK72, BK74, BK73); BK72 and BK74 reached fix round 3); an architect look comes first
