@@ -616,13 +616,20 @@ def commits_naming(code, token: "re.Pattern", *rev: str) -> list:
     return [(h, subject) for h, subject in pairs if token.search(subject)]
 
 
+def first_id(subject: str, wo: str, form) -> str | None:
+    """The first tracker id the subject holds, by the binding's id form (with no form, wo itself is the only id
+    looked for); None when it holds none. The one place that reads an id out of a subject: names_wo's reading, and
+    predict-gate's released_view asks it whether a commit names no work order at all (BK75 fix round 1)."""
+    body = re.sub(r"(\$|\\Z)$", "", re.sub(r"^(\^|\\A)", "", form)) if isinstance(form, str) else re.escape(wo)
+    m = re.compile(rf"(?<![A-Za-z0-9])(?:{body})(?![A-Za-z0-9])").search(subject)
+    return m.group() if m else None
+
+
 def names_wo(subject: str, wo: str, form) -> bool:
     """The subject's first tracker id is the work order, by the binding's id form: the one rule that gives a commit
     to a work order, for close's code order (predict-gate) and preflight's check 8 (BK3; the owner's blind review
     F1: a subject that names the id only after another id is that other id's)."""
-    body = re.sub(r"(\$|\\Z)$", "", re.sub(r"^(\^|\\A)", "", form)) if isinstance(form, str) else re.escape(wo)
-    m = re.compile(rf"(?<![A-Za-z0-9])(?:{body})(?![A-Za-z0-9])").search(subject)
-    return bool(m) and m.group() == wo
+    return first_id(subject, wo, form) == wo
 
 
 def missing_engine_commits(project: Project, tip: str, since: str, roots) -> int | None:

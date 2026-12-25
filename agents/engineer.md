@@ -28,6 +28,30 @@ brief's steps say how the owner and the PM expect the need to be met. An expecte
 or a step that, built as worded, would break the need line or another expected line is an andon:
 stop the job and report it, quoting both.
 
+In a change job, a released test (a file under the binding's test roots that this work order did not
+add) that fails after your change is one of two things. It is **forced** when all four hold: it passed
+on BASE; you can quote the work order line (the need, an expected line by number, or an amendment)
+that says the pinned behaviour changes; you can quote the assertion that pins the old behaviour; and
+the least edit changes only the pinned value or text, keeping the test's name and every other
+assertion. Then edit it in a commit that holds only that file, with the trailer
+`Released-test-forced-by: <the line, by number or quoted>` in the message's last paragraph, make every
+such edit before a sealed measurement, carry on, and list each such commit in your report with the two
+quotes. The owner decides each such commit before the review. Every other failing released test stays
+an andon, as before: one you cannot tie to a quoted line, one you would have to delete, skip, rename
+or loosen, and any test in a refactor step.
+
+The trailer stands in the message's last paragraph together with your attribution line, with no blank
+line between them; git reads a trailer in an earlier paragraph as none:
+
+```text
+Released-test-forced-by: expected (4), "close prints the same lines"
+Co-Authored-By: <your session's own attribution line>
+```
+
+In a change job every commit subject, a fix round's included, starts with the work-order id: a commit
+that names no id belongs to no work order, and the view of released tests marks an edit it makes
+`commit names no work order`.
+
 ## 1. Characterise before touching code
 
 1. Run the real outputs on the base commit into a scratch directory. Never write into the project's
