@@ -1,7 +1,8 @@
 """BK76 step 3: runtime/pm_base.py, the adapter that reads the base (the model family and the effort of the session
-that dispatches) from a hook's input and the session's transcript, and keeps the last one in the machine folder.
-Standard library only."""
+that dispatches) from a hook's input and the session's transcript, and keeps the last one in the machine folder; and
+the three functions moved from the agent-roles hook to runtime/team_roles.py. Standard library only."""
 import ast
+import importlib.util
 import json
 import os
 import sys
@@ -13,7 +14,9 @@ from unittest import mock
 RUNTIME = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RUNTIME))
 import pm_base  # noqa: E402
+import team_roles  # noqa: E402
 
+HOOK = RUNTIME / "agent-roles.py"
 DEFAULT = {"id": None, "model": "opus", "effort": "high", "modelSource": "default", "effortSource": "default"}
 MB = 1 << 20
 
@@ -191,6 +194,67 @@ class Kept(Base):
         tree = ast.parse((RUNTIME / "pm_base.py").read_text(encoding="utf-8"))
         words = {n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)}
         self.assertEqual(words & {"haiku", "sonnet", "fable", "low", "medium", "xhigh", "max"}, set())
+
+
+class Moved(unittest.TestCase):
+    """binding_applies, binding_entry and table_model answer from team_roles.py, and the hook keeps the three names
+    by import: one definition each."""
+
+    def test_the_hook_holds_the_three_names_and_no_definition_of_its_own(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"BAKEHOUSE_MACHINE_DIR": tmp}):
+            spec = importlib.util.spec_from_file_location("agent_roles_bk76_moved", HOOK)
+            hook = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(hook)
+        defined = {n.name for n in ast.parse(HOOK.read_text(encoding="utf-8")).body if isinstance(n, ast.FunctionDef)}
+        for name in ("binding_applies", "binding_entry", "table_model"):
+            with self.subTest(name=name):
+                self.assertIs(getattr(hook, name), getattr(team_roles, name))
+                self.assertNotIn(name, defined)
+
+    def test_binding_applies_is_the_ruling(self):
+        for e, picked, want in (({"providers": ["a"]}, True, True), ({"providers": ["a"]}, False, False),
+                                ({}, False, True), ({"model": "opus"}, False, True), ({"providers": []}, False, True),
+                                ({"providers": "a"}, False, False), ({"providers": 3}, False, False),
+                                ({"providers": None}, False, False), ({"providers": "a"}, True, True),
+                                (None, True, False), ("x", True, False), (["x"], False, False)):
+            with self.subTest(e=e, picked=picked):
+                self.assertIs(team_roles.binding_applies(e, picked), want)
+
+    def test_binding_entry_reads_the_job_key_first_and_takes_an_entry_with_providers_only_when_picked(self):
+        own, bare = {"providers": ["a"], "model": "sonnet"}, {"model": "haiku"}
+        binding = {"roles": {"change:reviewer": own, "reviewer": bare}}
+        picked = {"where": "binding roles", "key": "change:reviewer"}
+        self.assertIs(team_roles.binding_entry("change:reviewer", picked, binding), own)
+        for res in ({"where": "binding roles", "key": "reviewer"}, {"where": "the shipped table", "key": "reviewer"},
+                    {"where": "the shipped table", "key": "change:reviewer"}):
+            with self.subTest(res=res):
+                self.assertIs(team_roles.binding_entry("change:reviewer", res, binding), bare)
+        self.assertIs(team_roles.binding_entry("reviewer", picked, binding), bare)
+        both = {"roles": {"change:reviewer": {"model": "opus"}, "reviewer": bare}}
+        self.assertEqual(team_roles.binding_entry("change:reviewer", picked, both), {"model": "opus"})
+        self.assertIsNone(team_roles.binding_entry("change:reviewer", {"where": "x", "key": "y"}, {"roles": {
+            "change:reviewer": own, "reviewer": {"providers": ["b"]}}}))
+        for b in (None, {}, {"roles": []}, {"roles": "x"}, "x", {"roles": {"architect": bare}}):
+            with self.subTest(binding=b):
+                self.assertIsNone(team_roles.binding_entry("change:reviewer", picked, b))
+
+    def test_table_model_reads_each_table_in_turn_the_job_key_first_and_passes_over_a_model_that_is_not_text(self):
+        personal = {"change:reviewer": {"model": "sonnet"}, "reviewer": {"model": "haiku"}}
+        shipped = {"reviewer": {"model": "opus"}}
+        lvls = [("personal", personal), ("shipped", shipped)]
+        self.assertEqual(team_roles.table_model("change:reviewer", lvls), "sonnet")
+        self.assertEqual(team_roles.table_model("reviewer", lvls), "haiku")
+        self.assertEqual(team_roles.table_model("refactor:reviewer", lvls), "haiku")
+        self.assertEqual(team_roles.table_model("reviewer", lvls[::-1]), "opus")
+        for bad in ({"model": 3}, {"model": ""}, {"model": None}, {"model": ["opus"]}, {}, "opus", None):
+            with self.subTest(bad=bad):
+                first = {"change:reviewer": bad, "reviewer": bad}
+                self.assertEqual(team_roles.table_model("change:reviewer", [("personal", first), *lvls[1:]]), "opus")
+        self.assertEqual(team_roles.table_model("change:reviewer", [("personal", {"change:reviewer": {"model": 3},
+                                                                                  "reviewer": {"model": "fable"}})]),
+                         "fable")
+        self.assertIsNone(team_roles.table_model("architect", lvls))
+        self.assertIsNone(team_roles.table_model("reviewer", []))
 
 
 if __name__ == "__main__":
