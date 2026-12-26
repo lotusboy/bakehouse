@@ -1593,3 +1593,7 @@ serves: (the log) every machine with a team: on the machine read, 627 of 628 `ER
 ground: "runtime/agent-roles.py" "runtime/session-start.py" "runtime/tests/" "docs/TOOLS.md"
 not this item: reporting the kept skill text to the platform (the owner's own decision, asked on its own); a matcher on SubagentStop in hooks/hooks.json (which agent types to match is not measured, and a matcher that misses a team agent would drop its send-back); a session start that reads its input to the end, the hook's level step and the roles view (each logged, none seen on a real machine).
 steps: tests first, one commit each: (a) expected (1) to (3) in runtime/agent-roles.py; (b) expected (4) in runtime/session-start.py and the one doc sentence that lists what a session start prints.
+branch: fix/BK78-hook-log-compact-line
+route: normal (bakehouse door --task BK78, 2026-12-26 21:15: 248 files in the paths, because the ground line names the tests folder; no trouble reason; reset by the architect look of BK76)
+BASE: dc93e8d
+record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-26-BK78-step1-review
