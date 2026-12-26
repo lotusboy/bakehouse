@@ -17,7 +17,7 @@ source that gives it, so the two may come from different sources:
 Nothing here raises for a base that cannot be read, and no dispatch is refused for one. When a real source gave a
 value, the base is written to pm-base.json in the machine folder (locator.machine_dir, as spend.start_up_file finds
 it), for a view that runs outside a hook; last() reads it. A default base is never written, so the file always holds
-what a session really had.
+what a session really had. Only a dispatch writes it: the session start reads with write=False.
 
 Named limit (the work order's expected 9): when the input gives no model, the first dispatch after a model change may
 read the old base from the transcript.
@@ -75,10 +75,11 @@ def last_row(path):
         return None
 
 
-def read(d):
+def read(d, write=True):
     """The base for the hook input d: {"id": the exact model id or None, "model": its family, "effort": the level,
     "modelSource" and "effortSource": "input", "transcript" or "default"}. Kept by keep() when a real source gave a
-    value."""
+    value, unless write is False: a session start reads the base and does not keep it, so that the file holds only
+    what a dispatch read."""
     d = d if isinstance(d, dict) else {}
     model = effort = None  # (value, source), once a source gives it
     if not d.get("agent_id") and not d.get("agent_type"):
@@ -97,7 +98,7 @@ def read(d):
             "effort": effort[0] if effort else DEFAULT[1],
             "modelSource": model[1] if model else "default",
             "effortSource": effort[1] if effort else "default"}
-    if model or effort:
+    if write and (model or effort):
         keep(base, d)
     return base
 

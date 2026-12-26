@@ -54,6 +54,16 @@ class Base(unittest.TestCase):
         return pm_base.read({"session_id": "s1", "cwd": "/Users/Bob/work", **d})
 
 
+class NotKept(Base):
+    def test_a_read_told_not_to_write_gives_the_same_base_and_leaves_no_file(self):
+        # the first review's F4: the session start reads this way, so the file holds only what a dispatch read
+        d = {"session_id": "s1", "cwd": "/Users/Bob/work", "model": "claude-fable-5-2", "effort": {"level": "xhigh"}}
+        got = pm_base.read(d, write=False)
+        self.assertFalse(self.kept.exists())
+        self.assertEqual(pm_base.read(d), got)
+        self.assertTrue(self.kept.exists())
+
+
 class Input(Base):
     def test_model_and_effort_both_from_the_input(self):
         got = self.base(model="claude-fable-5-2", effort={"level": "xhigh"}, transcript_path=self.transcript(row()))

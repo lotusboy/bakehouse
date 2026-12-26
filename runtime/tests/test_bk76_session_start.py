@@ -43,14 +43,15 @@ class FollowsLine(ModeProject):
         self.assertIn("Running mode: fast", out[-2])
         self.assertEqual(out[-1], FOLLOWS + "fable (claude-fable-5-2), at xhigh: each role's model and effort are "
                                             "worked out from it.")
-        kept = json.loads((self.machine / "pm-base.json").read_text())
-        self.assertEqual((kept["model"], kept["effort"], kept["modelSource"]), ("fable", "xhigh", "input"))
+        # the first review's F4: the session start reads the base and does not keep it; only a dispatch writes it
+        self.assertFalse((self.machine / "pm-base.json").exists())
 
     def test_the_effort_comes_from_the_transcript_when_the_input_gives_none_and_else_is_left_to_each_dispatch(self):
         t = Path(self.scratch.name) / "session.jsonl"
         t.write_text(json.dumps({"type": "assistant", "message": {"model": "claude-opus-4-8"}, "effort": "max"}) + "\n")
         out = self.start({"model": "claude-fable-5-2", "transcript_path": str(t)})
         self.assertTrue(out[-1].startswith(FOLLOWS + "fable (claude-fable-5-2), at max:"), out[-1])
+        self.assertFalse((self.machine / "pm-base.json").exists())
         out = self.start({"model": "claude-fable-5-2"})
         self.assertTrue(out[-1].startswith(FOLLOWS + "fable (claude-fable-5-2), its effort is read at each dispatch:"),
                         out[-1])

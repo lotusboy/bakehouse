@@ -178,11 +178,12 @@ def main_follows_notice(project):
 class Handed(io.StringIO):
     """BK76: the input's text, handed on as a stream locator.hook_folder reads. It asks select() whether the stream is
     ready, which needs a file number, and an io.StringIO has none: this one answers with the real stream's, which is
-    ready because it was read to its end."""
+    ready because it was read to its end. The number is taken before the read (hook_input), so that a stream that
+    gives none after it loses no text."""
 
-    def __init__(self, text, stream):
+    def __init__(self, text, number):
         super().__init__(text)
-        self.number = stream.fileno()
+        self.number = number
 
     def fileno(self):
         return self.number
@@ -195,8 +196,9 @@ def hook_input(stream):
     try:
         import select
         if stream is not None and not stream.isatty() and select.select([stream], [], [], 0.5)[0]:
+            number = stream.fileno()
             text = stream.read()
-            return text, Handed(text, stream)
+            return text, Handed(text, number)
     except (OSError, ValueError, AttributeError):
         pass
     return None, None
@@ -204,11 +206,12 @@ def hook_input(stream):
 
 def follows_line(text):
     """BK76: what the team follows, in one line, when the input (text) names the session's model; else None. The
-    base is pm_base.read's and the lowered values role_levels.lowered's: this line holds no rule of its own."""
+    base is pm_base.read's and the lowered values role_levels.lowered's: this line holds no rule of its own. The base
+    is read and not kept: only a dispatch writes pm-base.json, which the view calls the last base a dispatch read."""
     import pm_base
     import role_levels
     try:
-        base = pm_base.read(json.loads(text or "{}"))
+        base = pm_base.read(json.loads(text or "{}"), write=False)
     except ValueError:
         return None
     if base["modelSource"] != "input":
