@@ -406,3 +406,11 @@ def table_model(spec, lvls):
             if isinstance(m, str) and m:
                 return m
     return None
+
+
+def table_entries(spec, lvls):
+    """BK76: the entries table_model reads, in its order (each table in turn, the `<job>:<role>` key first), as
+    (where, key, entry): the hook reads a fallback's model and effort from them, each field on its own."""
+    job, _, role = spec.rpartition(":")
+    keys = [f"{job}:{role}", role] if job else [role]
+    return [(where, key, table[key]) for where, table in lvls for key in keys if isinstance(table.get(key), dict)]

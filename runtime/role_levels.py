@@ -14,6 +14,7 @@ import re
 MODELS = ("haiku", "sonnet", "opus", "fable")
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 PM_FORM = re.compile(r"pm(?:([+-])([0-9]+))?")
+FULL = ("opus", "high")  # a base below either of these is a lowered session (lowered)
 
 
 def family(text):
@@ -43,6 +44,12 @@ def level(value, base, ladder):
 def is_value(text, ladder):
     """True when text is a value an entry may hold for ladder: one of its words, or `pm`, `pm-N` or `pm+N`."""
     return level(text, ladder[0], ladder) is not None
+
+
+def lowered(base):
+    """The fields ("model", "effort") in which base, a (model family, effort) pair, is below FULL."""
+    return [f for f, v, full, ladder in zip(("model", "effort"), base, FULL, (MODELS, EFFORTS))
+            if ladder.index(v) < ladder.index(full)]
 
 
 def resolve(base, entry):

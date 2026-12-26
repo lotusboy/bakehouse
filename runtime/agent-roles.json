@@ -7,8 +7,8 @@
     "When no level matches, a review role (reviewer, code-review) goes to the built-in general-purpose agent, never to the session that did the work. Any other role is denied, and the session does the work itself.",
     "Put an owner- or employer-specific provider in the personal agent-roles.json in the machine folder, never here: this file is published.",
     "Enforced by runtime/agent-roles.py (PreToolUse on Agent, SubagentStop), using runtime/team_roles.py. Edit the tables, not the hook.",
-    "model: forced on every dispatch of the role. Put [model-approved] in the dispatch description to keep a different model for one dispatch.",
-    "nested_model: ceiling for agents the role's agent spawns itself (opus, or no model given, is lowered to this).",
+    "model, effort: set on every dispatch of the role, each read on its own. A value is a ladder word, which is fixed (models: haiku, sonnet, opus, fable; efforts: low, medium, high, xhigh, max), or `pm` (the model or the effort of the session that dispatches), or `pm-N` or `pm+N` (N steps below or above it on the ladder; a step past either end stops at that end). Anything else, an exact model id too, is ignored for that key. Put [model-approved] in the dispatch description to keep a typed model and effort for one dispatch.",
+    "nested_model: ceiling for agents the role's agent spawns itself (a model above it, or no model given, is lowered to it); a value as `model` takes.",
     "prompt_append: added to the dispatch prompt once; {reviews} in it becomes the place of the run folders: by default (records mode) the records runs/ folder, given as its full path; in tree mode (a binding that names 'reviews', or says \"runs\": \"tree\") the binding's 'reviews' folder, axis/runs/ when it names none. run_record: the agent may not stop until it has written a record folder under that place. When the role is also a job in runtime/record-contracts.json (the reviewer), each folder at any depth under that place in which it wrote a file the job marks (findings*.md) must hold the job's artefacts: for a reviewer, its mutation record beside each findings file (findings.md owes mutations.json, findings-fix1.md owes mutations-fix1.json), in the mutation-record format, written during the run for each findings file the run wrote. A findings file has one of the names record-contracts.json declares (rounds); a findings-like file under another name is refused.",
     "prediction_record: the '<job>:<role>' dispatches that may not stop until the record folder their brief names ('Record folder:', else the binding's folder for the 'Work order <id>:') holds a moves.prediction<R>.json that predict-gate's checker accepts and that names a move, or that declares \"noMoves\": true (accepted while its round has no measured file yet, and beside its measured pair when that pair moved 0 keys). A dispatch by the resolved agent's plain name is held to it too when its brief has a 'Work order <id>:' line. Read from this file only, so no binding or personal table can remove it. predict-gate.sh close is the hard gate.",
     "spend_kinds: the kinds a spend row may carry that are not roles. spend.sh record --kind takes one of this table's roles or one of these, and nothing else: the one closed list (docs/PROJECT-TEAM.md, \"Gate refusals\"). 'answering-agent' answers open rows. 'agent' names no role: it is kept for old rows, backfilled rows and corrections that keep it, and a new first record may not take it (\"newRecords\": false). 'no-role' is an agent that ran in no role (Explore, an ad-hoc general-purpose agent, a fork), so every agent can be recorded."
@@ -32,39 +32,45 @@
       "providers": [
         "bakehouse:architect"
       ],
-      "model": "opus"
+      "model": "pm",
+      "effort": "pm"
     },
     "engineer": {
       "providers": [
         "bakehouse:engineer"
       ],
-      "model": "opus"
+      "model": "pm",
+      "effort": "pm"
     },
     "reviewer": {
       "providers": [
         "bakehouse:reviewer"
       ],
-      "model": "opus",
-      "nested_model": "sonnet",
+      "model": "pm",
+      "effort": "pm",
+      "nested_model": "pm-1",
       "run_record": true
     },
     "absence-check": {
       "providers": [
         "bakehouse:absence-check"
       ],
-      "model": "sonnet"
+      "model": "pm-1",
+      "effort": "pm-1"
     },
     "count-check": {
       "providers": [
         "bakehouse:count-check"
       ],
-      "model": "sonnet"
+      "model": "pm-1",
+      "effort": "pm-1"
     },
     "blast-radius": {
       "providers": [
         "bakehouse:blast-radius"
       ],
-      "model": "sonnet"
+      "model": "pm-1",
+      "effort": "pm-1"
     },
     "tester": {
       "providers": []
@@ -73,24 +79,28 @@
       "providers": [
         "bakehouse:design-author"
       ],
-      "model": "opus"
+      "model": "pm",
+      "effort": "pm"
     },
     "design-reviewer": {
       "providers": [
         "bakehouse:design-reviewer"
       ],
-      "model": "opus",
-      "nested_model": "sonnet"
+      "model": "pm",
+      "effort": "pm",
+      "nested_model": "pm-1"
     },
     "code-review": {
       "providers": [],
-      "model": "sonnet"
+      "model": "pm-1",
+      "effort": "pm-1"
     },
     "expert": {
       "providers": [
         "bakehouse:human-expert"
       ],
-      "model": "fable"
+      "model": "pm+1",
+      "effort": "pm"
     }
   }
 }
