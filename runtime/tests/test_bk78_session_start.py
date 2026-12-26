@@ -13,6 +13,7 @@ from pathlib import Path
 
 TESTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(TESTS))
+import test_main_follows as tmf  # noqa: E402
 import test_run_folders as rf  # noqa: E402
 from test_run_mode import ModeProject  # noqa: E402
 
@@ -110,6 +111,30 @@ class VersionLine(ModeProject):
         plain.mkdir()
         self.git(plain, "init", "-q", "-b", "main")
         self.assertEqual(self.start({"source": "compact"}, repo=plain), "")
+
+
+class ThePlaceAndTheFiles(unittest.TestCase):
+    def test_with_a_main_follows_notice_the_line_is_straight_after_the_pm_line_and_before_the_notice(self):
+        # the first review's F5 (S9): a project whose main has an engine commit this branch lacks
+        f = tmf.MainFollows("session")
+        f.setUp()
+        self.addCleanup(f.tearDown)
+        f.on_main("engine change", {"src/engine.py": "e = 1\n"})
+        root = Path(f.env["TMPDIR"]) / "plugin"
+        (root / ".claude-plugin").mkdir(parents=True)
+        (root / ".claude-plugin" / "plugin.json").write_text(json.dumps({"name": "bakehouse", "version": "0.18.99"}))
+        p = subprocess.run(["python3", str(rf.RUNTIME / "session-start.py")], input=json.dumps({"source": "compact"}),
+                           capture_output=True, text=True, cwd=f.repo,
+                           env=dict(f.env, CLAUDE_PROJECT_DIR=str(f.repo), CLAUDE_PLUGIN_ROOT=str(root)))
+        self.assertEqual((p.returncode, p.stderr), (0, ""))
+        out = p.stdout.splitlines()
+        self.assertEqual(out[:2], [PM, version_line(root)])
+        self.assertIn("bakehouse: main has 1 engine commit this branch does not have", out[2])
+
+    def test_the_two_files_the_line_names_are_in_the_plugin(self):
+        # F6: the line sends a PM to these two files of the plugin whose hook runs
+        for rel in ("skills/pm/SKILL.md", "commands/change.md"):
+            self.assertTrue((rf.RUNTIME.parent / rel).is_file(), rel)
 
 
 if __name__ == "__main__":
