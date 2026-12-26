@@ -7,6 +7,59 @@ CI's Tag Release job tags the merge commit `vX.Y.Z` (message `vX.Y.Z — <title>
 "bakehouse X.Y.Z", whose notes are the line "bakehouse X.Y.Z: <title>" and then the section. With no section for the
 version, the job refuses and tags nothing. Releases before 0.18.52 have their notes on their tags and GitHub Releases.
 
+## [0.18.74] — a forced edit to a released test is listed and put to the owner, and the engineer carries on
+
+One work order (BK75) on one pull request (#70), built in the owner's fast running mode. It had an architect look
+first, a two-pass review by an agent, three fix rounds, each re-checked, and the whole suite as CI runs it. It closed,
+and passed close --merged, under the running mode with no override.
+
+1. The engineer's rule. In a change job, a released test (a file under the binding's test roots that the work order
+   did not add) that fails after the change is forced only when all four hold: it passed on BASE; the engineer quotes
+   the work order line that says the pinned behaviour changes; the engineer quotes the assertion that pins the old
+   behaviour; and the least edit changes only the pinned value or text, keeping the test's name and every other
+   assertion. The engineer then edits the test in a commit that holds only that file, with the trailer
+   `Released-test-forced-by: <the line>` in the message's last paragraph, and carries on. Every other failing released
+   test stays an andon, as before: one that cannot be tied to a quoted line, one that would be deleted, skipped,
+   renamed or loosened, and any test in a refactor step. The rule is in `agents/engineer.md` and in the engineer brief
+   of `commands/change.md`.
+2. The view. `predict-gate.sh released <id>` prints one line for each commit and released file, built from git: the
+   file, the commit, what the commit did (`released lines changed`, `added lines only`, `removed` or `renamed to
+   <new>`), and the commit's forced-by trailer or `no forced-by line`. It reads the commits that name the work order,
+   from its first commit in ancestry to HEAD. In that range it also lists a commit whose subject holds no tracker id
+   (the line ends `, commit names no work order`) and a merge commit whose content of a released file differs from
+   every parent's (the line ends `, merge commit`). It writes nothing and decides nothing. The first close prints the
+   same lines after its notes, outside its event. In a checkout whose HEAD does not hold the tip of the work order's
+   branch, the command prints one message and exits 2.
+3. Step 6.7 of the change job. When the engineer reports, the PM runs the view on the job's branch. With no line, the
+   reviewer is dispatched at once. Otherwise the PM puts every line to the owner in one question before the review. A
+   refused line opens a fix round: its commit is reverted with the trailer `Released-test-forced-by: reverted, the
+   owner's refusal <decision id>`, and such a line is not asked again. An `added lines only` line is still read for a
+   loosening, which stays an andon. The reviewer's brief gains checks of its own. For each line: the quoted work order
+   line says the behaviour changes; the edit changes only the pinned value or text; the test still fails when the
+   change is undone; a forced-by commit holds only that file. Then the reviewer runs its own diff of the test roots
+   from BASE to the head. The PM skill gains the rule, and `runtime/rules.json` lists it as pm-40, a prompt-only rule.
+4. The test roots. `records.testRoots` in the binding now has two readers: a reviewer's `test-added <path>` and the
+   view. With none, the shipped roots `tests/` and `test/` are read, each matched from the repository root. This
+   repository's own binding now names `runtime/tests/`. No new gate id: the gate census stays 104.
+
+This release changes behaviour in two places. The change engineer no longer stops on a released test that a work order
+line forces (item 1). The change job has a new step that can put a question to the owner before the review (item 3).
+The first close prints the view's lines. No gate, refusal or exit code of close changes, and no record format or hook
+changes.
+
+Upgrading: a project that keeps its tests outside `tests/` and `test/` at the repository root names its folders in
+`records.testRoots`, or the view lists nothing. Reload a session between work orders, before the next engineer is
+dispatched, so that no job changes rules part-way.
+
+Named limits, each logged for one later work order: a commit with no tracker id made before the work order's first
+commit is not listed (the reviewer's own diff covers it); a commit on the job's branch whose subject names another
+work order first is not listed; after the default branch is merged into the job's branch, its commits with no tracker
+id are listed too; a work order whose only naming commit is a merge prints no line; a conflict resolved by keeping one
+side whole prints no merge line; where the job's branch is not a local branch the view prints as before with exit 0,
+and after a squash merge with the branch kept it exits 2 on the default branch; a rename with changed lines prints
+only `removed` or `renamed to`, and a mode-only change prints `added lines only`; the view does not check that a
+forced-by commit holds only one file (the reviewer does); close refuses nothing by the view yet.
+
 ## [0.18.73] — the look's reach and report form, the scents brief block and the ground-line rule, the reply frame's files
 
 Three work orders (BK72, BK73 and BK74) on three pull requests (#67, #66 and #68), built in the owner's fast running
