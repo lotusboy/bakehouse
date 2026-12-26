@@ -25,9 +25,9 @@ class View(HookFixture):
         super().setUp()
         self.install("my-arch")
 
-    def roles(self, *args, env=None, code=0):
+    def roles(self, *args, env=None, code=0, cwd=None):
         p = subprocess.run([sys.executable, str(ROOT / "bin" / "bakehouse"), "roles", *args], capture_output=True,
-                           text=True, cwd=self.repo, env={**self.env(), **(env or {})}, check=False)
+                           text=True, cwd=cwd or self.repo, env={**self.env(), **(env or {})}, check=False)
         self.assertEqual(p.returncode, code, p.stdout + p.stderr)
         return p.stdout if code == 0 else p.stderr
 
@@ -109,16 +109,55 @@ class Rows(View):
               ({}, {"architect": {"providers": ["my-arch"], "effort": "pm-2"}}),
               ({"architect": {"model": "claude-fable-5-2", "effort": "highest"}}, {}))
 
+    # the first review's F5: sets that reach the other roles, a job-qualified key and the fallback agent
+    WIDE = TABLES + (
+        ({"change:engineer": {"model": "sonnet"}, "code-review": {"effort": "max"}, "reviewer": {"effort": "low"},
+          "expert": {"model": "pm"}}, {}),
+        ({"count-check": "my-arch", "engineer": {"providers": ["my-arch"], "model": "haiku"}},
+         {"change:engineer": {"effort": "pm-1"}, "code-review": {"model": "haiku"},
+          "design-reviewer": {"providers": ["not-installed"], "effort": "low"}}),
+        ({}, {"change:engineer": {"providers": ["my-arch"], "model": "pm-2", "effort": "low"},
+              "absence-check": {"model": "fable-ish", "effort": "pm+1"}, "blast-radius": "my-arch"}))
+    SHIPPED = json.loads((ROOT / "runtime" / "agent-roles.json").read_text())["roles"]
+
+    def compare(self, cwd):
+        """Every row of the view from cwd against a real `role:` dispatch of that role from cwd: the agent, the model
+        and the effort; a dispatch the hook refuses against a row with no agent. Gives the rows by role. The view is
+        given the dispatch's base by its flags, and the brief the record folder line a reviewer's dispatch needs."""
+        rows = {r["role"]: r for r in json.loads(self.roles("--json", "--pm-model", "fable", "--pm-effort", "xhigh",
+                                                            cwd=cwd))["roles"]}
+        brief = f"Review it.\nRecord folder: {self.records}/runs/2026-01-03-T7-x/\nStop line: 90,000\n"
+        for role, row in rows.items():
+            with self.subTest(role=role):
+                out = self.run_hook(f"role:{role}", cwd=str(cwd), ti={"prompt": brief}, **FABLE)[0]
+                if out.get("hookSpecificOutput", {}).get("permissionDecision") == "deny":
+                    self.assertIsNone(row["agent"], out)
+                    continue
+                sent = self.sent(out)
+                self.assertEqual((row["agent"], row["model"], row["effort"]),
+                                 (sent["subagent_type"], sent.get("model"), sent.get("effort")))
+        return rows
+
     def test_a_roles_row_is_what_a_role_dispatch_of_it_gets(self):
-        # the view builds its chain beside the hook's (team_roles.role_chain): the two are held to one answer here
-        for binding, personal in self.TABLES:
+        # the view builds its chain beside the hook's (team_roles.role_chain): the two are held to one answer here,
+        # for every role key the tables hold, from the bound repository and from a folder with no binding
+        self.plugin_root = ROOT  # the hook's own plugin's agents count as installed, as the launcher's do in the view
+        unbound = []
+        for binding, personal in self.WIDE:
             with self.subTest(binding=binding, personal=personal):
                 self.binding(binding)
                 self.personal(personal)
-                sent = self.sent(self.run_hook("role:architect", **FABLE)[0])
-                row = self.row("architect")
-                self.assertEqual((row["agent"], row["model"], row["effort"]),
-                                 (sent["subagent_type"], sent.get("model"), sent.get("effort")))
+                rows = self.compare(self.repo)
+                self.assertEqual(set(rows), set(self.SHIPPED) | set(binding) | set(personal))
+                # every shipped role with a provider is filled, and code-review by the fallback agent
+                self.assertEqual({k for k, r in rows.items() if not r["agent"]}, {"tester"})
+                self.assertTrue(rows["code-review"]["fallback"])
+            if personal not in unbound:  # no binding is read there: once for each personal table
+                unbound.append(personal)
+                with self.subTest(unbound=personal):
+                    rows = self.compare(self.other)
+                    self.assertEqual(set(rows), set(self.SHIPPED) | set(personal))
+        self.assertEqual(sum("change:engineer" in b or "change:engineer" in p for b, p in self.WIDE), 3)
 
     def test_each_value_names_the_file_it_came_from(self):
         self.binding({"architect": {"effort": "low"}})
