@@ -58,3 +58,22 @@ def resolve(base, entry):
     the entry gives no value for it."""
     e = entry if isinstance(entry, dict) else {}
     return level(e.get("model"), base[0], MODELS), level(e.get("effort"), base[1], EFFORTS)
+
+
+def read_chain(base, chain):
+    """The model and effort that chain gives for base, each read on its own: chain is the entries a dispatch reads, in
+    the order of winners, as (where, key, entry), and the first entry whose value for a field is a value gives it
+    (resolve). A text that is no value is passed over for its field and listed. Gives {"model", "effort": the word or
+    None; "from": {field: (where, key, value)}; "ignored": [(where, key, field, value)]}. The dispatch hook and the
+    view (bakehouse_roles.py) both read a chain through this one function."""
+    out = {"model": None, "effort": None, "from": {}, "ignored": []}
+    for where, key, e in chain:
+        for field, got in zip(("model", "effort"), resolve(base, e)):
+            v = e.get(field)
+            if out[field] or not isinstance(v, str) or not v:
+                continue  # given already; or no value, or one that is not text: the next entry's, as before
+            if got:
+                out[field], out["from"][field] = got, (where, key, v)
+            else:
+                out["ignored"].append((where, key, field, v))
+    return out

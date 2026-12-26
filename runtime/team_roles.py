@@ -439,3 +439,25 @@ def not_a_value(file, key, field, value):
     preflight check 5 and the view."""
     return (f"{file} role '{key}' has `{field}` \"{value}\", which is neither a ladder word nor a `pm` form (`pm`, "
             "`pm-N`, `pm+N`), so it is ignored")
+
+
+def role_chain(spec, binding, have, users=frozenset):
+    """BK76: (resolve()'s result, the entries a `role:` dispatch of spec reads its model and effort from), the
+    entries in the order of winners as (where, key, entry), for the view (bakehouse_roles.py). Built with the
+    functions the dispatch hook's `role:` path calls, in its order: resolve picks the agent; binding_entry gives the
+    binding's own entry under the ruling; then the entry of the first table that lists the agent (role_of), or, for an
+    agent no table lists, the dispatched role's entries (table_entries). No agent: no entries (the hook refuses).
+    shortcut: the hook builds its chain inside pre_tool_use and does not call this (moving that choice out of the
+    hook is not BK76's); test_bk76_roles_view.py holds the two to the same answer; upgrade when that refactor is
+    done, by having the hook call this."""
+    lvls = levels(binding)
+    res = resolve(spec, lvls, have)
+    if not res["agent"]:
+        return res, []
+    own = binding_entry(spec, res, binding)
+    rname, r = role_of(res["agent"], [t for _, t in lvls[1:]], users)
+    if r:
+        chain = [(next(where for where, t in lvls[1:] if any(e is r for e in t.values())), rname, r)]
+    else:
+        chain = table_entries(spec, lvls[1:])
+    return res, ([("binding roles", spec, own)] if own else []) + chain

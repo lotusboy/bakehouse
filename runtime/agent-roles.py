@@ -777,17 +777,9 @@ def role_levels_for(d, chain, seen):
         import role_levels
         if "base" not in seen:
             seen["base"] = pm_base.read(d)
-        base = out["base"] = seen["base"]
-        for where, key, e in chain:
-            for field, got in zip(("model", "effort"), role_levels.resolve((base["model"], base["effort"]), e)):
-                v = e.get(field)
-                if out[field] or not isinstance(v, str) or not v:
-                    continue  # given already; or no value, or one that is not text: the next entry's, as before
-                if got:
-                    out[field], out["from"][field] = got, (where, key, v)
-                else:
-                    out["ignored"].append((where, key, field, v))
-        return out
+        base = seen["base"]
+        # the walk is role_levels.read_chain, which the view (bakehouse_roles.py) reads a chain through too
+        return {**role_levels.read_chain((base["model"], base["effort"]), chain), "base": base}
     except Exception as e:  # fail open
         log(f"ERROR role levels: {e!r}")
         return None
