@@ -115,6 +115,7 @@ STARTUP_S = 0.2  # allowed for the interpreter's start-up: the run's clock start
 START = time.monotonic() - STARTUP_S
 import fnmatch
 import functools
+import importlib
 import json
 import os
 import re
@@ -759,6 +760,35 @@ def is_above(model, ceiling):
     return m is None or order[m] > order[c]
 
 
+# BK76 (the first review's F3): the level step's two modules, in the order they load (pm_base imports role_levels),
+# each with what a dispatch goes without when it cannot be loaded
+LEVEL_MODULES = {
+    "role_levels": "no model and no effort was worked out for this dispatch, and no nested ceiling was applied",
+    "pm_base": "no model and no effort was worked out for this dispatch; a nested ceiling written as a fixed model "
+               "name is still applied, and one written as a `pm` form is not"}
+
+
+def level_module(name, seen):
+    """BK76 (the first review's F3): the plugin's own module `name` (a key of LEVEL_MODULES), imported where the level
+    step uses it, so that a failed import fails open: None, one ERROR line in the log, and the module named in
+    seen["unloaded"] for the dispatch's message (unloaded_message). The hook's output is never lost for it."""
+    try:
+        return importlib.import_module(name)
+    except Exception as e:  # fail open
+        if name not in seen.setdefault("unloaded", []):
+            seen["unloaded"].append(name)
+            log(f"ERROR role levels: {e!r} (import {name})")
+        return None
+
+
+def unloaded_message(name):
+    """BK76 (the first review's F3): what the user is told when the level step's module `name` could not be loaded:
+    which one, and what this dispatch went without (LEVEL_MODULES)."""
+    return (f"bakehouse agent-roles: the plugin's own module runtime/{name}.py could not be loaded, so "
+            f"{LEVEL_MODULES[name]}. The dispatch passed with the model and effort it was given. The reason is in the "
+            "hook's log (logs/agent-roles.log in the machine folder); update or reinstall the plugin.")
+
+
 def role_levels_for(d, chain, seen):
     """BK76: the one place a dispatch's model and effort are worked out; the model step and the nested cap both call
     it. chain: the entries they are read from, in the order of winners, as (where, key, entry). Each of `model` and
@@ -768,13 +798,16 @@ def role_levels_for(d, chain, seen):
     is passed over for its field and listed. Gives {"model", "effort": the word or None; "from": {field: (where, key,
     value)}; "ignored": [(where, key, field, value)]; "base": pm_base's}. Entries that give neither field resolve
     nothing: the base is then not read ("base": None), and the dispatch is as it was before BK76. The two modules are
-    imported here, so a failed import fails open: None, and the dispatch keeps the model and effort it was given."""
+    imported here (level_module, role_levels first: pm_base imports it), so a failed import fails open: None, the
+    dispatch keeps the model and effort it was given, and seen["unloaded"] names the module for the message."""
     out = {"model": None, "effort": None, "from": {}, "ignored": [], "base": None}
     if not any(isinstance(e.get(f), str) and e[f] for _, _, e in chain for f in ("model", "effort")):
         return out
+    role_levels = level_module("role_levels", seen)
+    pm_base = role_levels and level_module("pm_base", seen)
+    if not pm_base:
+        return None
     try:
-        import pm_base
-        import role_levels
         if "base" not in seen:
             seen["base"] = pm_base.read(d)
         base = seen["base"]
@@ -1135,12 +1168,17 @@ def pre_tool_use(d):
             # not read is read as before
             lv = role_levels_for(d, [("nested_model", pname, {"model": cap})], seen)
             cap = (lv and lv["model"]) or cap
-        if isinstance(cap, str) and cap and is_above(ti.get("model"), cap):
+        # the first review's F3: is_above reads role_levels' ladder; without that module no ceiling can be judged
+        if isinstance(cap, str) and cap and level_module("role_levels", seen) and is_above(ti.get("model"), cap):
             notes.append(f"nested spawn by {parent}: model {ti.get('model')} -> {cap}")
             ti["model"] = cap
 
     said = base_message(seen["base"]) if "base" in seen else None  # BK76: a lowered or an unread base
     if said:
+        log(f"WARN {said}")
+        warn = f"{warn} {said}" if warn else said
+    if seen.get("unloaded"):  # the first review's F3: the level step went without one of its modules, and says so
+        said = unloaded_message(seen["unloaded"][0])
         log(f"WARN {said}")
         warn = f"{warn} {said}" if warn else said
 

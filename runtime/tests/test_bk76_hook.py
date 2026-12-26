@@ -190,6 +190,57 @@ class FailOpen(HookFixture):
         self.assertNotIn("effort", self.sent(out))
         self.assertIn("ERROR role levels: ModuleNotFoundError", log)
 
+    BROKEN = (("role_levels", None, "no model and no effort was worked out for this dispatch, and no nested ceiling "
+                                    "was applied"),
+              ("role_levels", "def (:\n", "no nested ceiling was applied"),
+              ("pm_base", "def (:\n", "a nested ceiling written as a fixed model name is still applied, and one "
+                                      "written as a `pm` form is not"))
+
+    def test_a_level_module_that_cannot_be_loaded_loses_no_output_and_the_user_is_told_which(self):
+        # the first review's F3: role_levels.py missing, role_levels.py with a syntax error, pm_base.py alone broken;
+        # each for a `role:` dispatch, a plain dispatch of a listed agent and a nested dispatch
+        nested = {"agent_type": "bakehouse:reviewer", "agent_id": "a1",
+                  "transcript_path": self.transcript("claude-fable-5-2", "high")}
+        for n, (name, text, told) in enumerate(self.BROKEN):
+            with self.subTest(name=name, text=text):
+                rt = Path(self.tmp.name) / f"plugin{n}" / "runtime"
+                shutil.copytree(RUNTIME, rt, ignore=shutil.ignore_patterns("tests", "__pycache__"))
+                (rt / f"{name}.py").write_text(text) if text else (rt / f"{name}.py").unlink()
+                self.hook = rt / "agent-roles.py"
+                said = f"bakehouse agent-roles: the plugin's own module runtime/{name}.py could not be loaded, so "
+                self.personal({})
+
+                def check(out, log):
+                    self.assertIn(said, out["systemMessage"])
+                    self.assertIn(told, out["systemMessage"])
+                    self.assertIn("ERROR role levels: ", log)
+                    self.assertIn(f"(import {name})", log)
+
+                out, log = self.run_hook("role:architect", ti={"model": "haiku"}, **FABLE)
+                check(out, log)
+                self.assertEqual(self.sent(out)["subagent_type"], "bakehouse:architect")
+                self.assertEqual((self.sent(out)["model"], self.sent(out).get("effort")), ("haiku", None))
+                out, log = self.run_hook("bakehouse:architect", ti={"model": "haiku"}, **FABLE)
+                check(out, log)
+                self.assertEqual(self.sent(out), {})  # nothing rewritten: the dispatch passes as it was sent
+                # nested: the `role:` name is still rewritten, and the shipped ceiling (`pm-1`) cannot be applied
+                out, log = self.run_hook("role:count-check", ti={"model": "fable"}, **nested)
+                check(out, log)
+                self.assertEqual(self.sent(out)["subagent_type"], "bakehouse:count-check")
+                self.assertEqual((self.sent(out)["model"], self.sent(out).get("effort")), ("fable", None))
+                # a refusal of that dispatch is kept
+                out, _ = self.run_hook("role:nosuchrole", **nested)
+                self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "deny")
+                # a ceiling written as a fixed name needs role_levels' ladder only: applied when pm_base alone is broken
+                self.personal({"reviewer": {"providers": ["bakehouse:reviewer"], "nested_model": "sonnet"}})
+                out, log = self.run_hook("general-purpose", ti={"model": "fable"}, **nested)
+                check(out, log)
+                self.assertEqual(self.sent(out).get("model"), "sonnet" if name == "pm_base" else None)
+
+    def test_on_a_sound_install_no_message_speaks_of_a_module(self):
+        out, log = self.run_hook("role:architect", **FABLE)
+        self.assertNotIn("could not be loaded", json.dumps(out) + log)
+
 
 @unittest.skipUnless(OLD_PYTHON.is_file(), "needs /usr/bin/python3")
 class OldPython(unittest.TestCase):
