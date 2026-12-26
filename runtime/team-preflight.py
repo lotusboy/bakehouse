@@ -497,7 +497,9 @@ def check_roles(b, job, repo, bpath):
         return broken, []
     have = team_roles.installed_agents(str(repo))
     lvls = team_roles.levels(b)
-    notes = []
+    # BK76: a `model` or `effort` that is no value is ignored for its key at a dispatch: named here, never a failure
+    notes = [f"check 5: {team_roles.not_a_value(team_roles.table_file(where, bpath), key, field, v)} at a dispatch"
+             for where, key, field, v in team_roles.ignored_values(lvls)]
     for role in JOB_ROLES.get(job, []):
         res = team_roles.resolve(f"{job}:{role}", lvls, have)
         for where, key, provs in res["skipped"]:

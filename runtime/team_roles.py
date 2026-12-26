@@ -414,3 +414,28 @@ def table_entries(spec, lvls):
     job, _, role = spec.rpartition(":")
     keys = [f"{job}:{role}", role] if job else [role]
     return [(where, key, table[key]) for where, table in lvls for key in keys if isinstance(table.get(key), dict)]
+
+
+def ignored_values(lvls):
+    """BK76: (where, key, field, value) for every `model` and `effort` in the tables of lvls (levels()) that is text
+    and is not a value (a ladder word or a `pm` form: role_levels.is_value), in the tables' order. A dispatch ignores
+    such a value for its key (agent-roles.py role_levels_for, by the same test); preflight check 5 and the view name
+    each one. role_levels is imported here, so that this module still loads without it."""
+    import role_levels
+    return [(where, key, field, e[field]) for where, table in lvls for key, e in table.items() if isinstance(e, dict)
+            for field, ladder in (("model", role_levels.MODELS), ("effort", role_levels.EFFORTS))
+            if isinstance(e.get(field), str) and e[field] and not role_levels.is_value(e[field], ladder)]
+
+
+def table_file(where, bpath):
+    """BK76: the file a level of levels() is read from, as a message names it; bpath: the binding file."""
+    if where == "binding roles":
+        return f"the binding {bpath}"
+    return str(shipped_table() if where.startswith("runtime/") else personal_table())
+
+
+def not_a_value(file, key, field, value):
+    """BK76: how an ignored value is named, by its file, key and value: one text for the dispatch's message,
+    preflight check 5 and the view."""
+    return (f"{file} role '{key}' has `{field}` \"{value}\", which is neither a ladder word nor a `pm` form (`pm`, "
+            "`pm-N`, `pm+N`), so it is ignored")

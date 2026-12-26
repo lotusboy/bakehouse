@@ -813,6 +813,19 @@ def base_message(base):
             f"at {base['effort']}.")
 
 
+def ignored_message(ignored, cwd):
+    """BK76: what the user is told of the values a dispatch ignored (role_levels_for's "ignored"): each one's file,
+    key and value, as preflight check 5 and the view name it (team_roles.not_a_value)."""
+    bfile = None
+    if any(where == "binding roles" for where, *_ in ignored):
+        bfile = binding_file(cwd) or f"of the repository {cwd}"
+    return ("bakehouse agent-roles: "
+            + "; ".join(team_roles.not_a_value(team_roles.table_file(where, bfile), key, field, v)
+                        for where, key, field, v in ignored)
+            + ". No dispatch is refused for it: for that key this dispatch read the next role table where one is "
+              "read, and else left it as dispatched. Write a ladder word or a `pm` form there.")
+
+
 def binding_file(cwd):
     """The binding file of the project at cwd, found as binding_at finds it (lookup_paths), for a message; None
     when the locator names none."""
@@ -1083,6 +1096,10 @@ def pre_tool_use(d):
             + "; ".join(f"{f} from {lv['from'][f][0]} key '{lv['from'][f][1]}' ({lv['from'][f][2]})" if f in lv["from"]
                         else f"{f} from no entry" for f in ("model", "effort"))
             + f"; base {base['model']} ({base['modelSource']}) at {base['effort']} ({base['effortSource']})")
+        if lv["ignored"]:  # a value that is no value: named, never refused (step 5)
+            said = ignored_message(lv["ignored"], cwd)
+            log(f"WARN {said}")
+            warn = f"{warn} {said}" if warn else said
     if r:
         extra = r.get("prompt_append")
         if isinstance(extra, str) and extra and MARKER not in (ti.get("prompt") or ""):
