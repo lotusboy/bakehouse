@@ -2164,6 +2164,16 @@
    "note": "BK31 (d20261215-3ac3e9): the role hook runs only on Agent calls, so a PM-built round's checks are the PM's own; `bakehouse door --task <id>` names commits built before the door (test_door_built_before) but refuses nothing"
   },
   {
+   "id": "pm-40",
+   "file": "skills/pm/SKILL.md",
+   "sentences": [
+    "Never open a pull request with a line that has no decision."
+   ],
+   "enforcer": "prompt",
+   "proof": "prompt only: no tool, hook or review brief checks it",
+   "note": "BK75: `predict-gate.sh released <id>` prints the lines, at close too, but refuses nothing; a refusal at close is to be asked after the rule has run on two real work orders"
+  },
+  {
    "id": "bakehouse-change-85",
    "file": "commands/change.md",
    "sentences": [

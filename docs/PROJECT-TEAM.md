@@ -1095,6 +1095,32 @@ unknown job is refused. The check exits 2, and preflight check 2 fails.
 "records": {"since": "2026-01-01", "jobs": {"change": {"require": [{"id": "gates", "glob": "gates*.md"}]}}}
 ```
 
+**The test roots, and the released files a work order changed (BK75).** `records.testRoots` names the folders
+that hold the project's tests, as `"records": {"testRoots": ["runtime/tests/"]}`. With none, the shipped roots
+`tests/` and `test/` are read. Each root is matched from the repository root, so a project that keeps its tests
+elsewhere names its folder here, or the view below lists nothing. The roots have two readers: a reviewer's
+`test-added <path>` (below), and the view `bakehouse run predict-gate.sh released <id>`. A released file is a
+file under the test roots, fixtures included, that a commit naming the work order changes, removes or renames,
+and that the work order did not add before. "Before" is commit order: a released file the work order removes
+and adds again stays listed as removed. The view prints one line per commit and file, oldest commit first: the
+file, the commit, what the commit did (`released lines changed`, `added lines only`, `removed`, or
+`renamed to <new>`, one line under the old name), and the commit's `Released-test-forced-by:` trailer or
+`no forced-by line`. The trailer is how a change engineer marks a released test that a work order line forces:
+the test is edited in a commit that holds only that file, and the trailer, in the message's last paragraph,
+names the line by number or quotes it (agents/engineer.md). A file with added lines only owes no trailer. The
+PM puts the lines to the owner once per round, before that round's review (`/bakehouse:change`, step 6.7), and
+the first close prints the same lines. The view writes nothing and decides nothing. docs/PREDICT-GATE.md, "The
+released files a work order changed", has the line's form and the limits. A commit made since the work order's
+first commit whose subject holds no tracker id is listed too, its line ending `, commit names no work order`. One
+made before that first commit is not listed: the reviewer's own diff of the test roots covers it. In a checkout
+whose HEAD does not hold the tip of the item's branch, while that branch exists, the command prints one message
+and exits 2. Where that branch is not a local branch of the repository the view runs in (a clone that never had
+it, or a branch that is gone), the view cannot tell a missing job from a merged one and prints as before, with
+exit 0. A merge commit whose content of a released file differs from every parent's is listed too, its line
+ending `, merge commit`. Two more limits: a commit on the job's branch whose subject names another work order
+first is not listed; and after the default branch is merged into the job's branch, its commits with no tracker
+id are listed with `, commit names no work order`.
+
 **The record folder line.** A brief names its record folder; the dispatch hook and the stop check
 read that line:
 - **The record folder is decided at dispatch.** A brief names its record folder on one line, as a

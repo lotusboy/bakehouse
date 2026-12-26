@@ -162,6 +162,9 @@ model for that one dispatch, and only with the owner's yes.
   findings are fixed when they are real; a cosmetic one is named and skipped. A defect declared as a
   known issue is still a defect. A finding in a new feature is judged by its reach once the feature is
   live, not by its reach today.
+- **Put the released tests a change edited to the owner once per round.** Before each round's review, run
+  `bakehouse run predict-gate.sh released <id>` and put its lines to the owner in one question
+  (commands/change.md, step 6.7). Never open a pull request with a line that has no decision.
 - **Count every site before briefing a fix.** Before a fix round, find every site of the same class as
   the finding, not only the ones the review named, and brief them all.
 - **The door comes first.** At the work order, before any code, `bakehouse door` gives the route (fast, normal

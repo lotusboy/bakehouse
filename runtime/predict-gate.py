@@ -10,6 +10,7 @@ Standard library only. Usage (normally through predict-gate.sh):
 
   predict-gate.py check [--prediction P] [--baseline B] --measured M [--override REASON] [--task ID]
   predict-gate.py close WORK-ORDER [--repo DIR] [--binding FILE] [--merged]
+  predict-gate.py released WORK-ORDER [--repo DIR] [--binding FILE]   # the released files its commits changed
   predict-gate.py seal WORK-ORDER ROUND FILE [--repo DIR] [--report R]
   predict-gate.py revise|retire WORK-ORDER ROUND FILE --decision ID [--repo DIR]
   predict-gate.py seal-code WORK-ORDER ROUND [--repo DIR] -- GIT-COMMIT-ARGS   # the round's first code commit
@@ -118,6 +119,7 @@ LEGACY_ESCAPE = re.compile(r"\[\[\]|\[\]\]")
 HISTORY = "history"
 CLOSE_OVERRIDE = "PREDICT_GATE_CLOSE_OVERRIDE"
 TRAILER = "Prediction-approved"
+FORCED_TRAILER = "Released-test-forced-by"  # BK75: released_view
 DECISION_ID = re.compile(r"d\d{8}-[0-9a-f]{6}")
 # The code-order rules judge only rounds whose prediction is first committed on or after this day:
 # records made before /bakehouse:change said to commit the prediction first
@@ -1793,6 +1795,111 @@ def override_refusal(text: str, ids: dict) -> str | None:
     return None
 
 
+def released_view(repo: Path, b: dict, wo: str, form) -> list:
+    """The released files the work order's commits changed (BK75): one line per commit and file, oldest commit
+    first. A released file is a file under the binding's test roots (records-check's test_roots: records.testRoots,
+    else the shipped ones), fixtures included, that a commit naming the work order (names_wo, close's own tie)
+    changes, removes or renames, and that no commit naming the work order added before. From the work order's first
+    commit to HEAD a commit whose subject holds no tracker id (locator.first_id) is read as well: its lines end
+    `, commit names no work order`, and a file it adds is neither listed nor the work order's own. Each line names
+    the file,
+    the commit, what the commit did to it (`released lines changed`, `added lines only`, `removed`, `renamed to`)
+    and the commit's Released-test-forced-by trailer or `no forced-by line`; a file the commit only added lines to
+    owes no trailer. A view: it reads git, the binding and the shipped contracts, writes nothing, refuses nothing."""
+    rc = records_check_module()
+    contracts = rc.load_contracts()
+    if errs := rc.binding_errors(b, contracts):
+        raise BadInput("; ".join(errs))
+    import locator
+    # the work order's first commit: --grep bounds that search to commits whose message holds the id, and names_wo
+    # then reads the subject alone. The walk runs from it to HEAD (fix round 1): a commit in between whose subject
+    # holds no tracker id at all is read too, and its lines end `, commit names no work order`
+    first = next((c for c, s in (x.split("\x01", 1) for x in git(
+        repo, "log", "HEAD", "--no-merges", "--reverse", "--topo-order", "--fixed-strings", f"--grep={wo}",
+        "--format=%H%x01%s").stdout.splitlines()) if names_wo(s, wo, form)), None)
+    # --topo-order (fix round 2): parents come before children in this search, whatever their commit dates, so no
+    # commit that names the work order is an ancestor of `first`, and none is cut off by `first^..HEAD`
+    if first is None:
+        return []
+    root = git(repo, "rev-parse", "-q", "--verify", f"{first}^", check=False).returncode != 0
+    log = git(repo, "log", "HEAD" if root else f"{first}^..HEAD", "-c", "--reverse", "-M", "--raw",
+              "--numstat",
+              f"--format=%x00%H%x01%s%x01%(trailers:key={FORCED_TRAILER},valueonly,unfold,separator=%x02)%x01",
+              "--", *rc.test_roots(b, contracts)).stdout
+    own, out = set(), []  # own: the files the work order added, under their latest name
+    for chunk in log.split("\0")[1:]:
+        commit, subject, forced, body = chunk.split("\x01", 3)
+        named = names_wo(subject, wo, form)
+        plain = locator.first_id(subject, wo, form) is None
+        if not named and not plain:  # another work order's commit
+            continue
+        forced = "; ".join(v.strip() for v in forced.split("\x02") if v.strip())
+        # fix round 3: merges are walked too. -c (git's combined diff) gives a merge a raw line, starting `::`, only
+        # for a file whose content in the merge differs from its content in every parent: one status letter per
+        # parent, and no rename pair (a rename made in a merge reads as the old name removed)
+        merge = any(x.startswith("::") for x in body.split("\n"))
+        raw = [x.lstrip(":").split("\t") for x in body.split("\n") if x.startswith(":")]
+        # shortcut: a commit that changes lines an earlier commit of the same work order added to a released file
+        # reads as `released lines changed`, upgrade to a diff against the file before the work order if that
+        # line is ever put to the owner wrongly
+        cut = {x.split("\t", 2)[2]: x.split("\t")[1] != "0" for x in body.split("\n")
+               if x and not x.startswith(":") and x.count("\t") >= 2}
+        for meta, path, *new in raw:
+            status = meta.split()[-1][:1]
+            if merge:
+                # never `added lines only`: numstat reads a merge against its first parent alone, and the line must
+                # not look more harmless than the merge is
+                kinds = set(meta.split()[-1])
+                if path in own:  # the work order's own file prints no merge line
+                    own -= {path} if kinds == {"D"} else set()
+                    continue
+                if kinds == {"A"}:  # a file the merge itself adds: not own, and not a released file
+                    continue
+                what = "removed" if kinds == {"D"} else "released lines changed"
+            elif (status == "A" and named) or path in own:
+                own.discard(path)
+                if status != "D":
+                    own.add(new[0] if new else path)
+                continue
+            elif status == "A":  # a file a commit with no id adds: not own, and not a released file
+                continue
+            else:
+                what = ("removed" if status == "D" else f"renamed to {new[0]}" if status == "R" else
+                        "released lines changed" if cut.get(path, True) else "added lines only")
+            out.append(f"released file {path}: commit {commit[:8]}, {what}" + (
+                f", forced by: {forced}" if forced else "" if what == "added lines only" else ", no forced-by line")
+                + (", commit names no work order" if plain else "") + (", merge commit" if merge else ""))
+    return out
+
+
+def run_released(wo: str, repo_arg: str | None, binding_arg: str | None) -> int:
+    """`released <work-order>`: print released_view's lines and nothing else. Exit 0 with or without a line."""
+    top = git(repo_arg or ".", "rev-parse", "--show-toplevel", check=False)
+    if top.returncode != 0:
+        raise BadInput(f"{repo_arg or os.getcwd()} is not inside a git repository")
+    repo = Path(top.stdout.strip())
+    # a binding file given by name is read as it is: the view then needs no team in the repository
+    b = find_binding(repo, binding_arg, None if binding_arg else project_of(repo))
+    form = (b.get("tracker") or {}).get("id") if isinstance(b.get("tracker"), dict) else None
+    if isinstance(form, str) and not re.fullmatch(form, wo):
+        raise BadInput(f"{wo!r} does not match the binding's tracker id form {form!r}")
+    if git(repo, "rev-parse", "--verify", "-q", "HEAD", check=False).returncode != 0:
+        raise BadInput(f"{repo} has no commit: the view reads the work order's commits from git")
+    # fix round 1: the view walks HEAD, so a checkout that does not hold the job's commits would print no line, as
+    # a job that edited no released test does. The item's branch (locator.work_order_branch), when it exists and
+    # HEAD does not hold its tip, is bad input; no branch line, a branch that is gone, a merged one: as before
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import locator
+    branch = locator.work_order_branch(repo, b, wo)
+    if branch and locator.branch_tip(repo, branch) and not is_ancestor(repo, f"refs/heads/{branch}", "HEAD"):
+        raise BadInput(f"{repo} is on {locator.off_branch(repo, branch)}, which does not hold the tip of {wo}'s "
+                       f"branch {branch}: the view reads the commits HEAD holds. Run it in the checkout on {branch}, "
+                       "or pass --repo <that checkout>; no line is printed")
+    for line in released_view(repo, b, wo, form):
+        print(line)
+    return 0
+
+
 def run_close(wo: str, repo_arg: str | None, binding_arg: str | None, merged: bool = False) -> int:
     for k in ("OPS_TS", "OPS_COMMIT"):  # backfill only: a close is stamped with its own time and commit
         os.environ.pop(k, None)
@@ -2063,6 +2170,15 @@ def run_close(wo: str, repo_arg: str | None, binding_arg: str | None, merged: bo
         print(f"  {s}")
     for n in notes:
         print(f"  note: {n}")
+    if not merged:
+        # BK75: the released files this work order's commits changed, as `released <id>` prints them. Lines of
+        # their own: never in `notes`, which is joined into the work-order-closed event. A view: no error of
+        # its own changes what close decides
+        try:
+            for line in released_view(repo, b, wo, form):
+                print(line)
+        except Exception as e:  # noqa: BLE001 - a view's BadInput, a git error, a load error, ...
+            print(f"released files: the view could not be built ({e})")
     override = os.environ.get(CLOSE_OVERRIDE, "").strip()
     if refused:
         ids = {refusal_id(r): r for r in refused}
@@ -2767,6 +2883,14 @@ def main(argv) -> int:
             # close writes only to the project the locator finds for the repository (run_close), so its bad input does too
             where.update(task=a.work_order, path=a.repo or os.getcwd())
             return run_close(a.work_order, a.repo, a.binding, a.merged)
+        if cmd == "released":
+            import argparse
+            ap = argparse.ArgumentParser(prog="predict-gate.sh released")
+            ap.add_argument("work_order")
+            ap.add_argument("--repo", help="default: the working directory's repository")
+            ap.add_argument("--binding", help="default: the project's .team/binding.json")
+            a = ap.parse_args(rest)
+            return run_released(a.work_order, a.repo, a.binding)  # a view: its bad input writes no event either
         if cmd == "seal-code":
             import argparse
             cut = rest.index("--") if "--" in rest else len(rest)
@@ -2810,6 +2934,7 @@ def main(argv) -> int:
         return 2
     print("usage: predict-gate.sh check [--prediction P] --measured M [--baseline B] [--override R] [--task ID]\n"
           "       predict-gate.sh close <work-order> [--repo DIR] [--binding FILE] [--merged]\n"
+          "       predict-gate.sh released <work-order> [--repo DIR] [--binding FILE]\n"
           "       predict-gate.sh seal <work-order> <round> <file> [--repo DIR] [--report R]\n"
           "       predict-gate.sh revise|retire <work-order> <round> <file> --decision <id> [--repo DIR]\n"
           "       predict-gate.sh seal-code <work-order> <round> [--repo DIR] -- <git commit args>\n"
