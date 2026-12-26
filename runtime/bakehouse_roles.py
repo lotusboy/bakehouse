@@ -78,7 +78,11 @@ def base_lines(base, kept, file, now):
                  + (f" ({kept['id']})" if "model" in own and kept.get("id") else ""))
     elif not kept and len(flags) < len(FIELDS):
         own = [f for f in FIELDS if f not in flags]
-        said += (f"; {' and '.join(own)}: the default, because no dispatch has been read on this machine (no {file})")
+        # the re-check's G3: pm_base.last gives None for a file that is absent and for one that holds no base (torn,
+        # or off the ladders): the view asks which, so that a file that is there is never said to be missing
+        why = (f"{file} is there and cannot be read as a base (the next dispatch writes it again)"
+               if os.path.lexists(file) else f"no dispatch has been read on this machine (no {file})")
+        said += f"; {' and '.join(own)}: the default, because {why}"
     out = [said]
     low = role_levels.lowered((base["model"], base["effort"]))
     if low:

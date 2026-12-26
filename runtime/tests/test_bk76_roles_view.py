@@ -54,6 +54,19 @@ class Base(View):
         self.assertIn("  expert: model fable and effort high; agent bakehouse:human-expert; model `pm+1` and effort "
                       "`pm` in", out)
 
+    def test_a_last_base_file_that_is_there_and_cannot_be_read_is_said_as_that_and_not_as_absent(self):
+        # the re-check's G3: torn, off the ladders, a list, an effort that is a number; the default and exit 0 stay
+        self.machine.mkdir(exist_ok=True)
+        file = self.machine / "pm-base.json"
+        for text in ('{"model": "fa', '{"model": "other", "effort": "high"}', "[]", '{"model": "opus", "effort": 3}'):
+            with self.subTest(text=text):
+                file.write_text(text)
+                out = self.roles()
+                self.assertIn(f"base: opus at high; model and effort: the default, because {file} is there and "
+                              "cannot be read as a base (the next dispatch writes it again)", out)
+                self.assertNotIn(f"(no {file})", out)
+                self.assertIn("  architect: model opus and effort high;", out)
+
     def test_a_role_no_installed_agent_fills_is_said_as_refused(self):
         self.personal({"mine": {"providers": ["not-installed"], "model": "pm"}})
         self.assertIn("  mine: no installed agent fills it here, so a `role:` dispatch of it is refused",
