@@ -125,6 +125,27 @@ class StartUpLog(ttr.Fixture):
         self.assertFalse(self.kept("j1").exists())
         self.assertEqual(self.lines(), [])
 
+    def test_an_agent_that_only_the_personal_table_names_writes_the_plain_line(self):
+        # the first review's F4 (A6): the role tables are the personal one and the shipped one
+        self.personal({"engineer": {"providers": ["my-builder"]}})
+        self.assertEqual(self.stop_of("k1", "my-builder", self.gone("k1")), "")
+        self.assertEqual(self.lines(), [f"start-up: no transcript for my-builder at {self.gone('k1')}"])
+
+    def test_a_bare_name_that_is_also_the_users_own_agent_writes_no_line(self):
+        # F4 (A7): `architect` is the user's own agent here as well as the plugin's, so the bare name is the user's
+        self.assertEqual(self.stop_of("l1", "architect", self.gone("l1")), "")
+        self.assertEqual(self.lines(), [])
+        self.stop_of("l2", "bakehouse:architect", self.gone("l2"))
+        self.assertEqual(self.lines(), [f"start-up: no transcript for bakehouse:architect at {self.gone('l2')}"])
+
+    def test_the_error_line_names_the_path_the_stop_line_hook_names_when_the_input_has_no_agent_path(self):
+        # F4 (A13): no agent path in the input; the session's subagents folder holds a folder where the file would be
+        path = self.repo.parent / "s" / "subagents" / "agent-m1.jsonl"
+        path.mkdir(parents=True)
+        self.assertEqual(self.stop_of("m1", ENGINEER, None), "")
+        self.assertEqual(self.lines(), ["ERROR start-up: IsADirectoryError(21, 'Is a directory') for "
+                                        f"{ENGINEER} at {path}"])
+
 
 if __name__ == "__main__":
     unittest.main()
