@@ -7,6 +7,61 @@ CI's Tag Release job tags the merge commit `vX.Y.Z` (message `vX.Y.Z — <title>
 "bakehouse X.Y.Z", whose notes are the line "bakehouse X.Y.Z: <title>" and then the section. With no section for the
 version, the job refuses and tags nothing. Releases before 0.18.52 have their notes on their tags and GitHub Releases.
 
+## [0.18.75] — each agent's model and effort follow the session that dispatches it
+
+One work order (BK76) on one pull request (#72), built in the owner's fast running mode. It had an architect look
+first, a two-pass review by an agent, two fix rounds, each re-checked, a blind review of the pull request, and the
+whole suite as CI runs it on both systems. It closed, and passed close --merged, under the running mode with no
+override.
+
+1. The formula. A role's model and effort now follow the model and the effort of the session that dispatches (the
+   base), up and down. A role's entry gives `model` and `effort`, each as `pm` (the base's own), `pm-N` or `pm+N` (N
+   steps below or above the base on the ladder, stopping at either end), or a ladder word (that level, fixed). The
+   ladders are haiku, sonnet, opus, fable for a model and low, medium, high, xhigh, max for an effort. There is no
+   floor under a role.
+2. The shipped table. Engineer, reviewer, architect, design author and design reviewer get `pm` for both; the three
+   checkers and `code-review` get `pm-1` for both; the expert gets `pm+1` for the model and `pm` for the effort; each
+   `nested_model` ceiling is `pm-1`. For a session on opus at high, every role's model is as before.
+3. The base. It is read at each dispatch, each of its two values from the first source that gives it: the hook's
+   input (`model` and `effort.level`), then the last row of the session's own transcript that holds both, then the
+   default, opus at high. No dispatch is refused for a base that cannot be read. `pm-base.json` in the machine folder
+   keeps the last base a dispatch read.
+4. A binding's `roles` entry may now hold an `effort` key beside `model`. A fixed ladder word pins that key for that
+   role; a key the entry leaves out still follows the base. A text that is neither a ladder word nor a `pm` form (an
+   exact model id too) is ignored for its key and named in a message on the dispatch, in preflight check 5 and in
+   `bakehouse roles`.
+5. What tells you what an agent got. Every dispatch the formula sets writes one `LEVELS` line to
+   `logs/agent-roles.log`. A dispatch prints a message only when the session that dispatches is lowered (below opus,
+   or below high) or when no source gave its model or its effort. At a session start, for the PM role, one line says
+   what the team follows. The new read-only command `bakehouse roles [--pm-model M] [--pm-effort E] [--json]` prints,
+   for each role, the agent a `role:` dispatch resolves to, its model and effort, and the file each value came from.
+6. `[model-approved]` in a dispatch's description keeps the model and the effort typed on that one dispatch, as
+   before. Without the marker, a typed model or effort is overwritten, and the log says so. The PM skill gains the
+   rule, and `runtime/rules.json` lists it as pm-41, a prompt-only rule.
+
+This release changes behaviour. Every dispatch the formula sets now carries an `effort` key. For a session on opus at
+high: the three checkers and `code-review` now run at effort medium and the expert at effort high, where nothing set
+theirs before; engineer, reviewer, architect and the two design roles carry effort high, the level their agent files
+already set. For a session on another model or effort, each role that follows the base moves with it: on fable, the
+first group runs on fable and the checkers on opus; on sonnet at medium, the first group runs on sonnet at medium and
+the checkers on haiku at low. No gate, refusal, record format or exit code changes. Two fixture files of pinned
+dispatch cases changed, each in a commit of its own with a forced-by trailer: 30 of 176 cases gain an effort or the
+message; none changes its agent, its prompt or its model.
+
+Upgrading: an effort set on a dispatch needs Claude Code version 2.1.292 or later, and the hook's input names the
+session's model from 2.1.345; the hook does not read the version. A binding that pins a role with a ladder word keeps
+that role where it is: write a `pm` form there to let it follow the session. A binding that holds an exact model id
+has that value ignored: write a ladder word or a `pm` form in its place. Run `bakehouse roles` after the update to
+see what each role gets. Reload a session between two dispatches; no work order has to finish first.
+
+Named limits, each logged for a later work order: no real dispatch ran with this code before the release, so what a
+real hook input gives for the base is first seen at the first dispatch (`bakehouse roles` then prints each value's
+source); when the input gives no model, the first dispatch after a model change may read the old base from the
+transcript; a level module that loads but lacks a name the hook reads loses the hook's output for that dispatch,
+which needs a half-applied update; the view's line for a base file that is there and cannot be read says the next
+dispatch writes it again, which is untrue for a link or a folder made by hand under that name; the session start
+reads its input to the end whenever input is ready.
+
 ## [0.18.74] — a forced edit to a released test is listed and put to the owner, and the engineer carries on
 
 One work order (BK75) on one pull request (#70), built in the owner's fast running mode. It had an architect look
