@@ -747,8 +747,10 @@ def code_root(cwd, rec, bfile):
 
 
 def is_above(model, ceiling):
-    """True when model (None = inherit, which may be opus) is above the ceiling."""
-    order = {"haiku": 0, "sonnet": 1, "opus": 2, "fable": 3}
+    """True when model (None = inherit, which may be opus) is above the ceiling. The ladder is role_levels.MODELS,
+    written there once (BK76)."""
+    import role_levels
+    order = {k: i for i, k in enumerate(role_levels.MODELS)}
     m = next((k for k in order if model and k in model), None)
     c = next((k for k in order if k in ceiling), None)
     if c is None:
