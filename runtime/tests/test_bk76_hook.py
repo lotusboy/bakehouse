@@ -236,6 +236,11 @@ class FailOpen(HookFixture):
                 out, log = self.run_hook("general-purpose", ti={"model": "fable"}, **nested)
                 check(out, log)
                 self.assertEqual(self.sent(out).get("model"), "sonnet" if name == "pm_base" else None)
+                # the re-check's G2: the closing sentence is true for each module, with a ceiling applied too
+                self.assertIn(("The dispatch passed with the effort it was given, and with the model it was given "
+                               "unless such a ceiling lowered it." if name == "pm_base" else
+                               "The dispatch passed with the model and effort it was given.") + " The reason is in",
+                              out["systemMessage"])
 
     def test_on_a_sound_install_no_message_speaks_of_a_module(self):
         out, log = self.run_hook("role:architect", **FABLE)

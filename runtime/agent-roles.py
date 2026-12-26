@@ -761,11 +761,14 @@ def is_above(model, ceiling):
 
 
 # BK76 (the first review's F3): the level step's two modules, in the order they load (pm_base imports role_levels),
-# each with what a dispatch goes without when it cannot be loaded
+# each with what a dispatch goes without when it cannot be loaded, and what it passed with (the re-check's G2: a
+# ceiling written as a fixed name is still applied without pm_base, so that dispatch's model may not be the one given)
 LEVEL_MODULES = {
-    "role_levels": "no model and no effort was worked out for this dispatch, and no nested ceiling was applied",
+    "role_levels": "no model and no effort was worked out for this dispatch, and no nested ceiling was applied. The "
+                   "dispatch passed with the model and effort it was given.",
     "pm_base": "no model and no effort was worked out for this dispatch; a nested ceiling written as a fixed model "
-               "name is still applied, and one written as a `pm` form is not"}
+               "name is still applied, and one written as a `pm` form is not. The dispatch passed with the effort it "
+               "was given, and with the model it was given unless such a ceiling lowered it."}
 
 
 def level_module(name, seen):
@@ -783,10 +786,10 @@ def level_module(name, seen):
 
 def unloaded_message(name):
     """BK76 (the first review's F3): what the user is told when the level step's module `name` could not be loaded:
-    which one, and what this dispatch went without (LEVEL_MODULES)."""
+    which one, what this dispatch went without and what it passed with (LEVEL_MODULES)."""
     return (f"bakehouse agent-roles: the plugin's own module runtime/{name}.py could not be loaded, so "
-            f"{LEVEL_MODULES[name]}. The dispatch passed with the model and effort it was given. The reason is in the "
-            "hook's log (logs/agent-roles.log in the machine folder); update or reinstall the plugin.")
+            f"{LEVEL_MODULES[name]} The reason is in the hook's log (logs/agent-roles.log in the machine folder); "
+            "update or reinstall the plugin.")
 
 
 def role_levels_for(d, chain, seen):
