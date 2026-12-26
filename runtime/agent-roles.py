@@ -1995,7 +1995,9 @@ def sweep_stop_line_marks():
 def keep_start_up(d):
     """BK5: at SubagentStop, the agent's start-up (its tokens at its transcript's first usage record, read by
     stop-line.py) is kept in the machine folder under its agent id, for `spend.sh record` to put on its row. It
-    never changes what the hook returns."""
+    never changes what the hook returns. BK78: a transcript that is not on disk is no failure (SubagentStop also
+    fires for the harness's own agents, which leave none): nothing is kept, and the log gets one plain line only
+    when the stop's agent is one a role table names (team_roles.role_of, as subagent_stop reads it)."""
     if not d.get("agent_id"):
         return
     env = {k: v for k, v in os.environ.items() if k != "CLAUDE_PROJECT_DIR"}
@@ -2003,7 +2005,14 @@ def keep_start_up(d):
         return
     import spend
     sl = stop_line_module()
-    with open(sl.transcript(d), "rb") as f:
+    path = sl.transcript(d)
+    try:
+        f = open(path, "rb")
+    except FileNotFoundError:
+        if team_roles.role_of(d.get("agent_type"), tables(), users_at(d.get("cwd") or os.getcwd()))[0]:
+            log(f"start-up: no transcript for {d.get('agent_type')} at {path}")
+        return
+    with f:
         n = sl.start_up(f)
     if n is None:
         return
@@ -2011,6 +2020,15 @@ def keep_start_up(d):
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps({"agent": d["agent_id"], "agentType": d.get("agent_type"), "startUp": n}) + "\n",
                    encoding="utf-8")
+
+
+def start_up_transcript(d):
+    """BK78: the transcript keep_start_up reads at the stop d (stop-line.py's rule), for the log line of a failure;
+    None when the input names none."""
+    try:
+        return stop_line_module().transcript(d)
+    except Exception:  # noqa: BLE001 - a log line's detail; it never changes the stop
+        return None
 
 
 def role_start_up(d):
@@ -2205,7 +2223,7 @@ def main():
         try:
             keep_start_up(d)
         except Exception as e:  # noqa: BLE001 - the start-up is a measure; it never changes the stop
-            log(f"ERROR start-up: {e!r}")
+            log(f"ERROR start-up: {e!r} for {d.get('agent_type')} at {start_up_transcript(d)}")
     if d.get("hook_event_name") == "SubagentStop" and not (isinstance(out, dict) and out.get("decision") == "block"):
         try:  # BK52: at a final stop only, after let_stop_past_the_line
             sweep_stop_line_marks()
