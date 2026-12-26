@@ -74,6 +74,17 @@ class FollowsLine(ModeProject):
             with self.subTest(d=d):
                 self.assertEqual(self.start(d), plain)
 
+    def test_with_no_model_in_the_input_a_model_the_transcript_gives_prints_no_line(self):
+        # the re-check's G4: the line is for a model the input names; a base read from the transcript prints none
+        t = Path(self.scratch.name) / "session.jsonl"
+        row = {"type": "assistant", "message": {"model": "claude-fable-5-2"}, "effort": "max"}
+        t.write_text(json.dumps(row) + "\n")
+        plain = self.start({})
+        self.assertIn("Running mode: fast", plain[-1])
+        for d in ({"transcript_path": str(t)}, {"transcript_path": str(t), "effort": {"level": "low"}}):
+            with self.subTest(d=d):
+                self.assertEqual(self.start(d), plain)
+
     def test_the_role_none_prints_nothing(self):
         (self.machine / "role").write_text("none\n")
         self.assertEqual([x for x in self.start(FABLE) if FOLLOWS in x], [])
