@@ -705,7 +705,10 @@ on fable at high.
 - To pin one role, write a fixed name for it in the binding's `roles`, for example `"reviewer": {"model": "opus"}`.
   A key the entry leaves out still follows the base, from the next table.
 - `[model-approved]` in a dispatch's description keeps the model and the effort typed on that one dispatch. The base
-  is then not read. Without it, a typed model or effort is overwritten, and the log says so.
+  is then not read for that dispatch's own model and effort, and no base message prints for them. A dispatch made by
+  an agent whose role has a `nested_model` ceiling is still capped with the marker: the ceiling is resolved against
+  the base with the marker too, so the base is read for it and the base message may print. Without the marker, a
+  typed model or effort is overwritten, and the log says so.
 
 The base is read at each dispatch, each of its two values from the first source that gives it: the hook's input (its
 `model` and its `effort.level`), then the last row of the session's own transcript that holds both, then the default,

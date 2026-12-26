@@ -135,6 +135,26 @@ class NestedCap(HookFixture):
         out, _ = self.run_hook("general-purpose", description="x [model-approved]", ti={"model": "fable"}, **nested)
         self.assertEqual(self.sent(out)["model"], "opus")
 
+    def test_with_the_marker_under_a_lowered_base_the_cap_applies_and_the_message_names_the_base(self):
+        # the first review's F2: the marker keeps the dispatch's own model and effort unread from the base; the cap of
+        # a nested dispatch is resolved against the base with the marker too, and the base message prints for it
+        t = self.transcript("claude-sonnet-4-6", "high")
+        out, log = self.run_hook("general-purpose", description="x [model-approved]",
+                                 ti={"model": "fable", "effort": "max"}, agent_type="bakehouse:reviewer",
+                                 agent_id="a1", transcript_path=t)
+        self.assertEqual((self.sent(out)["model"], self.sent(out)["effort"]), ("haiku", "max"))
+        self.assertIn("nested spawn by bakehouse:reviewer: model fable -> haiku", log)
+        self.assertEqual(out["systemMessage"],
+                         "bakehouse agent-roles: the session that dispatches is lowered: its model is below opus at "
+                         "high, and every role that follows the session is lowered with it (raise the session's model "
+                         "or effort to raise the team). This dispatch was worked out from a base of sonnet at high.")
+        # a `role:` dispatch with the marker: one log line says the base was not read for its own model and effort
+        out, log = self.run_hook("role:architect", description="x [model-approved]", ti={"model": "fable"},
+                                 agent_type="bakehouse:reviewer", agent_id="a1", transcript_path=t)
+        self.assertEqual(self.sent(out)["model"], "haiku")
+        self.assertIn("role architect, model fable, effort None, kept as typed ([model-approved]): the base was not "
+                      "read for the dispatch's own model and effort", log)
+
 
 class ShippedTable(unittest.TestCase):
     ROLES = json.loads((RUNTIME / "agent-roles.json").read_text())["roles"]

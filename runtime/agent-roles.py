@@ -1071,12 +1071,13 @@ def pre_tool_use(d):
     if own:
         chain = [("binding roles", spec if by_role or renamed else rname, own), *chain]
     # BK76: model and effort are set to the resolved words, and a typed one is overwritten and logged. [model-approved]
-    # keeps both as typed: nothing of that dispatch is worked out from the base, so the base is not read for it
+    # keeps both as typed: the dispatch's own model and effort are not worked out from the base, so the base is not
+    # read for them (a nested dispatch's cap is resolved against the base with the marker too, further down)
     approved = APPROVED in (ti.get("description") or "")
     lv = role_levels_for(d, chain, seen) if chain and not approved else None
     if approved and chain:
         log(f"LEVELS {st}: role {rname or st}, model {ti.get('model')}, effort {ti.get('effort')}, kept as typed "
-            f"({APPROVED}): the base was not read")
+            f"({APPROVED}): the base was not read for the dispatch's own model and effort")
     if lv and lv["base"]:
         for field in ("model", "effort"):
             want = lv[field]
