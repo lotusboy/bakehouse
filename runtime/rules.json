@@ -2174,6 +2174,16 @@
    "note": "BK75: `predict-gate.sh released <id>` prints the lines, at close too, but refuses nothing; a refusal at close is to be asked after the rule has run on two real work orders"
   },
   {
+   "id": "pm-41",
+   "file": "skills/pm/SKILL.md",
+   "sentences": [
+    "Never type a model or an effort on a dispatch to move the team: the hook overwrites both."
+   ],
+   "enforcer": "code",
+   "proof": "test_bk76_hook.ModelAndEffort.test_the_marker_keeps_a_typed_model_and_effort_and_without_it_both_are_overwritten_and_logged",
+   "note": "BK76 expected (4): a typed model or effort with no [model-approved] is overwritten and logged; the team is moved by the session that dispatches"
+  },
+  {
    "id": "bakehouse-change-85",
    "file": "commands/change.md",
    "sentences": [

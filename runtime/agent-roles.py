@@ -115,6 +115,7 @@ STARTUP_S = 0.2  # allowed for the interpreter's start-up: the run's clock start
 START = time.monotonic() - STARTUP_S
 import fnmatch
 import functools
+import importlib
 import json
 import os
 import re
@@ -193,6 +194,7 @@ if LOCATOR_ERROR is not None:
     log(f"ERROR import locator: {LOCATOR_ERROR!r}")
 try:
     import team_roles
+    from team_roles import binding_applies, binding_entry, table_model  # BK76: moved there, word for word
 except Exception as e:  # fail open: without the module every dispatch passes unchanged
     log(f"ERROR import team_roles: {e!r}")
     team_roles = None
@@ -747,13 +749,109 @@ def code_root(cwd, rec, bfile):
 
 
 def is_above(model, ceiling):
-    """True when model (None = inherit, which may be opus) is above the ceiling."""
-    order = {"haiku": 0, "sonnet": 1, "opus": 2, "fable": 3}
+    """True when model (None = inherit, which may be opus) is above the ceiling. The ladder is role_levels.MODELS,
+    written there once (BK76)."""
+    import role_levels
+    order = {k: i for i, k in enumerate(role_levels.MODELS)}
     m = next((k for k in order if model and k in model), None)
     c = next((k for k in order if k in ceiling), None)
     if c is None:
         return False
     return m is None or order[m] > order[c]
+
+
+# BK76 (the first review's F3): the level step's two modules, in the order they load (pm_base imports role_levels),
+# each with what a dispatch goes without when it cannot be loaded, and what it passed with (the re-check's G2: a
+# ceiling written as a fixed name is still applied without pm_base, so that dispatch's model may not be the one given)
+LEVEL_MODULES = {
+    "role_levels": "no model and no effort was worked out for this dispatch, and no nested ceiling was applied. The "
+                   "dispatch passed with the model and effort it was given.",
+    "pm_base": "no model and no effort was worked out for this dispatch; a nested ceiling written as a fixed model "
+               "name is still applied, and one written as a `pm` form is not. The dispatch passed with the effort it "
+               "was given, and with the model it was given unless such a ceiling lowered it."}
+
+
+def level_module(name, seen):
+    """BK76 (the first review's F3): the plugin's own module `name` (a key of LEVEL_MODULES), imported where the level
+    step uses it, so that a failed import fails open: None, one ERROR line in the log, and the module named in
+    seen["unloaded"] for the dispatch's message (unloaded_message). The hook's output is never lost for it."""
+    try:
+        return importlib.import_module(name)
+    except Exception as e:  # fail open
+        if name not in seen.setdefault("unloaded", []):
+            seen["unloaded"].append(name)
+            log(f"ERROR role levels: {e!r} (import {name})")
+        return None
+
+
+def unloaded_message(name):
+    """BK76 (the first review's F3): what the user is told when the level step's module `name` could not be loaded:
+    which one, what this dispatch went without and what it passed with (LEVEL_MODULES)."""
+    return (f"bakehouse agent-roles: the plugin's own module runtime/{name}.py could not be loaded, so "
+            f"{LEVEL_MODULES[name]} The reason is in the hook's log (logs/agent-roles.log in the machine folder); "
+            "update or reinstall the plugin.")
+
+
+def role_levels_for(d, chain, seen):
+    """BK76: the one place a dispatch's model and effort are worked out; the model step and the nested cap both call
+    it. chain: the entries they are read from, in the order of winners, as (where, key, entry). Each of `model` and
+    `effort` is read on its own: the first entry whose value for it is a value (a ladder word or a `pm` form) gives
+    it, resolved by role_levels.resolve against the base of the session that dispatches. The base is pm_base.read(d)'s,
+    read once a dispatch and kept in seen: the hook reads no Claude Code field for it itself. A text that is no value
+    is passed over for its field and listed. Gives {"model", "effort": the word or None; "from": {field: (where, key,
+    value)}; "ignored": [(where, key, field, value)]; "base": pm_base's}. Entries that give neither field resolve
+    nothing: the base is then not read ("base": None), and the dispatch is as it was before BK76. The two modules are
+    imported here (level_module, role_levels first: pm_base imports it), so a failed import fails open: None, the
+    dispatch keeps the model and effort it was given, and seen["unloaded"] names the module for the message."""
+    out = {"model": None, "effort": None, "from": {}, "ignored": [], "base": None}
+    if not any(isinstance(e.get(f), str) and e[f] for _, _, e in chain for f in ("model", "effort")):
+        return out
+    role_levels = level_module("role_levels", seen)
+    pm_base = role_levels and level_module("pm_base", seen)
+    if not pm_base:
+        return None
+    try:
+        if "base" not in seen:
+            seen["base"] = pm_base.read(d)
+        base = seen["base"]
+        # the walk is role_levels.read_chain, which the view (bakehouse_roles.py) reads a chain through too
+        return {**role_levels.read_chain((base["model"], base["effort"]), chain), "base": base}
+    except Exception as e:  # fail open
+        log(f"ERROR role levels: {e!r}")
+        return None
+
+
+def base_message(base):
+    """BK76: what the user is told of a dispatch's base (pm_base.read's), or None. Only for a lowered session (its
+    model below opus or its effort below high: role_levels.lowered) and for a value no source gave, naming which."""
+    import role_levels
+    said = []
+    unread = [k for k in ("model", "effort") if base[f"{k}Source"] == "default"]
+    if unread:
+        said.append(f"no source gave the {' and the '.join(unread)} of the session that dispatches, so the default "
+                    f"was used for {'them' if len(unread) > 1 else 'it'}")
+    low = role_levels.lowered((base["model"], base["effort"]))
+    if low:
+        said.append(f"the session that dispatches is lowered: its {' and its '.join(low)} "
+                    f"{'are' if len(low) > 1 else 'is'} below {' at '.join(role_levels.FULL)}, and every role that "
+                    "follows the session is lowered with it (raise the session's model or effort to raise the team)")
+    if not said:
+        return None
+    return (f"bakehouse agent-roles: {'; '.join(said)}. This dispatch was worked out from a base of {base['model']} "
+            f"at {base['effort']}.")
+
+
+def ignored_message(ignored, cwd):
+    """BK76: what the user is told of the values a dispatch ignored (role_levels_for's "ignored"): each one's file,
+    key and value, as preflight check 5 and the view name it (team_roles.not_a_value)."""
+    bfile = None
+    if any(where == "binding roles" for where, *_ in ignored):
+        bfile = binding_file(cwd) or f"of the repository {cwd}"
+    return ("bakehouse agent-roles: "
+            + "; ".join(team_roles.not_a_value(team_roles.table_file(where, bfile), key, field, v)
+                        for where, key, field, v in ignored)
+            + ". No dispatch is refused for it: for that key this dispatch read the next role table where one is "
+              "read, and else left it as dispatched. Write a ladder word or a `pm` form there.")
 
 
 def binding_file(cwd):
@@ -782,45 +880,6 @@ def broken_tables(cwd, binding):
     return out
 
 
-def binding_applies(e, picked):
-    """BK56: the owner's ruling (d20261218-a7b267), the one test of it, for the role: path, its fallback and the plain
-    path: a binding roles entry e sets the model and prompt_append only when picked (the caller found the agent that
-    runs among e's own providers) or when e is model-only: it has no "providers" key, or an empty list. Any other
-    "providers" (a string, a number, a list naming no agent that runs) sets nothing."""
-    return isinstance(e, dict) and (picked or e.get("providers", []) == [])
-
-
-def binding_entry(spec, res, binding):
-    """BK56: the binding roles entry whose model and prompt_append a role: dispatch of spec takes, or None. Keys as
-    resolve() reads them, `<job>:<role>` first. An entry applies only when resolve picked its own provider (res is
-    resolve's result), or when it names no providers (a model-only entry): an entry whose providers are all
-    uninstalled sets nothing for the agent that runs instead (the owner's ruling, d20261218-a7b267)."""
-    roles = binding.get("roles") if isinstance(binding, dict) else None
-    if not isinstance(roles, dict):
-        return None
-    job, _, role = spec.rpartition(":")
-    for key in ([f"{job}:{role}", role] if job else [role]):
-        e = roles.get(key)
-        if binding_applies(e, res["where"] == "binding roles" and res["key"] == key):
-            return e
-    return None
-
-
-def table_model(spec, lvls):
-    """BK57: the model the fallback takes from the personal and shipped tables (lvls, resolve()'s levels without the
-    binding): the first model that is text, read entry by entry in resolve()'s order (each table in turn, the
-    `<job>:<role>` key first), so an entry with no model, or a model that is not text, leaves the next one's."""
-    job, _, role = spec.rpartition(":")
-    keys = [f"{job}:{role}", role] if job else [role]
-    for _, table in lvls:
-        for key in keys:
-            e = table.get(key)
-            m = e.get("model") if isinstance(e, dict) else None
-            if isinstance(m, str) and m:
-                return m
-    return None
-
-
 def pre_tool_use(d):
     # The shipped table is the plugin's own: one that cannot be used is a bug in the plugin. The dispatch passes
     # unchanged, never read as naming no such role (R0.1 B-N2), and the user is told (R0.1 S6 #3).
@@ -836,6 +895,8 @@ def pre_tool_use(d):
     cwd = d.get("cwd") or os.getcwd()
     users = users_at(cwd)
     notes = []
+    seen = {}  # BK76: the base of this dispatch, read once (role_levels_for)
+    chain = []  # BK76: the entries this dispatch's model and effort are read from, in the order of winners
     role_entry = None
     own = None  # BK56: the binding's own entry for this dispatch, which sets its model and prompt_append
     binding = None
@@ -1027,6 +1088,10 @@ def pre_tool_use(d):
     if not r and role_entry is not None:  # an empty entry {} is an entry too (BK57 review F1)
         # an agent no table lists takes only the dispatched role's model: the first text one in the tables (BK57)
         r = {"model": table_model(spec, lvls[1:])}
+        chain = team_roles.table_entries(spec, lvls[1:])  # BK76: each field from those entries, in that order
+    elif r:
+        chain = [("personal agent-roles.json" if any(e is r for e in tabs[0].values())
+                  else f"runtime/{team_roles.shipped_table().name}", rname, r)]
     if not (by_role or renamed) and binding and rname:
         # a plain dispatch of an agent the personal or shipped table lists: only the binding's entry under that same
         # role key (rname), and only under the ruling; a listed parent or the prediction branch is never enough
@@ -1039,11 +1104,32 @@ def pre_tool_use(d):
     over = {k: own[k] for k in ("model", "prompt_append") if isinstance((own or {}).get(k), str) and own[k]}
     if over:
         r = {**(r or {}), **over}
+    if own:
+        chain = [("binding roles", spec if by_role or renamed else rname, own), *chain]
+    # BK76: model and effort are set to the resolved words, and a typed one is overwritten and logged. [model-approved]
+    # keeps both as typed: the dispatch's own model and effort are not worked out from the base, so the base is not
+    # read for them (a nested dispatch's cap is resolved against the base with the marker too, further down)
+    approved = APPROVED in (ti.get("description") or "")
+    lv = role_levels_for(d, chain, seen) if chain and not approved else None
+    if approved and chain:
+        log(f"LEVELS {st}: role {rname or st}, model {ti.get('model')}, effort {ti.get('effort')}, kept as typed "
+            f"({APPROVED}): the base was not read for the dispatch's own model and effort")
+    if lv and lv["base"]:
+        for field in ("model", "effort"):
+            want = lv[field]
+            if want and ti.get(field) != want:
+                notes.append(f"{field} {ti.get(field)} -> {want}")
+                ti[field] = want
+        base = lv["base"]
+        log(f"LEVELS {st}: role {rname or st}, model {ti.get('model')}, effort {ti.get('effort')}; "
+            + "; ".join(f"{f} from {lv['from'][f][0]} key '{lv['from'][f][1]}' ({lv['from'][f][2]})" if f in lv["from"]
+                        else f"{f} from no entry" for f in ("model", "effort"))
+            + f"; base {base['model']} ({base['modelSource']}) at {base['effort']} ({base['effortSource']})")
+        if lv["ignored"]:  # a value that is no value: named, never refused (step 5)
+            said = ignored_message(lv["ignored"], cwd)
+            log(f"WARN {said}")
+            warn = f"{warn} {said}" if warn else said
     if r:
-        want = r.get("model")
-        if isinstance(want, str) and want and ti.get("model") != want and APPROVED not in (ti.get("description") or ""):
-            notes.append(f"model {ti.get('model')} -> {want}")
-            ti["model"] = want
         extra = r.get("prompt_append")
         if isinstance(extra, str) and extra and MARKER not in (ti.get("prompt") or ""):
             if "{reviews}" in extra:
@@ -1080,9 +1166,24 @@ def pre_tool_use(d):
     if parent:
         pname, pr = team_roles.role_of(parent, tabs, users)
         cap = (pr or {}).get("nested_model")
-        if isinstance(cap, str) and cap and is_above(ti.get("model"), cap):
+        if isinstance(cap, str) and cap:
+            # BK76: a `pm` form is resolved against the same base before is_above reads it; a cap the formula does
+            # not read is read as before
+            lv = role_levels_for(d, [("nested_model", pname, {"model": cap})], seen)
+            cap = (lv and lv["model"]) or cap
+        # the first review's F3: is_above reads role_levels' ladder; without that module no ceiling can be judged
+        if isinstance(cap, str) and cap and level_module("role_levels", seen) and is_above(ti.get("model"), cap):
             notes.append(f"nested spawn by {parent}: model {ti.get('model')} -> {cap}")
             ti["model"] = cap
+
+    said = base_message(seen["base"]) if "base" in seen else None  # BK76: a lowered or an unread base
+    if said:
+        log(f"WARN {said}")
+        warn = f"{warn} {said}" if warn else said
+    if seen.get("unloaded"):  # the first review's F3: the level step went without one of its modules, and says so
+        said = unloaded_message(seen["unloaded"][0])
+        log(f"WARN {said}")
+        warn = f"{warn} {said}" if warn else said
 
     if not by_role:
         # a broken table was skipped, and the rest applied: the user is told, naming the file (R0.1 S6 #3)

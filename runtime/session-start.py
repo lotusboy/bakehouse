@@ -29,10 +29,15 @@ hook must never stop a session from starting.
    fails, naming why. It never stops the session.
 5. With a team whose records hold a running mode (runtime/run_mode.py, BK39): one line, the mode, its decision and its
    dials, or why the mode written is not in force; nothing when none is set.
+6. With a team, the role `pm` and an input that names the session's model (BK76): one line, what the team follows
+   (the base runtime/pm_base.py reads, the adapter the dispatch hook uses) and whether the session is lowered. With
+   no model in the input: no such line. The input is read once here (hook_input) and the same text is handed on to
+   locator.hook_folder, which reads it only when $CLAUDE_PROJECT_DIR is not set.
 
 The role choice is the file `role` in the machine folder: `pm` or `none`. A missing file means `pm`; any
 other content is read as `pm`, and one line says so.
 """
+import io
 import json
 import os
 import shlex
@@ -170,8 +175,58 @@ def main_follows_notice(project):
             "in before the next work order's baseline")
 
 
+class Handed(io.StringIO):
+    """BK76: the input's text, handed on as a stream locator.hook_folder reads. It asks select() whether the stream is
+    ready, which needs a file number, and an io.StringIO has none: this one answers with the real stream's, which is
+    ready because it was read to its end. The number is taken before the read (hook_input), so that a stream that
+    gives none after it loses no text."""
+
+    def __init__(self, text, number):
+        super().__init__(text)
+        self.number = number
+
+    def fileno(self):
+        return self.number
+
+
+def hook_input(stream):
+    """BK76: (the hook input's text, the stream to hand on to locator.hook_folder). The text is read once, under
+    locator.hook_folder's own conditions (not a terminal, and something to read within half a second); with none
+    read, (None, None), and the locator judges as it does with no stream."""
+    try:
+        import select
+        if stream is not None and not stream.isatty() and select.select([stream], [], [], 0.5)[0]:
+            number = stream.fileno()
+            text = stream.read()
+            return text, Handed(text, number)
+    except (OSError, ValueError, AttributeError):
+        pass
+    return None, None
+
+
+def follows_line(text):
+    """BK76: what the team follows, in one line, when the input (text) names the session's model; else None. The
+    base is pm_base.read's and the lowered values role_levels.lowered's: this line holds no rule of its own. The base
+    is read and not kept: only a dispatch writes pm-base.json, which the view calls the last base a dispatch read."""
+    import pm_base
+    import role_levels
+    try:
+        base = pm_base.read(json.loads(text or "{}"), write=False)
+    except ValueError:
+        return None
+    if base["modelSource"] != "input":
+        return None
+    low = role_levels.lowered((base["model"], base["effort"]))
+    return (f"bakehouse: the team follows this session: {base['model']} ({base['id']}), "
+            + ("its effort is read at each dispatch" if base["effortSource"] == "default" else f"at {base['effort']}")
+            + ": each role's model and effort are worked out from it."
+            + (f" This session is lowered (its {' and its '.join(low)} below {' at '.join(role_levels.FULL)}), and "
+               "every role that follows it is lowered with it." if low else ""))
+
+
 def main(env=os.environ, stream=sys.stdin):
-    folder = locator.hook_folder(env, stream)
+    text, handed = hook_input(stream)
+    folder = locator.hook_folder(env, handed)
     try:
         retarget(env, folder)
     except Exception as e:
@@ -211,6 +266,13 @@ def main(env=os.environ, stream=sys.stdin):
         line = f"Running mode: unreadable ({e!r})"
     if line:
         print(f"bakehouse: {line}")
+    if choice == "pm":
+        try:  # BK76: what the team follows, after the running mode line; an input that names no model: nothing
+            line = follows_line(text)
+        except Exception:  # noqa: BLE001 - a notice never stops a session
+            line = None
+        if line:
+            print(line)
 
 
 if __name__ == "__main__":

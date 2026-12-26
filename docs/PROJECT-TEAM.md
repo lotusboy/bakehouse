@@ -660,25 +660,85 @@ Resolution checks these levels in order. At each level the key `<job>:<role>` is
    plugin's agent here. The machine folder is outside the plugin, so an update never overwrites it.
 3. The shipped table, `runtime/agent-roles.json`.
 
-The binding level also sets the model and the `prompt_append`, as the owner's table does, so a project can run a
-role on its own model without editing the shipped table. Its entry takes the table form, for example
+The binding level also sets the model, the effort and the `prompt_append`, as the owner's table does, so a project
+can run a role on its own model or effort without editing the shipped table. Its entry takes the table form, for example
 `"architect": {"providers": ["bakehouse:architect"], "model": "fable"}`, or names only a model,
-`"architect": {"model": "fable"}`. Each of the two fields is read on its own: when the binding's entry gives it as
+`"architect": {"model": "fable"}`. Each of the three fields is read on its own: when the binding's entry gives it as
 text that is not empty, that text is used, before the owner's table and the shipped table; otherwise the next table's
-value is used. A binding `prompt_append` replaces the table's one; it is not added to it. The binding's entry
+value is used. What a `model` or an `effort` may hold, and what happens to a text that is not one of those values, is
+under "A role's model and effort" below.
+A binding `prompt_append` replaces the table's one; it is not added to it. The binding's entry
 applies only when the agent that runs is one of its own providers, or when the entry names no providers (it has no
 `providers`, or an empty list). A `providers` that is not a list, for example a string, names no agent, so its entry
 sets nothing. An entry whose providers are all not installed sets nothing for the agent that runs instead (the
 owner's ruling, 2026-12-18). The fallback case follows the same rule: a review role that falls to `general-purpose`,
 or an agent no table lists, reads the model from the owner's table and the shipped table field by field: it takes the
 first model that is text that is not empty, in the owner's table first, then the shipped one (the `<job>:<role>` key
-first in each). An entry with no model, or a model that is not text, leaves the next entry's model (BK57). The binding
+first in each). An entry with no model, or a model that is not text, leaves the next entry's model (BK57). The
+effort is read in the same way, on its own (BK76). The binding
 entry that applies then sets its own fields over it, one by one. A plain dispatch by agent
 name, in a repository with a binding, takes a binding entry only for an agent the owner's table or the shipped table
 lists, and then only the binding's entry under that same role name, by the same rule. A parent the tables list does
 not change that. The run record and the nested model ceiling still come from the owner's table and the shipped table.
 The binding is a file in the repository, so its `prompt_append` adds text to the prompt of every agent dispatched
 there, in a cloned or another party's repository too.
+
+**A role's model and effort (BK76).** They follow the session that dispatches, up and down, by one formula. The base
+is the model and the effort of the session that dispatches. A role's entry gives `model` and `effort`, each as one of
+these values:
+
+| Value | What the role gets |
+|---|---|
+| `pm` | the base's own model, or its own effort |
+| `pm-N`, `pm+N` | N steps below or above the base on the ladder (N is a whole number); a step past either end stops at that end |
+| a ladder word | that level, fixed: it does not follow the base |
+
+The ladders are haiku, sonnet, opus, fable for a model, and low, medium, high, xhigh, max for an effort. The shipped
+table gives `pm` for both to the engineer, the reviewer, the architect, the design author and the design reviewer;
+`pm-1` for both to the three checkers and `code-review`; and `pm+1` for the model and `pm` for the effort to the
+expert. A `nested_model` ceiling takes the same values, and the shipped ones are `pm-1`. So when the session that
+dispatches is on opus at high, the first group runs on opus at high, the checkers on sonnet at medium, and the expert
+on fable at high.
+
+- To lower the whole team, lower the model or the effort of the session that dispatches. To raise it, raise them.
+  There is no floor under a role.
+- To pin one role, write a fixed name for it in the binding's `roles`, for example `"reviewer": {"model": "opus"}`.
+  A key the entry leaves out still follows the base, from the next table.
+- `[model-approved]` in a dispatch's description keeps the model and the effort typed on that one dispatch. The base
+  is then not read for that dispatch's own model and effort, and no base message prints for them. A dispatch made by
+  an agent whose role has a `nested_model` ceiling is still capped with the marker: the ceiling is resolved against
+  the base with the marker too, so the base is read for it and the base message may print. Without the marker, a
+  typed model or effort is overwritten, and the log says so.
+
+The base is read at each dispatch, each of its two values from the first source that gives it: the hook's input (its
+`model` and its `effort.level`), then the last row of the session's own transcript that holds both, then the default,
+opus at high. In a dispatch made by an agent, the input's model is that agent's, so the transcript is read first. No
+dispatch is refused for a base that cannot be read. Named limit: when the input gives no model, the first dispatch
+after a model change may read the old base from the transcript.
+
+A text that is neither a ladder word nor a `pm` form (an exact model id too) is ignored for its key. On a `role:`
+dispatch and in the fallback case, the next table's value then applies. On a plain dispatch by agent name, the owner's
+table entry stays the only table read, and a key it lacks, or whose value is ignored, is left as dispatched. A message
+on that dispatch names the file, the key and the value; preflight check 5 and `bakehouse roles` name each one. No
+dispatch is refused for it. An entry with no `model` and no `effort` leaves the dispatch as it was.
+
+What tells you what an agent got:
+
+- Every dispatch the formula sets writes one `LEVELS` line to `logs/agent-roles.log`: the role, its model and effort,
+  the table and the key each came from, and the base with each value's source.
+- A dispatch prints a message only when the session that dispatches is lowered (its model below opus or its effort
+  below high), or when no source gave its model or its effort. It names which.
+- At a session start, for the PM role, one line says what the team follows, and that the session is lowered when it
+  is.
+- `bakehouse roles [--pm-model M] [--pm-effort E] [--json]` prints, for each role, the agent a `role:` dispatch
+  resolves to, the model and the effort it gets, and the file each value came from. Its base is the last one a
+  dispatch on this machine read (`pm-base.json` in the machine folder), printed with its age, its cwd and its
+  sources; with no such file it is opus at high, said as the default. The two options give another base. It prints
+  one line when `CLAUDE_CODE_EFFORT_LEVEL` or `CLAUDE_CODE_SUBAGENT_MODEL` is set, because Claude Code then uses that
+  variable. It writes nothing.
+
+An effort set on a dispatch needs Claude Code version 2.1.292 or later. The agent files keep their `model:` and
+`effort:` lines: they apply when no hook runs.
 
 A review role never falls to the session that did the work: with no match it goes to
 `general-purpose`. `runtime/team_roles.py` is the one implementation of these rules;
@@ -1523,7 +1583,8 @@ runs read-only git commands; it writes nothing. One line per failure; exit 1 on 
    slashes, such as `/`, is not a folder name: check 4 uses the rule close uses for code roots.
 5. Every role the job dispatches resolves. A role table (the personal one or the shipped one) that cannot
    be read, does not parse, is not a JSON object or has a `roles` that is not an object fails, named. So
-   does a binding whose `roles` is not an object.
+   does a binding whose `roles` is not an object. A `model` or an `effort` in a role table that is neither a
+   ladder word nor a `pm` form is named in a note, and is not a failure ("Roles").
 6. For a job when `owned` is false: an unconsumed approval of this exact scope exists.
 7. For `change <id>`, when reservations are on (`tracker.reserve`, records format 2): the id has a
    reservation on the records branch, or is at or under the floor. A reservation by another writer is a
