@@ -91,12 +91,26 @@ finds nothing is a good result**, and the common one. It is not evidence the che
   surface, or code whose correctness is hard to test.
 - **`haiku`** — bulk mechanical reads where the answer is a list.
 - **`fable`** — the most expensive model. Use it only when the owner explicitly asks, or a role table
-  pins it: the shipped `expert` role does, by the owner's choice, because its whole job is judgement.
+  gives it: the shipped `expert` role is one step above the session that dispatches (`pm+1`), by the owner's
+  choice, because its whole job is judgement. So it runs on fable when that session is on opus or on fable.
   The role hook ranks it above `opus` (haiku, sonnet, opus, fable), so a role's `nested_model` ceiling
   lowers a fable spawn as it lowers an opus one.
 
-**Effort is set per agent type**, in the `effort:` line of its definition (`agents/<name>.md`). The Agent
-tool (Claude Code 2.1.330) also takes an effort per dispatch; set it only when the owner or a skill asks for it.
+**A dispatch by role follows the session that dispatches.** The list above is for a task you hand over by a plain
+agent name. For a dispatch by role, the role table sets the model and the effort, by one formula. The base is the
+model and the effort of the session that dispatches. In a role's entry, `pm` means the base's own level, and `pm-N`
+or `pm+N` means N steps below or above it on the ladder (models: haiku, sonnet, opus, fable; efforts: low, medium,
+high, xhigh, max). A ladder word is a fixed level. The shipped table: the engineer, the reviewer, the architect and
+the two design roles are `pm` for both; the three checkers and `code-review` are `pm-1` for both; `expert` is `pm+1`
+for the model and `pm` for the effort. So when the session that dispatches is on opus at high, a checker runs on
+sonnet at medium. To lower the whole team, lower the model or the effort of the session that dispatches. To pin one
+role, write a fixed name for it in the binding's `roles`. `bakehouse roles` prints what each role gets. The
+`bakehouse:pm` skill says the rest, under "Dispatch by role".
+
+**Effort is set per agent type**, in the `effort:` line of its definition (`agents/<name>.md`), for a dispatch that no
+role table sets. A dispatch by role gets its effort from the role table, as above. The Agent tool (Claude Code version
+2.1.292 or later) takes an effort per dispatch; on a dispatch by a plain agent name, set it only when the owner or a
+skill asks for it.
 
 ## Independence, when agreement is the evidence
 

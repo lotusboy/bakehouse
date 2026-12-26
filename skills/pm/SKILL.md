@@ -123,8 +123,21 @@ brief: briefs reach records committed in the project's repo.)
 
 **Dispatch by role.** Use `subagent_type: "role:<name>"` (for example `role:blast-radius`). The table in
 `${CLAUDE_PLUGIN_ROOT}/runtime/agent-roles.json` names which installed agent fills each role and how it must run, and a hook
-enforces that on every dispatch. Put `[model-approved]` in a dispatch's description to keep a different
-model for that one dispatch, and only with the owner's yes.
+enforces that on every dispatch.
+
+A role's model and effort follow the session that dispatches, up and down, by one formula. The base is the model and
+the effort of the session that dispatches. A role's entry gives `model` and `effort`, each as `pm` (the base's own
+level), as `pm-N` or `pm+N` (N steps below or above it on the ladder; a step past either end stops there), or as a
+ladder word, which is fixed (models: haiku, sonnet, opus, fable; efforts: low, medium, high, xhigh, max). To lower the
+whole team, lower the model or the effort of the session that dispatches; to raise it, raise them. To pin one role,
+write a fixed name for it in the binding's `roles`, for example `"reviewer": {"model": "opus"}`; a key the entry
+leaves out still follows the base. Never type a model or an effort on a dispatch to move the team: the hook overwrites
+both. Put `[model-approved]` in a dispatch's description to keep a typed model and effort for that one dispatch, and
+only with the owner's yes. `bakehouse roles` prints what each role gets and the file each value came from. The session
+start prints one line that says what the team follows. A dispatch prints a message only when the session that
+dispatches is lowered (its model below opus or its effort below high), when its model or effort could not be read, or
+when a table holds a value the formula ignores. An effort set on a dispatch needs Claude Code version 2.1.292 or
+later.
 
 ## 3. Opening a session
 
