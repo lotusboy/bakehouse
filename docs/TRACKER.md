@@ -1720,6 +1720,6 @@ steps: tests first, in one engineer session, one commit each: (a) expected (1), 
 named limits: the new test file is not on the binding's mutation routes for runtime/agent-roles.py and runtime/mutate.py, so a mutant of the new lines is run against the listed files alone until the binding names it (a binding edit, the owner's to approve).
 not touched: "runtime/tests/test_bk62_small_fixes.py": it imports runtime/mutate.py for other lines of the runner; it reads no line of the timed-out control
 branch: fix/BK82-refusal-texts
-route: normal (bakehouse door --task BK82, 2026-12-27 22:41: 6 files in the paths; 2 paths outside the code roots not counted; reset by the architect look of BK76).
+route: normal (bakehouse door --task BK82, 2026-12-27 22:39: 6 files in the paths; 2 paths outside the code roots not counted; reset by the architect look of BK76).
 BASE: ca01716
 record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-27-BK82-step1-review
