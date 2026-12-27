@@ -2481,8 +2481,9 @@ compaction. The print is at most 6,000 characters. A longer plan is cut in this 
 to a step in hand; then size 1; then size 1 cut at a line end. Each cut adds one line naming
 `bakehouse plan --size 3`. With no `plan.md`, a session start prints what it printed before. A line is never cut in
 the middle: a line that does not fit in the room left is left out with every line after it. So keep the `aim:` and
-`measure:` lines short: one of several thousand characters leaves a session start with the heading and the cut line
-only.
+`measure:` lines short: an `aim:` line too long for the 6,000 characters, with the heading and the cut line, leaves
+a session start with those two lines only, and a `measure:` line that long leaves the heading, the aim and the cut
+line.
 
 A fault never hides the tree. Each of these is one `problem:` line, and the rest still prints:
 
