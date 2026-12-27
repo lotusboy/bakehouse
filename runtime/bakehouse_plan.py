@@ -1,6 +1,8 @@
-"""The plan (BK80, the reply frame, work order 1 of 5): a project's plan is one tree file, `<records>/plan.md`, with
-the owner's aim as its root. Standard library only, Python 3.9 or later (a session start will read it). It writes
-nothing.
+"""`bakehouse plan` (BK80, the reply frame, work order 1 of 5): a project's plan is one tree file, `<records>/plan.md`,
+with the owner's aim as its root. Standard library only, Python 3.9 or later (a session start will read it). Run
+through bin/bakehouse. It writes nothing.
+
+  bakehouse plan [--size 1|2|3] [--repo <folder>]     the aim, the measure, then the tree at a size (default 3)
 
 The plan file. The header lines may be in any order; the tree's lines are in the order they are shown:
   # <title>                      optional
@@ -48,14 +50,17 @@ Constraints (each is why a line is where it is):
      the rest; and no size prints more than PRINT_MOST characters (fit): a longer print is cut at a line end, with
      one line saying so. lines() gives one line at a time, so a print that is cut is never built whole.
   7. Nothing is kept at module level, on disk or between runs.
-  8. This module imports the standard library only.
+  8. This module imports the standard library and locator only (the work order's layer line), locator lazily in
+     main: a session start that reads a plan loads no more than it does today.
 """
 
 from __future__ import annotations
 
+import argparse
 import os
 import re
 import stat
+import sys
 from pathlib import Path
 
 FILE = "plan.md"  # at the top of the records worktree
@@ -252,3 +257,30 @@ def text(project, size) -> str:
                 f"of the work under it; the example is {EXAMPLE}")
     return fit(lines(t, size), PRINT_MOST,
                f"(cut at {PRINT_MOST:,} characters, at a line end: the rest of the plan is not printed)")
+
+
+def main(argv, root=None) -> int:
+    import locator
+    ap = argparse.ArgumentParser(prog="bakehouse plan", description="The project's plan: the aim, then the tree.")
+    ap.add_argument("--size", type=int, choices=SIZES, default=3,
+                    help="3: every node (the default); 2: levels 1 and 2; 1: each step in hand with its ancestors")
+    ap.add_argument("--repo", help="a folder in the project (default: the working folder)")
+    a = ap.parse_args(argv)
+    where = a.repo or Path.cwd()
+    try:
+        project = locator.find(where, {k: v for k, v in os.environ.items() if k != "CLAUDE_PROJECT_DIR"})
+    except locator.SetupNeeded as e:
+        print(f"bakehouse: {e}", file=sys.stderr)
+        return locator.SETUP_NEEDED
+    if project is None:
+        print(f"bakehouse plan: {where}: no team here (no .team/binding.json)", file=sys.stderr)
+        return locator.NO_TEAM
+    sys.stdout.reconfigure(errors="surrogateescape")
+    print(text(project, a.size))
+    return 0
+
+
+if __name__ == "__main__":  # run directly, it would print nothing: name the command that runs it (as 0.18.30)
+    print("bakehouse_plan.py is the `bakehouse plan` command: run it as bin/bakehouse plan ... "
+          "(in the plugin, ${CLAUDE_PLUGIN_ROOT}/bin/bakehouse plan)", file=sys.stderr)
+    sys.exit(2)

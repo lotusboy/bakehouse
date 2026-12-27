@@ -1,10 +1,11 @@
 """Tests for BK80: a project's plan, one tree file `<records>/plan.md` with the owner's aim as its root
 (runtime/bakehouse_plan.py). `tree()` is the one reader: the header's five keyed lines, the nodes in file order and the
 problems as sentences. `text()` is the one view, at three sizes: every node; levels 1 and 2; each node in hand with its
-ancestors. A fault never hides the tree. Standard library only; nothing outside a temporary folder is read or
-written."""
+ancestors. `bakehouse plan` prints it. A fault never hides the tree. Standard library only; nothing outside a
+temporary folder is read or written."""
 
 import os
+import subprocess
 import sys
 import tempfile
 import time
@@ -18,6 +19,9 @@ sys.path.insert(0, str(TESTS))
 sys.path.insert(0, str(TESTS.parent))
 import bakehouse_plan as bp  # noqa: E402
 import test_board as tb  # noqa: E402
+import test_frame as tf  # noqa: E402
+import test_python_check as pc  # noqa: E402
+import test_run_folders as rf  # noqa: E402
 
 HEAD = """# The plan
 aim: every loaf out of the oven by six
@@ -645,6 +649,97 @@ class Largest(Folder):
         self.assertEqual((got[0][3], got[0][-2], got[0][-1]), (
             "   ├─ b (serves: not named) <- the step in hand", "   └─ b (serves: not named) <- the step in hand",
             f"{n} steps in hand"))
+
+
+class Command(rf.Project):
+    """`bakehouse plan` in a scratch project with a records worktree."""
+
+    def plan(self, *args, cwd=None):
+        p = subprocess.run([sys.executable, str(rf.BAKEHOUSE), "plan", *args], cwd=cwd or self.repo,
+                           capture_output=True, text=True, encoding="utf-8", env=self.env)
+        return p.returncode, p.stdout, p.stderr
+
+    def put(self, text=GOOD):
+        (self.records / "plan.md").write_text(text, encoding="utf-8")
+
+    def test_it_prints_the_text_at_size_3_by_default_and_at_the_size_named(self):
+        self.put()
+        self.assertEqual(self.plan(), (0, SIZE_3 + "\n", ""))
+        for size, whole in ((1, SIZE_1), (2, SIZE_2), (3, SIZE_3)):
+            self.assertEqual(self.plan("--size", str(size)), (0, whole + "\n", ""))
+        self.assertEqual(self.plan("--size", "1", "--repo", str(self.repo), cwd=self.t), (0, SIZE_1 + "\n", ""))
+
+    def test_a_size_that_is_not_1_2_or_3_and_a_word_it_does_not_take_are_exit_2(self):
+        self.put()
+        for args in (("--size", "4"), ("--size", "two"), ("--size",), ("tree",), ("--json",)):
+            rc, out, err = self.plan(*args)
+            self.assertEqual((rc, out), (2, ""), args)
+            self.assertIn("usage: bakehouse plan", err)
+
+    def test_outside_a_team_it_is_exit_3_and_when_setup_is_needed_exit_4(self):
+        self.put()
+        d = self.t / "plain"
+        subprocess.run(["git", "init", "-q", str(d)], check=True, env=self.env)
+        rc, out, err = self.plan(cwd=d)
+        self.assertEqual((rc, out), (3, ""))
+        self.assertIn("bakehouse plan: ", err)
+        self.assertIn("no team here", err)
+        self.git(self.repo, "config", "--unset", "bakehouse.records")
+        rc, out, err = self.plan()
+        self.assertEqual((rc, out), (4, ""))
+        self.assertTrue(err.startswith("bakehouse: "), err)
+
+    def test_with_no_plan_file_it_prints_one_line_naming_the_path_and_the_example_and_exits_0(self):
+        rc, out, err = self.plan()
+        self.assertEqual((rc, err, len(out.splitlines())), (0, "", 1))
+        self.assertIn(f"{self.records / 'plan.md'} is absent", out)
+        self.assertIn(str(rf.RUNTIME.parent / "templates" / "plan.md"), out)
+
+    def test_it_writes_nothing(self):
+        self.put()
+        self.git(self.records, "add", "-A")
+        self.git(self.records, "commit", "-q", "-m", "the plan")
+        for size in ("1", "2", "3"):
+            self.assertEqual(self.plan("--size", size)[0], 0)
+        self.assertEqual(self.git(self.records, "status", "--porcelain"), "")
+        self.assertEqual(self.git(self.repo, "status", "--porcelain"), "")
+
+    def test_bin_bakehouse_lists_plan_after_board(self):
+        p = subprocess.run([sys.executable, str(rf.BAKEHOUSE)], capture_output=True, text=True, env=self.env)
+        self.assertEqual(p.returncode, 2)
+        self.assertIn("|board|plan|roles|", p.stderr)
+        self.assertIn("\n  bakehouse plan [--size 1|2|3] [--repo <folder>]   ",
+                      rf.BAKEHOUSE.read_text(encoding="utf-8"))
+
+
+class Built(unittest.TestCase):
+    """The module as it is built: run directly, under Python 3.9, and what it imports."""
+    FILE = rf.RUNTIME / "bakehouse_plan.py"
+
+    def test_run_directly_the_module_names_its_command(self):
+        p = subprocess.run([sys.executable, str(self.FILE)], capture_output=True, text=True)
+        self.assertEqual((p.returncode, p.stdout), (2, ""))
+        self.assertIn("bakehouse_plan.py is the `bakehouse plan` command", p.stderr)
+        self.assertIn("bin/bakehouse plan", p.stderr)
+
+    @unittest.skipUnless(pc.old_python(), "no python3 older than 3.10 on this machine")
+    def test_the_module_loads_under_python_3_9_and_reads_a_plan_there(self):
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "plan.md").write_text(GOOD, encoding="utf-8")
+            code = ("import sys, types; sys.path.insert(0, sys.argv[1]); import bakehouse_plan as bp; "
+                    "sys.stdout.buffer.write(bp.text(types.SimpleNamespace(records=sys.argv[2]), 1).encode())")
+            p = subprocess.run([pc.old_python(), "-c", code, str(rf.RUNTIME), d], capture_output=True,
+                               env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
+        self.assertEqual((p.returncode, p.stdout.decode(), p.stderr), (0, SIZE_1, b""))
+
+    @unittest.skipUnless(hasattr(sys, "stdlib_module_names"), "sys.stdlib_module_names is Python 3.10 or later")
+    def test_it_imports_the_standard_library_and_locator_only_and_locator_inside_main(self):
+        self.assertEqual(tf.imported(self.FILE) - set(sys.stdlib_module_names), {"locator"})
+        with mock.patch.dict(sys.modules):
+            sys.modules.pop("locator", None)
+            sys.modules.pop("bakehouse_plan", None)
+            __import__("bakehouse_plan")
+            self.assertNotIn("locator", sys.modules)
 
 
 if __name__ == "__main__":
