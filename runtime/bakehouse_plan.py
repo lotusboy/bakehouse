@@ -52,8 +52,11 @@ Constraints (each is why a line is where it is):
   6. Every print is bounded, as the read is: at most SHOWN problem lines at any size, then one line with the count of
      the rest; and no size prints more than PRINT_MOST characters (fit): a longer print is cut at a line end, with
      one line saying so. lines() gives one line at a time, so a print that is cut is never built whole.
-  7. Nothing is kept at module level, on disk or between runs.
-  8. This module imports the standard library and locator only (the work order's layer line), locator lazily in
+  7. An output that cannot hold the box characters still gets the tree (for_output): the view draws it with plain
+     ASCII branch characters, and a character of the plan's words that the output cannot hold is replaced, never
+     dropped. A print never ends with an encoding error. The view alone knows the two sets of characters.
+  8. Nothing is kept at module level, on disk or between runs.
+  9. This module imports the standard library and locator only (the work order's layer line), locator lazily in
      main: a session start that reads a plan loads no more than it does today.
 """
 
@@ -78,6 +81,7 @@ SHOWN = 5  # problem lines a print shows
 PRINT_MOST = 262144  # characters a print of any size holds
 # shortcut: the harness's own limit on a hook's output is not measured; measure it before a frame print joins the tree
 LIMIT = 6000  # characters of session_text
+BOX, PLAIN = ("├─ ", "└─ ", "│  "), ("|- ", "`- ", "|  ")  # a branch, the last branch, a level that goes on
 EXAMPLE = Path(__file__).resolve().parent.parent / "templates" / FILE
 FLAGS = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0)  # the open: constraint 2
 
@@ -210,9 +214,10 @@ def kept(nodes, size, paths=False) -> list:
     return sorted(hand.union(low) if size == 2 else hand) or low
 
 
-def lines(t, size, paths=False):
-    """The view: the lines of a plan (what tree() returns) at a size, one at a time."""
-    nodes = t["nodes"]
+def lines(t, size, paths=False, plain=False):
+    """The view: the lines of a plan (what tree() returns) at a size, one at a time. `plain`: the branch characters
+    are ASCII (constraint 7)."""
+    nodes, (branch, end_, bar) = t["nodes"], PLAIN if plain else BOX
     shown = [nodes[i] for i in kept(nodes, size, paths)]
     yield (f"aim: {t['aim']} (the owner's words, {t['said'] or 'date not named'}, "
            f"{t['decision'] or 'decision not named'})" if t["aim"] else "aim: not named")
@@ -226,9 +231,9 @@ def lines(t, size, paths=False):
     bars = []  # the branch characters of the levels above the line
     for n, end in zip(shown, reversed(last)):
         del bars[n["level"] - 1:]
-        yield ("".join(bars) + ("└─ " if end else "├─ ") + f"{n['words']} (serves: {n['serves'] or 'not named'})"
+        yield ("".join(bars) + (end_ if end else branch) + f"{n['words']} (serves: {n['serves'] or 'not named'})"
                + (" <- the step in hand" if n["inHand"] else ""))
-        bars.append("   " if end else "│  ")
+        bars.append("   " if end else bar)
     hands = sum(n["inHand"] for n in nodes)
     if size == 1 and hands != 1:
         yield f"{hands} steps in hand" if hands else "step in hand: not marked"
@@ -255,17 +260,32 @@ def fit(some, room, says=None):
     return "\n".join(out)
 
 
-def text(project, size) -> str:
+def for_output(stream, make):
+    """What make(plain) gives, for an output stream (constraint 7): with the box characters when the stream's encoding
+    holds them, else in the plain form; either way each character the stream cannot hold is replaced. None stays
+    None."""
+    name = getattr(stream, "encoding", None) or "utf-8"
+    try:
+        "".join(BOX).encode(name)
+        got = make(False)
+    except LookupError:  # an encoding this Python does not know
+        name, got = "ascii", make(True)
+    except UnicodeEncodeError:
+        got = make(True)
+    return got and got.encode(name, "replace").decode(name, "replace")
+
+
+def text(project, size, plain=False) -> str:
     """The project's plan at a size (1, 2 or 3), or one line when it has no plan file."""
     t = tree(project)
     if not t["present"]:
         return (f"bakehouse plan: no plan here: {t['file']} is absent. A plan is one file, the owner's aim and a tree "
                 f"of the work under it; the example is {EXAMPLE}")
-    return fit(lines(t, size), PRINT_MOST,
+    return fit(lines(t, size, plain=plain), PRINT_MOST,
                f"(cut at {PRINT_MOST:,} characters, at a line end: the rest of the plan is not printed)")
 
 
-def session_text(project, limit=LIMIT):
+def session_text(project, limit=LIMIT, plain=False):
     """The plan for a session start: None when there is no path <records>/plan.md; else one heading line, then the
     largest cut that fits. Never longer than `limit` characters, its says-so line included, and it never raises into
     a hook. Each cut is read one line at a time and left at the first line that does not fit (constraint 6)."""
@@ -278,11 +298,11 @@ def session_text(project, limit=LIMIT):
         for size, paths, says in ((3, False, None), (2, True, "levels 1 and 2 and each path to a step in hand"),
                                   (1, False, "size 1")):
             says = says and f"(cut to {says}, {len(kept(t['nodes'], size, paths))} of {of} nodes: {more}"
-            got = fit(itertools.chain(head, lines(t, size, paths)), limit - (len(says) + 1 if says else 0))
+            got = fit(itertools.chain(head, lines(t, size, paths, plain)), limit - (len(says) + 1 if says else 0))
             if got is not None:
                 return got + (f"\n{says}" if says else "")
         # the last cut: size 1 with its line did not fit, so this is always cut, and its own line is the last
-        return fit(itertools.chain(head, lines(t, 1), [says]), limit,
+        return fit(itertools.chain(head, lines(t, 1, plain=plain), [says]), limit,
                    f"(cut at {limit:,} characters, at a line end: {more}")
     except Exception as e:  # noqa: BLE001 - a notice never stops a session
         head, tail = "bakehouse plan: the plan could not be read (", "): run `bakehouse plan`"
@@ -305,8 +325,7 @@ def main(argv, root=None) -> int:
     if project is None:
         print(f"bakehouse plan: {where}: no team here (no .team/binding.json)", file=sys.stderr)
         return locator.NO_TEAM
-    sys.stdout.reconfigure(errors="surrogateescape")
-    print(text(project, a.size))
+    print(for_output(sys.stdout, lambda plain: text(project, a.size, plain)))
     return 0
 
 

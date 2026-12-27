@@ -415,6 +415,11 @@ SIZE_1 = f"""{AIM}
 NOT_NAMED = " (serves: not named)"
 
 
+def plain(text):
+    """A plan's text as the view draws it for an output that cannot hold the box characters."""
+    return text.replace("├─", "|-").replace("└─", "`-").replace("│", "|")
+
+
 class View(Folder):
     """text(project, size): the aim, the measure, the nodes the size shows with their branch characters, then the
     problems."""
@@ -718,8 +723,8 @@ class Session(Folder):
         self.put(raw + b"- a <- in hand\n" * ((bp.MOST - len(raw)) // 15))
         real, read = bp.lines, []
 
-        def counted(*args):
-            for x in real(*args):
+        def counted(*args, **more):
+            for x in real(*args, **more):
                 read.append(x)
                 yield x
 
@@ -736,10 +741,21 @@ class Session(Folder):
 class Command(rf.Project):
     """`bakehouse plan` in a scratch project with a records worktree."""
 
-    def plan(self, *args, cwd=None):
+    def plan(self, *args, cwd=None, **more):
         p = subprocess.run([sys.executable, str(rf.BAKEHOUSE), "plan", *args], cwd=cwd or self.repo,
-                           capture_output=True, text=True, encoding="utf-8", env=self.env)
+                           capture_output=True, text=True, encoding="utf-8", env=dict(self.env, **more))
         return p.returncode, p.stdout, p.stderr
+
+    def test_an_output_that_cannot_hold_the_box_characters_gets_the_tree_in_plain_characters_and_exit_0(self):
+        self.put(GOOD.replace("the dough", "the p\u00e2te"))
+        for size, whole in ((1, SIZE_1), (3, SIZE_3)):
+            rc, out, err = self.plan("--size", str(size), PYTHONIOENCODING="ascii")
+            self.assertEqual((rc, err), (0, ""))
+            self.assertEqual(out, plain(whole).replace("the dough", "the p?te") + "\n")
+        self.assertEqual(plain(SIZE_3).split("\n")[2:6], [
+            "|- the morning bake (serves: bread on the shelf at opening)", "|  |- the dough (serves: not named)",
+            "|  |  |- mix the night before (serves: a shorter morning) <- the step in hand",
+            "|  |  `- prove in the cold room (serves: not named)"])
 
     def put(self, text=GOOD):
         (self.records / "plan.md").write_text(text, encoding="utf-8")

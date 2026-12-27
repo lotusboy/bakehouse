@@ -91,12 +91,11 @@ class Start(ModeProject):
                 with self.subTest(role=role, d=d):
                     self.assertEqual(self.start(d), self.start(d, runtime=without))
 
-    def test_an_output_that_cannot_hold_the_branch_characters_gets_one_plain_line_in_their_place(self):
-        plain = self.start({"source": "compact"}, PYTHONIOENCODING="ascii")
+    def test_an_output_that_cannot_hold_the_box_characters_gets_the_plan_last_in_plain_characters(self):
+        before = self.start({"source": "compact"}, PYTHONIOENCODING="ascii")
         self.file.write_text(tp.GOOD, encoding="utf-8")
         self.assertEqual(self.start({"source": "compact"}, PYTHONIOENCODING="ascii"), (
-            plain[0] + "bakehouse plan: the plan could not be printed in this output's encoding (ascii): `bakehouse "
-            "plan` prints it\n", plain[1]))
+            before[0] + f"The plan ({self.file}; `bakehouse plan` prints it):\n{tp.plain(tp.SIZE_3)}\n", before[1]))
 
     def test_with_no_plan_file_the_output_is_byte_for_byte_that_of_the_base(self):
         repo = rf.RUNTIME.parent

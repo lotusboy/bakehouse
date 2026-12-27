@@ -40,7 +40,7 @@ hook must never stop a session from starting.
 8. With a team, the role `pm` and a path `plan.md` at the top of the records (BK80): the project's plan, the last
    thing printed, at every source: one heading line, then the owner's aim, the measure and the tree, cut to 6,000
    characters (runtime/bakehouse_plan.py, session_text). With no such path: nothing, and nothing else changes. An
-   output whose encoding cannot hold the tree's branch characters gets one plain line saying so in their place.
+   output whose encoding cannot hold the tree's box characters gets the tree drawn in plain ASCII characters.
 
 The role choice is the file `role` in the machine folder: `pm` or `none`. A missing file means `pm`; any
 other content is read as `pm`, and one line says so.
@@ -308,12 +308,10 @@ def main(env=os.environ, stream=sys.stdin):
             print(line)
         try:  # BK80: the project's plan, last, after the sync (which may bring a newer one); no plan file: nothing
             import bakehouse_plan
-            line = bakehouse_plan.session_text(project)
+            line = bakehouse_plan.for_output(sys.stdout, lambda plain: bakehouse_plan.session_text(project,
+                                                                                                    plain=plain))
             if line:
                 print(line)
-        except UnicodeEncodeError as e:  # the output cannot hold the tree's branch characters: nothing of it is out
-            print(f"bakehouse plan: the plan could not be printed in this output's encoding ({e.encoding}): "
-                  "`bakehouse plan` prints it")
         except Exception:  # noqa: BLE001 - a notice never stops a session
             pass
 
