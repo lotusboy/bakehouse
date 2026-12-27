@@ -1814,18 +1814,23 @@ def released_view(repo: Path, b: dict, wo: str, form) -> list:
     if errs := rc.binding_errors(b, contracts):
         raise BadInput("; ".join(errs))
     import locator
-    # mine: the non-merge commits whose subject names the work order, its first commit first: --grep bounds that
+    # named: the non-merge commits whose subject names the work order, its first commit first: --grep bounds that
     # search to commits whose message holds the id, and names_wo then reads the subject alone. The walk runs from
     # the first one to HEAD (fix round 1): a commit in between whose subject holds no tracker id at all is read too,
     # and its lines end `, commit names no work order`
-    mine = [c for c, s in (x.split("\x01", 1) for x in git(
+    named = [(c, t) for c, s, t in (x.split("\x01", 2) for x in git(
         repo, "log", "HEAD", "--no-merges", "--reverse", "--topo-order", "--fixed-strings", f"--grep={wo}",
-        "--format=%H%x01%s").stdout.splitlines()) if names_wo(s, wo, form)]
+        f"--format=%H%x01%s%x01%(trailers:key={FORCED_TRAILER},valueonly,unfold,separator=%x02)").stdout.splitlines())
+        if names_wo(s, wo, form)]
     # --topo-order (fix round 2): parents come before children in this search, whatever their commit dates, so no
     # commit that names the work order is an ancestor of `first`, and none is cut off by `first^..HEAD`
-    if not mine:
+    if not named:
         return []
-    first = mine[0]
+    first = named[0][0]
+    # fix round 1 (F2): a commit whose forced-by trailer starts `reverted, the owner's refusal` is not one of the
+    # work order's own commits: the lines it puts back stay released, so the refused edit made again is listed
+    mine = {c for c, t in named if not any(v.strip().startswith("reverted, the owner's refusal")
+                                           for v in t.split("\x02"))}
 
     def released_cut(commit, path) -> bool:
         """BK79: whether a line the commit deletes from the file is a released one: a line that no commit of `mine`
@@ -1846,7 +1851,7 @@ def released_view(repo: Path, b: dict, wo: str, form) -> list:
             return True
         blame = read("blame", "--porcelain", "--ignore-revs-file=", *spans, f"{commit}^", "--", path)
         by = set(re.findall(r"^([0-9a-f]{40,}) \d+ \d+", blame.stdout, re.M))  # a line's text starts with a tab
-        return blame.returncode != 0 or not by or not by <= set(mine)
+        return blame.returncode != 0 or not by or not by <= mine
 
     root = git(repo, "rev-parse", "-q", "--verify", f"{first}^", check=False).returncode != 0
     log = git(repo, "log", "HEAD" if root else f"{first}^..HEAD", "-c", "--reverse", "-M", "--raw",

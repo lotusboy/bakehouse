@@ -186,5 +186,14 @@ class OwnLines(rf.Project):
         self.assertEqual(self.view(), self.lines)
 
 
+    def test_fix_round_1_f2_a_revert_after_the_owner_s_refusal_is_not_the_work_order_s_own_commit(self):
+        back = "reverted, the owner's refusal d20990101-aaaaaa"
+        self.does("W-1: the test that pins v", {APP: NEW}, CHANGED)
+        self.does("W-1: fix round 1: the released test is back", {APP: OLD}, f"{ADDED}, forced by: {back}",
+                  trailers=(f"Released-test-forced-by: {back}",))
+        self.does("W-1: fix round 1: the refused edit, made again", {APP: NEW}, CHANGED)  # the line put back
+        self.assertEqual(self.view(), self.lines)
+
+
 if __name__ == "__main__":
     unittest.main()
