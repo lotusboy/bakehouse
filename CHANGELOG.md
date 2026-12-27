@@ -7,6 +7,50 @@ CI's Tag Release job tags the merge commit `vX.Y.Z` (message `vX.Y.Z — <title>
 "bakehouse X.Y.Z", whose notes are the line "bakehouse X.Y.Z: <title>" and then the section. With no section for the
 version, the job refuses and tags nothing. Releases before 0.18.52 have their notes on their tags and GitHub Releases.
 
+## [0.18.78] — `bakehouse usage` prints what a PM session itself has used, beside its agents
+
+One work order (BK81) on one pull request (#80), built in the owner's fast running mode. It had a two-pass review by
+an agent and two small fix rounds, the first re-checked by the reviewer, the second proved by a mutant run. The whole
+suite ran as CI runs it on both systems. It closed, and passed close --merged, under the running mode with no
+override.
+
+Why: a PM session re-reads its whole conversation at every model call, so its cost is its steps times its context
+size. The spend ledger holds agents only, so that cost was shown nowhere. Measured in one project on one day, the PM
+session was 61% of its model's use at the API's price ratios; another project measured 76%.
+
+1. `bakehouse usage [--day YYYY-MM-DD] [--transcript <path>]` prints, for one day in UTC: the PM session's model
+   calls, its average context, its context now (with the model of that call), its highest context, the times of its
+   first and last call, and its tokens by kind (input, cache read, cache write with its 1-hour part, output); then the
+   same figures for the session's agents together, by model.
+2. For each model that both the PM session and its agents used, it prints the PM session's share three ways, each
+   labelled: at the API's price ratios (input 1, cache read 0.1, cache write 1.25, or 2 for its 1-hour part, output
+   5), at those ratios with cache reads counted as nothing, and unweighted.
+3. It reads the session's own record: one model call is one message id, and the last usage line of an id counts. It
+   finds the record by the environment's `CLAUDE_CODE_SESSION_ID`, or takes `--transcript`. The agents' records are
+   the ones in the session record's `subagents` folder.
+4. A figure that cannot be measured prints as `not measured` with the reason, never as 0: no record found, a record
+   that cannot be read, a day with no calls. A usage line whose fields do not read is skipped, and the print says how
+   many were. The reader never raises.
+5. The PM skill, in "Spend is measured", says to run `bakehouse usage` when pricing work or reporting what work cost,
+   that the print is one UTC day of the whole session and not one work order's cost, and to write a cost nobody
+   measured as "not measured; it could be the largest".
+6. `docs/PROJECT-TEAM.md` has a part, "What a PM session itself has used", which says what each figure is, and that
+   an agent's tokens in the spend ledger are its context at its last turn and not its cost.
+
+This release changes no gate, no refusal, no record format, no hook and no exit code of an existing command. The
+command writes nothing and no hook calls it. The command list in the usage text gains `usage`, after `roles`. No
+released test file changed.
+
+Upgrading: nothing to do. After a reload, run `bakehouse usage` in a PM session.
+
+Named limits: the usage fields of a session record are Claude Code's and can change without notice; the price ratios
+are the API's and may not match a subscription's limit; a day is cut in UTC, so a working day that crosses midnight
+UTC shows as two; a session that was compacted keeps one record, so the figures run across compactions; a full read
+of a 618 MB record took about 2 seconds, so a session start prints no line of this yet; a machine with another Claude
+Code configuration folder needs `--transcript`; a message id in both the PM's record and an agent's would count on
+both sides (0 seen in 31,187 ids); the PM skill's two instructions have no row in the rule register; there is no row
+on a board and no PM line in the spend ledger yet.
+
 ## [0.18.77] — a project's plan is one tree file with the owner's aim as its root, printed at a PM session start
 
 One work order (BK80) on one pull request (#78), built in the owner's fast running mode. It had an architect look
