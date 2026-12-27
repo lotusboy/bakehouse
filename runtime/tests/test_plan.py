@@ -103,6 +103,13 @@ class Reader(Folder):
         (self.records / "a-file").write_text("x")  # a records path that is a file: no plan file either
         self.assertEqual(bp.tree(SimpleNamespace(records=self.records / "a-file"))["present"], False)
 
+    def test_a_byte_order_mark_before_the_first_line_is_not_part_of_that_line(self):
+        for first, title in (("", None), ("# The plan\n", "The plan")):
+            with self.subTest(first=first):
+                t = self.tree(b"\xef\xbb\xbf" + (first + "aim: by six\n## Tree\n- a\n").encode("utf-8"))
+                self.assertEqual((t["title"], t["aim"], nodes(t), t["problems"]),
+                                 (title, "by six", [(1, "a", None, False)], []))
+
     def test_the_header_lines_may_be_in_any_order_and_the_title_is_optional(self):
         t = self.tree("measured: 2026-03-09\nmeasure: 41\ndecision: d1\nsaid: 2026-03-01\naim: by six\n## Tree\n- a\n")
         self.assertEqual((t["title"], t["aim"], t["said"], t["decision"], t["measure"], t["measured"], t["problems"]),

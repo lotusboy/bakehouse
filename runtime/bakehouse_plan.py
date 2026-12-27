@@ -142,7 +142,7 @@ def tree(project) -> dict:
         bad.append(f"the file is larger than {MOST:,} bytes: the first {MOST:,} are read, to the last line end, and "
                    "the rest is not read")
     part, parts, sound, read = None, [], True, 0  # sound: the level of the node above read; read: the last that did
-    for n, line in enumerate(raw.decode("utf-8", "replace").split("\n"), 1):
+    for n, line in enumerate(raw.decode("utf-8-sig", "replace").split("\n"), 1):
         s = line.strip()
         if s.startswith("## "):
             part = s[3:].strip()

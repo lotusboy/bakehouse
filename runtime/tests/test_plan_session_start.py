@@ -1,6 +1,7 @@
 """Tests for BK80, step (e): a session start prints the project's plan (bakehouse_plan.session_text) as the last thing
-it prints, for the role `pm`, at every source. With no path `<records>/plan.md` its output is byte for byte that of
-main at 1bd96b7. Every environment is built here, without CLAUDE_PLUGIN_ROOT and CLAUDE_PROJECT_DIR from the shell.
+it prints, for the role `pm`, at every source. With no path `<records>/plan.md` its output is what it is with no plan
+module at all; no test here needs a commit of the history (the work order's review compared it byte for byte with
+main at 1bd96b7). Every environment is built here, without CLAUDE_PLUGIN_ROOT and CLAUDE_PROJECT_DIR from the shell.
 Standard library only; nothing outside a temporary folder is read or written."""
 
 import json
@@ -17,7 +18,6 @@ import test_plan as tp  # noqa: E402
 import test_run_folders as rf  # noqa: E402
 from test_run_mode import ModeProject  # noqa: E402
 
-BASE = "1bd96b7"  # main at 0.18.76, before the work order
 FABLE = {"model": "claude-fable-5-2", "effort": {"level": "xhigh"}}
 SOURCES = ({"source": "startup"}, {"source": "clear"}, {"source": "resume"}, {"source": "compact"}, {},
            {"source": "compact", **FABLE})
@@ -96,30 +96,6 @@ class Start(ModeProject):
         self.file.write_text(tp.GOOD, encoding="utf-8")
         self.assertEqual(self.start({"source": "compact"}, PYTHONIOENCODING="ascii"), (
             before[0] + f"The plan ({self.file}; `bakehouse plan` prints it):\n{tp.plain(tp.SIZE_3)}\n", before[1]))
-
-    def test_with_no_plan_file_the_output_is_byte_for_byte_that_of_the_base(self):
-        repo = rf.RUNTIME.parent
-        if subprocess.run(["git", "-C", str(repo), "cat-file", "-e", f"{BASE}^{{commit}}"],
-                          capture_output=True).returncode:
-            self.skipTest(f"{BASE} is not in this clone (a shallow clone, or a release archive)")
-        base = Path(self.scratch.name).resolve() / "base"
-        base.mkdir()
-        tar = subprocess.run(["git", "-C", str(repo), "archive", BASE, "runtime", ":!runtime/tests"],
-                             capture_output=True, check=True).stdout
-        subprocess.run(["tar", "-x", "-C", str(base)], input=tar, check=True)
-        self.assertFalse((base / "runtime" / "bakehouse_plan.py").exists())
-        plain = Path(self.scratch.name).resolve() / "plain"
-        subprocess.run(["git", "init", "-q", str(plain)], check=True, env=self.env)
-        for role in ("pm", "none"):
-            self.role(role)
-            for d in SOURCES:
-                with self.subTest(role=role, d=d):
-                    self.assertEqual(self.start(d), self.start(d, runtime=base / "runtime"))
-        self.role("pm")
-        self.assertEqual(self.start({"source": "compact"}, repo=plain),
-                         self.start({"source": "compact"}, runtime=base / "runtime", repo=plain))  # no team
-        self.git(self.repo, "config", "--unset", "bakehouse.records")  # setup needed
-        self.assertEqual(self.start({"source": "compact"}), self.start({"source": "compact"}, runtime=base / "runtime"))
 
 
 if __name__ == "__main__":

@@ -2473,12 +2473,16 @@ Every size prints the aim first, then the measure, then its nodes:
 | 1 | each step in hand with the nodes above it |
 
 Exit codes: 0; 2 for bad usage; 3 with no team; 4 when setup is needed. With no plan file it prints one line and
-exits 0.
+exits 0. An output whose encoding cannot hold the tree's branch characters gets plain ones (`|- `, `` `- `` and
+`|  `), and `?` for any other character it cannot hold.
 
 A session start prints the plan as its last lines, for the role `pm`, after a startup, a clear, a resume and a
 compaction. The print is at most 6,000 characters. A longer plan is cut in this order: levels 1 and 2 with each path
 to a step in hand; then size 1; then size 1 cut at a line end. Each cut adds one line naming
-`bakehouse plan --size 3`. With no `plan.md`, a session start prints what it printed before.
+`bakehouse plan --size 3`. With no `plan.md`, a session start prints what it printed before. A line is never cut in
+the middle: a line that does not fit in the room left is left out with every line after it. So keep the `aim:` and
+`measure:` lines short: one of several thousand characters leaves a session start with the heading and the cut line
+only.
 
 A fault never hides the tree. Each of these is one `problem:` line, and the rest still prints:
 
@@ -2487,11 +2491,18 @@ A fault never hides the tree. Each of these is one `problem:` line, and the rest
 - a line under `## Tree` that is neither a node nor `serves:`: it is kept as a node;
 - an unknown `## ` part: its lines are not read;
 - a file over 65,536 bytes: the rest is not read;
-- a `plan.md` that is not a regular file (a link too): it is not opened.
+- a `plan.md` that is not a regular file (a link too): it is not opened;
+- a `plan.md` that cannot be read: nothing of it is printed;
+- a header line that is none of the five, or a second line of one header name: the first line of a name counts;
+- a second `serves:` line for one node (the first counts), or a `serves:` line that is not indented one level deeper
+  than its node (it is read as that node's);
+- no `## Tree` heading: the plan has no node.
 
 A print shows at most 5 problem lines, then the count of the rest. No print is longer than 262,144 characters.
 
-`bakehouse record ledgers` commits a changed `plan.md`, by name, with the ledgers' files.
+`bakehouse record ledgers` commits a changed `plan.md`, by name, with the ledgers' files. The name is `plan.md`, in
+lower case, and the file is a regular file: the commit goes by the name alone, so it takes a link of that name, which
+the reader never opens, and it leaves out a `Plan.md`, which a file system that ignores case still reads.
 
 ## How bakehouse's tools are designed
 
