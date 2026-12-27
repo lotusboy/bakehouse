@@ -86,8 +86,10 @@ class Memo(test_door.Door):
 
     def test_with_one_memo_each_of_a_list_of_path_sets_gives_the_plain_call_s_result(self):
         other = self.project("other", test_door.TREE)  # a second repository: the same names, other imports
-        self.write(other, {"src/pkg/core.py": "x = 1\n", "src/lazy.py": "import os\n"})
-        sets = [(self.repo, ["src"], ["src/pkg"]),  # user.py is inside this ground, and outside the next one
+        self.write(other, {"src/pkg/core.py": "x = 1\n", "src/lazy.py": "import os\n",
+                           "src/only.py": "import pkg.core\n"})  # fix round 1 (F6): a file only it has
+        sets = [(self.repo, ["src"], ["src"]),  # F6: the code root as the ground: its list is read with no scripts
+                (self.repo, ["src"], ["src/pkg"]),  # user.py is inside this ground, and outside the next one
                 (self.repo, ["src"], CORE),
                 (self.repo, ["src"], ["src/broken.py"]),  # the file that does not parse, inside the ground
                 (self.repo, ["src"], CORE),  # a second time: all of it from the memo
@@ -96,11 +98,13 @@ class Memo(test_door.Door):
                 (self.repo, ["."], ["a2/y.py"]),  # and only src.a2.y from the repository root
                 (other, ["src"], CORE)]
         plain = [door.importers(*args) for args in sets]
-        self.assertEqual(plain[1], ({"src/pkg/core.py": ["src/lazy.py", "src/pkg/user.py", "src/tool"]},
+        self.assertEqual(plain[0], ({}, []))
+        self.assertEqual(plain[2], ({"src/pkg/core.py": ["src/lazy.py", "src/pkg/user.py", "src/tool"]},
                                     ["src/broken.py"]))
-        self.assertEqual(plain[2], ({}, []))
-        self.assertEqual((plain[5], plain[6], plain[7]), (({"a2/y.py": ["src/a2/x.py"]}, ["src/broken.py"]),
-                                                          ({}, ["src/broken.py"]), ({}, [])))
+        self.assertEqual(plain[3], ({}, []))
+        self.assertEqual((plain[6], plain[7], plain[8]), (
+            ({"a2/y.py": ["src/a2/x.py"]}, ["src/broken.py"]), ({}, ["src/broken.py"]),
+            ({"src/pkg/core.py": ["src/only.py"]}, [])))
         memo, parsed, asked = {}, collections.Counter(), collections.Counter()
         parse, git_out = door.ast.parse, door.ground.git_out
 
@@ -116,11 +120,12 @@ class Memo(test_door.Door):
                 mock.patch.object(door.ground, "git_out", counted_git):
             for i, args in enumerate(sets):
                 self.assertEqual(door.importers(*args, memo), plain[i], args)
-                if i == 5:  # the six sets of one repository and one list of roots
+                if i == 6:  # the seven sets of one repository and one list of roots
                     self.assertEqual(set(parsed.values()), {1}, parsed)
-                    self.assertEqual(set(asked.values()), {1}, asked)
                     self.assertGreater(len(parsed), 10)
-                    self.assertEqual(len(asked), 7)  # the code roots, and each of six distinct paths
+                    # git is asked once for each of six distinct paths, and twice for `src`: once as the first
+                    # set's ground and once as the code roots, whose list is kept apart because it holds the scripts
+                    self.assertEqual(sorted(asked.values()), [1, 1, 1, 1, 1, 1, 2], asked)
 
     def test_with_no_memo_a_second_call_reads_a_file_rewritten_since_the_first(self):
         self.assertNotIn("src/plain.py", door.importers(self.repo, ["src"], CORE)[0]["src/pkg/core.py"])
