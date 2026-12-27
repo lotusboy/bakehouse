@@ -237,7 +237,8 @@ class Find(Folder):
     def test_an_id_that_holds_a_pattern_or_a_path_separator_finds_no_file_and_never_raises(self):
         (self.t / "x" / "deeper").mkdir(parents=True)
         (self.t / "x" / "deeper" / "s1.jsonl").touch()
-        for sid in ("**", "s**1", "deeper/s1"):
+        (self.t / "x" / "s1.jsonl").touch()  # a record a pattern could match: `*` and `s?` must not take it
+        for sid in ("**", "s**1", "deeper/s1", "*", "s?"):
             self.assertEqual(bu.find(self.t, sid), (None, f"no file {sid}.jsonl in a folder of {self.t}"))
 
 
