@@ -1665,6 +1665,8 @@ Named limits:
 - The time of a full read grows with the record (2.3 seconds for 618 MB).
 - The record is looked for under `~/.claude/projects/`, so another Claude Code configuration folder needs
   `--transcript`.
+- Two sessions cannot share one id, so more than one file for one id is a fault of the folder, and the command then
+  names `--transcript`.
 - A message id that stood in both the PM session's record and an agent's would count on both sides, and one that stood
   in two agents' records counts once (neither was seen among the 31,187 ids of one session).
 
