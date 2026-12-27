@@ -1,9 +1,11 @@
 """Tests for BK81: what a PM session itself has used, beside its agents (runtime/bakehouse_usage.py). `calls()` is the
 one reader of a session record's usage lines, `agents()` reads the records of a session's agents with it, and `fold()`
-gives the figures of one day in UTC. Every record here is made up, in a temporary folder; no test reads `~/.claude`."""
+gives the figures of one day in UTC. `text()` is the print of `bakehouse usage`. Every record here is made up, in a
+temporary folder; no test reads `~/.claude`."""
 
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -14,7 +16,9 @@ TESTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(TESTS))
 sys.path.insert(0, str(TESTS.parent))
 import bakehouse_usage as bu  # noqa: E402
+import test_python_check as pc  # noqa: E402
 
+BAKEHOUSE = TESTS.parents[1] / "bin" / "bakehouse"
 DAY = "2026-03-09"
 
 
@@ -119,6 +123,149 @@ class Fold(Folder):
 
     def test_a_day_with_no_calls_gives_nothing_to_print_as_0(self):
         self.assertIsNone(bu.fold(bu.calls(self.put(line("a")))["calls"], "2026-03-10"))
+
+
+class Print(Folder):
+    """Expected (5) and (7)."""
+
+    def text(self, day=DAY):
+        return bu.text(day, self.record).split("\n")
+
+    def test_the_calls_and_the_contexts_print_first_then_the_share_three_ways_each_labelled(self):
+        self.put(line("a", (100, 1000, 200, 40), hour=100), line("b", (0, 1300, 0, 0), at="09:30:00"))
+        self.put(line("c", (100, 5000, 100, 15)), agent="agent-1")
+        self.put(line("d", (7, 0, 0, 1), model="loaf-2"), agent="agent-2")
+        # at the ratios 100 + 230 + 125 + 200 + 200 = 855 against 100 + 500 + 125 + 75 = 800; no reads: 625 and 300
+        self.assertEqual(self.text(), [
+            f"bakehouse usage: {DAY}, one day in UTC, of {self.record}",
+            "the PM session: context now 1,300, highest context 1,300, first call 08:00:00, last call 09:30:00",
+            "  loaf-1: calls 2, average context 1,300; tokens: input 100, cache read 2,300, "
+            "cache write 200 (1-hour part 100), output 40",
+            "its agents together:",
+            "  loaf-1: calls 1, average context 5,200; tokens: input 100, cache read 5,000, "
+            "cache write 100 (1-hour part 0), output 15",
+            "  loaf-2: calls 1, average context 7; tokens: input 7, cache read 0, "
+            "cache write 0 (1-hour part 0), output 1",
+            "the PM session's share of a model that both used:",
+            "  loaf-1: 52% at the API's price ratios, 68% at those ratios with cache reads counted as nothing, "
+            "34% unweighted"])
+
+    def test_the_three_ways_weigh_the_kinds_as_named(self):
+        pm = {"input": 0, "read": 1000, "write": 0, "hour": 0, "output": 0}
+        for kind, ratio, no_reads in (("input", 9, 0), ("write", 7, 0), ("hour", 5, 0), ("output", 2, 0)):
+            its = {**pm, "read": 0, kind: 1000, **({"write": 1000} if kind == "hour" else {})}
+            self.assertEqual(bu.shares(pm, its), [f"{ratio}%", f"{no_reads}%", "50%"], kind)
+
+    def test_a_model_that_one_side_alone_used_has_no_share(self):
+        self.put(line("a"))
+        self.put(line("b", model="loaf-2"), agent="agent-1")
+        self.assertEqual(self.text()[-1], "the PM session's share: not measured: no model that both used")
+
+    def test_a_share_with_no_tokens_to_weigh_is_not_measured(self):
+        only_reads = {"input": 0, "read": 5, "write": 0, "hour": 0, "output": 0}
+        self.assertEqual(bu.shares(only_reads, only_reads), ["50%", "not measured (no tokens)", "50%"])
+
+    def test_a_day_with_no_calls_is_not_measured_with_the_reason(self):
+        self.put(line("a"))
+        self.put(line("b"), agent="agent-1")
+        self.assertEqual(self.text("2026-03-10")[1:], [
+            "the PM session: not measured: no calls on 2026-03-10",
+            "its agents together: not measured: no calls on 2026-03-10",
+            "the PM session's share: not measured: no model that both used"])
+
+    def test_a_record_that_cannot_be_read_is_not_measured_with_the_reason(self):
+        self.assertEqual(self.text()[1:3], [
+            f"the PM session: not measured: {self.record} is not a regular file",
+            f"its agents together: not measured: no record in {self.t / 's1' / 'subagents'}"])
+
+    def test_an_agent_record_that_cannot_be_read_and_the_lines_skipped_are_said(self):
+        self.put(line("a"), '{"usage"')
+        self.put(line("b"), agent="agent-1")
+        bad = self.t / "s1" / "subagents" / "agent-2.jsonl"
+        bad.mkdir()
+        self.assertEqual(self.text()[-2:], [
+            f"not counted: {bad} is not a regular file",
+            "not counted: 1 line(s) of these records, of any day, that are not JSON or whose usage does not read"])
+
+
+class Find(Folder):
+    """Expected (6): the record of this session."""
+
+    def record_of(self, *folders, sid="s1"):
+        for f in folders:
+            (self.t / f).mkdir()
+            (self.t / f / "s1.jsonl").write_text(line("a") + "\n", encoding="utf-8")
+        return bu.find(self.t, sid)
+
+    def test_it_is_the_one_file_of_the_id_directly_inside_a_folder(self):
+        (self.t / "x" / "deeper").mkdir(parents=True)
+        (self.t / "x" / "deeper" / "s1.jsonl").touch()
+        self.assertEqual(self.record_of("-Users-Bob-bread"), (self.t / "-Users-Bob-bread" / "s1.jsonl", None))
+
+    def test_no_id_no_file_and_more_than_one_each_say_which(self):
+        self.assertEqual(self.record_of(sid=None), (None, "no CLAUDE_CODE_SESSION_ID in the environment"))
+        self.assertEqual(self.record_of(), (None, f"no file s1.jsonl in a folder of {self.t}"))
+        self.assertEqual(self.record_of("one", "two"), (None, f"2 files s1.jsonl in the folders of {self.t}"))
+
+
+class Command(Folder):
+    """Expected (6) and (8), run as a command with a home folder of its own."""
+
+    def usage(self, *args, sid="s1"):
+        env = {k: v for k, v in os.environ.items() if k != "CLAUDE_CODE_SESSION_ID"}
+        env.update(HOME=str(self.t), **({"CLAUDE_CODE_SESSION_ID": sid} if sid else {}))
+        p = subprocess.run([sys.executable, str(BAKEHOUSE), "usage", *args], cwd=self.t, capture_output=True,
+                           text=True, env=env)
+        return p.returncode, p.stdout, p.stderr
+
+    def test_it_prints_the_day_named_of_the_record_named_or_of_this_session(self):
+        self.put(line("a"))
+        whole = bu.text(DAY, self.record) + "\n"
+        self.assertEqual(self.usage("--day", DAY, "--transcript", str(self.record), sid=None), (0, whole, ""))
+        own = self.t / ".claude" / "projects" / "-Users-Bob-bread" / "s1.jsonl"
+        own.parent.mkdir(parents=True)
+        own.write_text(line("a") + "\n", encoding="utf-8")
+        self.assertEqual(self.usage("--day", DAY), (0, bu.text(DAY, own) + "\n", ""))
+
+    def test_the_day_is_today_in_utc_by_default(self):
+        self.put(line("a"))
+        with mock.patch.object(bu, "datetime") as dt, mock.patch("builtins.print") as shown:
+            dt.now.return_value.strftime.return_value = DAY
+            self.assertEqual(bu.main(["--transcript", str(self.record)]), 0)
+        dt.now.assert_called_once_with(bu.timezone.utc)
+        shown.assert_called_once_with(bu.text(DAY, self.record))
+
+    def test_with_no_record_found_it_is_one_line_that_says_which_and_names_transcript_and_exit_0(self):
+        rc, out, err = self.usage(sid=None)
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual(out, "bakehouse usage: not measured: no CLAUDE_CODE_SESSION_ID in the environment; name the "
+                              "session record with --transcript <path>\n")
+
+    def test_a_day_that_is_not_a_date_and_a_word_it_does_not_take_are_exit_2(self):
+        for args in (("--day", "yesterday"), ("--day", "2026-02-30"), ("--json",)):
+            rc, out, err = self.usage(*args)
+            self.assertEqual((rc, out), (2, ""), args)
+            self.assertIn("usage: bakehouse usage", err)
+
+    def test_bin_bakehouse_lists_usage_after_roles(self):
+        p = subprocess.run([sys.executable, str(BAKEHOUSE)], capture_output=True, text=True)
+        self.assertIn("|roles|usage|", p.stderr)
+        self.assertIn("\n  bakehouse usage [--day YYYY-MM-DD] [--transcript <path>]   ",
+                      BAKEHOUSE.read_text(encoding="utf-8"))
+
+    def test_run_directly_the_module_names_its_command(self):
+        p = subprocess.run([sys.executable, bu.__file__], capture_output=True, text=True)
+        self.assertEqual((p.returncode, p.stdout, len(p.stderr.splitlines())), (2, "", 1))
+        self.assertIn("bakehouse_usage.py is the `bakehouse usage` command", p.stderr)
+
+    @unittest.skipUnless(pc.old_python(), "no python3 older than 3.10 on this machine")
+    def test_the_module_loads_under_python_3_9_and_reads_a_record_there(self):
+        self.put(line("a"))
+        code = ("import sys; sys.path.insert(0, sys.argv[1]); import bakehouse_usage as bu; "
+                "print(bu.text(sys.argv[2], sys.argv[3]))")
+        p = subprocess.run([pc.old_python(), "-c", code, str(TESTS.parent), DAY, str(self.record)],
+                           capture_output=True, text=True, env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
+        self.assertEqual((p.returncode, p.stdout, p.stderr), (0, bu.text(DAY, self.record) + "\n", ""))
 
 
 if __name__ == "__main__":
