@@ -1636,6 +1636,38 @@ Two forms read oddly but leak nothing: a root that ends a sentence becomes `.` b
 measured outputs and refuses any move nobody predicted; the second saves an agent's report
 byte-for-byte.
 
+### What a PM session itself has used
+
+The spend ledger has rows for agents and none for the PM session. An agent's tokens there are its context at its last
+turn, not its cost: every model call reads its whole context again, so a run's cost grows with its calls too.
+
+`bakehouse usage [--day YYYY-MM-DD] [--transcript <path>]` (BK81, `runtime/bakehouse_usage.py`) reads the usage lines
+of the PM session's own record and of its agents' records, for one day in UTC (default today). It writes nothing.
+
+| Figure | What it is |
+|---|---|
+| calls | the model calls: one message id is one call |
+| average context | the mean over those calls of a call's context: its input, cache read and cache write tokens |
+| tokens | the sum over those calls by kind: input, cache read, cache write (with its 1-hour part), output |
+| context now, highest context | the PM session's context at its last call of the day, and its highest that day |
+| first call, last call | the times, in UTC, of the PM session's first and last call of the day |
+| share | the PM session's part of what it and its agents used of one model, three ways: at the API's price ratios (input 1, cache read 0.1, cache write 1.25, or 2 for its 1-hour part, output 5), at those ratios with cache reads counted as nothing, and unweighted |
+
+A figure that cannot be measured prints `not measured` with the reason, never 0.
+
+Named limits:
+
+- The usage fields are Claude Code's and can change without notice. A usage line that does not read is left out, and
+  the print says how many were.
+- The price ratios are the API's. They may not match how a subscription's limit counts.
+- A day is cut in UTC, so a working day that crosses midnight UTC shows as two.
+- A session that was compacted keeps one record, so the figures run across compactions.
+- The time of a full read grows with the record (2.3 seconds for 618 MB).
+- The record is looked for under `~/.claude/projects/`, so another Claude Code configuration folder needs
+  `--transcript`.
+- Whether one message id can stand in both the PM session's record and an agent's is not checked; such a call would
+  count on both sides.
+
 ### Turn caps
 
 An agent that stops at its turn cap is recorded as an `agent-run` with outcome `turn-cap`: `count` is
