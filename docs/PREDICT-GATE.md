@@ -381,8 +381,11 @@ that the work order removed and put back, moved or replaced is the work order's 
 reads `released lines changed` once, at the commit that made it, and a later change of the new line reads
 `added lines only`; but a commit whose forced-by trailer starts `reverted, the owner's refusal` is not one of the
 work order's own commits, so the lines it puts back stay released, and the refused edit made again reads
-`released lines changed`; a file whose name git prints in quotes (a name with a quote, a backslash or a character
-outside ASCII) reads `released lines changed` for every removed line, as before; the view does not check that a
+`released lines changed`; such a revert is known only by its trailer, worded as step 6.7 of `/bakehouse:change`
+gives it: a revert with no trailer, or with the words in another order or another case, is one of the work
+order's own commits, so the refused edit made again reads `added lines only`, and the revert's own line reads
+`added lines only` with no mark that the trailer is missing; a file whose name git prints in quotes (a name
+with a quote, a backslash or a character outside ASCII) reads `released lines changed` for every removed line, as before; the view does not check that a
 commit with the trailer holds only that one file; a
 squash merge drops the commits, so the lasting copy is the owner's answer in the decision ledger and the pull
 request's text. The PM runs the view before each round's review (`/bakehouse:change`, step 6.7).

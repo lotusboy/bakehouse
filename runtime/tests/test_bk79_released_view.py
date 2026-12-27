@@ -197,6 +197,23 @@ class OwnLines(rf.Project):
         self.assertEqual(self.view(), self.lines)
 
 
+    def test_fix_round_2_n1_a_revert_without_the_exact_trailer_is_the_work_order_s_own_commit(self):
+        """Pins a named limit (docs/PREDICT-GATE.md): a revert after the owner's refusal is known only by its
+        trailer, worded as step 6.7 of the change command gives it. A later work order may change these readings
+        on purpose."""
+        refusal = "the owner's refusal d20990101-aaaaaa"
+        cases = {"tests/test_b.py": None,  # B: no trailer (a bare git revert with the id typed in)
+                 "tests/test_c.py": f"{refusal}, reverted",  # C: other text before the words
+                 "tests/test_d.py": f"Reverted, {refusal}"}  # D: the words in another case
+        self.commit("more released tests", dict.fromkeys(cases, OLD))
+        for path, trailer in cases.items():
+            self.does("W-1: the refused edit", {path: NEW}, CHANGED, path)
+            self.does("W-1: fix round 1: the released test is back", {path: OLD},
+                      ADDED + (f", forced by: {trailer}" if trailer else ""), path,
+                      trailers=(f"Released-test-forced-by: {trailer}",) if trailer else ())
+            self.does("W-1: fix round 1: the refused edit, made again", {path: NEW}, ADDED, path)
+        self.assertEqual(self.view(), self.lines)
+
     def test_fix_round_1_f4_git_s_colour_setting_does_not_change_the_answer(self):
         self.git(self.repo, "config", "color.ui", "always")
         self.does("W-1: a new case", {APP: MORE}, ADDED)
