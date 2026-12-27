@@ -1,11 +1,13 @@
 """Tests for BK80: a project's plan, one tree file `<records>/plan.md` with the owner's aim as its root
 (runtime/bakehouse_plan.py). `tree()` is the one reader: the header's five keyed lines, the nodes in file order and the
-problems as sentences. A fault never hides the tree. Standard library only; nothing outside a temporary folder is read
-or written."""
+problems as sentences. `text()` is the one view, at three sizes: every node; levels 1 and 2; each node in hand with its
+ancestors. A fault never hides the tree. Standard library only; nothing outside a temporary folder is read or
+written."""
 
 import os
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -374,6 +376,243 @@ class NeverRaises(Folder):
                 mock.patch.object(bp.os, "close", wraps=os.close) as close:
             t = bp.tree(self.project)
         self.assertEqual((close.call_count, t["problems"]), (1, self.unread("OSError")))
+
+
+AIM = "aim: every loaf out of the oven by six (the owner's words, 2026-03-01, d20260301-aaaaaa)"
+MEASURE = "measure: 41 of 60 loaves by six; the second oven moved it (2026-03-09)"
+SIZE_3 = f"""{AIM}
+{MEASURE}
+├─ the morning bake (serves: bread on the shelf at opening)
+│  ├─ the dough (serves: not named)
+│  │  ├─ mix the night before (serves: a shorter morning) <- the step in hand
+│  │  └─ prove in the cold room (serves: not named)
+│  └─ the ovens (serves: not named)
+│     └─ a second oven (serves: not named)
+└─ the counter (serves: not named)
+   └─ a queue board (serves: not named)"""
+SIZE_2 = f"""{AIM}
+{MEASURE}
+├─ the morning bake (serves: bread on the shelf at opening)
+│  ├─ the dough (serves: not named)
+│  └─ the ovens (serves: not named)
+└─ the counter (serves: not named)
+   └─ a queue board (serves: not named)"""
+SIZE_1 = f"""{AIM}
+{MEASURE}
+└─ the morning bake (serves: bread on the shelf at opening)
+   └─ the dough (serves: not named)
+      └─ mix the night before (serves: a shorter morning) <- the step in hand"""
+NOT_NAMED = " (serves: not named)"
+
+
+class View(Folder):
+    """text(project, size): the aim, the measure, the nodes the size shows with their branch characters, then the
+    problems."""
+
+    def text(self, text=GOOD, size=3):
+        self.put(text)
+        return bp.text(self.project, size)
+
+    def drawn(self, text, size=3):
+        """The node lines of a plan's text, each without its `(serves: not named)`."""
+        got = self.text(text, size).split("\n")[2:]
+        return [x.replace(NOT_NAMED, "") for x in got if not x.startswith(("problem: ", "step in hand", "2 steps"))]
+
+    def test_size_3_is_every_node_size_2_is_levels_1_and_2_and_size_1_is_the_path_to_the_step_in_hand(self):
+        self.put()
+        self.assertEqual([bp.text(self.project, n) for n in (3, 2, 1)], [SIZE_3, SIZE_2, SIZE_1])
+
+    def test_the_file_holds_no_branch_character_and_the_view_draws_them(self):
+        self.assertEqual([c for c in "├└│─" if c in GOOD], [])
+        self.assertEqual(self.drawn(under("- a", "  - b", "    - c", "- d", "  - e", "  - f", "    - g", "  - h")),
+                         ["├─ a", "│  └─ b", "│     └─ c", "└─ d", "   ├─ e", "   ├─ f", "   │  └─ g", "   └─ h"])
+        self.assertEqual(self.drawn(under("- a", "  - b", "    - c", "      - d", "    - e", "  - f", "- g")),
+                         ["├─ a", "│  ├─ b", "│  │  ├─ c", "│  │  │  └─ d", "│  │  └─ e", "│  └─ f", "└─ g"])
+        self.assertEqual(self.drawn(under("- a")), ["└─ a"])
+        self.assertEqual(self.drawn(under()), [])
+
+    def test_with_no_node_in_hand_size_1_prints_what_size_2_prints_and_one_line_saying_so(self):
+        plain = GOOD.replace(" <- in hand", "")
+        size_2 = self.text(plain, 2)
+        self.assertEqual(size_2, SIZE_2)
+        self.assertEqual(self.text(plain, 1), size_2 + "\nstep in hand: not marked")
+        self.assertNotIn("step in hand", self.text(plain, 3))
+        self.assertNotIn("the step in hand", self.text(plain, 3))
+
+    def test_with_two_nodes_in_hand_size_1_prints_every_path_with_shared_ancestors_and_their_count(self):
+        two = GOOD.replace("- a second oven", "- a second oven <- in hand")
+        self.assertEqual(self.text(two, 1), f"""{AIM}
+{MEASURE}
+└─ the morning bake (serves: bread on the shelf at opening)
+   ├─ the dough (serves: not named)
+   │  └─ mix the night before (serves: a shorter morning) <- the step in hand
+   └─ the ovens (serves: not named)
+      └─ a second oven (serves: not named) <- the step in hand
+2 steps in hand""")
+        self.assertNotIn("steps in hand", self.text(two, 2) + self.text(two, 3))
+        three = two.replace("- the counter", "- the counter <- in hand")
+        got = self.text(three, 1).split("\n")
+        self.assertEqual(got[2:4] + got[-2:], [
+            "├─ the morning bake (serves: bread on the shelf at opening)", "│  ├─ the dough (serves: not named)",
+            "└─ the counter (serves: not named) <- the step in hand", "3 steps in hand"])
+
+    def test_a_node_in_hand_above_another_node_in_hand_is_one_path(self):
+        self.assertEqual(self.drawn(under("- a", "  - b <- in hand", "    - c", "      - d <- in hand", "  - e"), 1),
+                         ["└─ a", "   └─ b <- the step in hand", "      └─ c", "         └─ d <- the step in hand"])
+
+    def test_size_2_does_not_show_a_step_in_hand_below_level_2(self):
+        self.assertNotIn("the step in hand", self.text(GOOD, 2))
+        self.assertEqual(self.drawn(under("- a", "  - b <- in hand", "    - c"), 2),
+                         ["└─ a", "   └─ b <- the step in hand"])
+
+    def test_with_no_aim_line_or_no_measure_line_it_says_not_named_and_the_tree_prints(self):
+        tree = GOOD[GOOD.index("## Tree"):]
+        for size, whole in ((3, SIZE_3), (2, SIZE_2), (1, SIZE_1)):
+            with self.subTest(size=size):
+                rest = whole.split("\n")[2:]
+                self.assertEqual(self.text(tree, size).split("\n"), ["aim: not named", "measure: not named"] + rest)
+                self.assertEqual(self.text(GOOD.replace("aim: every", "goal: every"), size).split("\n")[:2],
+                                 ["aim: not named", MEASURE])
+                got = self.text(GOOD.replace("measure: 41", "measure:\nwas: 41"), size)
+                self.assertEqual(got.split("\n")[:2], [AIM, "measure: not named"])
+
+    def test_an_aim_or_a_measure_with_no_date_or_no_decision_says_which_is_not_named(self):
+        for drop, aim, measure in (
+                ("said", AIM.replace("2026-03-01", "date not named"), MEASURE),
+                ("decision", AIM.replace("d20260301-aaaaaa", "decision not named"), MEASURE),
+                ("measured", AIM, MEASURE.replace("2026-03-09", "date not named"))):
+            with self.subTest(drop=drop):
+                text = "\n".join(x for x in GOOD.split("\n") if not x.startswith(drop + ":"))
+                self.assertEqual(self.text(text).split("\n")[:2], [aim, measure])
+                self.assertEqual(self.text(text).split("\n")[2:], SIZE_3.split("\n")[2:])
+
+    def test_a_line_whose_level_does_not_read_prints_one_level_under_the_line_above_with_its_problem_line(self):
+        problem = "problem: " + NO_LEVEL.format(n=11, why=NOT_SPACES, level=3)
+        for size, want in ((3, ["└─ a", "   ├─ b", "   │  └─ tab", "   └─ c <- the step in hand", problem]),
+                           (2, ["└─ a", "   ├─ b", "   └─ c <- the step in hand", problem]),
+                           (1, ["└─ a", "   └─ c <- the step in hand", problem])):
+            with self.subTest(size=size):
+                got = self.text(under("- a", "  - b", "\t- tab", "  - c <- in hand"), size).split("\n")[2:]
+                self.assertEqual([x.replace(NOT_NAMED, "") for x in got], want)
+
+    def test_a_line_that_is_neither_a_node_nor_serves_prints_as_a_node_with_its_problem_line(self):
+        got = self.text(under("- a", "  carried over", "- b")).split("\n")[2:]
+        self.assertEqual(got, ["├─ a (serves: not named)", "│  └─ carried over (serves: not named)",
+                               "└─ b (serves: not named)", "problem: " + NEITHER.format(n=10)])
+
+    def test_an_unknown_part_prints_one_problem_line_and_the_tree_prints(self):
+        for size, whole in ((3, SIZE_3), (2, SIZE_2), (1, SIZE_1)):
+            with self.subTest(size=size):
+                self.assertEqual(self.text(GOOD + "## Rows\n- a row\n", size), whole + (
+                    "\nproblem: line 19: `## Rows` is not a part of a plan (## Tree), so its lines are not read"))
+
+    def test_the_problems_print_after_the_tree_in_file_order_at_every_size(self):
+        text = GOOD.replace("said:", "aim: again\nsaid:") + "- the yard\n      - far\n  serves: x\n## Rows\n"
+        want = ["problem: line 3: a second `aim:` line; the first one counts",
+                "problem: " + NO_LEVEL.format(n=21, why="level 4 straight under level 1, a jump of 3 levels",
+                                              level=2),
+                "problem: line 23: `## Rows` is not a part of a plan (## Tree), so its lines are not read"]
+        for size in (3, 2, 1):
+            with self.subTest(size=size):
+                got = self.text(text, size).split("\n")
+                self.assertEqual(got[-3:], want)
+                self.assertEqual(got[0], AIM)
+        self.assertEqual(self.text(text, 3).split("\n")[-5:-3], ["└─ the yard (serves: not named)",
+                                                                  "   └─ far (serves: x)"])
+
+    def test_a_file_over_the_bound_prints_what_was_read_and_one_problem_line(self):
+        raw = Bound.big(self, bp.MOST + 4000)
+        for size, whole in ((2, SIZE_2), (1, SIZE_1)):
+            with self.subTest(size=size):
+                got = self.text(raw, size).split("\n")
+                self.assertEqual(got[:2] + got[-1:], [AIM, MEASURE, "problem: " + MORE])
+                self.assertEqual(got[2:5], whole.split("\n")[2:5])
+        got = self.text(raw, 3).split("\n")
+        self.assertEqual(len(got), 2 + 8 + (bp.MOST - len(GOOD.encode())) // 16 + 1)
+        self.assertEqual(got[-2:], [f"└─ node {(bp.MOST - len(GOOD.encode())) // 16 - 1:08d} (serves: not named)",
+                                    "problem: " + MORE])
+
+    def test_a_path_that_is_not_a_regular_file_prints_one_line_saying_so_and_the_two_first_lines(self):
+        self.file.mkdir()
+        for size in (3, 2):
+            self.assertEqual(bp.text(self.project, size).split("\n"), [
+                "aim: not named", "measure: not named",
+                f"problem: {self.file} is not a regular file, so it is not opened"])
+        self.assertEqual(bp.text(self.project, 1).split("\n")[2:], [
+            "step in hand: not marked", f"problem: {self.file} is not a regular file, so it is not opened"])
+
+    def test_a_file_that_cannot_be_read_prints_one_line_saying_so(self):
+        self.put()
+        with mock.patch.object(bp.os, "open", side_effect=PermissionError(13, "no")):
+            self.assertEqual(bp.text(self.project, 3).split("\n")[2:],
+                             [f"problem: {self.file} cannot be read (PermissionError)"])
+        nul = SimpleNamespace(records=str(self.records) + "/a\x00b")
+        self.assertEqual(bp.text(nul, 3).split("\n")[2:],
+                         [f"problem: {nul.records}/plan.md cannot be read (ValueError)"])
+
+    def test_bytes_that_are_not_utf_8_are_replaced_and_the_tree_prints(self):
+        got = self.text(GOOD.encode().replace(b"the dough", b"the d\xff\xfegh").replace(b"every loaf", b"\xc3 loaf"))
+        self.assertEqual(got,
+                         SIZE_3.replace("the dough", "the d\ufffd\ufffdgh").replace("every loaf", "\ufffd loaf"))
+
+    def test_a_mark_written_twice_and_words_that_hold_serves_print_as_words(self):
+        got = self.text(under("- a <- in hand <- in hand", "  - serves: the till", "    serves: two"))
+        self.assertEqual(got.split("\n")[2:], ["└─ a <- in hand (serves: not named) <- the step in hand",
+                                               "   └─ serves: the till (serves: two)"])
+
+    def test_with_no_plan_file_it_is_one_line_naming_the_path_and_the_example(self):
+        for size in (1, 2, 3):
+            got = bp.text(self.project, size)
+            self.assertEqual(len(got.split("\n")), 1)
+            self.assertTrue(got.startswith(f"bakehouse plan: no plan here: {self.file} is absent."), got)
+            self.assertTrue(got.endswith(str(TESTS.parent.parent / "templates" / "plan.md")), got)
+
+    def test_a_size_that_is_not_1_2_or_3_is_refused(self):
+        self.put()
+        for size in (0, 4, "2", None, 2.5, True):
+            with self.subTest(size=size), self.assertRaises(ValueError) as e:
+                bp.text(self.project, size)
+            self.assertEqual(str(e.exception), f"a plan's size is 1, 2 or 3, not {size!r}")
+
+
+class Controller(unittest.TestCase):
+    """kept(): the one place a size is decided."""
+
+    def nodes(self, *levels, hand=()):
+        return [{"level": lv, "words": str(i), "serves": None, "inHand": i in hand} for i, lv in enumerate(levels)]
+
+    def test_each_size_gives_the_indexes_it_shows_in_file_order(self):
+        ns = self.nodes(1, 2, 3, 3, 2, 3, 4, 1, 2, hand=(6,))
+        self.assertEqual([bp.kept(ns, size) for size in (3, 2, 1)],
+                         [[0, 1, 2, 3, 4, 5, 6, 7, 8], [0, 1, 4, 7, 8], [0, 4, 5, 6]])
+
+    def test_size_1_keeps_every_node_in_hand_and_no_node_twice(self):
+        ns = self.nodes(1, 2, 3, 3, 2, 3, 4, 1, 2, hand=(1, 2, 3, 6, 8))
+        self.assertEqual(bp.kept(ns, 1), [0, 1, 2, 3, 4, 5, 6, 7, 8])
+        self.assertEqual(bp.kept(self.nodes(1, 1, 2, 1, hand=(1,)), 1), [1])
+
+    def test_with_no_node_in_hand_size_1_is_size_2_and_with_no_node_every_size_is_empty(self):
+        ns = self.nodes(1, 2, 3, 1)
+        self.assertEqual((bp.kept(ns, 1), bp.kept(ns, 2)), ([0, 1, 3], [0, 1, 3]))
+        self.assertEqual([bp.kept([], size) for size in (1, 2, 3)], [[], [], []])
+
+
+class Largest(Folder):
+    """The largest file the reader takes is drawn in a time that grows with its lines, not with their square."""
+
+    def test_a_root_with_thousands_of_nodes_in_hand_under_it_is_drawn_at_every_size_in_seconds(self):
+        raw = (HEAD + "## Tree\n- a\n").encode()
+        raw += b"  - b <- in hand\n" * ((bp.MOST - len(raw)) // 17)
+        self.put(raw)
+        start = time.monotonic()
+        got = [bp.text(self.project, size).split("\n") for size in (1, 2, 3)]
+        self.assertLess(time.monotonic() - start, 5)
+        n = (bp.MOST - len((HEAD + "## Tree\n- a\n").encode())) // 17
+        self.assertGreater(n, 3800)
+        self.assertEqual([len(x) for x in got], [2 + 1 + n + 1, 2 + 1 + n, 2 + 1 + n])
+        self.assertEqual((got[0][3], got[0][-2], got[0][-1]), (
+            "   ├─ b (serves: not named) <- the step in hand", "   └─ b (serves: not named) <- the step in hand",
+            f"{n} steps in hand"))
 
 
 if __name__ == "__main__":

@@ -16,7 +16,15 @@ The plan file. The header lines may be in any order; the tree's lines are in the
 The file holds no branch characters: the view draws them.
 
 The pattern is MVC. The file is the model: the project writes it, and the aim's words are the owner's. tree() is the
-one reader of it, as data.
+one reader of it, as data. kept() is the controller: the size cut lives there, and no other code decides a size.
+lines() is the one view, and text() is its lines: an agent reads them in its context and the owner reads them in a
+reply.
+
+The three sizes. Every size prints the aim, then the measure, then its nodes, then the problems:
+  3   every node
+  2   every node of level 1 or 2
+  1   each node in hand with its ancestors; with no node in hand, what 2 shows and `step in hand: not marked`; with
+      two or more, every path, ancestors shared, and `<n> steps in hand`
 
 Constraints (each is why a line is where it is):
   1. A fault never hides the tree (expected (4)). A line whose level does not read (an indent that is not two spaces
@@ -32,8 +40,11 @@ Constraints (each is why a line is where it is):
      and one problem says the rest is not read. The header is at the top, so the aim survives.
   4. A `serves:` line belongs to the node line above it, whatever its own indent. An indent that is not one level
      deeper than that node is one problem; under a node whose own level did not read it is not judged.
-  5. Nothing is kept at module level, on disk or between runs.
-  6. This module imports the standard library only.
+  5. The view draws a node's branch characters from the nodes a size keeps, so a kept node's parent is always kept
+     (kept). kept() and lines() pass over the nodes a fixed number of times: a file of MOST bytes can hold thousands
+     of nodes, and a pass per node would take minutes.
+  6. Nothing is kept at module level, on disk or between runs.
+  7. This module imports the standard library only.
 """
 
 from __future__ import annotations
@@ -49,6 +60,8 @@ PART = "Tree"
 SERVES = "serves:"
 MARK = " <- in hand"  # at the end of the line of a step in hand
 MOST = 65536  # bytes of the file that are read
+SIZES = (1, 2, 3)
+EXAMPLE = Path(__file__).resolve().parent.parent / "templates" / FILE
 FLAGS = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0)  # the open: constraint 2
 
 
@@ -155,3 +168,60 @@ def tree(project) -> dict:
     for k in HEADER:
         t[k] = t[k] or None
     return t
+
+
+def kept(nodes, size) -> list:
+    """The controller, the one place a size is decided: the indexes of the nodes a size shows, in file order. A kept
+    node's parent is kept (constraint 5)."""
+    if size not in SIZES or size is True:
+        raise ValueError(f"a plan's size is 1, 2 or 3, not {size!r}")
+    if size == 3:
+        return list(range(len(nodes)))
+    low = [i for i, n in enumerate(nodes) if n["level"] <= 2]
+    if size == 2:
+        return low
+    hand, above = set(), []  # above: the index of the node above this one at each level, the nearest last
+    for i, n in enumerate(nodes):
+        del above[n["level"] - 1:]
+        above.append(i)
+        if n["inHand"]:
+            for j in reversed(above):  # an ancestor already kept has its own ancestors kept
+                if j in hand:
+                    break
+                hand.add(j)
+    return sorted(hand) or low
+
+
+def lines(t, size):
+    """The view: the lines of a plan (what tree() returns) at a size, one at a time."""
+    nodes = t["nodes"]
+    shown = [nodes[i] for i in kept(nodes, size)]
+    yield (f"aim: {t['aim']} (the owner's words, {t['said'] or 'date not named'}, "
+           f"{t['decision'] or 'decision not named'})" if t["aim"] else "aim: not named")
+    yield f"measure: {t['measure']} ({t['measured'] or 'date not named'})" if t["measure"] else "measure: not named"
+    last, later = [], []  # later[level]: a line shown further down is this line's sibling at that level
+    for n in reversed(shown):
+        del later[n["level"] + 1:]
+        later += [False] * (n["level"] + 1 - len(later))
+        last.append(not later[n["level"]])
+        later[n["level"]] = True
+    bars = []  # the branch characters of the levels above the line
+    for n, end in zip(shown, reversed(last)):
+        del bars[n["level"] - 1:]
+        yield ("".join(bars) + ("└─ " if end else "├─ ") + f"{n['words']} (serves: {n['serves'] or 'not named'})"
+               + (" <- the step in hand" if n["inHand"] else ""))
+        bars.append("   " if end else "│  ")
+    hands = sum(n["inHand"] for n in nodes)
+    if size == 1 and hands != 1:
+        yield f"{hands} steps in hand" if hands else "step in hand: not marked"
+    for x in t["problems"]:
+        yield f"problem: {x}"
+
+
+def text(project, size) -> str:
+    """The project's plan at a size (1, 2 or 3), or one line when it has no plan file."""
+    t = tree(project)
+    if not t["present"]:
+        return (f"bakehouse plan: no plan here: {t['file']} is absent. A plan is one file, the owner's aim and a tree "
+                f"of the work under it; the example is {EXAMPLE}")
+    return "\n".join(lines(t, size))
