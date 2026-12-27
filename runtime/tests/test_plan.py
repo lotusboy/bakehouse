@@ -826,6 +826,13 @@ class Built(unittest.TestCase):
         self.assertIn("bakehouse_plan.py is the `bakehouse plan` command", p.stderr)
         self.assertIn("bin/bakehouse plan", p.stderr)
 
+    def test_the_example_is_a_plan_with_made_up_words_that_reads_with_no_problem(self):
+        example = rf.RUNTIME.parent / "templates"
+        self.assertEqual(bp.EXAMPLE, example / "plan.md")
+        self.assertEqual((example / "plan.md").read_text(encoding="utf-8"), GOOD)  # this file's made-up plan
+        t = bp.tree(SimpleNamespace(records=example))
+        self.assertEqual((t["problems"], len(t["nodes"]), sum(n["inHand"] for n in t["nodes"])), ([], 8, 1))
+
     @unittest.skipUnless(pc.old_python(), "no python3 older than 3.10 on this machine")
     def test_the_module_loads_under_python_3_9_and_reads_a_plan_there(self):
         with tempfile.TemporaryDirectory() as d:
