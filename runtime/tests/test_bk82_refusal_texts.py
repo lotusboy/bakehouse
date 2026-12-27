@@ -65,7 +65,7 @@ class AlwaysRunRefusalNamesTheBriefLine(PinDispatchWithNoList):
                     "again."))
 
 
-LIMIT = " (the limit: the binding's `mutation.timeout`, or `timeout` on this file's entry in `mutation.tests`)"
+LIMIT = " (the limit: the binding's `mutation.timeout`, or `timeout` on the entry of `mutation.tests` that lists these tests)"
 
 
 class TimedOutControlNamesTheLimit(tm.Fixture):

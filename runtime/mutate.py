@@ -739,8 +739,8 @@ def batch(a) -> int:
                     f"mutate: refused: the control (unmutated {p['sha'][:12]}) "
                     + ("timed out" if code is None else f"fails (exit {code})")
                     + f": {' '.join(argv_)}: {tail}"
-                    + (" (the limit: the binding's `mutation.timeout`, or `timeout` on this file's entry in "
-                       "`mutation.tests`)" if code is None else "")
+                    + (" (the limit: the binding's `mutation.timeout`, or `timeout` on the entry of "
+                       "`mutation.tests` that lists these tests)" if code is None else "")
                     + " "
                     "(the copy is a `git archive` of the commit, with no .git and no uncommitted files, so a test "
                     "that needs either fails here)",
