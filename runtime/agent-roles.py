@@ -1080,6 +1080,10 @@ def pre_tool_use(d):
         if unread:  # BK66 review F2
             reason += (f" The brief file {unread} could not be read (no such file, not a regular file, or not "
                        "readable), so only the prompt was checked: check the path on its Brief: line.")
+        elif not BRIEF_FILE.search(before):  # BK82: no Brief: line, so say how a brief file is named
+            reason += (" No line of the prompt starts `Brief:` with a full path, so the prompt alone was checked: a "
+                       "brief file is read from such a line (`Brief: <path>`, the path starting `~` or `/`), and a "
+                       "path inside a sentence is not read.")
         log(f"DENY {reason}")
         refusal_event("dispatch:always-run-tests", reason, before, cwd)
         return {"hookSpecificOutput": {"hookEventName": "PreToolUse",
