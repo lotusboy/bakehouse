@@ -794,6 +794,28 @@ class Command(rf.Project):
                       rf.BAKEHOUSE.read_text(encoding="utf-8"))
 
 
+class Ledgers(rf.Project):
+    """`bakehouse record ledgers` commits a changed plan.md, by name."""
+
+    def test_a_changed_plan_file_is_committed_and_with_none_the_commit_is_as_before(self):
+        self.write(self.records, {"TOOLS.md": "a lesson\n", "notes.md": "n\n"})
+        rc, out = self.bakehouse("record", "ledgers", "-m", "W-1: records")
+        self.assertEqual(rc, 0, out)
+        names = ["show", "--format=", "--name-only", "HEAD"]
+        self.assertEqual(self.git(self.records, *names).splitlines(), ["TOOLS.md"])
+        self.write(self.records, {"plan.md": GOOD, "TOOLS.md": "a lesson\nanother\n"})
+        rc, out = self.bakehouse("record", "ledgers", "-m", "W-1: the plan")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(sorted(self.git(self.records, *names).splitlines()), ["TOOLS.md", "plan.md"])
+        self.write(self.records, {"plan.md": GOOD.replace(" <- in hand", "")})
+        rc, out = self.bakehouse("record", "ledgers", "-m", "W-1: the mark moved")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.git(self.records, *names).splitlines(), ["plan.md"])
+        left = self.git(self.records, "status", "--porcelain").splitlines()
+        self.assertIn("?? notes.md", left)  # a file that is not on the list is left
+        self.assertEqual([x for x in left if "plan.md" in x], [])
+
+
 class Built(unittest.TestCase):
     """The module as it is built: run directly, under Python 3.9, and what it imports."""
     FILE = rf.RUNTIME / "bakehouse_plan.py"

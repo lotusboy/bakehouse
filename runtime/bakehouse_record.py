@@ -36,8 +36,9 @@ what a work order writes in the records worktree, by name, and nothing else:
    pointer, or one that is not a records worktree): exit 2, with the locator's reason.
 2. The fixed list: the lane, decisions, spend and ratify ledgers' files (locator.ledger_files: the legacy file, and in
    records format 2 every writer file), TOOLS.md (locator `tool_lessons`), the driver register (the binding's
-   `drivers.register`, resolved as driver-signal.py resolves it; registers/drivers.json by default) and every file
-   under modes/. The ops ledger is never on it: the seal anchors and close lines
+   `drivers.register`, resolved as driver-signal.py resolves it; registers/drivers.json by default), the project's
+   plan (BK80: `plan.md` at the top of the records, runtime/bakehouse_plan.py) and every file under modes/. The ops
+   ledger is never on it: the seal anchors and close lines
    commit it by path, each with its line's trailer, and no commit of other files may carry a line without its
    trailer (ops_ledger.anchor). A run folder is never on it: `record commit` gates and commits one run folder, and
    another session's may be half written.
@@ -96,6 +97,7 @@ USAGE = ("usage: bakehouse record commit <record folder> -m <message> [-m <messa
          "       bakehouse record register -m <message> [-m <message> ...]\n"
          "       bakehouse record ops -m <message> [-m <message> ...]")
 MODES = "modes/"  # record ledgers commits every file under it; no locator field names it
+PLAN = "plan.md"  # BK80: the project's plan, at the top of the records (bakehouse_plan.FILE); record ledgers commits it
 PINNED = re.compile(r"/plugins/cache/[^/\s\"'`]+/[^/\s\"'`]+/\d+(?:\.\d+)+(?:[-+][0-9A-Za-z.]+)?(?![0-9A-Za-z.])")  # a versioned plugin folder (BK7)
 
 
@@ -240,7 +242,7 @@ def listed(project) -> set:
     driver register outside the records worktree is not on it."""
     rec = project.records
     files = [p for f in locator.LEDGERS if f != "ops_ledger" for p in locator.ledger_files(rec, f)]
-    out = set()
+    out = {PLAN}
     for p in files + [project.tool_lessons, driver_register(project)]:
         try:
             out.add(Path(p).resolve().relative_to(rec.resolve()).as_posix())
