@@ -1844,9 +1844,15 @@ def released_view(repo: Path, b: dict, wo: str, form) -> list:
         def read(*args):
             """git's output, a byte that is not UTF-8 replaced (fix round 1, F1): a released file in another
             encoding must not stop the view. Only the `@@` headers and the commit lines are parsed, never the text."""
-            return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, errors="replace")
-        # fix round 1 (F3, F4): the user's git settings must not change the ranges: the algorithm is named (myers,
-        # as blame's own pass), no colour is written into the `@@` headers, and no two hunks are joined
+            # fix round 3: diff.algorithm=myers for the blame too, handed over as one more setting in git's
+            # environment (the settings already there are kept): a newer git's blame reads the user's diff.algorithm
+            n = int(os.environ.get("GIT_CONFIG_COUNT") or 0)
+            return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, errors="replace",
+                                  env={**os.environ, "GIT_CONFIG_COUNT": str(n + 1),
+                                       f"GIT_CONFIG_KEY_{n}": "diff.algorithm", f"GIT_CONFIG_VALUE_{n}": "myers"})
+        # fix round 1 (F3, F4): the user's git settings must not change the ranges: the algorithm is named (myers),
+        # no colour is written into the `@@` headers, and no two hunks are joined. Fix round 3: the blame is given
+        # the same algorithm (read, above), since git's blame reads diff.algorithm from version 2.54 at the latest
         diff = read("diff", "-U0", "--no-ext-diff", "--diff-algorithm=myers", "--no-color", "--inter-hunk-context=0",
                     f"{commit}^:{path}", f"{commit}:{path}").stdout
         spans = [f"-L{a},+{n or 1}" for a, n in re.findall(r"^@@ -(\d+)(?:,(\d+))? ", diff, re.M) if n != "0"]
