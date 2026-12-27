@@ -143,7 +143,8 @@ class Print(Folder):
         # at the ratios 100 + 230 + 125 + 200 + 200 = 855 against 100 + 500 + 125 + 75 = 800; no reads: 625 and 300
         self.assertEqual(self.text(), [
             f"bakehouse usage: {DAY}, one day in UTC, of {self.record}",
-            "the PM session: context now 1,300, highest context 1,300, first call 08:00:00, last call 09:30:00",
+            "the PM session: context now 1,300 (loaf-1), highest context 1,300, "
+            "first call 08:00:00, last call 09:30:00",
             "  loaf-1: calls 2, average context 1,300; tokens: input 100, cache read 2,300, "
             "cache write 200 (1-hour part 100), output 40",
             "its agents together:",
@@ -154,6 +155,11 @@ class Print(Folder):
             "the PM session's share of a model that both used:",
             "  loaf-1: 52% at the API's price ratios, 68% at those ratios with cache reads counted as nothing, "
             "34% unweighted"])
+
+    def test_the_model_of_the_last_call_is_named_beside_the_context_now(self):
+        self.put(line("a", (0, 900, 0, 5)), line("b", (40, 0, 0, 5), at="09:00:00", model="loaf-2"))
+        self.assertEqual(self.text()[1], "the PM session: context now 40 (loaf-2), highest context 900, "
+                                         "first call 08:00:00, last call 09:00:00")
 
     def test_the_three_ways_weigh_the_kinds_as_named(self):
         pm = {"input": 0, "read": 1000, "write": 0, "hour": 0, "output": 0}
@@ -227,6 +233,12 @@ class Find(Folder):
         self.assertEqual(self.record_of(sid=None), (None, "no CLAUDE_CODE_SESSION_ID in the environment"))
         self.assertEqual(self.record_of(), (None, f"no file s1.jsonl in a folder of {self.t}"))
         self.assertEqual(self.record_of("one", "two"), (None, f"2 files s1.jsonl in the folders of {self.t}"))
+
+    def test_an_id_that_holds_a_pattern_or_a_path_separator_finds_no_file_and_never_raises(self):
+        (self.t / "x" / "deeper").mkdir(parents=True)
+        (self.t / "x" / "deeper" / "s1.jsonl").touch()
+        for sid in ("**", "s**1", "deeper/s1"):
+            self.assertEqual(bu.find(self.t, sid), (None, f"no file {sid}.jsonl in a folder of {self.t}"))
 
 
 class Command(Folder):

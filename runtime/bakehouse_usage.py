@@ -90,8 +90,8 @@ def context(c) -> int:
 
 def fold(by_id, day):
     """The figures of the calls (by message id) of one day in UTC (YYYY-MM-DD), or None when it has none: "models"
-    (for each, its "calls", its "average" context and its tokens by kind), the context "now" (of the last call), the
-    "highest" context, and the times of the "first" and the "last" call."""
+    (for each, its "calls", its "average" context and its tokens by kind), the context "now" (of the last call) and
+    that call's "model", the "highest" context, both of any model, and the times of the "first" and the "last" call."""
     cs = sorted((c for c in by_id.values() if c["at"].startswith(day)), key=lambda c: c["at"])
     if not cs:
         return None
@@ -100,7 +100,7 @@ def fold(by_id, day):
         own = [c for c in cs if c["model"] == name]
         models[name] = {"calls": len(own), "average": round(sum(map(context, own)) / len(own)),
                         **{k: sum(c[k] for c in own) for k in (*KINDS, "hour")}}
-    return {"models": models, "now": context(cs[-1]), "highest": max(map(context, cs)),
+    return {"models": models, "now": context(cs[-1]), "model": cs[-1]["model"], "highest": max(map(context, cs)),
             "first": cs[0]["at"], "last": cs[-1]["at"]}
 
 
@@ -129,8 +129,8 @@ def text(day, path) -> str:
                 f"output {m['output']:,}" for name, m in f["models"].items()]
 
     if own:
-        out += [f"the PM session: context now {own['now']:,}, highest context {own['highest']:,}, "
-                f"first call {own['first'][11:19]}, last call {own['last'][11:19]}", *models(own)]
+        out += [f"the PM session: context now {own['now']:,} ({own['model']}), highest context "
+                f"{own['highest']:,}, first call {own['first'][11:19]}, last call {own['last'][11:19]}", *models(own)]
     else:
         out.append("the PM session: " + (f"not measured: {pm['problem']}" if pm["problem"] else none))
     if their:
@@ -160,7 +160,7 @@ def find(projects, sid) -> tuple:
     if not sid:
         return None, "no CLAUDE_CODE_SESSION_ID in the environment"
     name = f"{sid}.jsonl"
-    found = list(Path(projects).glob(f"*/{name}"))
+    found = [p for p in Path(projects).glob("*/*.jsonl") if p.name == name]  # the id is never a pattern
     if len(found) == 1:
         return found[0], None
     return None, f"{len(found)} files {name} in the folders of {projects}" if found else \

@@ -1649,7 +1649,7 @@ of the PM session's own record and of its agents' records, for one day in UTC (d
 | calls | the model calls: one message id is one call |
 | average context | the mean over those calls of a call's context: its input, cache read and cache write tokens |
 | tokens | the sum over those calls by kind: input, cache read, cache write (with its 1-hour part), output |
-| context now, highest context | the PM session's context at its last call of the day, and its highest that day |
+| context now, highest context | the PM session's context at its last call of the day, and its highest that day; both are of any model, and the print names the model of the last call |
 | first call, last call | the times, in UTC, of the PM session's first and last call of the day |
 | share | the PM session's part of what it and its agents used of one model, three ways: at the API's price ratios (input 1, cache read 0.1, cache write 1.25, or 2 for its 1-hour part, output 5), at those ratios with cache reads counted as nothing, and unweighted |
 
