@@ -2,12 +2,15 @@
 Standard library only; scratch folders in a temporary folder.
 """
 
+import json
+import subprocess
 import sys
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_mutate as tm  # noqa: E402
+from test_agent_roles_run_mode import DID  # noqa: E402
 from test_bk66_pins import PinDispatchWithNoList  # noqa: E402
 
 NO_BRIEF_LINE = (" No line of the prompt starts `Brief:` with a full path, so the prompt alone was checked: a brief "
@@ -40,6 +43,26 @@ class AlwaysRunRefusalNamesTheBriefLine(PinDispatchWithNoList):
         reason = self.reason(f"\nBrief: {self.repo.parent / 'gone.md'}")
         self.assertTrue(reason.endswith("check the path on its Brief: line."), reason)
         self.assertNotIn("No line of the prompt", reason)
+
+    def test_a_prompt_that_is_not_text_is_refused_with_the_reason_as_before(self):
+        self.bind(alwaysRunTests=["tests/test_guard.py"])
+        self.mode("fast")
+        for name, extra in (("null", {"prompt": None}), ("no prompt key", {})):
+            with self.subTest(prompt=name):
+                d = {"hook_event_name": "PreToolUse", "tool_name": "Agent", "cwd": str(self.repo),
+                     "tool_input": {"subagent_type": "role:change:engineer", "description": "x", **extra}}
+                p = subprocess.run(["python3", str(self.hook)], input=json.dumps(d), capture_output=True, text=True,
+                                   env=self.env())
+                self.assertTrue(p.stdout.strip(), p.stderr)
+                hso = json.loads(p.stdout)["hookSpecificOutput"]
+                self.assertEqual(hso["permissionDecision"], "deny")
+                self.assertEqual(hso["permissionDecisionReason"], (
+                    f"bakehouse agent-roles: the running mode fast (decision {DID}) has engineer_tests touched, and "
+                    "this change engineer's dispatch does not name tests/test_guard.py, which the binding's "
+                    "alwaysRunTests lists: the engineer runs each listed file beside the tests it touches. Name every "
+                    "listed file on one line of the prompt or its brief file that starts `Always run` (change.md's "
+                    "engineer brief, its always-run line), each path written as the binding writes it, and dispatch "
+                    "again."))
 
 
 LIMIT = " (the limit: the binding's `mutation.timeout`, or `timeout` on this file's entry in `mutation.tests`)"
