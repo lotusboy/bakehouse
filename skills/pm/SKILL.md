@@ -400,6 +400,9 @@ them, and each tool's header comment is its full reference.
   closes. A raise keeps the wave: `spend.sh wave raise <wave> --ceiling <tokens> --decision <the owner's decision id>`; ask that decision with `--approves <the option that raises it>`, since a plain ask approves no raise. `--tokens` is that agent's total so far: when an agent is continued, record its new total with
   `spend.sh record --correct`; its wave gets only what it added. `bakehouse run spend.sh` keeps a ceiling, an estimate
   and a `--predicted-tokens` for one wave; give and show them for this wave alone, never as a running total.
+  Those figures are the agents' alone: when you price work or report what work cost, run `bakehouse usage`, which
+  prints what this PM session itself has used beside its agents. The print is one UTC day of the whole session, not
+  one work order's cost. Write a cost nobody measured as "not measured; it could be the largest".
 - **Watch a running agent's spend by its output file's size (a stopgap).** An agent dispatched
   without a stop line in its prompt cannot see its own token use, so a stop line in its brief file is a
   guess on its side. The PM can see it. At dispatch the
