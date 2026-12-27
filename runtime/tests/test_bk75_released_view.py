@@ -403,7 +403,7 @@ class ReleasedView(rf.Project):
         self.commit("W-1: two files", {"tests/test_app.py": OLD, "tests/test_other.py": MORE})
         self.assertEqual(self.view(), [
             f"released file tests/test_app.py: commit {first}, released lines changed, forced by: expected (1)",
-            f"released file tests/test_app.py: commit {self.head()}, released lines changed, no forced-by line",
+            f"released file tests/test_app.py: commit {self.head()}, added lines only",
             f"released file tests/test_other.py: commit {self.head()}, added lines only"])
 
     def test_the_binding_s_test_roots_replace_the_shipped_ones(self):
