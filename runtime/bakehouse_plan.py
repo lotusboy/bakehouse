@@ -148,7 +148,8 @@ def tree(project) -> dict:
             part = s[3:].strip()
             parts.append(part)
             if part != PART:
-                bad.append(f"line {n}: `## {part}` is not a part of a plan (## {PART}), so its lines are not read")
+                shown = part if len(part) <= 80 else part[:80] + "..."  # a long heading must not fill a print
+                bad.append(f"line {n}: `## {shown}` is not a part of a plan (## {PART}), so its lines are not read")
         elif not s:
             continue
         elif part is None:

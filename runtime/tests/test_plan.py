@@ -110,6 +110,16 @@ class Reader(Folder):
                 self.assertEqual((t["title"], t["aim"], nodes(t), t["problems"]),
                                  (title, "by six", [(1, "a", None, False)], []))
 
+    def test_a_long_unknown_heading_is_cut_in_its_problem_line_and_hides_no_node_at_a_session_start(self):
+        t = self.tree("aim: a\n## Tree\n- one <- in hand\n- two\n  - three\n## " + "x" * 7000 + "\n")
+        said = f"line 6: `## {'x' * 80}...` is not a part of a plan (## Tree), so its lines are not read"
+        self.assertEqual((nodes(t), t["problems"]),
+                         ([(1, "one", None, True), (1, "two", None, False), (2, "three", None, False)], [said]))
+        at_start = bp.session_text(self.project).splitlines()
+        self.assertEqual((len(at_start), at_start[-1]), (7, "problem: " + said))
+        self.assertEqual(self.tree("## Tree\n- a\n## " + "x" * 80 + "\n")["problems"][-1],
+                         f"line 3: `## {'x' * 80}` is not a part of a plan (## Tree), so its lines are not read")
+
     def test_the_header_lines_may_be_in_any_order_and_the_title_is_optional(self):
         t = self.tree("measured: 2026-03-09\nmeasure: 41\ndecision: d1\nsaid: 2026-03-01\naim: by six\n## Tree\n- a\n")
         self.assertEqual((t["title"], t["aim"], t["said"], t["decision"], t["measure"], t["measured"], t["problems"]),

@@ -317,7 +317,8 @@ or `3`).
   hand, and nowhere else.
 - **The aim's words are the owner's.** The owner changes the `aim:` line, with a decision. Write that
   decision's id on the `decision:` line.
-- The ledgers commit of section 8 commits the file, by name. The form and an example are in
+- The ledgers commit of section 8 commits the file too, by name; that section's list does not name it
+  yet. The form and an example are in
   docs/PROJECT-TEAM.md, "The reply frame and its boards", and in the plugin's `templates/plan.md`.
 
 ## 8. The records the PM keeps
