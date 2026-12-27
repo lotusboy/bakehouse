@@ -175,5 +175,16 @@ class OwnLines(rf.Project):
         self.assertEqual(self.view(), self.lines)
 
 
+    def test_fix_round_1_f1_a_released_file_that_is_not_utf_8_does_not_stop_the_view(self):
+        path = "tests/data/latin1.txt"
+        (self.repo / path).write_bytes(b"caf\xe9\none\n")  # Latin-1: the byte e9 is no UTF-8 text
+        self.commit("one more released file")
+        (self.repo / path).write_bytes(b"caf\xe8\none\nown\n")
+        self.does("W-1: the accent, and a line of its own", None, CHANGED, path)
+        (self.repo / path).write_bytes(b"caf\xe8\none\nOWN\n")
+        self.does("W-1: its own line", None, ADDED, path)
+        self.assertEqual(self.view(), self.lines)
+
+
 if __name__ == "__main__":
     unittest.main()

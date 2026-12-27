@@ -1836,12 +1836,15 @@ def released_view(repo: Path, b: dict, wo: str, form) -> list:
         shortcut: a file whose name git prints in quotes (a quote, a backslash, a character outside ASCII) is asked
         for under the quoted name, so git gives no range and its every deleted line reads as released, as before
         BK79; upgrade to a walk that reads names with -z when such a file's line is put to the owner wrongly."""
-        diff = git(repo, "diff", "-U0", "--no-ext-diff", f"{commit}^:{path}", f"{commit}:{path}", check=False).stdout
+        def read(*args):
+            """git's output, a byte that is not UTF-8 replaced (fix round 1, F1): a released file in another
+            encoding must not stop the view. Only the `@@` headers and the commit lines are parsed, never the text."""
+            return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, errors="replace")
+        diff = read("diff", "-U0", "--no-ext-diff", f"{commit}^:{path}", f"{commit}:{path}").stdout
         spans = [f"-L{a},+{n or 1}" for a, n in re.findall(r"^@@ -(\d+)(?:,(\d+))? ", diff, re.M) if n != "0"]
         if not spans:
             return True
-        blame = git(repo, "blame", "--porcelain", "--ignore-revs-file=", *spans, f"{commit}^", "--", path,
-                    check=False)
+        blame = read("blame", "--porcelain", "--ignore-revs-file=", *spans, f"{commit}^", "--", path)
         by = set(re.findall(r"^([0-9a-f]{40,}) \d+ \d+", blame.stdout, re.M))  # a line's text starts with a tab
         return blame.returncode != 0 or not by or not by <= set(mine)
 
