@@ -1,7 +1,8 @@
 """Tests for BK80: a project's plan, one tree file `<records>/plan.md` with the owner's aim as its root
 (runtime/bakehouse_plan.py). `tree()` is the one reader: the header's five keyed lines, the nodes in file order and the
 problems as sentences. `text()` is the one view, at three sizes: every node; levels 1 and 2; each node in hand with its
-ancestors. `bakehouse plan` prints it. A fault never hides the tree. Standard library only; nothing outside a
+ancestors. `bakehouse plan` prints it, and `session_text()` is that text for a session start, cut to a fixed length.
+A fault never hides the tree. Standard library only; nothing outside a
 temporary folder is read or written."""
 
 import os
@@ -632,6 +633,10 @@ class Controller(unittest.TestCase):
         self.assertEqual((bp.kept(ns, 1), bp.kept(ns, 2)), ([0, 1, 3], [0, 1, 3]))
         self.assertEqual([bp.kept([], size) for size in (1, 2, 3)], [[], [], []])
 
+    def test_size_2_with_the_paths_is_levels_1_and_2_and_each_node_in_hand_with_its_ancestors(self):
+        ns = self.nodes(1, 2, 3, 3, 2, 3, 4, 1, 2, hand=(6,))
+        self.assertEqual((bp.kept(ns, 2, True), bp.kept(ns, 2, False)), ([0, 1, 4, 5, 6, 7, 8], [0, 1, 4, 7, 8]))
+
 
 class Largest(Folder):
     """The largest file the reader takes is drawn in a time that grows with its lines, not with their square."""
@@ -649,6 +654,83 @@ class Largest(Folder):
         self.assertEqual((got[0][3], got[0][-2], got[0][-1]), (
             "   ├─ b (serves: not named) <- the step in hand", "   └─ b (serves: not named) <- the step in hand",
             f"{n} steps in hand"))
+
+
+class Session(Folder):
+    """session_text(): one heading line, then the largest cut of the plan that fits the limit."""
+    WIDE = GOOD + "".join(f"    - tray {i}\n" for i in range(12))  # 20 nodes; 12 of them of level 3 at the end
+    MORE = "`bakehouse plan --size 3` prints every node)"
+
+    def setUp(self):
+        super().setUp()
+        self.head = f"The plan ({self.file}; `bakehouse plan` prints it):"
+
+    def test_with_no_path_it_is_none(self):
+        self.assertIsNone(bp.session_text(self.project))
+
+    def test_it_is_one_heading_line_then_the_whole_tree_when_that_fits_6000_characters(self):
+        self.put()
+        self.assertEqual(bp.session_text(self.project), self.head + "\n" + SIZE_3)
+        self.put(HEAD + "## Tree\n" + "- a\n" * 400)
+        self.assertLessEqual(len(bp.session_text(self.project)), 6000)
+        self.assertEqual(bp.session_text(self.project, 12000), self.head + "\n" + bp.text(self.project, 3))
+
+    def test_the_largest_cut_that_fits_is_printed_and_each_cut_adds_one_line_naming_size_3(self):
+        self.put(self.WIDE)
+        whole = self.head + "\n" + bp.text(self.project, 3)
+        mid = "\n".join([self.head, AIM, MEASURE, "├─ the morning bake (serves: bread on the shelf at opening)",
+                         "│  ├─ the dough (serves: not named)",
+                         "│  │  └─ mix the night before (serves: a shorter morning) <- the step in hand",
+                         "│  └─ the ovens (serves: not named)", "└─ the counter (serves: not named)",
+                         "   └─ a queue board (serves: not named)",
+                         "(cut to levels 1 and 2 and each path to a step in hand, 6 of 20 nodes: " + self.MORE])
+        paths = "\n".join([self.head, SIZE_1, "(cut to size 1, 3 of 20 nodes: " + self.MORE])
+        self.assertEqual(sorted(map(len, (whole, mid, paths))), [len(paths), len(mid), len(whole)])
+        for limit, want in ((len(whole), whole), (len(whole) - 1, mid), (len(mid), mid), (len(mid) - 1, paths),
+                            (len(paths), paths)):
+            self.assertEqual(bp.session_text(self.project, limit), want, limit)
+        limit = len(paths) - 1
+        got = bp.session_text(self.project, limit).split("\n")
+        self.assertEqual(got[-1], f"(cut at {limit:,} characters, at a line end: " + self.MORE)
+        self.assertEqual(got[:-1], paths.split("\n")[:len(got) - 1])
+        self.assertEqual(len(got), 6)  # the heading, the aim, the measure, two of the path's three nodes, the line
+
+    def test_it_is_never_longer_than_the_limit_its_says_so_line_included(self):
+        self.put(self.WIDE)
+        whole = len(self.head) + 1 + len(bp.text(self.project, 3))
+        self.assertEqual([n for n in range(whole + 2) if len(bp.session_text(self.project, n)) > n], [])
+
+    def test_it_never_raises(self):
+        self.put()
+        with mock.patch.object(bp, "tree", side_effect=ValueError("y" * 9000)):  # not an OSError
+            t = bp.session_text(self.project)
+        self.assertEqual((len(t), len(t.splitlines())), (6000, 1))
+        self.assertTrue(t.startswith("bakehouse plan: the plan could not be read (ValueError('yyy"), t[:80])
+        self.assertTrue(t.endswith("y): run `bakehouse plan`"))
+        self.assertIn("AttributeError", bp.session_text(None))
+        self.file.unlink()
+        self.file.mkdir()  # a path that is not a regular file: the heading, then the line saying so
+        self.assertEqual(bp.session_text(self.project).split("\n")[::3],
+                         [self.head, f"problem: {self.file} is not a regular file, so it is not opened"])
+
+    def test_the_largest_file_is_cut_in_seconds_without_its_whole_text_being_built(self):
+        raw = (HEAD + "## Tree\n").encode()
+        self.put(raw + b"- a <- in hand\n" * ((bp.MOST - len(raw)) // 15))
+        real, read = bp.lines, []
+
+        def counted(*args):
+            for x in real(*args):
+                read.append(x)
+                yield x
+
+        with mock.patch.object(bp, "lines", counted):
+            start = time.monotonic()
+            got = bp.session_text(self.project)
+            self.assertLess(time.monotonic() - start, 5)
+        self.assertLessEqual(len(got), 6000)
+        self.assertEqual(got.split("\n")[-1], "(cut at 6,000 characters, at a line end: " + self.MORE)
+        self.assertGreater(len(bp.tree(self.project)["nodes"]), 4000)
+        self.assertLess(len(read), 1000)  # four cuts are tried, and each stops reading at the limit
 
 
 class Command(rf.Project):

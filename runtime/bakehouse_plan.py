@@ -20,7 +20,10 @@ The file holds no branch characters: the view draws them.
 The pattern is MVC. The file is the model: the project writes it, and the aim's words are the owner's. tree() is the
 one reader of it, as data. kept() is the controller: the size cut lives there, and no other code decides a size.
 lines() is the one view, and text() is its lines: an agent reads them in its context and the owner reads them in a
-reply.
+reply. session_text() is that view for a session start: one heading line, then the largest of four cuts that fits
+its limit, each cut with one line naming `bakehouse plan --size 3`: the whole tree; levels 1 and 2 with each path to
+a step in hand; the paths alone (size 1); the paths cut from the end at a line end. The aim and the measure are the
+first lines, so they go last.
 
 The three sizes. Every size prints the aim, then the measure, then its nodes, then the problems:
   3   every node
@@ -57,6 +60,7 @@ Constraints (each is why a line is where it is):
 from __future__ import annotations
 
 import argparse
+import itertools
 import os
 import re
 import stat
@@ -72,6 +76,8 @@ MOST = 65536  # bytes of the file that are read
 SIZES = (1, 2, 3)
 SHOWN = 5  # problem lines a print shows
 PRINT_MOST = 262144  # characters a print of any size holds
+# shortcut: the harness's own limit on a hook's output is not measured; measure it before a frame print joins the tree
+LIMIT = 6000  # characters of session_text
 EXAMPLE = Path(__file__).resolve().parent.parent / "templates" / FILE
 FLAGS = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0)  # the open: constraint 2
 
@@ -182,15 +188,15 @@ def tree(project) -> dict:
     return t
 
 
-def kept(nodes, size) -> list:
+def kept(nodes, size, paths=False) -> list:
     """The controller, the one place a size is decided: the indexes of the nodes a size shows, in file order. A kept
-    node's parent is kept (constraint 5)."""
+    node's parent is kept (constraint 5). `paths` (session_text's second cut) adds to size 2 what size 1 shows."""
     if size not in SIZES or size is True:
         raise ValueError(f"a plan's size is 1, 2 or 3, not {size!r}")
     if size == 3:
         return list(range(len(nodes)))
     low = [i for i, n in enumerate(nodes) if n["level"] <= 2]
-    if size == 2:
+    if size == 2 and not paths:
         return low
     hand, above = set(), []  # above: the index of the node above this one at each level, the nearest last
     for i, n in enumerate(nodes):
@@ -201,13 +207,13 @@ def kept(nodes, size) -> list:
                 if j in hand:
                     break
                 hand.add(j)
-    return sorted(hand) or low
+    return sorted(hand.union(low) if size == 2 else hand) or low
 
 
-def lines(t, size):
+def lines(t, size, paths=False):
     """The view: the lines of a plan (what tree() returns) at a size, one at a time."""
     nodes = t["nodes"]
-    shown = [nodes[i] for i in kept(nodes, size)]
+    shown = [nodes[i] for i in kept(nodes, size, paths)]
     yield (f"aim: {t['aim']} (the owner's words, {t['said'] or 'date not named'}, "
            f"{t['decision'] or 'decision not named'})" if t["aim"] else "aim: not named")
     yield f"measure: {t['measure']} ({t['measured'] or 'date not named'})" if t["measure"] else "measure: not named"
@@ -257,6 +263,30 @@ def text(project, size) -> str:
                 f"of the work under it; the example is {EXAMPLE}")
     return fit(lines(t, size), PRINT_MOST,
                f"(cut at {PRINT_MOST:,} characters, at a line end: the rest of the plan is not printed)")
+
+
+def session_text(project, limit=LIMIT):
+    """The plan for a session start: None when there is no path <records>/plan.md; else one heading line, then the
+    largest cut that fits. Never longer than `limit` characters, its says-so line included, and it never raises into
+    a hook. Each cut is read one line at a time and left at the first line that does not fit (constraint 6)."""
+    try:
+        t = tree(project)
+        if not t["present"]:
+            return None
+        head, of = [f"The plan ({t['file']}; `bakehouse plan` prints it):"], len(t["nodes"])
+        more = "`bakehouse plan --size 3` prints every node)"
+        for size, paths, says in ((3, False, None), (2, True, "levels 1 and 2 and each path to a step in hand"),
+                                  (1, False, "size 1")):
+            says = says and f"(cut to {says}, {len(kept(t['nodes'], size, paths))} of {of} nodes: {more}"
+            got = fit(itertools.chain(head, lines(t, size, paths)), limit - (len(says) + 1 if says else 0))
+            if got is not None:
+                return got + (f"\n{says}" if says else "")
+        # the last cut: size 1 with its line did not fit, so this is always cut, and its own line is the last
+        return fit(itertools.chain(head, lines(t, 1), [says]), limit,
+                   f"(cut at {limit:,} characters, at a line end: {more}")
+    except Exception as e:  # noqa: BLE001 - a notice never stops a session
+        head, tail = "bakehouse plan: the plan could not be read (", "): run `bakehouse plan`"
+        return (head + repr(e)[:max(limit - len(head) - len(tail), 0)] + tail)[:limit]
 
 
 def main(argv, root=None) -> int:
