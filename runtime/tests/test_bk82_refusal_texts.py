@@ -83,8 +83,11 @@ class TimedOutControlNamesTheLimit(tm.Fixture):
         self.commit("broken")
         code, out = self.run_(self.mutants(tm.LIVE))
         self.assertEqual(code, 2, out)
-        self.assertIn(") fails (exit 1): ", out)
-        self.assertNotIn("the limit", out)
+        line = next(x for x in out.splitlines() if ") fails (exit 1): " in x)
+        self.assertEqual(line[line.index("fails (exit 1): "):], (
+            f"fails (exit 1): {sys.executable} -m unittest tests/test_lib.py: FAILED (failures=1) (the copy is a "
+            "`git archive` of the commit, with no .git and no uncommitted files, so a test that needs either fails "
+            "here)"))
 
 
 def load_tests(loader, tests, pattern):
