@@ -1805,22 +1805,46 @@ def released_view(repo: Path, b: dict, wo: str, form) -> list:
     the file,
     the commit, what the commit did to it (`released lines changed`, `added lines only`, `removed`, `renamed to`)
     and the commit's Released-test-forced-by trailer or `no forced-by line`; a file the commit only added lines to
-    owes no trailer. A view: it reads git, the binding and the shipped contracts, writes nothing, refuses nothing."""
+    owes no trailer. BK79: a line is the work order's own only when a non-merge commit whose subject names the work
+    order added it, and every other line is released: a commit that is not a merge reads `released lines changed`
+    when it deletes a released line (released_cut), else `added lines only`.
+    A view: it reads git, the binding and the shipped contracts, writes nothing, refuses nothing."""
     rc = records_check_module()
     contracts = rc.load_contracts()
     if errs := rc.binding_errors(b, contracts):
         raise BadInput("; ".join(errs))
     import locator
-    # the work order's first commit: --grep bounds that search to commits whose message holds the id, and names_wo
-    # then reads the subject alone. The walk runs from it to HEAD (fix round 1): a commit in between whose subject
-    # holds no tracker id at all is read too, and its lines end `, commit names no work order`
-    first = next((c for c, s in (x.split("\x01", 1) for x in git(
+    # mine: the non-merge commits whose subject names the work order, its first commit first: --grep bounds that
+    # search to commits whose message holds the id, and names_wo then reads the subject alone. The walk runs from
+    # the first one to HEAD (fix round 1): a commit in between whose subject holds no tracker id at all is read too,
+    # and its lines end `, commit names no work order`
+    mine = [c for c, s in (x.split("\x01", 1) for x in git(
         repo, "log", "HEAD", "--no-merges", "--reverse", "--topo-order", "--fixed-strings", f"--grep={wo}",
-        "--format=%H%x01%s").stdout.splitlines()) if names_wo(s, wo, form)), None)
+        "--format=%H%x01%s").stdout.splitlines()) if names_wo(s, wo, form)]
     # --topo-order (fix round 2): parents come before children in this search, whatever their commit dates, so no
     # commit that names the work order is an ancestor of `first`, and none is cut off by `first^..HEAD`
-    if first is None:
+    if not mine:
         return []
+    first = mine[0]
+
+    def released_cut(commit, path) -> bool:
+        """BK79: whether a line the commit deletes from the file is a released one: a line that no commit of `mine`
+        added. The deleted lines are the old-side ranges of git diff -U0 (the two blobs, so no pathspec is read; no
+        external diff program). Who added each is git blame's answer for the file at the commit's parent, with the
+        repository's blame.ignoreRevsFile not read: it would give a line to the commit before the one named there.
+        No range (a binary file) and a blame that fails or names no commit read as released.
+        shortcut: a file whose name git prints in quotes (a quote, a backslash, a character outside ASCII) is asked
+        for under the quoted name, so git gives no range and its every deleted line reads as released, as before
+        BK79; upgrade to a walk that reads names with -z when such a file's line is put to the owner wrongly."""
+        diff = git(repo, "diff", "-U0", "--no-ext-diff", f"{commit}^:{path}", f"{commit}:{path}", check=False).stdout
+        spans = [f"-L{a},+{n or 1}" for a, n in re.findall(r"^@@ -(\d+)(?:,(\d+))? ", diff, re.M) if n != "0"]
+        if not spans:
+            return True
+        blame = git(repo, "blame", "--porcelain", "--ignore-revs-file=", *spans, f"{commit}^", "--", path,
+                    check=False)
+        by = set(re.findall(r"^([0-9a-f]{40,}) \d+ \d+", blame.stdout, re.M))  # a line's text starts with a tab
+        return blame.returncode != 0 or not by or not by <= set(mine)
+
     root = git(repo, "rev-parse", "-q", "--verify", f"{first}^", check=False).returncode != 0
     log = git(repo, "log", "HEAD" if root else f"{first}^..HEAD", "-c", "--reverse", "-M", "--raw",
               "--numstat",
@@ -1839,9 +1863,7 @@ def released_view(repo: Path, b: dict, wo: str, form) -> list:
         # parent, and no rename pair (a rename made in a merge reads as the old name removed)
         merge = any(x.startswith("::") for x in body.split("\n"))
         raw = [x.lstrip(":").split("\t") for x in body.split("\n") if x.startswith(":")]
-        # shortcut: a commit that changes lines an earlier commit of the same work order added to a released file
-        # reads as `released lines changed`, upgrade to a diff against the file before the work order if that
-        # line is ever put to the owner wrongly
+        # numstat's deleted count: with none the commit is not blamed; `-` (a binary file) counts as deleted lines
         cut = {x.split("\t", 2)[2]: x.split("\t")[1] != "0" for x in body.split("\n")
                if x and not x.startswith(":") and x.count("\t") >= 2}
         for meta, path, *new in raw:
@@ -1865,7 +1887,8 @@ def released_view(repo: Path, b: dict, wo: str, form) -> list:
                 continue
             else:
                 what = ("removed" if status == "D" else f"renamed to {new[0]}" if status == "R" else
-                        "released lines changed" if cut.get(path, True) else "added lines only")
+                        "released lines changed" if cut.get(path, True) and released_cut(commit, path) else
+                        "added lines only")
             out.append(f"released file {path}: commit {commit[:8]}, {what}" + (
                 f", forced by: {forced}" if forced else "" if what == "added lines only" else ", no forced-by line")
                 + (", commit names no work order" if plain else "") + (", merge commit" if merge else ""))

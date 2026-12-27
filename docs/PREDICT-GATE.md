@@ -352,9 +352,17 @@ test roots from BASE to the head covers it. A line reads:
 released file <path>: commit <8 hex>, <what>, <forced by: <the trailer> | no forced-by line>
 ```
 
-`<what>` is `released lines changed` (the commit removed or changed a line of the file), `added lines only`
-(it owes no forced-by line, and none is printed unless the commit has one), `removed`, or `renamed to <new>`
-(one line, under the old name; a later change to the new name is listed under that name). The forced-by part
+`<what>` is `released lines changed` (the commit removed or changed a released line of the file),
+`added lines only` (it owes no forced-by line, and none is printed unless the commit has one), `removed`, or
+`renamed to <new>` (one line, under the old name; a later change to the new name is listed under that name). A
+line of a released file is the work order's own only when a commit that is not a merge, and whose subject names
+the work order, added it. Every other line is released: a line that stood before the work order, a line a merge
+brought in, a line a merge commit wrote, and a line a commit with no tracker id added. So a commit that removes
+or changes only lines the work order itself added reads `added lines only`. The view asks git who added each
+line a commit removes: the removed lines are the old-side ranges of `git diff -U0`, and `git blame` of the file
+at the commit's parent, under the name the commit gives it, names the commit that added each (the repository's
+`blame.ignoreRevsFile` is not read). A commit that removes no line is not blamed. A binary file reads
+`released lines changed`. The forced-by part
 is the commit's `Released-test-forced-by:` trailer, read from git's own trailer block (the message's last
 paragraph), never from the subject; with none, the line ends `no forced-by line`. A change engineer writes the
 trailer on the commit that edits a released test a work order line forces, a commit that holds only that file
@@ -368,9 +376,12 @@ binding as close does, so a clone with no records pointer is refused. The first 
 the same lines after its notes, as lines of its own, on a refused close too. They are not among the notes that
 enter the `work-order-closed` event, and close decides nothing by them: no refusal, no exit code and no event
 comes from the view. A view that cannot be built prints one line,
-`released files: the view could not be built (<why>)`, and changes no result. Named limits: a commit that
-changes lines an earlier commit of the same work order added to a released file reads as
-`released lines changed`; the view does not check that a commit with the trailer holds only that one file; a
+`released files: the view could not be built (<why>)`, and changes no result. Named limits: a released line
+that the work order removed and put back, moved or replaced is the work order's own afterwards: the removal
+reads `released lines changed` once, at the commit that made it, and a later change of the new line reads
+`added lines only`; a file whose name git prints in quotes (a name with a quote, a backslash or a character
+outside ASCII) reads `released lines changed` for every removed line, as before; the view does not check that a
+commit with the trailer holds only that one file; a
 squash merge drops the commits, so the lasting copy is the owner's answer in the decision ledger and the pull
 request's text. The PM runs the view before each round's review (`/bakehouse:change`, step 6.7).
 
