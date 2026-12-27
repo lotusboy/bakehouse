@@ -220,5 +220,11 @@ class OwnLines(rf.Project):
         self.assertEqual(self.view(), self.lines)
 
 
+    def test_fix_round_1_f10_one_hunk_of_an_own_line_and_the_released_line_under_it_reads_released(self):
+        self.does("W-1: a line above three", {CASE: "one\ntwo\nown\nthree\nfour\n"}, ADDED, CASE)
+        self.does("W-1: both change", {CASE: "one\ntwo\nOWN\nTHREE\nfour\n"}, CHANGED, CASE)
+        self.assertEqual(self.view(), self.lines)
+
+
 if __name__ == "__main__":
     unittest.main()
