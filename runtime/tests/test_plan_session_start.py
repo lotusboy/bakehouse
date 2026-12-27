@@ -33,10 +33,10 @@ class Start(ModeProject):
         self.set_mode("fast")
         self.file = self.records / "plan.md"
 
-    def start(self, d, runtime=rf.RUNTIME, repo=None):
-        """(stdout, stderr) of a session start whose input is d, run from a runtime folder."""
+    def start(self, d, runtime=rf.RUNTIME, repo=None, **more):
+        """(stdout, stderr) of a session start whose input is d, run from a runtime folder; more: its environment."""
         env = {k: v for k, v in self.env.items() if k not in ("CLAUDE_PLUGIN_ROOT", "CLAUDE_PROJECT_DIR")}
-        env.update(BAKEHOUSE_MACHINE_DIR=str(self.machine), CLAUDE_PROJECT_DIR=str(repo or self.repo))
+        env.update(BAKEHOUSE_MACHINE_DIR=str(self.machine), CLAUDE_PROJECT_DIR=str(repo or self.repo), **more)
         p = subprocess.run([sys.executable, str(Path(runtime) / "session-start.py")], input=json.dumps(d),
                            capture_output=True, text=True, encoding="utf-8", env=env, cwd=self.repo)
         self.assertEqual(p.returncode, 0, p.stderr)
@@ -44,6 +44,13 @@ class Start(ModeProject):
 
     def role(self, name):
         (self.machine / "role").write_text(name + "\n")
+
+    def copy(self, name, plan):
+        """A copy of runtime/ whose bakehouse_plan.py is the text `plan`."""
+        to = Path(self.scratch.name).resolve() / name
+        shutil.copytree(rf.RUNTIME, to, ignore=shutil.ignore_patterns("tests", "__pycache__"))
+        (to / "bakehouse_plan.py").write_text(plan)
+        return to
 
     def test_for_the_role_pm_the_plan_is_the_last_thing_printed_at_every_source_after_every_line_of_today(self):
         for d in SOURCES:
@@ -71,10 +78,18 @@ class Start(ModeProject):
                          f"problem: {self.file} is not a regular file, so it is not opened")
         self.file.rmdir()
         self.file.write_text(tp.GOOD, encoding="utf-8")
-        broken = Path(self.scratch.name).resolve() / "runtime"
-        shutil.copytree(rf.RUNTIME, broken, ignore=shutil.ignore_patterns("tests", "__pycache__"))
-        (broken / "bakehouse_plan.py").write_text("raise ValueError('a module that does not load')\n")
+        broken = self.copy("broken", "raise ValueError('a module that does not load')\n")
         self.assertEqual(self.start({"source": "startup"}, runtime=broken), plain)
+
+    def test_with_no_plan_file_the_output_is_the_same_with_and_without_the_plan_module(self):
+        """Needs no history: the block is the work order's only change to the session start, and with no plan file
+        it prints what a session start prints when the module cannot be imported at all."""
+        without = self.copy("without", "raise ImportError('a stand-in: no plan module')\n")
+        for role in ("pm", "none"):
+            self.role(role)
+            for d in SOURCES:
+                with self.subTest(role=role, d=d):
+                    self.assertEqual(self.start(d), self.start(d, runtime=without))
 
     def test_with_no_plan_file_the_output_is_byte_for_byte_that_of_the_base(self):
         repo = rf.RUNTIME.parent
