@@ -395,14 +395,27 @@ def imported(tree, mods) -> set:
     return names | {n.rsplit(".", k)[0] for n in names for k in range(1, n.count(".") + 1)}
 
 
-def importers(root, roots, paths):
+def importers(root, roots, paths, memo=None):
     """BK55: ({a ground .py file: [the files in the code roots, outside the ground, that import it]}, [the files in
     the code roots that could not be parsed]). The ground's .py files: each path that is one, and every .py file under
     a path that is a folder. A file imports a ground file when the names it imports (imported) hold one of the ground
     file's module names (modules_of). The files: those git tracks, and new ones it does not ignore. Reads only.
     shortcut: names follow the code roots and __init__.py, as the first project's interim scan did; no importlib or
     attribute use, and a re-export through an __init__.py makes the package the importer; upgrade if a project's
-    misses come from those. CalledProcessError when git fails."""
+    misses come from those. CalledProcessError when git fails.
+    BK79: memo is a dict the caller makes and hands to every call of one run (bakehouse_scents.main does): with it,
+    git's file list is asked for once per distinct argument set and each file is read and parsed once, whatever the
+    paths of each call. The ground's skip and the unread list are still built per call. The caller owns the dict's
+    life: nothing is kept here, on disk or between runs. With none (the door: one call per process) every call
+    reads afresh, as before."""
+    def once(key, make):
+        """make()'s value, kept under key in the caller's memo; with no memo, made on every call."""
+        if memo is None:
+            return make()
+        if key not in memo:
+            memo[key] = make()
+        return memo[key]
+
     def script(f):
         """An extensionless file whose first line is a Python shebang (bin/bakehouse is one): an importer, no module."""
         if "." in f.rsplit("/", 1)[-1]:
@@ -417,9 +430,26 @@ def importers(root, roots, paths):
         return first.startswith(b"#!") and b"python" in first
 
     def listed(*where, scripts=False):
-        out = ground.git_out(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *where)
-        return [f for f in dict.fromkeys(os.fsdecode(out).split("\0"))
-                if f.endswith(".py") or (scripts and f and script(f))]
+        def read():
+            out = ground.git_out(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *where)
+            return [f for f in dict.fromkeys(os.fsdecode(out).split("\0"))
+                    if f.endswith(".py") or (scripts and f and script(f))]
+        return once(("listed", str(root), where, scripts), read)
+
+    def names(f):
+        """The module names f imports (imported); None when f is gone from the working tree, False when it cannot
+        be read or parsed."""
+        try:
+            if not stat.S_ISREG(os.stat(Path(root) / f).st_mode):  # BK62 (48): a FIFO or a device would block
+                raise OSError(f"{f}: not a regular file")
+            with warnings.catch_warnings():  # fix2 M1: a SyntaxWarning ("\d" in a string) never reaches stderr
+                warnings.simplefilter("ignore")
+                tree = ast.parse((Path(root) / f).read_bytes(), filename=f)
+        except FileNotFoundError:  # in git's index, gone from the working tree: imports nothing
+            return None
+        except (OSError, SyntaxError, ValueError, RecursionError, MemoryError):  # ValueError: a null byte
+            return False
+        return imported(tree, modules_of(f, roots))
     mine = dict.fromkeys(f for p in paths for f in ([p] if p.endswith(".py") else []) + listed(p))
     wanted = {}  # a module name: the ground files that have it (two roots can give one name)
     for f in mine:
@@ -429,18 +459,13 @@ def importers(root, roots, paths):
     for f in listed(*roots, scripts=True) if wanted else ():
         if any(ground.under(f, p) for p in paths):
             continue
-        try:
-            if not stat.S_ISREG(os.stat(Path(root) / f).st_mode):  # BK62 (48): a FIFO or a device would block
-                raise OSError(f"{f}: not a regular file")
-            with warnings.catch_warnings():  # fix2 M1: a SyntaxWarning ("\d" in a string) never reaches stderr
-                warnings.simplefilter("ignore")
-                tree = ast.parse((Path(root) / f).read_bytes(), filename=f)
-        except FileNotFoundError:  # in git's index, gone from the working tree: imports nothing
+        got = once(("names", str(root), tuple(roots), f), lambda: names(f))
+        if got is None:
             continue
-        except (OSError, SyntaxError, ValueError, RecursionError, MemoryError):  # ValueError: a null byte
+        if got is False:
             unread.append(f)
             continue
-        for m in sorted(imported(tree, modules_of(f, roots)) & set(wanted)):
+        for m in sorted(got & set(wanted)):
             for g in wanted[m]:
                 found.setdefault(g, [])
                 if f not in found[g]:

@@ -141,8 +141,9 @@ def stamp(ts):
 class Records:
     """What every work order's scents read, read once."""
 
-    def __init__(self, project, binding, rx, roots):
+    def __init__(self, project, binding, rx, roots, memo=None):
         self.project, self.binding, self.rx, self.roots = project, binding, rx, roots
+        self.memo = memo  # BK79: door.importers' memo for this run, made by main; None: every call reads afresh
         self.events = decision.read_events(project)
         self.asks = [e for e in self.events if isinstance(e, dict) and e.get("kind") == "ask"]
         self.ops = [e for f in project.read_files("ops_ledger") for e in bakehouse_status.ops_rows(f)
@@ -240,7 +241,7 @@ def scents_of(rec, task) -> tuple:
                          None if cut or f.get("site") else ()))
     if paths:
         try:
-            imps, _ = door.importers(rec.project.root, rec.roots, paths)
+            imps, _ = door.importers(rec.project.root, rec.roots, paths, rec.memo)
         except subprocess.CalledProcessError as e:
             print(f"bakehouse scents: {task}: git failed reading importers: {e}", file=sys.stderr)
             imps = {}
@@ -558,7 +559,8 @@ def main(argv, root) -> int:
         return 2
     now = datetime.now()
     as_of = now.isoformat(timespec="seconds")  # no offset: the door reads it as local time
-    rec = Records(project, binding, rx, roots)
+    memo = {}  # BK79: one for the run, so door.importers scans the code roots once for all its calls
+    rec = Records(project, binding, rx, roots, memo)
     window = rec.tasks(now.timestamp() - days * 86400, now.timestamp())
     if a.leave_out:
         tasks = [a.leave_out]
@@ -589,7 +591,7 @@ def main(argv, root) -> int:
     extra = None
     if paths:  # the paths' own importers, the area's scents on them, and the route
         try:
-            imps, _ = door.importers(project.root, roots, paths)
+            imps, _ = door.importers(project.root, roots, paths, memo)
         except subprocess.CalledProcessError as e:
             print(f"bakehouse scents: git failed reading importers: {e}", file=sys.stderr)
             imps = {}
