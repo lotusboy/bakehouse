@@ -7,6 +7,68 @@ CI's Tag Release job tags the merge commit `vX.Y.Z` (message `vX.Y.Z — <title>
 "bakehouse X.Y.Z", whose notes are the line "bakehouse X.Y.Z: <title>" and then the section. With no section for the
 version, the job refuses and tags nothing. Releases before 0.18.52 have their notes on their tags and GitHub Releases.
 
+## [0.18.76] — the released view knows a work order's own lines, a scents run scans once, and the hook log holds real errors only
+
+Two work orders (BK78, BK79) on two pull requests (#74, #75), built in the owner's fast running mode. BK78 had a
+two-pass review by an agent and one fix round, re-checked. BK79 had an architect check first, a two-pass review by an
+agent, three fix rounds, each re-checked, and a blind review of the pull request. Each ran the whole suite as CI runs
+it on both systems. Each closed, and passed close --merged, under the running mode with no override.
+
+1. The released view knows a work order's own lines (BK79). Before each review the PM puts every `released lines
+   changed` line of `predict-gate.sh released <id>` to the owner. A commit that changed lines an earlier commit of
+   the same work order had added to a released test file read as `released lines changed`. Now, for a commit that is
+   not a merge, the view takes the old-side ranges of `git diff -U0` and blames them at the commit's parent. A line
+   reads `released lines changed` when at least one deleted line was not added by a commit that names the work order;
+   else it reads `added lines only` and owes no forced-by trailer. No range, a failed blame, a binary file, a line a
+   merge brought in and a line a commit with no tracker id added all read as released.
+2. The view's answer does not depend on the user's git (BK79). Its diff and its blame are handed the same algorithm,
+   the diff writes no colour and joins no hunks, and a file that is not UTF-8 does not stop the view. This holds on a
+   git whose blame reads `diff.algorithm` (seen on 2.54.0 and 2.56.1) and on one whose blame does not (2.52.0).
+3. A revert after the owner's refusal (BK79). A commit whose forced-by trailer starts `reverted, the owner's refusal`
+   is not one of the work order's own commits: the lines it puts back stay released, so a refused edit made again is
+   listed as `released lines changed`.
+4. One `bakehouse scents` run scans the code roots once (BK79). `importers` in `runtime/bakehouse_door.py` takes an
+   optional memo; `bakehouse scents` makes one per run. In one process each file is read and parsed once, and git's
+   file list is asked for once per distinct reading. Nothing is kept at module level, on disk or between runs.
+   Measured on one machine: `bakehouse scents --brief` on two files took 12.0 seconds, from 41.2; the outputs are
+   byte for byte the same. The seconds that remain are door replays, which this release does not touch.
+5. The role hook's log holds an error line only for a real failure (BK78). At every SubagentStop the hook tried to
+   keep the agent's start-up tokens and opened the agent's transcript without checking that the file is there. Claude
+   Code also fires SubagentStop for its own internal agents, which leave no transcript. On one machine the log held
+   628 `ERROR start-up` lines in two weeks; 627 were this one case. Now a stop whose transcript is not on disk keeps
+   nothing and writes no error. When the stop's agent is one the role tables name, the hook writes one plain line,
+   `start-up: no transcript for <agent type> at <path>`. Any other failure still writes `ERROR start-up:`, and that
+   line now carries the agent type and the transcript path.
+6. A session that starts again after a compaction or a resume names the plugin version (BK78). For the PM role, in a
+   project with a team, the session start prints one more line straight after the PM line: the version of the plugin
+   whose hook runs, and the two files to read if a new call of the skill gives the earlier text. For any other start
+   the output is byte for byte what it was.
+
+This release changes no gate, no refusal, no record format and no exit code. What a PM sees: fewer lines to put to
+the owner before a review, a faster scents run, a quieter hook log, and one more line at a session start after a
+compaction or a resume. The view still writes nothing and refuses nothing, and close decides nothing by it. On this
+repository's 49 merged work-order branches, 10 of 73 `released lines changed` lines now read `added lines only`; no
+other line moved. Two released test files changed, each in a commit of its own with a forced-by trailer: one test of
+the released view pinned the old reading of a work order's own line, and a shared fixture now drops
+`CLAUDE_PLUGIN_ROOT` from the environment it hands to a test.
+
+Upgrading: nothing to do. Reload a session between two dispatches; no work order has to finish first.
+
+Named limits, each logged for a later work order: a revert after a refusal is known only by its trailer, worded
+exactly, so a revert with no trailer or with other words is one of the work order's own commits and the refused edit
+made again reads `added lines only` (before this release a bare revert read `released lines changed, no forced-by
+line`); the work order's own commits are every commit in the branch's history whose subject names its id, also
+commits the default branch already holds, so a follow-up branch under an id whose earlier commits already shipped
+reads a shipped line as its own; a released line that the work order removed and put back, moved or replaced is the
+work order's own afterwards; a file whose name git prints in quotes reads `released lines changed` for every removed
+line, as before; in a shallow clone whose cut is a commit that names the work order, the view lists none of the files
+at the cut, as before; a view started from inside a git command that was itself run with `-c diff.algorithm=...`, on
+a git whose blame reads that setting, can read an own line as `released lines changed`; a stop knows a team agent
+from the personal and shipped role tables only, so an agent that only a project's binding names writes no plain line
+when its transcript is missing; whether a new call of a skill returns the new text after a compaction is the
+harness's behaviour, and the new line tells the session how to find out; `runtime/bakehouse_scents.py` has no
+mutation route yet.
+
 ## [0.18.75] — each agent's model and effort follow the session that dispatches it
 
 One work order (BK76) on one pull request (#72), built in the owner's fast running mode. It had an architect look
