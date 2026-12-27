@@ -1845,7 +1845,10 @@ def released_view(repo: Path, b: dict, wo: str, form) -> list:
             """git's output, a byte that is not UTF-8 replaced (fix round 1, F1): a released file in another
             encoding must not stop the view. Only the `@@` headers and the commit lines are parsed, never the text."""
             return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, errors="replace")
-        diff = read("diff", "-U0", "--no-ext-diff", f"{commit}^:{path}", f"{commit}:{path}").stdout
+        # fix round 1 (F3, F4): the user's git settings must not change the ranges: the algorithm is named (myers,
+        # as blame's own pass), no colour is written into the `@@` headers, and no two hunks are joined
+        diff = read("diff", "-U0", "--no-ext-diff", "--diff-algorithm=myers", "--no-color", "--inter-hunk-context=0",
+                    f"{commit}^:{path}", f"{commit}:{path}").stdout
         spans = [f"-L{a},+{n or 1}" for a, n in re.findall(r"^@@ -(\d+)(?:,(\d+))? ", diff, re.M) if n != "0"]
         if not spans:
             return True
@@ -1854,8 +1857,10 @@ def released_view(repo: Path, b: dict, wo: str, form) -> list:
         return blame.returncode != 0 or not by or not by <= mine
 
     root = git(repo, "rev-parse", "-q", "--verify", f"{first}^", check=False).returncode != 0
+    # --diff-algorithm (fix round 1, F3): numstat's deleted count is counted as released_cut's ranges are, whatever
+    # the user's diff.algorithm; else a commit that deletes no line by myers could be asked for ranges it has not
     log = git(repo, "log", "HEAD" if root else f"{first}^..HEAD", "-c", "--reverse", "-M", "--raw",
-              "--numstat",
+              "--numstat", "--diff-algorithm=myers",
               f"--format=%x00%H%x01%s%x01%(trailers:key={FORCED_TRAILER},valueonly,unfold,separator=%x02)%x01",
               "--", *rc.test_roots(b, contracts)).stdout
     own, out = set(), []  # own: the files the work order added, under their latest name

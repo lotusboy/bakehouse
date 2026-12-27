@@ -195,5 +195,30 @@ class OwnLines(rf.Project):
         self.assertEqual(self.view(), self.lines)
 
 
+    def test_fix_round_1_f4_git_s_colour_setting_does_not_change_the_answer(self):
+        self.git(self.repo, "config", "color.ui", "always")
+        self.does("W-1: a new case", {APP: MORE}, ADDED)
+        self.does("W-1: its value", {APP: w(6)}, ADDED)
+        self.assertEqual(self.view(), self.lines)
+
+    def test_fix_round_1_f4_two_hunks_are_not_joined_over_a_released_line_between_them(self):
+        self.git(self.repo, "config", "diff.interHunkContext", "3")
+        self.does("W-1: two lines of its own", {CASE: "ONE\none\nTWO\ntwo\nthree\nfour\n"}, ADDED, CASE)
+        self.does("W-1: both change", {CASE: "ONE 1\none\nTWO 2\ntwo\nthree\nfour\n"}, ADDED, CASE)
+        self.assertEqual(self.view(), self.lines)
+
+
+    def test_fix_round_1_f3_git_s_diff_algorithm_setting_does_not_change_the_answer(self):
+        # twins: under histogram the second commit's diff deletes lines 4 to 6, a released line among them; under
+        # myers, and for blame, it deletes lines 3 and 7, the two the work order added
+        path = "tests/data/twins.txt"
+        self.commit("one more released file", {path: "c\nc\nc\na\na\nc\n"})
+        self.does("W-1: two lines of its own", {path: "c\nc\na\nc\na\na\na\nc\n"}, ADDED, path)
+        self.does("W-1: and they go", {path: "c\nc\nc\na\na\nc\n"}, ADDED, path)
+        self.assertEqual(self.view(), self.lines)
+        self.git(self.repo, "config", "diff.algorithm", "histogram")
+        self.assertEqual(self.view(), self.lines)
+
+
 if __name__ == "__main__":
     unittest.main()
