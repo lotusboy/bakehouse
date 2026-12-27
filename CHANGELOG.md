@@ -7,6 +7,55 @@ CI's Tag Release job tags the merge commit `vX.Y.Z` (message `vX.Y.Z — <title>
 "bakehouse X.Y.Z", whose notes are the line "bakehouse X.Y.Z: <title>" and then the section. With no section for the
 version, the job refuses and tags nothing. Releases before 0.18.52 have their notes on their tags and GitHub Releases.
 
+## [0.18.77] — a project's plan is one tree file with the owner's aim as its root, printed at a PM session start
+
+One work order (BK80) on one pull request (#78), built in the owner's fast running mode. It had an architect look
+first, a two-pass review by an agent, one fix round, re-checked, then a blind review of the pull request and a second
+fix round. The whole suite ran as CI runs it on both systems. It closed, and passed close --merged, under the running
+mode with no override.
+
+1. The plan file. A project's plan is one file, `plan.md`, at the top of its records. It opens with keyed lines:
+   `aim:` (the owner's words), `said:`, `decision:`, `measure:` and `measured:`. Then `## Tree`: a list with two
+   spaces a level, one `- <words>` line a node, ` <- in hand` at the end of the line of a step in hand, and an
+   optional `serves:` line one level deeper under a node, which says how the node serves the one above it. The project
+   writes the file by hand. The plugin's `templates/plan.md` is an example.
+2. `bakehouse plan [--size 1|2|3] [--repo <folder>]` prints the plan and writes nothing. Every size prints the aim
+   first, then the measure. Size 3 (the default) prints every node, size 2 the nodes of levels 1 and 2, size 1 each
+   step in hand with the nodes above it. A node with no `serves:` line prints `serves: not named`. With no plan file
+   it prints one line and exits 0. Exit codes: 0; 2 for bad usage; 3 with no team; 4 when setup is needed. An output
+   that cannot hold the tree's branch characters gets plain ones.
+3. A session start prints the plan. For the PM role, after a startup, a clear, a resume and a compaction, the plan is
+   the last thing the session start prints, in at most 6,000 characters. A longer plan is cut in this order: levels 1
+   and 2 with each path to a step in hand; then size 1; then size 1 cut at a line end. Each cut adds one line that
+   names `bakehouse plan --size 3`.
+4. A fault never stops the print. Each fault in the file is one `problem:` line and the rest still prints; a print
+   shows at most 5 problem lines, then a count. The reader never raises, never opens a path that is not a regular
+   file, follows no link and reads at most 65,536 bytes. No print is longer than 262,144 characters. A byte-order mark
+   before the first line is not part of that line. A long unknown `## ` heading shows at most 80 characters in its
+   problem line.
+5. `bakehouse record ledgers` commits a changed `plan.md`, by name, with the ledgers' files.
+6. The PM skill has a part, "The plan tree": keep the tree current, move the mark when the step changes, and the aim's
+   words are the owner's.
+
+This release changes no gate, no refusal, no record format, no hook and no exit code of an existing command. With no
+`plan.md`, a session start prints byte for byte what it printed before: the two reviews compared it with the release
+before in 28 and in 88 runs. The command list in the usage text gains `plan`. No released test file changed.
+
+Upgrading: look at the top of the project's records before a reload. With no file named `plan.md` there, nothing
+changes and there is nothing to do. A file of that name that is not in this form is read from this release on: a PM
+session start prints its problem lines (at most 5, then a count), and `bakehouse record ledgers` commits it. Rename
+it, or put it in this form. To start a plan, copy the plugin's `templates/plan.md` to the top of the records as
+`plan.md`, put the project's own words in it, and run `bakehouse plan`.
+
+Named limits, each logged for a later work order: the plan is printed at a session start and on the command only, and
+a print on a count of the owner's messages is not built; a line is never cut in the middle, so an `aim:` line too long
+for the 6,000 characters leaves a session start with the heading and the cut line only; "the owner changes the aim" is
+guidance in the PM skill and not a registered rule; the registered sentence that lists what `bakehouse record ledgers`
+commits does not name `plan.md` yet; setup does not copy the template; `## tree` or `##Tree` is not the tree's
+heading, so such a plan prints its aim and a problem line and no node; control characters in a plan's words are
+printed as they are; a records path with bytes that are not UTF-8 prints with `?`; how many characters of a hook's
+output the harness keeps is not measured here.
+
 ## [0.18.76] — the released view knows a work order's own lines, a scents run scans once, and the hook log holds real errors only
 
 Two work orders (BK78, BK79) on two pull requests (#74, #75), built in the owner's fast running mode. BK78 had a
