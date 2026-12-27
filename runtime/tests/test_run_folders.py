@@ -147,7 +147,7 @@ class Project(unittest.TestCase):
             (t / d).mkdir()
         self.env = {k: v for k, v in os.environ.items()
                     if not k.startswith(("OPS_", "PREDICT_GATE", "DECISION_", "BAKEHOUSE_", "CLAUDE_PROJECT_DIR",
-                                         "GIT_"))}
+                                         "CLAUDE_PLUGIN_ROOT", "GIT_"))}
         self.env.update(HOME=str(t / "home"), BAKEHOUSE_MACHINE_DIR=str(t / "machine"), TMPDIR=str(t / "tmp"),
                         PYTHONDONTWRITEBYTECODE="1", GIT_CONFIG_NOSYSTEM="1",
                         GIT_CONFIG_GLOBAL=str(t / "home" / ".gitconfig"), GIT_AUTHOR_NAME="t",

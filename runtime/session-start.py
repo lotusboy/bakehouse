@@ -33,6 +33,10 @@ hook must never stop a session from starting.
    (the base runtime/pm_base.py reads, the adapter the dispatch hook uses) and whether the session is lowered. With
    no model in the input: no such line. The input is read once here (hook_input) and the same text is handed on to
    locator.hook_folder, which reads it only when $CLAUDE_PROJECT_DIR is not set.
+7. With a team, the role `pm` and an input whose `source` is `compact` or `resume` (BK78): one line straight after
+   the PM line, the version of the plugin whose hook runs ($CLAUDE_PLUGIN_ROOT) and where its PM skill and change
+   command texts are, because the conversation may still hold an older version's. With a version that cannot be
+   read, or any other source, or none: no such line. The source is read from the text hook_input read.
 
 The role choice is the file `role` in the machine folder: `pm` or `none`. A missing file means `pm`; any
 other content is read as `pm`, and one line says so.
@@ -224,6 +228,25 @@ def follows_line(text):
                "every role that follows it is lowered with it." if low else ""))
 
 
+def version_line(env, text):
+    """BK78: for a session that starts again after a compaction or a resume (the input's `source`, in text), the
+    line naming the version of the plugin whose hook runs ($CLAUDE_PLUGIN_ROOT, as team_roles.stale_hooks reads it)
+    and where its skill and command texts are; else None. None too when the version cannot be read."""
+    try:
+        source = json.loads(text or "{}").get("source")
+    except (ValueError, AttributeError):
+        return None
+    root = env.get("CLAUDE_PLUGIN_ROOT")
+    if not root or source not in ("compact", "resume"):
+        return None
+    version = bakehouse_setup.plugin_version(root)
+    if version is None:
+        return None
+    return (f"bakehouse: plugin {'.'.join(map(str, version))} runs here. Skill or command text in this conversation "
+            "from another version's folder is old: call the skill again, and if the answer is the earlier text, read "
+            f"{Path(root, 'skills', 'pm', 'SKILL.md')} and {Path(root, 'commands', 'change.md')}.")
+
+
 def main(env=os.environ, stream=sys.stdin):
     text, handed = hook_input(stream)
     folder = locator.hook_folder(env, handed)
@@ -249,6 +272,12 @@ def main(env=os.environ, stream=sys.stdin):
         print(note)
     if choice == "pm":
         print(PM)
+        try:  # BK78: after a compaction or a resume, the plugin version that runs, straight after the PM line
+            line = version_line(env, text)
+        except Exception:  # noqa: BLE001 - a notice never stops a session
+            line = None
+        if line:
+            print(line)
     notice = main_follows_notice(project)
     if notice:
         print(notice)
