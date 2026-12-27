@@ -121,6 +121,11 @@ class Fold(Folder):
         self.assertEqual((f["now"], f["highest"], f["first"], f["last"]),
                          (222, 999, f"{DAY}T08:00:00.000Z", f"{DAY}T10:00:00.000Z"))
 
+    def test_the_first_and_the_last_call_are_by_time_not_by_place_in_the_record(self):
+        f = bu.fold(bu.calls(self.put(line("a", (3, 0, 0, 5), at="10:00:00"), line("b", (1, 0, 0, 5), at="08:00:00"),
+                                      line("c", (2, 0, 0, 5), at="09:00:00")))["calls"], DAY)
+        self.assertEqual((f["now"], f["first"][11:19], f["last"][11:19]), (3, "08:00:00", "10:00:00"))
+
     def test_a_day_with_no_calls_gives_nothing_to_print_as_0(self):
         self.assertIsNone(bu.fold(bu.calls(self.put(line("a")))["calls"], "2026-03-10"))
 
@@ -156,6 +161,9 @@ class Print(Folder):
             its = {**pm, "read": 0, kind: 1000, **({"write": 1000} if kind == "hour" else {})}
             self.assertEqual(bu.shares(pm, its), [f"{ratio}%", f"{no_reads}%", "50%"], kind)
 
+    def test_the_ratios_are_the_five_numbers_of_the_work_order(self):
+        self.assertEqual(bu.RATIOS, {"input": 1, "read": 0.1, "write": 1.25, "hour": 2, "output": 5})
+
     def test_a_model_that_one_side_alone_used_has_no_share(self):
         self.put(line("a"))
         self.put(line("b", model="loaf-2"), agent="agent-1")
@@ -186,6 +194,19 @@ class Print(Folder):
         self.assertEqual(self.text()[-2:], [
             f"not counted: {bad} is not a regular file",
             "not counted: 1 line(s) of these records, of any day, that are not JSON or whose usage does not read"])
+
+    def test_the_lines_skipped_in_an_agent_record_are_counted_too(self):
+        self.put(line("a"), '{"usage"')
+        self.put(line("b"), '{"usage"', agent="agent-1")
+        self.assertTrue(self.text()[-1].startswith("not counted: 2 line(s) "), self.text()[-1])
+
+    def test_an_id_on_both_sides_counts_on_both_and_an_id_in_two_agents_records_counts_once(self):
+        self.put(line("a"), line("both"))
+        self.put(line("both"), line("two"), agent="agent-1")
+        self.put(line("two"), line("c"), agent="agent-2")
+        got = self.text()
+        self.assertIn("  loaf-1: calls 2, ", got[2])  # a, both
+        self.assertIn("  loaf-1: calls 3, ", got[4])  # both, two, c
 
 
 class Find(Folder):
