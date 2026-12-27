@@ -37,19 +37,32 @@ CORE = ["src/pkg/core.py"]
 
 
 class OneRun(test_scents.Scratch):
-    def test_one_run_of_scents_over_three_work_orders_parses_each_file_at_most_once(self):
+    ONCE = dict.fromkeys(["src/a.py", "src/b.py", "src/many/one.py", "src/many/two.py", "src/many/three.py",
+                          "src/many/four.py"], 1)
+
+    def counted(self, *args):
+        """(the run's JSON, {a file under src/: how often the run parsed it}) for three work orders with a record."""
         self.backlog('- id: A1\n- ground: "src/a.py"\n\n- id: A2\n- ground: "src/b.py"\n\n'
                      '- id: A3\n- ground: "src/many"\n')
         for task in ("A1", "A2", "A3"):
             self.ask(task)
-        p = subprocess.run([sys.executable, "-c", COUNTED, str(RUNTIME), "--json"], cwd=self.repo,
+        p = subprocess.run([sys.executable, "-c", COUNTED, str(RUNTIME), "--json", *args], cwd=self.repo,
                            capture_output=True, text=True, env=self.env, timeout=300)
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
-        self.assertEqual(sorted(o["task"] for o in json.loads(p.stdout)["workOrders"]), ["A1", "A2", "A3"])
-        seen = {f: n for f, n in json.loads(p.stderr.splitlines()[-1]).items() if f.startswith("src/")}
+        return json.loads(p.stdout), {f: n for f, n in json.loads(p.stderr.splitlines()[-1]).items()
+                                      if f.startswith("src/")}
+
+    def test_one_run_of_scents_over_three_work_orders_parses_each_file_at_most_once(self):
+        out, seen = self.counted()
+        self.assertEqual(sorted(o["task"] for o in out["workOrders"]), ["A1", "A2", "A3"])
         # every file is outside the ground of at least one of the three work orders, so each one is parsed
-        self.assertEqual(seen, dict.fromkeys(["src/a.py", "src/b.py", "src/many/one.py", "src/many/two.py",
-                                              "src/many/three.py", "src/many/four.py"], 1))
+        self.assertEqual(seen, self.ONCE)
+
+    def test_fix_round_1_f5_one_run_of_scents_on_a_path_parses_each_file_at_most_once(self):
+        # main's own call of importers, for the path, takes the run's memo too: it parses no file a second time
+        out, seen = self.counted("src/a.py")
+        self.assertEqual(out["paths"]["paths"], ["src/a.py"])
+        self.assertEqual(seen, self.ONCE)
 
 
 class Memo(test_door.Door):
