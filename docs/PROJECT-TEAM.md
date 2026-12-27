@@ -317,7 +317,7 @@ points. One function does it for every caller: `runtime/records_sync.py` `sync`.
      anchors). `DECISIONS.md` is never committed: setup's `.gitignore` names it.
    - At session start (`runtime/session-start.py`). The session always starts, whatever the sync does.
    - After `bakehouse record ledgers` commits (the PM skill's records commit, `skills/pm/SKILL.md`): it commits
-     the ledgers' files, `modes/`, `TOOLS.md` and `registers/drivers.json` by name, then syncs.
+     the ledgers' files, `modes/`, `TOOLS.md`, `registers/drivers.json` and `plan.md` by name, then syncs.
    - After `bakehouse record register` or `bakehouse record ops` commits: each commits its own files by name (the
      health register, with `registers/records.json` in records format 1; this writer's ops ledger file), then syncs.
    - `bakehouse sync [--repo <folder>]`, run by hand. It moves commits only: anything else in the records
@@ -2434,6 +2434,76 @@ end, and its last line then says so and names `bakehouse frame`. Nothing calls i
 
 The plugin's `templates/boards/` holds a README for the owner and two example boards with made-up rows, `queue.md`
 and `temporary.md`. `bakehouse setup` does not copy them in this release.
+
+### The plan: one tree file with the owner's aim as its root
+
+A project's plan is one file, `plan.md`, at the top of the records worktree. It is not a board and it is not in
+`boards/`. The project writes it by hand. The plugin's `templates/plan.md` is an example with made-up words;
+`bakehouse setup` does not copy it in this release.
+
+The file has a header and a tree:
+
+```text
+# The plan
+aim: <the owner's words>
+said: <YYYY-MM-DD, the date of those words>
+decision: <the decision id>
+measure: <one line: the number, and what last moved it>
+measured: <YYYY-MM-DD>
+
+## Tree
+- <a node of level 1>
+  serves: <a few words>
+  - <a node of level 2> <- in hand
+```
+
+- Each level is two spaces deeper than the one above it.
+- ` <- in hand` at the end of a node's line marks a step in hand. More than one node may carry it.
+- A `serves:` line is optional. It sits under its node, one level deeper.
+- The file holds no branch characters. The print draws them.
+- The aim's words are the owner's. Only the owner changes them, with a decision, and the print shows its id.
+
+`bakehouse plan [--size 1|2|3] [--repo <folder>]` prints the plan (`runtime/bakehouse_plan.py`). It writes nothing.
+Every size prints the aim first, then the measure, then its nodes:
+
+| Size | Nodes printed |
+|---|---|
+| 3 (the default) | every node |
+| 2 | every node of level 1 or 2 |
+| 1 | each step in hand with the nodes above it |
+
+Exit codes: 0; 2 for bad usage; 3 with no team; 4 when setup is needed. With no plan file it prints one line and
+exits 0. An output whose encoding cannot hold the tree's branch characters gets plain ones (`|- `, `` `- `` and
+`|  `), and `?` for any other character it cannot hold.
+
+A session start prints the plan as its last lines, for the role `pm`, after a startup, a clear, a resume and a
+compaction. The print is at most 6,000 characters. A longer plan is cut in this order: levels 1 and 2 with each path
+to a step in hand; then size 1; then size 1 cut at a line end. Each cut adds one line naming
+`bakehouse plan --size 3`. With no `plan.md`, a session start prints what it printed before. A line is never cut in
+the middle: a line that does not fit in the room left is left out with every line after it. So keep the `aim:` and
+`measure:` lines short: an `aim:` line too long for the 6,000 characters, with the heading and the cut line, leaves
+a session start with those two lines only, and a `measure:` line that long leaves the heading, the aim and the cut
+line.
+
+A fault never hides the tree. Each of these is one `problem:` line, and the rest still prints:
+
+- a line whose level does not read (an odd indent, a tab, a jump of two levels): it is kept one level under the
+  nearest line above it whose level read;
+- a line under `## Tree` that is neither a node nor `serves:`: it is kept as a node;
+- an unknown `## ` part: its lines are not read;
+- a file over 65,536 bytes: the rest is not read;
+- a `plan.md` that is not a regular file (a link too): it is not opened;
+- a `plan.md` that cannot be read: nothing of it is printed;
+- a header line that is none of the five, or a second line of one header name: the first line of a name counts;
+- a second `serves:` line for one node (the first counts), or a `serves:` line that is not indented one level deeper
+  than its node (it is read as that node's);
+- no `## Tree` heading: the plan has no node.
+
+A print shows at most 5 problem lines, then the count of the rest. No print is longer than 262,144 characters.
+
+`bakehouse record ledgers` commits a changed `plan.md`, by name, with the ledgers' files. The name is `plan.md`, in
+lower case, and the file is a regular file: the commit goes by the name alone, so it takes a link of that name, which
+the reader never opens, and it leaves out a `Plan.md`, which a file system that ignores case still reads.
 
 ## How bakehouse's tools are designed
 

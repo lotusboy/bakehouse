@@ -12,7 +12,7 @@
                                   reach a look should start at; writes nothing (runtime/bakehouse_scents.py)
   bakehouse record commit <record folder> -m <message> [-m ...]   check and commit one run folder on the records
                                   branch (runtime/bakehouse_record.py)
-  bakehouse record ledgers -m <message> [-m ...]   commit the ledgers' files, modes/, TOOLS.md and the driver
+  bakehouse record ledgers -m <message> [-m ...]   commit the ledgers' files, modes/, TOOLS.md, plan.md and the driver
                                   register on the records branch, by name, and nothing else (runtime/bakehouse_record.py)
   bakehouse sync [--repo <folder>]   fetch, merge and push the records branch, in records format 2
                                   (runtime/records_sync.py)
@@ -24,6 +24,9 @@
                                   on and shown in every reply (runtime/bakehouse_frame.py)
   bakehouse board [<name>] [--json] [--repo <folder>]   the project's boards with their state, or one board with
                                   its rows; writes nothing (runtime/bakehouse_board.py)
+  bakehouse plan [--size 1|2|3] [--repo <folder>]   the project's plan: the owner's aim, the measure, then the tree
+                                  at size 3 (every node, the default), 2 (levels 1 and 2) or 1 (each step in hand
+                                  with its ancestors); writes nothing (runtime/bakehouse_plan.py)
   bakehouse roles [--pm-model M] [--pm-effort E] [--json]   each role's model and effort for the base (the model
                                   and effort of the session that dispatches), and the entry and file each came from;
                                   writes nothing (runtime/bakehouse_roles.py)
@@ -39,8 +42,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "runtime"))
 COMMANDS = {"record": "bakehouse_record", "sync": "records_sync", "reserve": "reserve", "ground": "bakehouse_ground",
             "door": "bakehouse_door", "scents": "bakehouse_scents", "mode": "run_mode", "frame": "bakehouse_frame",
-            "board": "bakehouse_board", "roles": "bakehouse_roles", "setup": "bakehouse_setup",
-            "status": "bakehouse_status"}
+            "board": "bakehouse_board", "plan": "bakehouse_plan", "roles": "bakehouse_roles",
+            "setup": "bakehouse_setup", "status": "bakehouse_status"}
 
 
 def run(argv) -> int:

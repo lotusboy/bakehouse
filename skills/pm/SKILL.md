@@ -305,6 +305,22 @@ later.
   reserved first: preflight fails `/bakehouse:change` for an id above the floor with no reservation.
   Offline, no new id can be had: tell the owner, and start the work order once the remote answers.
 
+### The plan tree
+
+A project may keep its plan as one tree file, `plan.md`, at the top of the records. The owner's aim is
+its root. A session start prints it for you, last, after every start and every compaction, so the plan
+is in your context without a rebuild by hand. `bakehouse plan` prints it at any time (`--size 1`, `2`
+or `3`).
+
+- **Keep the tree current.** When work is added, finished or dropped, edit the tree in the same turn.
+- **Move the mark when the step changes.** ` <- in hand` sits at the end of the line of the step in
+  hand, and nowhere else.
+- **The aim's words are the owner's.** The owner changes the `aim:` line, with a decision. Write that
+  decision's id on the `decision:` line.
+- The ledgers commit of section 8 commits the file too, by name; that section's list does not name it
+  yet. The form and an example are in
+  docs/PROJECT-TEAM.md, "The reply frame and its boards", and in the plugin's `templates/plan.md`.
+
 ## 8. The records the PM keeps
 
 bakehouse ships five tools that turn a PM's good intentions into records. **Each rule below applies
