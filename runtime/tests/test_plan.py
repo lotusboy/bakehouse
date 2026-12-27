@@ -43,8 +43,8 @@ NODES = [(1, "the morning bake", "bread on the shelf at opening", False), (2, "t
          (3, "mix the night before", "a shorter morning", True), (3, "prove in the cold room", None, False),
          (2, "the ovens", None, False), (3, "a second oven", None, False), (1, "the counter", None, False),
          (2, "a queue board", None, False)]
-NO_LEVEL = ("line {n}: its level does not read ({why}), so it is shown at level {level}, one level under the line "
-            "above it")
+NO_LEVEL = ("line {n}: its level does not read ({why}), so it is shown at level {level}: one level under the nearest "
+            "line above it whose level read, or level 1 when there is none")
 NOT_SPACES = "its indent holds a tab or another character that is not a space"
 NEITHER = ("line {n}: neither a node (`- <words>`) nor a `serves:` line, so it is kept as a node with its words as "
            "written")
@@ -145,7 +145,8 @@ class Reader(Folder):
 
 
 class Levels(Folder):
-    """A line whose level does not read is kept, one level under the line above it, with one problem line."""
+    """A line whose level does not read is kept, one level under the nearest line above it whose level read, with one
+    problem line."""
 
     def test_an_odd_indent_a_tab_and_a_jump_of_two_levels_are_each_kept_one_level_under_the_line_above(self):
         for line, why in (("   - odd", "an indent of 3 spaces is not two spaces per level"), ("\t- tab", NOT_SPACES),
@@ -168,11 +169,15 @@ class Levels(Folder):
         self.assertEqual(t["problems"], [NO_LEVEL.format(n=9, why="level 3 straight under level 0, a jump of 3 levels",
                                                          level=1)])
 
-    def test_lines_that_do_not_read_one_after_the_other_step_down_one_level_each(self):
-        t = self.tree(under("- a", "\t- b", "\t- c", "- d"))
-        self.assertEqual([n["level"] for n in t["nodes"]], [1, 2, 3, 1])
-        self.assertEqual(t["problems"],
-                         [NO_LEVEL.format(n=n, why=NOT_SPACES, level=lv) for n, lv in ((10, 2), (11, 3))])
+    def test_lines_that_do_not_read_one_after_the_other_never_step_down(self):
+        t = self.tree(under("- a", "  - b", "\t- c", "\t- d", "   - e", "    - f", "- g"))
+        self.assertEqual([n["level"] for n in t["nodes"]], [1, 2, 3, 3, 3, 3, 1])
+        self.assertEqual(t["problems"], [NO_LEVEL.format(n=11, why=NOT_SPACES, level=3),
+                                         NO_LEVEL.format(n=12, why=NOT_SPACES, level=3),
+                                         NO_LEVEL.format(n=13, why="an indent of 3 spaces is not two spaces per level",
+                                                         level=3)])
+        t = self.tree(under("\t- a", "\t- b"))
+        self.assertEqual([n["level"] for n in t["nodes"]], [1, 1])
 
     def test_a_line_that_is_neither_a_node_nor_serves_is_kept_as_a_node_with_its_words_as_written(self):
         t = self.tree(under("- a", "  - b", "    carried over <- in hand", "* c", "-", "   | odd |", "- d"))
@@ -519,6 +524,33 @@ class View(Folder):
                 self.assertEqual(got[0], AIM)
         self.assertEqual(self.text(text, 3).split("\n")[-5:-3], ["└─ the yard (serves: not named)",
                                                                   "   └─ far (serves: x)"])
+
+    def test_at_most_5_problem_lines_print_at_any_size_then_one_line_with_the_count_of_the_rest(self):
+        for size in (3, 2, 1):
+            with self.subTest(size=size):
+                got = self.text(under("- a", *["\t- b"] * 5), size).split("\n")
+                self.assertEqual([x for x in got if "problem" in x],
+                                 ["problem: " + NO_LEVEL.format(n=n, why=NOT_SPACES, level=2) for n in range(10, 15)])
+                got = self.text(under("- a", *["\t- b"] * 12), size).split("\n")
+                self.assertEqual([x for x in got if "problem" in x], [
+                    "problem: " + NO_LEVEL.format(n=n, why=NOT_SPACES, level=2) for n in range(10, 15)] + [
+                    "7 more problems are not printed: a print shows the first 5"])
+                self.assertEqual(got[-1], "7 more problems are not printed: a print shows the first 5")
+
+    def test_no_size_prints_more_than_262_144_characters_and_a_longer_print_is_cut_at_a_line_end(self):
+        says = "(cut at 262,144 characters, at a line end: the rest of the plan is not printed)"
+        self.put((HEAD + "## Tree\n").encode() + b"- a\n" * 16000)
+        whole = "\n".join(bp.lines(bp.tree(self.project), 3))
+        self.assertGreater(len(whole), 262144)
+        for size in (3, 2, 1):
+            with self.subTest(size=size):
+                got = bp.text(self.project, size)
+                self.assertLessEqual(len(got), 262144)
+                self.assertGreater(len(got), 262144 - 30 - len(says))
+                self.assertEqual(got.split("\n")[-2:], ["├─ a (serves: not named)", says])
+                self.assertTrue(whole.startswith(got[:-len(says)]))
+        self.put((HEAD + "## Tree\n").encode() + b"- a\n" * 9000)  # under the limit: not cut
+        self.assertEqual(bp.text(self.project, 3).split("\n")[-1], "└─ a (serves: not named)")
 
     def test_a_file_over_the_bound_prints_what_was_read_and_one_problem_line(self):
         raw = Bound.big(self, bp.MOST + 4000)

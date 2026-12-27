@@ -28,7 +28,8 @@ The three sizes. Every size prints the aim, then the measure, then its nodes, th
 
 Constraints (each is why a line is where it is):
   1. A fault never hides the tree (expected (4)). A line whose level does not read (an indent that is not two spaces
-     a level, a tab, a jump of two levels) is kept, one level under the line above it; a line under `## Tree` that is
+     a level, a tab, a jump of two levels) is kept, one level under the nearest line above it whose level read (level
+     1 when there is none), so such lines never step down one after the other; a line under `## Tree` that is
      neither a node nor `serves:` is kept as a node with its words as written; an unknown `## ` part is not read.
      Each is one problem, a sentence that names its line number.
   2. tree() never raises, and a session start reads it, so it never waits either. It never opens a path that is not
@@ -43,8 +44,11 @@ Constraints (each is why a line is where it is):
   5. The view draws a node's branch characters from the nodes a size keeps, so a kept node's parent is always kept
      (kept). kept() and lines() pass over the nodes a fixed number of times: a file of MOST bytes can hold thousands
      of nodes, and a pass per node would take minutes.
-  6. Nothing is kept at module level, on disk or between runs.
-  7. This module imports the standard library only.
+  6. Every print is bounded, as the read is: at most SHOWN problem lines at any size, then one line with the count of
+     the rest; and no size prints more than PRINT_MOST characters (fit): a longer print is cut at a line end, with
+     one line saying so. lines() gives one line at a time, so a print that is cut is never built whole.
+  7. Nothing is kept at module level, on disk or between runs.
+  8. This module imports the standard library only.
 """
 
 from __future__ import annotations
@@ -61,6 +65,8 @@ SERVES = "serves:"
 MARK = " <- in hand"  # at the end of the line of a step in hand
 MOST = 65536  # bytes of the file that are read
 SIZES = (1, 2, 3)
+SHOWN = 5  # problem lines a print shows
+PRINT_MOST = 262144  # characters a print of any size holds
 EXAMPLE = Path(__file__).resolve().parent.parent / "templates" / FILE
 FLAGS = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0)  # the open: constraint 2
 
@@ -82,9 +88,10 @@ def file_bytes(path) -> tuple:
         os.close(fd)
 
 
-def level_of(indent, above) -> tuple:
-    """(the level an indent gives, None), or (one level under the line above, why the indent does not read):
-    constraint 1. `above` is the level of the node above, 0 when there is none (the aim is the root)."""
+def level_of(indent, above, read) -> tuple:
+    """(the level an indent gives, None), or (one level under the nearest node above whose level read, why the indent
+    does not read): constraint 1. `above` is the level of the node above and `read` the level of the nearest node
+    above whose level read; each is 0 when there is none (the aim is the root)."""
     n = len(indent)
     if indent.strip(" "):
         why = "its indent holds a tab or another character that is not a space"
@@ -94,7 +101,7 @@ def level_of(indent, above) -> tuple:
         why = f"level {n // 2 + 1} straight under level {above}, a jump of {n // 2 + 1 - above} levels"
     else:
         return n // 2 + 1, None
-    return above + 1, why
+    return read + 1, why
 
 
 def tree(project) -> dict:
@@ -119,7 +126,7 @@ def tree(project) -> dict:
         raw = raw[:raw.rfind(b"\n") + 1]
         bad.append(f"the file is larger than {MOST:,} bytes: the first {MOST:,} are read, to the last line end, and "
                    "the rest is not read")
-    part, parts, sound = None, [], True  # sound: the level of the node above read
+    part, parts, sound, read = None, [], True, 0  # sound: the level of the node above read; read: the last that did
     for n, line in enumerate(raw.decode("utf-8", "replace").split("\n"), 1):
         s = line.strip()
         if s.startswith("## "):
@@ -151,16 +158,16 @@ def tree(project) -> dict:
                 else:
                     bad.append(f"line {n}: a second `{SERVES}` line for one node; the first one counts")
                 continue
-            level, why = level_of(indent, nodes[-1]["level"] if nodes else 0)
-            words, sound = s[2:].strip() if s.startswith("- ") else "", why is None
+            level, why = level_of(indent, nodes[-1]["level"] if nodes else 0, read)
+            words, sound, read = s[2:].strip() if s.startswith("- ") else "", why is None, read if why else level
             hand = words.endswith(MARK)
             if not words:
                 words = s
                 bad.append(f"line {n}: neither a node (`- <words>`) nor a `{SERVES}` line, so it is kept as a node "
                            "with its words as written")
             elif why:
-                bad.append(f"line {n}: its level does not read ({why}), so it is shown at level {level}, one level "
-                           "under the line above it")
+                bad.append(f"line {n}: its level does not read ({why}), so it is shown at level {level}: one level "
+                           "under the nearest line above it whose level read, or level 1 when there is none")
             nodes.append({"level": level, "words": words[:-len(MARK)].rstrip() if hand else words, "serves": None,
                           "inHand": hand})
     if PART not in parts:
@@ -214,8 +221,27 @@ def lines(t, size):
     hands = sum(n["inHand"] for n in nodes)
     if size == 1 and hands != 1:
         yield f"{hands} steps in hand" if hands else "step in hand: not marked"
-    for x in t["problems"]:
+    for x in t["problems"][:SHOWN]:
         yield f"problem: {x}"
+    if len(t["problems"]) > SHOWN:
+        yield f"{len(t['problems']) - SHOWN} more problems are not printed: a print shows the first {SHOWN}"
+
+
+def fit(some, room, says=None):
+    """The lines joined, when that is no longer than `room` characters. Else None; or, with `says`, the first lines
+    that leave room for it, then `says` as the last line: a cut at a line end. It reads one line at a time and stops
+    at the first that does not fit (constraint 6)."""
+    out, used = [], -1  # used: the length of the lines so far, joined
+    for line in some:
+        if used + 1 + len(line) > room:
+            if says is None:
+                return None
+            while out and used + 1 + len(says) > room:
+                used -= len(out.pop()) + 1
+            return "\n".join(out + [says])[:room]
+        out.append(line)
+        used += len(line) + 1
+    return "\n".join(out)
 
 
 def text(project, size) -> str:
@@ -224,4 +250,5 @@ def text(project, size) -> str:
     if not t["present"]:
         return (f"bakehouse plan: no plan here: {t['file']} is absent. A plan is one file, the owner's aim and a tree "
                 f"of the work under it; the example is {EXAMPLE}")
-    return "\n".join(lines(t, size))
+    return fit(lines(t, size), PRINT_MOST,
+               f"(cut at {PRINT_MOST:,} characters, at a line end: the rest of the plan is not printed)")
