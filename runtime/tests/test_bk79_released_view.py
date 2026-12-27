@@ -6,6 +6,8 @@ the old-side ranges of git diff -U0.
 Standard library only; every test builds scratch repositories in a temporary folder.
 """
 
+import os
+import shutil
 import sys
 import unittest
 from pathlib import Path
@@ -224,6 +226,19 @@ class OwnLines(rf.Project):
         self.does("W-1: a line above three", {CASE: "one\ntwo\nown\nthree\nfour\n"}, ADDED, CASE)
         self.does("W-1: both change", {CASE: "one\ntwo\nOWN\nTHREE\nfour\n"}, CHANGED, CASE)
         self.assertEqual(self.view(), self.lines)
+
+
+    def test_fix_round_1_f9_a_blame_that_fails_or_names_no_commit_reads_released(self):
+        self.does("W-1: a new case", {APP: MORE}, ADDED)
+        self.does("W-1: its value", {APP: w(6)}, CHANGED)  # its own line, read as released: blame gives no answer
+        real = shutil.which("git", path=self.env["PATH"])
+        for n, broken in enumerate((f'"{real}" "$@"; exit 1', "exit 0")):  # it fails after its answer; it is silent
+            shim = self.t / f"shim{n}"
+            shim.mkdir()
+            (shim / "git").write_text(f'#!/bin/sh\nif [ "$3" = blame ]; then {broken}; fi\nexec "{real}" "$@"\n')
+            (shim / "git").chmod(0o755)
+            rc, out = self.gate("released", "W-1", env=dict(self.env, PATH=f"{shim}{os.pathsep}{self.env['PATH']}"))
+            self.assertEqual((rc, out.splitlines()), (0, self.lines), broken)
 
 
 if __name__ == "__main__":
