@@ -1,21 +1,27 @@
 #!/usr/bin/env python3
 """The plugin's UserPromptSubmit hook, the beat (BK83): at each prompt it counts the session's loops and prints the
-project's plan at the size that is due. Standard library only, Python 3.9 or later. A prompt is never held back or
-changed: it always exits 0, and prints nothing when anything raises.
+project's plan at the size that is due, then each board that is due (BK84). Standard library only, Python 3.9 or
+later. A prompt is never held back or changed: it always exits 0, and prints nothing when anything raises.
 
-main reads, size_due decides, main writes. size_due is the one place a size is decided. The loop file,
+main reads, size_due and boards_due decide, main runs the due boards and builds the text (boards_text fits it), then
+writes one loop line, then prints. size_due is the one place a size is decided. The loop file,
 <machine folder>/beat/<session id>.jsonl, is an append-only log with this hook as its one writer: one line a loop, the
 count worked out from its lines, so it goes on across a compaction and a resume.
 
-It prints nothing and writes nothing with no team, with setup needed, for a role that is not `pm`, with no plan file,
-and with an input that names no usable session. The session-start hook's own reader of the input and of the role is
-used, so the two hooks judge alike.
+A board is on the beat when its header says `shown: every <N> loops`, paused or not. The due boards share BOARD_SECONDS
+for their commands, and the whole print is never longer than bakehouse_plan.LIMIT characters: up to KEPT of them are
+kept back from the plan, so that it leaves room for the line that names a due board. A board that raises is one line.
+
+It prints nothing and writes nothing with no team, with setup needed, for a role that is not `pm`, with neither a plan
+file nor a board on the beat, and with an input that names no usable session. The session-start hook's own reader of
+the input and of the role is used, so the two hooks judge alike.
 """
 import itertools
 import json
 import os
 import re
 import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -23,6 +29,8 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 NUMBERS = (5, 20, 3600)  # every 5th loop, every 20th loop, a gap in seconds (the owner's, d20261227-2ecb63)
+BOARD_SECONDS = 8  # the commands of one loop's due boards share them; the harness stops the hook at 15
+KEPT = 3000  # characters: the most that is kept back from the plan for the due boards' short lines
 ALL = "`bakehouse plan --size 3` prints every node"
 
 
@@ -43,6 +51,39 @@ def boards_due(loop, boards) -> list:
     """The names of the boards due at this loop, in name order: each that is not paused and whose N divides the loop's
     number. `boards` holds (name, N, state in force) for each board on the beat."""
     return sorted(name for name, n, state in boards if state != "paused" and loop % n == 0)
+
+
+def due_texts(project, due, loop, now, session) -> list:
+    """(the whole text, the short line) of each due board, each with its line end. `due` holds (board, N). Each command
+    gets what is left of BOARD_SECONDS, counted from the first command's start. A board that raises is one line, so it
+    hides neither the plan nor another board."""
+    import bakehouse_board
+    got, first = [], None
+    for b, n in due:
+        name = f"bakehouse: loop {loop}, the board {b['name']} (every {n} loops)"
+        if b["source"] == "command" and first is None:
+            first = time.monotonic()
+        left = None if first is None else BOARD_SECONDS - (time.monotonic() - first)
+        try:
+            d = bakehouse_board.data(b, project, now, limit=left, session=session)
+            whole = "\n".join([f"{name}; it goes into the reply as it is:", *bakehouse_board.beat_lines(d)])
+        except Exception as e:  # noqa: BLE001 - one board never hides the plan or another board
+            whole = f"{name} could not be read ({e.__class__.__name__})"
+        got.append((f"{whole}\n", f"{name} is not printed here, for room: `bakehouse board {b['name']}` prints it\n"))
+    return got
+
+
+def boards_text(texts, room) -> str:
+    """The due boards in at most `room` characters: each whole when the room left holds it and the short line of each
+    later one, else its short line when the room left holds that, else nothing. `texts` is what due_texts gives."""
+    out = ""
+    for i, (whole, short) in enumerate(texts):
+        left = room - len(out)
+        if len(whole) + sum(len(s) for _, s in texts[i + 1:]) <= left:
+            out += whole
+        elif len(short) <= left:
+            out += short
+    return out
 
 
 def session_start():
@@ -88,6 +129,7 @@ def loop_times(text) -> list:
 
 
 def main(env=os.environ, stream=sys.stdin):
+    import bakehouse_board
     import bakehouse_plan
     import locator
     start = session_start()
@@ -102,24 +144,34 @@ def main(env=os.environ, stream=sys.stdin):
     if project is None or start.role(env)[0] != "pm":
         return
     plan = bakehouse_plan.tree(project)
-    if not plan["present"]:
+    now = datetime.now(timezone.utc)
+    on_beat = {b["name"]: (b, n) for b in bakehouse_board.boards(project) if (n := bakehouse_board.beat_loops(b))}
+    if not plan["present"] and not on_beat:
         return
     log = locator.machine_dir(env) / "beat" / f"{session}.jsonl"
     before = log_text(log)
-    times, now = loop_times(before), datetime.now(timezone.utc)
+    times = loop_times(before)
     loop = len(times) + 1
-    size, reason = size_due(loop, (now - times[-1]).total_seconds() if times else None, NUMBERS)
+    size, reason = (size_due(loop, (now - times[-1]).total_seconds() if times else None, NUMBERS) if plan["present"]
+                    else (None, None))
+    due = boards_due(loop, [(name, n, bakehouse_board.in_force(b, now)[0]) for name, (b, n) in on_beat.items()])
+    texts = due_texts(project, [on_beat[name] for name in due], loop, now, session)
     head = f"bakehouse: loop {loop}, the plan at size {size} ({reason}); {ALL}:"
     limit = bakehouse_plan.LIMIT
-    out = bakehouse_plan.for_output(sys.stdout, lambda plain: bakehouse_plan.fit(
-        itertools.chain([head], bakehouse_plan.lines(plan, size, plain=plain)), limit - 1,  # 1: the last line's end
-        f"(cut at {limit:,} characters, at a line end: {ALL})")) + "\n"
+    room = limit - min(KEPT, sum(len(short) for _, short in texts))  # the plan's; the whole limit with no board due
+
+    def build(plain):
+        text = "" if size is None else bakehouse_plan.fit(
+            itertools.chain([head], bakehouse_plan.lines(plan, size, plain=plain)), room - 1,  # 1: the last line's end
+            f"(cut at {room:,} characters, at a line end: {ALL})") + "\n"
+        return text + boards_text(texts, limit - len(text))
+    out = bakehouse_plan.for_output(sys.stdout, build)
     log.parent.mkdir(parents=True, exist_ok=True)
     with log.open("a", encoding="utf-8") as f:  # before the print: when it raises, nothing is printed
         if before and not before.endswith("\n"):  # a write that was cut off: its line stays apart from this one
             f.write("\n")
         f.write(json.dumps({"time": now.isoformat(timespec="seconds"), "loop": loop, "size": size, "reason": reason,
-                            "characters": len(out)}) + "\n")
+                            "characters": len(out), **({"boards": due} if due else {})}) + "\n")
     sys.stdout.write(out)
     sys.stdout.flush()
 
