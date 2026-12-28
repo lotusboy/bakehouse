@@ -7,6 +7,51 @@ CI's Tag Release job tags the merge commit `vX.Y.Z` (message `vX.Y.Z — <title>
 "bakehouse X.Y.Z", whose notes are the line "bakehouse X.Y.Z: <title>" and then the section. With no section for the
 version, the job refuses and tags nothing. Releases before 0.18.52 have their notes on their tags and GitHub Releases.
 
+## [0.18.79] — the beat: a prompt hook brings the plan back at every prompt; two refusals say what to change
+
+Two work orders (BK83, BK82) on two pull requests (#83, #82), built in the owner's fast running mode. Each had a
+two-pass review by an agent and one fix round, re-checked by the reviewer. The whole suite ran as CI runs it on both
+systems. Each closed, and passed close --merged, under the running mode with no override.
+
+Why: since 0.18.77 a session start prints the project's plan, with the owner's aim as its root. Between session
+starts it fades: a long session works many prompts with no plan in its context. And two refusals, seen on a real
+machine, each cost a search of the code, because the text did not say what to change.
+
+1. The beat (BK83): a new hook on `UserPromptSubmit`, `runtime/prompt-beat.py`. For the role `pm`, in a project with
+   a team and a `plan.md` at the top of its records, it counts the session's prompts and prints the plan at the size
+   that is due. Its first line reads `bakehouse: loop N, the plan at size S (reason)`.
+2. The size that is due: size 1 at each prompt, size 2 at every 5th, size 3 at every 20th and after a gap of an hour.
+   One pure function gives the size and its reason; the numbers are one tuple in the file, `(5, 20, 3600)`.
+3. A print is at most 6,000 characters, cut at a line end with a line that says so. `bakehouse plan --size 3` prints
+   every node at any time.
+4. The count is one line per prompt in `beat/<session id>.jsonl`, in the machine folder: the time, the loop number,
+   the size, its reason and the characters printed. A line that does not read is not counted.
+5. In every other case the hook prints nothing and writes nothing: another role, no team, setup needed, no plan
+   file, a hook input with no usable session id. It exits 0 in every case, and its command in `hooks/hooks.json` ends
+   0 when the script cannot start, so a prompt goes through.
+6. The always-run refusal names the `Brief:` line (BK82): when `dispatch:always-run-tests` refuses a dispatch and no
+   line of the prompt starts `Brief:` with a full path, the reason ends with one more sentence that says so and says
+   how a brief file is named. `commands/change.md` and the PM skill each gain a sentence naming that line.
+7. A timed-out mutation control names its keys (BK82): the refusal names `mutation.timeout` and `timeout` on the
+   entry of `mutation.tests` that lists the tests.
+
+This release adds one hook, on `UserPromptSubmit`; the entries of the three older events keep their bytes. It
+changes no gate, no decision of a refusal, no record format, no command and no exit code. Two refusal texts gain
+words (6 and 7): a tool that compares the whole reason of `dispatch:always-run-tests` for a prompt with no `Brief:`
+line, or a timed-out control's line, sees the new text. One released test's string changed for 6, with the owner's
+approval. The session start and `bakehouse plan` print as before.
+
+Upgrading: nothing to do. After a reload, a PM session in a project with a `plan.md` sees the plan at each prompt; a
+project with no `plan.md` sees nothing new. The cost, measured on one project's plan: 814 characters at a plain
+prompt, 1,564 at a 5th, 4,413 at a 20th, so 22,129 characters per 20 prompts; one run takes about 0.1 seconds.
+
+Named limits: the loop files are not removed (one small file per session stays in the machine folder); nothing
+reports a beat that cannot start; the beat has no switch of its own and no binding key for the numbers yet; not seen yet: a print
+near 6,000 characters in a live session, and whether a prompt that an agent's hand-back or a task notification begins
+counts as a loop; a loop file that can be written and not read counts as loop 1 at every prompt; four older hook
+commands end with exit 2 when their script is missing, two of them gates (earlier code, logged for a later item); a
+`Brief:` path stops at the first space, and the first `Brief:` line alone is read.
+
 ## [0.18.78] — `bakehouse usage` prints what a PM session itself has used, beside its agents
 
 One work order (BK81) on one pull request (#80), built in the owner's fast running mode. It had a two-pass review by
