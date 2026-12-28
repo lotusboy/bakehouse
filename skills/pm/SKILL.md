@@ -448,7 +448,9 @@ them, and each tool's header comment is its full reference.
   `brief.engineer.first.md`, `brief.reviewer.fix1.md`). The architect's brief, which names no record folder,
   is the exception (`/bakehouse:refactor` step 4). It is committed with the round's other records. A
   brief kept only in the conversation is lost with the session, and a reviewer cannot check what the
-  engineer was told.
+  engineer was told. A dispatch prompt that points at a brief file names it on a line of its own,
+  `Brief: <full path>` (the path starts `~` or `/`): the role hook reads a brief file from that line, and a
+  path inside a sentence is not read.
 - **A predicted-moves gate is a machine, not a choice.** In a repo that uses `bakehouse run predict-gate.sh`,
   the prediction is written before the first edit. Nobody edits the prediction, a test or an output to
   make the gate pass. Only the owner overrides it, and the override is recorded.

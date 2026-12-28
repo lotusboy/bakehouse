@@ -128,6 +128,9 @@ the job's re-entry state.
   id. The role hook refuses a change engineer's dispatch whose `Record folder:` does not match it.
   The line holds the path only (backticks or quotes may wrap it, and a path with a space needs them);
   notes go on the next line: the hook refuses any text after the path.
+  A dispatch prompt that points at a brief file names it on a line of its own, `Brief: <full path>`
+  (the path starts `~` or `/`): the role hook reads a brief file from that line, and a path inside a
+  sentence is not read.
 - **The prediction file**: `binding.gates.predictedMoves.prediction`, inside the record folder. It
   is the machine file the predicted-moves gate reads, `moves.prediction.json`; preflight refuses a
   binding that names anything else. A prose prediction may sit beside it, and nothing checks it.

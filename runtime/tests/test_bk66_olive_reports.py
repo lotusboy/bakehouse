@@ -73,7 +73,9 @@ class AlwaysRunTestsAtDispatch(PinDispatchWithNoList):
                     "alwaysRunTests lists: the engineer runs each listed file beside the tests it touches. Name every "
                     "listed file on one line of the prompt or its brief file that starts `Always run` (change.md's "
                     "engineer brief, its always-run line), each path written as the binding writes it, and dispatch "
-                    "again."))
+                    "again. No line of the prompt starts `Brief:` with a full path, so the prompt alone was checked: a "
+                    "brief file is read from such a line (`Brief: <path>`, the path starting `~` or `/`), and a path "
+                    "inside a sentence is not read."))
         self.assertIn("does not name tests/test_guard.py, tests/test_a.py, which", self.deny_reason())
         self.assertEqual(self.gates(), ["dispatch:always-run-tests"] * 3)
 
