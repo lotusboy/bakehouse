@@ -16,6 +16,7 @@ from pathlib import Path
 TESTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(TESTS))
 import test_plan as tp  # noqa: E402
+import test_python_check as pc  # noqa: E402
 import test_run_folders as rf  # noqa: E402
 
 ROOT = TESTS.parent.parent
@@ -71,9 +72,9 @@ class Hook(rf.Project):
         self.plan = self.records / "plan.md"
         self.plan.write_text(tp.GOOD, encoding="utf-8")
 
-    def run_hook(self, text, stdout=subprocess.PIPE, **more):
+    def run_hook(self, text, stdout=subprocess.PIPE, python=sys.executable, **more):
         env = {**self.env, "CLAUDE_PROJECT_DIR": str(self.repo), **more}
-        p = subprocess.run([sys.executable, str(HOOK)], input=text, stdout=stdout, stderr=subprocess.PIPE,
+        p = subprocess.run([python, str(HOOK)], input=text, stdout=stdout, stderr=subprocess.PIPE,
                            text=True, encoding="utf-8", env=env, cwd=self.repo)
         self.assertEqual(p.returncode, 0, p.stderr)
         return p
@@ -132,6 +133,25 @@ class Hook(rf.Project):
         self.assertRegex(node, r"^├─ a shelf of loaves, row \d+ \(serves: not named\)$")
         self.assertEqual(says, "(cut at 6,000 characters, at a line end: `bakehouse plan --size 3` prints every node)")
         self.assertEqual(self.rows()[-1]["characters"], len(out))
+
+    def test_a_print_of_6000_characters_goes_out_whole_and_one_of_6001_is_cut(self):
+        def out(last):
+            self.plan.write_text(tp.GOOD + "".join(f"- shelf {i}\n" for i in range(100)) + f"- {last}\n",
+                                 encoding="utf-8")
+            self.seed(19)
+            return self.prompt()
+        room = 6000 - len(out("x")) + 1  # the length of the last node's words that fills the bound
+        whole, cut = out("x" * room), out("x" * (room + 1))
+        self.assertEqual(len(whole), 6000)
+        self.assertEqual(whole.splitlines()[-1], f"└─ {'x' * room} (serves: not named)")
+        self.assertEqual(cut.splitlines(), whole.splitlines()[:-1] + [
+            "(cut at 6,000 characters, at a line end: `bakehouse plan --size 3` prints every node)"])
+
+    @unittest.skipUnless(pc.old_python(), "no python3 older than 3.10 on this machine")
+    def test_the_hook_runs_under_a_python_older_than_3_10(self):
+        self.seed(4)
+        self.assertEqual(self.prompt(python=pc.old_python()), heading(5, 2, "fifth") + tp.SIZE_2 + "\n")
+        self.assertEqual([r["loop"] for r in self.rows()], [1, 2, 3, 4, 5])
 
     def test_an_output_that_cannot_hold_the_box_characters_gets_plain_ones(self):
         self.assertEqual(self.prompt(PYTHONIOENCODING="ascii"), heading(1, 1, "loop") + tp.plain(tp.SIZE_1) + "\n")
