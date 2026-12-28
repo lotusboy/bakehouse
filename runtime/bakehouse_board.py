@@ -11,8 +11,7 @@ order below is the usual one, and it is not checked.
   source: records | command | tracker
   from: <one value>              records: `this file`, or a file inside the records; command: one of COMMANDS;
                                  tracker: the tracker (the PM writes the rows: no tracker is fetched yet)
-  shown: every reply | on demand | every <N> loops
-                                 every <N> loops (N: 1 to 999): on the beat, printed at each loop N divides
+  shown: every reply | on demand
   state: on | paused | until     paused: not shown; until: shown, temporary. Both need `until:`
   until: <YYYY-MM-DD, or YYYY-MM-DDTHH:MMZ (UTC; a date alone is the start of that day)>   a pause needs one of
                                  these two; a temporary board (state until) may name a condition in words instead
@@ -62,7 +61,6 @@ NAME = re.compile(r"[a-z0-9-]{1,32}")
 HEADER = ("board", "source", "from", "shown", "state", "until", "changed", "words", "decision", "columns")
 SOURCES = ("records", "command", "tracker")
 SHOWN = ("every reply", "on demand")
-BEAT = re.compile(r"every ([1-9][0-9]{0,2}) loops")  # the third form of `shown:`, read by beat_loops alone
 STATES = ("on", "paused", "until")
 THIS = "this file"
 _SPEND = ["bash", str(HERE / "spend.sh")]
@@ -123,12 +121,6 @@ def table(lines) -> tuple:
             break
     got = [r for r in got if not all(re.fullmatch(r":?-+:?", c) for c in r)]
     return (got[0] if got else None), got[1:]
-
-
-def beat_loops(b):
-    """N of a board on the beat (`shown: every <N> loops`), or None. `b` is a read board or what data() returns."""
-    m = BEAT.fullmatch(b["shown"] or "")
-    return int(m.group(1)) if m else None
 
 
 def state_fault(b):
@@ -199,11 +191,10 @@ def read(path) -> dict:
                 bad.append(f"`{k}:` is empty")
         if b["board"] and b["board"] != b["name"]:
             bad.append(f"`board: {b['board']}` is not the file's name ({b['name']})")
-        if b["source"] and b["source"] not in SOURCES:
-            bad.append(f"`source: {b['source']}` is not one of {', '.join(SOURCES)}")
-        if b["shown"] and b["shown"] not in SHOWN and beat_loops(b) is None:
-            bad.append(f"`shown: {b['shown']}` is not one of {', '.join(SHOWN)}, every <N> loops; the board reads as "
-                       "shown in every reply")
+        for k, allowed in (("source", SOURCES), ("shown", SHOWN)):
+            if b[k] and b[k] not in allowed:
+                bad.append(f"`{k}: {b[k]}` is not one of {', '.join(allowed)}"
+                           + ("; the board reads as shown in every reply" if k == "shown" else ""))
         if b["source"] == "command" and b["from"] and b["from"] not in COMMANDS:
             bad.append(f"`from: {b['from']}` is not a command a board may name ({', '.join(COMMANDS)}); nothing runs")
         fault = state_fault(b)

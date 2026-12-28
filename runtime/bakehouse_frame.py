@@ -18,7 +18,7 @@ Constraints (each is why a line is where it is):
   3. session_text never raises into a hook, returns None when <records>/boards/ is absent (a project that has not
      taken the boards sees no change), and is never longer than LIMIT characters, its says-so line and its error line
      included: a longer text is cut at a line end, and its last line then says so. The cut is from the end, so
-     text() names the boards on demand, paused and on the beat before any board's rows: a cut never drops them.
+     text() names the boards on demand and the boards paused before any board's rows: a cut never drops them.
   4. This module imports bakehouse_board and locator only.
 """
 
@@ -46,23 +46,19 @@ def parts() -> list:
 
 def frame(project, now=None) -> dict:
     """What a reply holds now (constraint 1): parts (the lanes marker with the project's extra columns), boards
-    (each on and shown in every reply, as data, with the marker a reply carries for it), onDemand, paused and onBeat
-    (the boards the beat prints: none of their rows is here)."""
+    (each on and shown in every reply, as data, with the marker a reply carries for it), onDemand and paused."""
     ps = [dict(p) for p in parts()]
     title = next(p["marker"] for p in ps if p["id"] == "boards")
     for p in ps:
         if p["id"] == "lanes":
             p["marker"] += "".join(f" {c} |" for c in board.lanes_columns(project))
-    out = {"parts": ps, "present": board.folder(project).is_dir(), "boards": [], "onDemand": [], "paused": [],
-           "onBeat": []}
+    out = {"parts": ps, "present": board.folder(project).is_dir(), "boards": [], "onDemand": [], "paused": []}
     for b in board.boards(project):
         d = board.data(b, project, now, fetch=False)
         if d["inForce"] == "paused":
             out["paused"].append({"name": d["name"], "until": d["until"]})
         elif d["shown"] == "on demand":
             out["onDemand"].append(d["name"])
-        elif board.beat_loops(d) is not None:
-            out["onBeat"].append({"name": d["name"], "loops": board.beat_loops(d)})
         else:
             out["boards"].append(dict(d, marker=title.replace("<title>", d["title"])))
     return out
@@ -77,14 +73,11 @@ def text(project, now=None) -> str:
         out.append(f"{n}. {p['id'].replace('-', ' ')} (shown: {p['shown']}; {mark}): {p.get('holds', '')}")
     if not f["present"]:
         out += ["", f"No boards here: {board.folder(project)}/ is absent."]
-    if f["onDemand"]:  # these three lines come before the boards' rows: session_text cuts from the end
+    if f["onDemand"]:  # these two lines come before the boards' rows: session_text cuts from the end
         out += ["", "Boards on demand (`bakehouse board <name>` prints one): " + ", ".join(f["onDemand"])]
     if f["paused"]:
         out += ["", "Boards paused (each comes back by itself at its time): "
                 + ", ".join(f"{x['name']} until {x['until']}" for x in f["paused"])]
-    if f["onBeat"]:
-        out += ["", "Boards on the beat (the beat prints each at the loops its number divides): "
-                + ", ".join(f"{x['name']} every {x['loops']} loops" for x in f["onBeat"])]
     if f["boards"]:
         out += ["", f"Boards in every reply ({len(f['boards'])}), in this order:"]
         out += [board.render(d) for d in f["boards"]]
