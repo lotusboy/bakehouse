@@ -66,7 +66,8 @@ its `projectPath`, compared resolved), then a user-scope one. There is no regist
    separate clone as that.
 3. **Machine state**: the machine folder, `$XDG_STATE_HOME/bakehouse`, else
    `~/.local/state/bakehouse` (`BAKEHOUSE_MACHINE_DIR` replaces it). It holds the logs, the locks, the
-   seen-agents file, the personal role table and the role choice. It is never in git.
+   seen-agents file, the personal role table, the role choice and the beat's loop files (`beat/`, one per session).
+   It is never in git.
 
 | File | Where | Holds | Written by |
 |---|---|---|---|
@@ -2518,6 +2519,27 @@ the middle: a line that does not fit in the room left is left out with every lin
 `measure:` lines short: an `aim:` line too long for the 6,000 characters, with the heading and the cut line, leaves
 a session start with those two lines only, and a `measure:` line that long leaves the heading, the aim and the cut
 line.
+
+Between session starts, the beat prints the plan at each prompt, for the role `pm` (`runtime/prompt-beat.py`, the
+plugin's `UserPromptSubmit` hook). One prompt of a session is one loop. The first row that fits gives the size:
+
+| Moment | Size | Reason in the heading |
+|---|---|---|
+| an hour or more since the session's last loop | 3 | `gap` |
+| every 20th loop | 3 | `twentieth` |
+| every 5th loop | 2 | `fifth` |
+| any other loop | 1 | `loop` |
+
+The print is one heading line, with the loop, the size and the reason, then the plan's lines at that size. It is at most
+6,000 characters: a longer one is cut at a line end, and its last line says so.
+
+The loop file is `beat/<session id>.jsonl` in the machine folder (`~/.local/state/bakehouse/` by default). It gets one
+line per loop: the time, the loop's number, the size, the reason and the count of characters printed. The count belongs
+to the session id, so it goes on across a compaction and a resume. Nothing removes old loop files.
+
+The beat is silent, and adds no line to the loop file, with no team, when setup is needed, for the role `none`, with no
+`plan.md`, and when the hook input names no session id made of letters, digits and hyphens. When it fails, it prints
+nothing into the session, and the prompt goes on as typed.
 
 A fault never hides the tree. Each of these is one `problem:` line, and the rest still prints:
 
