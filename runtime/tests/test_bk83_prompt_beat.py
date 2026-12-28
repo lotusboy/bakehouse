@@ -188,12 +188,24 @@ class Hook(rf.Project):
 
 
 class Wired(unittest.TestCase):
+    """Expected (1), as amended."""
+
+    def setUp(self):
+        self.data = json.loads((ROOT / "hooks" / "hooks.json").read_text(encoding="utf-8"))
+
     def test_hooks_json_runs_the_beat_at_every_prompt_and_its_description_names_it(self):
-        """Expected (1)."""
-        data = json.loads((ROOT / "hooks" / "hooks.json").read_text(encoding="utf-8"))
-        self.assertEqual(data["hooks"]["UserPromptSubmit"], [{"hooks": [{
-            "type": "command", "command": 'python3 "${CLAUDE_PLUGIN_ROOT}/runtime/prompt-beat.py"', "timeout": 15}]}])
-        self.assertIn("the beat", data["description"])
+        self.assertEqual(self.data["hooks"]["UserPromptSubmit"], [{"hooks": [{
+            "type": "command", "command": 'python3 "${CLAUDE_PLUGIN_ROOT}/runtime/prompt-beat.py" || true',
+            "timeout": 15}]}])
+        self.assertIn("the beat", self.data["description"])
+
+    def test_the_command_ends_0_and_prints_nothing_when_the_plugin_root_holds_no_such_script(self):
+        """Python exits 2 on a missing file, and a prompt hook's exit 2 blocks the prompt."""
+        command = self.data["hooks"]["UserPromptSubmit"][0]["hooks"][0]["command"]
+        with tempfile.TemporaryDirectory() as root:
+            p = subprocess.run(["sh", "-c", command], input="{}", capture_output=True, text=True,
+                               env={**os.environ, "CLAUDE_PLUGIN_ROOT": root})
+        self.assertEqual((p.returncode, p.stdout), (0, ""), p.stderr)
 
 
 if __name__ == "__main__":
