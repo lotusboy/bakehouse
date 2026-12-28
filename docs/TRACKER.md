@@ -1749,3 +1749,6 @@ named limits: the loop files are not removed (one small file per session stays i
 not touched: "runtime/tests/test_hook_time_under_load.py": it reads the agent-roles entries of hooks/hooks.json, which keep their bytes
 not touched: "runtime/tests/test_stop_line_hook.py": it reads the PreToolUse entries of hooks/hooks.json, which keep their bytes
 branch: fix/BK83-prompt-beat
+route: normal (bakehouse door --task BK83, 2026-12-28 13:05 UTC: 4 files in the paths; 1 path outside the code roots not counted).
+BASE: 9e99161
+record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-28-BK83-step1-review
