@@ -1,13 +1,15 @@
 """Tests for BK84, boards on the beat: a board whose header says `shown: every <N> loops` is printed by the beat at
-each loop that N divides. Here: the form and the one function that reads it (runtime/bakehouse_board.py), and the
-frame's group of boards on the beat (runtime/bakehouse_frame.py). Standard library only; nothing outside a temporary
-folder is read or written."""
+each loop that N divides. Here: the form and the one function that reads it, the time limit and the session id of a
+command's run, and the lines the beat prints (runtime/bakehouse_board.py); and the frame's group of boards on the beat
+(runtime/bakehouse_frame.py). Standard library only; nothing outside a temporary folder is read or written."""
 
 import json
+import os
 import subprocess
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 TESTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(TESTS))
@@ -85,6 +87,60 @@ Boards in every reply (1), in this order:
 """ + bb.text(self.read(), self.project, NOW)
         for t in (bf.text(self.project, NOW), bf.session_text(self.project, None, NOW)):
             self.assertEqual(t.split("\n", 7)[7], today)
+
+
+TABLE = ["| | # | Item | Waits for |", "|---|---|---|---|", "| ✅ | 1 | EX-1 the first page | - |",
+         "| ⏳ | 2 | EX-2 the second page | the review |"]
+
+
+class Lines(tb.Folder):
+    """beat_lines: a board as the beat prints it, from what data() returns (expected (4)); the time limit and the
+    session id of rows() and data() (expected (6) and (7)), with a made-up command in the place of `status`."""
+
+    def data(self, code=None, limit=None, session=None, **over):
+        """data() of a board with these header lines; with `code`, of a command board that runs it as Python."""
+        if code is None:
+            return bb.data(self.read(board(**over)), self.project, NOW, limit=limit, session=session)
+        b = self.read(board(source="command", from_="status", **over))
+        with mock.patch.dict(bb.COMMANDS, {"status": [sys.executable, "-c", code]}):
+            return bb.data(b, self.project, NOW, limit=limit, session=session)
+
+    def test_a_written_board_is_its_title_and_its_table(self):
+        self.assertEqual(bb.beat_lines(self.data()), ["Queue", *TABLE])
+
+    def test_a_command_board_is_its_title_and_the_commands_lines(self):
+        self.assertEqual(bb.beat_lines(self.data("print('by day'); print(); print('  1,000')")),
+                         ["Queue", "by day", "", "  1,000"])
+
+    def test_a_boards_note_is_one_line_after_its_rows(self):
+        self.assertEqual(bb.beat_lines(self.data(source="tracker", from_="the tracker")),
+                         ["Queue", *TABLE, "note: the PM writes these rows: bakehouse does not fetch a tracker yet"])
+
+    def test_each_problem_is_one_line_at_the_end(self):
+        self.assertEqual(bb.beat_lines(self.data(changed="yesterday", words="")),
+                         ["Queue", *TABLE, "problem: `words:` is empty",
+                          "problem: `changed: yesterday` is not a date (YYYY-MM-DD)"])
+
+    def test_a_command_cut_off_at_the_given_limit_is_one_line_in_place_of_its_rows(self):
+        d = self.data("import time; print('a row', flush=True); time.sleep(20)", limit=0.5)
+        self.assertEqual(bb.beat_lines(d), ["Queue", "note: `status` could not be run, or what it printed does not "
+                                            "read (TimeoutExpired)"])
+
+    def test_a_command_with_no_time_left_is_not_started_and_is_one_line_in_place_of_its_rows(self):
+        for limit in (0, -0.1):
+            with mock.patch.object(bb.subprocess, "run", side_effect=AssertionError("ran a command")):
+                self.assertEqual(bb.beat_lines(self.data("", limit=limit)),
+                                 ["Queue", "note: `status` was not started: no time was left for it"])
+
+    def test_a_command_that_ends_with_an_exit_that_is_not_0_is_one_line_in_place_of_its_rows(self):
+        d = self.data("import sys; print('half a row'); sys.exit('the ledger is BROKEN')")
+        self.assertEqual(bb.beat_lines(d), ["Queue", "note: `status` ended with exit 1: the ledger is BROKEN"])
+
+    def test_the_session_id_is_in_the_commands_environment(self):
+        code = "import os; print(os.environ.get('CLAUDE_CODE_SESSION_ID'))"
+        with mock.patch.dict(os.environ, {"CLAUDE_CODE_SESSION_ID": "the-shells-own"}):
+            self.assertEqual(self.data(code, session="made-up-1")["output"], ["made-up-1"])
+            self.assertEqual(self.data(code)["output"], ["the-shells-own"])
 
 
 class Command(rf.Project):

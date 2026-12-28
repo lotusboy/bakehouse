@@ -270,20 +270,26 @@ def in_force(b, now=None) -> tuple:
     return "paused", None
 
 
-def rows(b, project, fetch=True) -> tuple:
+def rows(b, project, fetch=True, limit=None, session=None) -> tuple:
     """(rows as cells, a command's output lines or None, one line about them or None). fetch False: a command source
-    runs nothing (the frame, read at a session start, names the command that prints them). Never raises: rows that
-    cannot be read are one line (constraint 1)."""
+    runs nothing (the frame, read at a session start, names the command that prints them). `limit`: the seconds a
+    command may take (None: TIMEOUT, read at each call); with none left it is not started. `session`: the session id
+    the command's environment holds (None: the environment's own, if any). Never raises: rows that cannot be read are
+    one line (constraint 1)."""
     if b["source"] == "command":
         argv = COMMANDS.get(b["from"])
         if argv is None:
             return [], None, None
         if not fetch:
             return [], None, f"`bakehouse board {b['name']}` prints its rows (what `{b['from']}` prints)"
+        if limit is not None and limit <= 0:
+            return [], [], f"`{b['from']}` was not started: no time was left for it"
+        env = {k: v for k, v in os.environ.items() if k != "CLAUDE_PROJECT_DIR"}
+        if session is not None:
+            env["CLAUDE_CODE_SESSION_ID"] = session
         try:
             p = subprocess.run([*argv, "--repo", str(project.root)], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                               text=True, timeout=TIMEOUT,
-                               env={k: v for k, v in os.environ.items() if k != "CLAUDE_PROJECT_DIR"})
+                               text=True, timeout=TIMEOUT if limit is None else limit, env=env)
         except (OSError, ValueError, subprocess.SubprocessError) as e:  # ValueError: output that is not UTF-8
             return [], [], f"`{b['from']}` could not be run, or what it printed does not read ({e.__class__.__name__})"
         err = (p.stderr.strip().splitlines() or [""])[0]
@@ -305,10 +311,11 @@ def rows(b, project, fetch=True) -> tuple:
                              if b["source"] == "tracker" else None)
 
 
-def data(b, project, now=None, fetch=True) -> dict:
-    """A board as data: its fields, rows, state in force (inForce, why) and problems."""
+def data(b, project, now=None, fetch=True, limit=None, session=None) -> dict:
+    """A board as data: its fields, rows, state in force (inForce, why) and problems. `limit` and `session` are
+    rows()'s."""
     state, why = in_force(b, now)
-    got, output, note = rows(b, project, fetch)
+    got, output, note = rows(b, project, fetch, limit, session)
     return {"name": b["name"], "file": f"{FOLDER}/{b['file']}", "title": b["title"], **{k: b[k] for k in HEADER[1:]},
             "rules": b["rules"], "rows": got, "output": output, "note": note, "inForce": state, "why": why,
             "problems": b["problems"]}
@@ -341,6 +348,18 @@ def render(d) -> str:
         out += ["  rows:", f"    {row(d['columns'])}", "    |" + "---|" * len(d["columns"])]
         out += [f"    {row(r)}" for r in d["rows"]]
     return "\n".join(out + ([f"  rows: {d['note']}"] if d["note"] else []))
+
+
+def beat_lines(d) -> list:
+    """A board's data (what data() returns) as the lines the beat prints: its title, its rows (the table, or what the
+    command printed), its note, and one line for each problem. A command's note says that it failed, so it stands in
+    place of the rows: half of a print is not shown as the whole."""
+    if d["source"] == "command":
+        got = [] if d["note"] else d["output"] or []
+    else:
+        got = [row(d["columns"]), "|" + "---|" * len(d["columns"])] + [row(r) for r in d["rows"]]
+    return ([d["title"]] + got + ([f"note: {d['note']}"] if d["note"] else [])
+            + [f"problem: {x}" for x in d["problems"]])
 
 
 def text(b, project, now=None, fetch=True) -> str:
