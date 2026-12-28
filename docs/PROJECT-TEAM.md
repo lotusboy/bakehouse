@@ -66,7 +66,8 @@ its `projectPath`, compared resolved), then a user-scope one. There is no regist
    separate clone as that.
 3. **Machine state**: the machine folder, `$XDG_STATE_HOME/bakehouse`, else
    `~/.local/state/bakehouse` (`BAKEHOUSE_MACHINE_DIR` replaces it). It holds the logs, the locks, the
-   seen-agents file, the personal role table and the role choice. It is never in git.
+   seen-agents file, the personal role table, the role choice and the beat's loop files (`beat/`, one per session).
+   It is never in git.
 
 | File | Where | Holds | Written by |
 |---|---|---|---|
