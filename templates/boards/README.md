@@ -23,6 +23,8 @@ are examples with made-up rows; change or delete them. `bakehouse board` lists e
 
 - Add a board: copy `queue.md` to a new name, and set `board:` to that name.
 - Show it in every reply or only when asked: `shown: every reply` or `shown: on demand`.
+- Put it on the beat: `shown: every <N> loops`, with N from 1 to 999. One prompt of a PM session is one loop. With
+  `shown: every 10 loops` bakehouse prints the board at loops 10, 20, 30 and so on, and the PM puts it in that reply.
 - Pause a board: set `state: paused` and `until:` to a date (`2026-12-31`) or a time (`2026-12-31T14:30Z`, UTC). A
   date alone means the start of that day, UTC. A pause needs one of these two: words do not pause a board.
 - A temporary board: `state: until`, with `until:` saying when it ends: a date, a time or a condition in words.
