@@ -187,5 +187,14 @@ class Hook(rf.Project):
         self.run_hook(json.dumps({"session_id": SESSION}), stdout=writer)
 
 
+class Wired(unittest.TestCase):
+    def test_hooks_json_runs_the_beat_at_every_prompt_and_its_description_names_it(self):
+        """Expected (1)."""
+        data = json.loads((ROOT / "hooks" / "hooks.json").read_text(encoding="utf-8"))
+        self.assertEqual(data["hooks"]["UserPromptSubmit"], [{"hooks": [{
+            "type": "command", "command": 'python3 "${CLAUDE_PLUGIN_ROOT}/runtime/prompt-beat.py"', "timeout": 15}]}])
+        self.assertIn("the beat", data["description"])
+
+
 if __name__ == "__main__":
     unittest.main()

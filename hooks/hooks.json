@@ -1,11 +1,18 @@
 {
-  "description": "bakehouse: the role tables on every agent dispatch, the stop line in an agent's brief, and the session-start PM instruction.",
+  "description": "bakehouse: the role tables on every agent dispatch, the stop line in an agent's brief, the session-start PM instruction, and the beat: the plan at every prompt, at the size that is due.",
   "hooks": {
     "SessionStart": [
       {
         "hooks": [
           { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/runtime/agent-roles.py\" --check-new", "timeout": 60 },
           { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/runtime/session-start.py\"" }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/runtime/prompt-beat.py\"", "timeout": 15 }
         ]
       }
     ],
