@@ -39,6 +39,12 @@ def size_due(loop, gap, numbers) -> tuple:
     return 1, "loop"
 
 
+def boards_due(loop, boards) -> list:
+    """The names of the boards due at this loop, in name order: each that is not paused and whose N divides the loop's
+    number. `boards` holds (name, N, state in force) for each board on the beat."""
+    return sorted(name for name, n, state in boards if state != "paused" and loop % n == 0)
+
+
 def session_start():
     """runtime/session-start.py as a module, for its hook_input and role. It imports locator only when it runs as the
     hook, so it is given it here."""

@@ -1,7 +1,8 @@
 """Tests for BK84, boards on the beat: a board whose header says `shown: every <N> loops` is printed by the beat at
 each loop that N divides. Here: the form and the one function that reads it, the time limit and the session id of a
-command's run, and the lines the beat prints (runtime/bakehouse_board.py); and the frame's group of boards on the beat
-(runtime/bakehouse_frame.py). Standard library only; nothing outside a temporary folder is read or written."""
+command's run, and the lines the beat prints (runtime/bakehouse_board.py); the frame's group of boards on the beat
+(runtime/bakehouse_frame.py); and the pure function that says which boards are due (runtime/prompt-beat.py). Standard
+library only; nothing outside a temporary folder is read or written."""
 
 import json
 import os
@@ -16,6 +17,7 @@ sys.path.insert(0, str(TESTS))
 sys.path.insert(0, str(TESTS.parent))
 import bakehouse_board as bb  # noqa: E402
 import bakehouse_frame as bf  # noqa: E402
+import test_bk83_prompt_beat as pb  # noqa: E402
 import test_board as tb  # noqa: E402
 import test_run_folders as rf  # noqa: E402
 
@@ -141,6 +143,26 @@ class Lines(tb.Folder):
         with mock.patch.dict(os.environ, {"CLAUDE_CODE_SESSION_ID": "the-shells-own"}):
             self.assertEqual(self.data(code, session="made-up-1")["output"], ["made-up-1"])
             self.assertEqual(self.data(code)["output"], ["the-shells-own"])
+
+
+class BoardsDue(unittest.TestCase):
+    """boards_due(loop, boards): expected (3)."""
+
+    def test_a_board_is_due_at_each_loop_its_n_divides(self):
+        boards = [("each", 1, "on"), ("tenth", 10, "on"), ("twentieth", 20, "until")]
+        self.assertEqual({n: pb.beat.boards_due(n, boards) for n in (1, 10, 19, 20, 40)},
+                         {1: ["each"], 10: ["each", "tenth"], 19: ["each"], 20: ["each", "tenth", "twentieth"],
+                          40: ["each", "tenth", "twentieth"]})
+
+    def test_a_paused_board_is_not_due(self):
+        self.assertEqual(pb.beat.boards_due(10, [("costs", 10, "paused"), ("queue", 10, "on")]), ["queue"])
+
+    def test_with_no_board_none_is_due(self):
+        self.assertEqual(pb.beat.boards_due(10, []), [])
+
+    def test_the_names_are_in_name_order(self):
+        self.assertEqual(pb.beat.boards_due(2, [("queue", 1, "on"), ("areas", 2, "on"), ("costs", 1, "on")]),
+                         ["areas", "costs", "queue"])
 
 
 class Command(rf.Project):
