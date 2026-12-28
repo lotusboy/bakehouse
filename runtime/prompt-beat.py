@@ -69,9 +69,11 @@ def loop_times(log) -> list:
     times = []
     for line in text.splitlines():
         try:
-            times.append(datetime.fromisoformat(json.loads(line)["time"]))
+            when = datetime.fromisoformat(json.loads(line)["time"])
         except (ValueError, KeyError, TypeError):
-            pass
+            continue
+        if when.utcoffset() is not None:  # a time with no zone gives no gap: the line does not read
+            times.append(when)
     return times
 
 

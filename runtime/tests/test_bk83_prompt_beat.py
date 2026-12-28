@@ -191,6 +191,11 @@ class Hook(rf.Project):
         self.seed(4, last='{"time": "2026-\n[]\n{}\n')
         self.assertEqual(self.prompt(), heading(5, 2, "fifth") + tp.SIZE_2 + "\n")
 
+    def test_a_line_whose_time_has_no_zone_is_not_counted_and_the_beat_goes_on(self):
+        self.seed(4, last='{"time": "2026-12-28T10:00:00"}\n{"time": "2026-12-28"}\n')
+        self.assertEqual(self.prompt(), heading(5, 2, "fifth") + tp.SIZE_2 + "\n")
+        self.assertEqual(self.prompt(), heading(6, 1, "loop") + tp.SIZE_1 + "\n")
+
     def test_a_loop_file_that_cannot_be_read_counts_as_none(self):
         self.seed(4)
         self.log().chmod(0o200)
