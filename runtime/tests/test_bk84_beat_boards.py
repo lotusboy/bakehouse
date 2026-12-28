@@ -91,7 +91,12 @@ class Lines(tb.Folder):
 
 
 class Usage(tb.Folder):
-    """The usage command as a board's source (kept by expected (1))."""
+    """The usage command as a board's source (kept by expected (1)), and the usage board of expected (9)."""
+
+    def test_the_template_usage_board_reads_with_no_problem_and_no_fault(self):
+        b = bb.read(TEMPLATES / "boards" / "usage.md")
+        self.assertEqual((b["problems"], b["faults"], b["source"], b["from"], b["shown"]),
+                         ([], 0, "command", "usage", "on demand"))
 
     def test_a_usage_board_run_with_a_session_id_gives_the_lines_bakehouse_usage_prints_for_it(self):
         home = Path(self.project.records) / "home"
@@ -108,16 +113,8 @@ class Usage(tb.Folder):
         self.assertIn("the PM session: context now 111 (loaf-1)", printed)
 
 
-TEMPLATE = """# The schedule
-
-| block | reader | every | state | why |
-|---|---|---|---|---|
-| step | owner | 1 loop | | where the work is |
-| road | agent | 5 loops | | the way ahead |
-| plan | owner | 10 loops | | the whole plan |
-| plan | agent | 20 loops | | the aim |
-| usage | owner | 10 loops | | the cost |
-"""
+TEMPLATES = TESTS.parent.parent / "templates"
+TEMPLATE = (TEMPLATES / "schedule.md").read_text(encoding="utf-8")  # the default schedule
 
 
 def r(block, reader="owner", every=1, until=None):
@@ -144,8 +141,9 @@ class Read(tb.Folder):
     def test_with_no_file_it_is_not_there_and_there_is_no_row_and_no_problem(self):
         self.assertEqual(bs.read(self.project), {"present": False, "rows": [], "problems": []})
 
-    def test_the_default_schedules_five_rows(self):
+    def test_the_default_schedules_five_rows_read_with_no_problem_and_each_has_a_why(self):
         self.assertEqual(self.rows(TEMPLATE), FIVE)
+        self.assertTrue(all(bb.cells(x)[4] for x in TEMPLATE.splitlines() if x.startswith("| ")))
 
     def test_the_columns_are_in_any_order_and_another_column_and_the_text_around_the_table_are_not_read(self):
         self.assertEqual(self.rows("Words.\n\n| a | block |\n|---|---|\n| 1 | step |\n\n| every | cost | reader | "
@@ -167,7 +165,7 @@ class Read(tb.Folder):
         reader = "its reader `{}` is not one of owner, agent"
         every = "its every `{}` is not `<N> loops`, with N from 1 to 999"
         state = "its state `{}` is not `on` or `paused until <time>`, the time as YYYY-MM-DD or YYYY-MM-DDTHH:MMZ"
-        good = "| road | agent | 5 loops | | the way ahead |"
+        good = next(x for x in TEMPLATE.splitlines() if x.startswith("| road |"))
         for row, says, value in (
                 ("| The Road | agent | 5 loops | |", name, "The Road"), ("| | agent | 5 loops | |", name, ""),
                 ("| road | everyone | 5 loops | |", reader, "everyone"), ("| road |", reader, ""),

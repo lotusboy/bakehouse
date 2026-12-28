@@ -2423,7 +2423,7 @@ then `## Rows`, a table with the columns.
 | `board:` | the file's name |
 | `source:` | `records`, `command` or `tracker` |
 | `from:` | `records`: `this file`, or a file inside the records, whose first table gives the rows. `command`: one of `spend status`, `spend report`, `spend orders`, `status`, `usage`. `tracker`: the tracker, in words; the PM writes the rows in the file, and no tracker is fetched yet |
-| `shown:` | `every reply`, `on demand` or `every <N> loops` (N: a whole number from 1 to 999, with no leading zero). The third form puts the board on the beat |
+| `shown:` | `every reply` or `on demand` |
 | `state:` | `on`, `paused` (not shown) or `until` (shown, and temporary). `paused` and `until` need an `until:` line |
 | `until:` | a date (`YYYY-MM-DD`) or a time (`YYYY-MM-DDTHH:MMZ`, UTC). A date alone means the start of that day, UTC. A pause needs one of these two; a temporary board (`until`) may name a condition in words instead. `-`, or no line, while the state is `on` |
 | `changed:` | the date of the last change, `YYYY-MM-DD` |
@@ -2442,12 +2442,8 @@ How a board is read:
 - **A temporary board stays shown.** When its `until:` time has passed it is still shown, with a line saying so.
   Only the owner removes a board, by deleting its file.
 - **A board holds no command line.** A `command` board names one of the five commands above. bakehouse runs it
-  with no shell, on the project, for at most 30 seconds. Any other value runs nothing and is a problem. On the
-  beat, the commands of the boards due at one loop share 8 seconds. `usage` gives the lines `bakehouse usage`
-  prints for the session it runs in; the beat hands it the session's id.
-- **A board on the beat** (`shown: every <N> loops`) is printed at each loop that N divides, after the plan ("The
-  plan: one tree file with the owner's aim as its root", below). It is not among the boards in every reply. A pause
-  stops it as it stops any board.
+  with no shell, on the project, for at most 30 seconds. Any other value runs nothing and is a problem. `usage`
+  gives the lines `bakehouse usage` prints for the session it runs in.
 - **A `records` board reads nothing outside the records.** A `from:` file larger than 1 MB is not read: the board
   says so in one line.
 - `boards/lanes.md` is reserved and is not a board: its `columns:` line holds the project's extra columns of the
@@ -2461,11 +2457,11 @@ The two commands. Both write nothing. Exit codes: 0; 3, no team here; 4, setup i
   board prints what its command prints. `--json` gives the same as data, in `board`. Exit 1: no board of that
   name; stderr names the boards there. `lanes` and `README` are reserved names: stderr says the name is not a
   board, not that a file is missing.
-- `bakehouse frame [--json] [--repo <folder>]` prints the six parts, then the names of the boards on demand, of
-  the boards paused and of the boards on the beat (each with its N), then each board that is on and shown in every reply. In the frame a `command` board runs
+- `bakehouse frame [--json] [--repo <folder>]` prints the six parts, then the names of the boards on demand and
+  of the boards paused, then each board that is on and shown in every reply. In the frame a `command` board runs
   nothing: its line names `bakehouse board <name>`, which prints its rows. `--json` gives `parts`, `present`,
-  `boards`, `onDemand`, `paused` and `onBeat` (a list of `name` and `loops`, the N). A frame reads each board file once and, for each board, its `from:` file
-  once: two boards that name one file read it twice, and the `from:` file of a board that is paused, on demand or on the beat is read
+  `boards`, `onDemand` and `paused`. A frame reads each board file once and, for each board, its `from:` file
+  once: two boards that name one file read it twice, and a paused or an on-demand board's `from:` file is read
   though no row of it is shown.
 
 `bakehouse_frame.session_text(project, session=None, now=None)` returns the frame's text for a session start, or
@@ -2525,7 +2521,8 @@ the middle: a line that does not fit in the room left is left out with every lin
 a session start with those two lines only, and a `measure:` line that long leaves the heading, the aim and the cut
 line.
 
-Between session starts, the beat prints the plan at each prompt, for the role `pm` (`runtime/prompt-beat.py`, the
+Between session starts, the beat prints the plan at each prompt when the project has no schedule file (with one, see
+"The schedule", below), for the role `pm` (`runtime/prompt-beat.py`, the
 plugin's `UserPromptSubmit` hook). One prompt of a session is one loop. The first row that fits gives the size:
 
 | Moment | Size | Reason in the heading |
@@ -2538,26 +2535,12 @@ plugin's `UserPromptSubmit` hook). One prompt of a session is one loop. The firs
 The print is one heading line, with the loop, the size and the reason, then the plan's lines at that size. It is at most
 6,000 characters: a longer one is cut at a line end, and its last line says so.
 
-A board rides the beat when its header says `shown: every <N> loops` ("The reply frame and its boards", above). At
-each loop that N divides, the board is due. After the plan's lines the beat prints each due board, in name order: a
-heading line with the loop, the board's name and its N, then the title, the rows, the note and the problems. The PM
-puts what the beat printed for a loop into its reply as printed.
-
-- **Room.** The plan and the boards share the 6,000 characters. At a loop where a board is due, the plan gives up
-  room for one short line per due board, up to 3,000 characters. A due board that does not fit whole is that short
-  line: it names the board and `bakehouse board <name>`, which prints it. When there is no room for the short line
-  either, the loop file still names the board.
-- **Time.** The commands of the due boards share 8 seconds, in name order. A command that is cut off, is not
-  started, cannot be run or ends with an exit that is not 0 is one line that says so in place of its rows.
-- **No plan file.** With a board on the beat and no `plan.md`, the beat counts the loops and prints the due boards.
-
 The loop file is `beat/<session id>.jsonl` in the machine folder (`~/.local/state/bakehouse/` by default). It gets one
-line per loop: the time, the loop's number, the size, the reason and the count of characters printed. With no
-`plan.md` the size and the reason are `null`. At a loop where a board is due the line also holds `boards`, the names
-due. The count belongs to the session id, so it goes on across a compaction and a resume. Nothing removes old loop files.
+line per loop: the time, the loop's number, the size, the reason and the count of characters printed. The count belongs
+to the session id, so it goes on across a compaction and a resume. Nothing removes old loop files.
 
 The beat is silent, and adds no line to the loop file, with no team, when setup is needed, for the role `none`, with
-neither a `plan.md` nor a board on the beat, and when the hook input names no session id made of letters, digits and hyphens. When it fails, it prints
+neither a `plan.md` nor a schedule file, and when the hook input names no session id made of letters, digits and hyphens. When it fails, it prints
 nothing into the session, and the prompt goes on as typed.
 
 A fault never hides the tree. Each of these is one `problem:` line, and the rest still prints:
@@ -2579,6 +2562,42 @@ A print shows at most 5 problem lines, then the count of the rest. No print is l
 `bakehouse record ledgers` commits a changed `plan.md`, by name, with the ledgers' files. The name is `plan.md`, in
 lower case, and the file is a regular file: the commit goes by the name alone, so it takes a link of that name, which
 the reader never opens, and it leaves out a `Plan.md`, which a file system that ignores case still reads.
+
+### The schedule: which blocks the beat prints, for whom and how often
+
+A project may say in one file, `schedule.md` at the top of the records, what the beat prints at each prompt. A block
+is the plan at a size, or a board. A board does not hold how often the beat prints it: the schedule does. A project
+with no schedule file gets the plan alone: size 1 at each loop, size 2 at every 5th and size 3 at every 20th and after
+an hour away.
+
+To start, a project copies two templates of the plugin into its records: `templates/schedule.md` to `schedule.md`, and
+`templates/boards/usage.md` to `boards/usage.md`. This release has no setup that writes them, and no chat mode.
+
+The schedule is the first table in the file whose heading names `block`, `reader` and `every`. The columns are in any
+order, and text around the table is not read.
+
+| Column | What it holds |
+|---|---|
+| `block` | `step`, `road` or `plan`: the plan at size 1, 2 or 3. Any other name is a board's name |
+| `reader` | `owner` or `agent` |
+| `every` | `1 loop`, or `<N> loops` with N from 1 to 999: the block is due at each loop that N divides |
+| `state` | optional. Empty or `on`, or `paused until <time>`: a date (`YYYY-MM-DD`) or a time (`YYYY-MM-DDTHH:MMZ`, UTC). The pause ends by itself at that time |
+| `why` | optional, for people |
+
+- **Two readers, two groups.** The owner's group comes first, under a heading that says it is for the reply. The PM
+  puts it into its reply as printed. The agent's group stays in the PM's context, as a reminder.
+- **After a walk-away.** When an hour or more has passed since the session's last loop, every row that is not paused
+  is due, whatever its N.
+- **A block prints once.** A block due for both readers goes to the owner. Of the plan's sizes due for one reader, the
+  largest prints. The agent gets the plan when its size is larger than the owner's.
+- **A paused block is not printed**: a row paused here, or a board paused in its own header.
+- **Room.** The print is at most 6,000 characters. A block that does not fit whole is one short line naming the
+  command that prints it. When the short lines do not fit either, the print ends there.
+- **Time.** The commands of one loop's boards share 8 seconds. A command that is cut off or not started is one line.
+- **A fault is one line.** A row with a fault is left out, with a `problem:` line at the end of the agent's group (at
+  most 5 at a loop). A due row whose board has no file is such a line too. A block that raises is one line.
+- **The loop line** holds the time, the loop, the largest plan size printed (or `null`), the reason (`schedule`, or
+  `gap` after a walk-away), the count of characters, and `owner` and `agent`: the names of the blocks printed whole.
 
 ## How bakehouse's tools are designed
 
