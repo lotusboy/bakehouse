@@ -1,8 +1,10 @@
 """Tests for BK84: the beat reads one schedule, which blocks go to which reader, every how many loops. Here: what a
 board gives the beat, the time limit and the session id of a command's run and the lines to print
 (runtime/bakehouse_board.py); the schedule's reader and the pure function that says what is due
-(runtime/bakehouse_schedule.py). Standard library only; nothing outside a temporary folder is read or written."""
+(runtime/bakehouse_schedule.py); the hook run as a process against a made-up project (runtime/prompt-beat.py).
+Standard library only; nothing outside a temporary folder is read or written."""
 
+import json
 import os
 import subprocess
 import sys
@@ -16,7 +18,9 @@ sys.path.insert(0, str(TESTS))
 sys.path.insert(0, str(TESTS.parent))
 import bakehouse_board as bb  # noqa: E402
 import bakehouse_schedule as bs  # noqa: E402
+import test_bk83_prompt_beat as pb  # noqa: E402
 import test_board as tb  # noqa: E402
+import test_plan as tp  # noqa: E402
 import test_run_folders as rf  # noqa: E402
 import test_usage as tu  # noqa: E402
 
@@ -155,13 +159,14 @@ class Read(tb.Folder):
         day = datetime(2026, 12, 31, tzinfo=timezone.utc)
         for state, until in (("on", None), ("paused until 2026-12-31", day),
                              ("paused until 2026-12-31T14:30Z", day.replace(hour=14, minute=30))):
-            self.assertEqual(self.rows(TEMPLATE.replace("1 loop | |", f"1 loop | {state} |"))[0], r("step", until=until))
+            self.assertEqual(self.rows(TEMPLATE.replace("1 loop | |", f"1 loop | {state} |"))[0],
+                             r("step", until=until))
 
     def test_a_row_with_a_fault_is_left_out_and_is_one_problem_that_names_the_row_and_the_fault(self):
         name = "its block `{}` is not a name (1 to 32 lower-case letters, digits or hyphens)"
         reader = "its reader `{}` is not one of owner, agent"
         every = "its every `{}` is not `<N> loops`, with N from 1 to 999"
-        state = ("its state `{}` is not `on` or `paused until <time>`, the time as YYYY-MM-DD or YYYY-MM-DDTHH:MMZ")
+        state = "its state `{}` is not `on` or `paused until <time>`, the time as YYYY-MM-DD or YYYY-MM-DDTHH:MMZ"
         good = "| road | agent | 5 loops | | the way ahead |"
         for row, says, value in (
                 ("| The Road | agent | 5 loops | |", name, "The Road"), ("| | agent | 5 loops | |", name, ""),
@@ -238,6 +243,261 @@ class Due(unittest.TestCase):
         for block, stays in (("step", False), ("road", False), ("plan", True)):
             self.assertEqual(self.due(1, [r(block, "agent"), r("road")]),
                              [(block, "agent")] * stays + [("road", "owner")])
+
+
+# The hook with made-up commands, its 8 seconds made shorter, one board that raises and one function that raises: what
+# the hook's file does when it runs, less its guard, so anything that main lets out is an exit that is not 0 here.
+PATCHED = """import importlib, importlib.util, json, sys
+spec = importlib.util.spec_from_file_location("prompt_beat", sys.argv[1])
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+import bakehouse_board as bb
+given, data = json.loads(sys.argv[2]), bb.data
+def raising(b, *a, **k):
+    if b["name"] == given["raises"]:
+        raise RuntimeError("made up")
+    return data(b, *a, **k)
+bb.COMMANDS.update(given["commands"])
+bb.data, m.BOARD_SECONDS = raising, given["seconds"]
+if given["broken"]:
+    module, name = given["broken"].split(".")
+    setattr(importlib.import_module(module), name, lambda *a, **k: 1 / 0)
+m.main()
+"""
+KEYS = ["time", "loop", "size", "reason", "characters"]
+
+
+def lines(*some):
+    return "".join(f"{x}\n" for x in some)
+
+
+def owner(loop, *blocks):
+    return f"bakehouse: loop {loop}, for the reply, as it is (the owner's blocks):\n" + "".join(blocks)
+
+
+def agent(loop, *blocks):
+    return f"bakehouse: loop {loop}, for the agent, not for the reply:\n" + "".join(blocks)
+
+
+def block(name, n, *some):
+    return lines(f"{name} (every {n} loops):", *some)
+
+
+def short(name, n, command=None):
+    return (f"{name} (every {n} loops) is not printed here, for room: `bakehouse {command or f'board {name}'}` prints "
+            "it\n")
+
+
+def schedule(*rows):
+    return lines("| block | reader | every | state |", "|---|---|---|---|", *(f"| {x} |" for x in rows))
+
+
+class Hook(rf.Project):
+    """The hook run as a process: expected (5) to (8). Every run exits 0 (run_hook, patched)."""
+
+    run_hook, prompt, log, seen, seed = (pb.Hook.run_hook, pb.Hook.prompt, pb.Hook.log, pb.Hook.rows, pb.Hook.seed)
+    COST = {"spend status": "print('by day'); print('  1,000')"}  # a made-up command in the place of a real one
+    USAGE = block("usage", 10, "Usage", "by day", "  1,000")
+
+    def setUp(self):
+        super().setUp()
+        self.machine, self.plan = self.t / "machine", self.records / "plan.md"
+        self.plan.write_text(tp.GOOD, encoding="utf-8")
+        (self.records / "boards").mkdir()
+
+    def put(self, name, title="Queue", **over):
+        (self.records / "boards" / f"{name}.md").write_text(
+            board(board=name, **over).replace("# Queue", f"# {title}"), encoding="utf-8")
+
+    def rows(self, *rows):
+        """The schedule file, with these rows."""
+        (self.records / "schedule.md").write_text(schedule(*rows), encoding="utf-8")
+
+    def default(self):
+        """The default schedule, and a board `usage` that runs the made-up command."""
+        (self.records / "schedule.md").write_text(TEMPLATE, encoding="utf-8")
+        self.put("usage", title="Usage", source="command", from_="spend status")
+
+    def last(self, loop, out):
+        """The loop line, less its time; it holds the loop and the length of the print."""
+        line = self.seen()[-1]
+        self.assertEqual((line["loop"], line["characters"]), (loop, len(out)))
+        self.assertTrue(line.pop("time"))
+        return line
+
+    def at(self, loop, ago=60, **more):
+        """What the prompt of this loop prints, `ago` seconds after the last one."""
+        self.seed(loop - 1, ago)
+        out = self.prompt(**more)
+        self.last(loop, out)
+        return out
+
+    def patched(self, loop, commands=(), seconds=8, raises=None, broken=None, ago=60):
+        """As at(), through PATCHED. `commands`: a name and the Python it runs, or a whole argv. `raises`: the board
+        whose data() raises; `broken`: <module>.<function>, a function that raises at each call."""
+        given = {"seconds": seconds, "raises": raises, "broken": broken, "commands": {
+            k: [sys.executable, "-c", v] if isinstance(v, str) else v for k, v in dict(commands).items()}}
+        self.seed(loop - 1, ago)
+        p = subprocess.run([sys.executable, "-c", PATCHED, str(pb.HOOK), json.dumps(given)], capture_output=True,
+                           input=json.dumps({"session_id": pb.SESSION}), text=True, encoding="utf-8", cwd=self.repo,
+                           env={**self.env, "CLAUDE_PROJECT_DIR": str(self.repo)})
+        self.assertEqual((p.returncode, p.stderr), (0, ""))
+        self.last(loop, p.stdout)
+        return p.stdout
+
+    def line(self, loop, out, size, reason, own, agents):
+        self.assertEqual(self.last(loop, out), {"loop": loop, "size": size, "reason": reason, "characters": len(out),
+                                                "owner": own, "agent": agents})
+
+    PLAIN_5 = pb.heading(5, 2, "fifth") + tp.SIZE_2 + "\n"  # what 0.18.79 prints at loop 5
+
+    def test_with_no_schedule_file_a_board_changes_neither_the_print_nor_the_loop_lines_keys(self):
+        for boards in (False, True):
+            if boards:
+                self.put("queue")
+                self.put("costs", shown="every 5 loops")
+            self.assertEqual(self.at(5), self.PLAIN_5)
+            self.assertEqual(list(self.seen()[-1]), KEYS)
+
+    def test_the_default_schedule_at_loops_1_5_10_and_20(self):
+        self.default()
+        step, road, plan = (block("step", 1, tp.SIZE_1), block("road", 5, tp.SIZE_2), block("plan", 10, tp.SIZE_3))
+        for loop, print_, size, own, agents in (
+                (1, owner(1, step), 1, ["step"], []),
+                (5, owner(5, step) + agent(5, road), 2, ["step"], ["road"]),
+                (10, owner(10, plan, self.USAGE), 3, ["plan", "usage"], []),
+                (20, owner(20, plan, self.USAGE), 3, ["plan", "usage"], [])):
+            with self.subTest(loop=loop):
+                out = self.patched(loop, self.COST)
+                self.assertEqual(out, print_)
+                self.line(loop, out, size, "schedule", own, agents)
+                self.assertEqual(list(self.seen()[-1]), [*KEYS, "owner", "agent"])
+
+    def test_after_a_walk_away_every_row_is_due_and_the_reason_is_gap(self):
+        self.default()
+        out = self.patched(3, self.COST, ago=3600)
+        self.assertEqual(out, owner(3, block("plan", 10, tp.SIZE_3), self.USAGE))
+        self.line(3, out, 3, "gap", ["plan", "usage"], [])
+
+    def test_a_loop_with_nothing_due_prints_nothing_and_is_counted(self):
+        self.rows("plan | owner | 10 loops |")
+        out = self.at(9)
+        self.assertEqual(out, "")
+        self.line(9, out, None, "schedule", [], [])
+
+    def test_a_board_is_printed_as_beat_lines_gives_it_and_each_group_is_in_row_order(self):
+        for name in ("queue", "areas", "costs"):
+            self.put(name, changed="yesterday" if name == "areas" else "2026-12-24")
+        self.rows("queue | agent | 1 loop |", "costs | owner | 2 loops |", "areas | agent | 1 loop |")
+        self.assertEqual(self.at(2), owner(2, block("costs", 2, "Queue", *TABLE)) + agent(
+            2, block("queue", 1, "Queue", *TABLE), block("areas", 1, "Queue", *TABLE,
+                                                         "problem: `changed: yesterday` is not a date (YYYY-MM-DD)")))
+
+    def test_a_paused_row_and_a_board_paused_in_its_own_header_are_not_printed(self):
+        self.put("queue")
+        self.put("costs", state="paused", until="2999-01-01")
+        self.rows("queue | owner | 1 loop | paused until 2999-01-01", "costs | owner | 1 loop |")
+        self.assertEqual(self.at(1), "")
+
+    def test_a_row_whose_board_has_no_file_and_each_schedule_problem_are_lines_at_the_end_of_the_agents_group(self):
+        self.rows("absent | owner | 1 loop |", "lanes | agent | 1 loop |", *["queue | nobody | 1 loop |"] * 6,
+                  "step | owner | 1 loop |", "road | agent | 1 loop |")
+        (self.records / "boards" / "lanes.md").write_text("columns: | cost |\n", encoding="utf-8")
+        none = ("problem: schedule.md names the board {0}, and there is no board of that name (boards/{0}.md in the "
+                "records)")
+        self.assertEqual(self.at(1), owner(1, block("step", 1, tp.SIZE_1)) + agent(
+            1, block("road", 1, tp.SIZE_2), lines(none.format("absent"), none.format("lanes"), *(
+                f"problem: row {n} of schedule.md is left out: its reader `nobody` is not one of owner, agent"
+                for n in range(3, 8)))))
+
+    def test_a_problem_with_nothing_due_is_printed_under_the_agents_heading(self):
+        self.rows("queue | nobody | 1 loop |")
+        self.assertEqual(self.at(1), agent(1, "problem: row 1 of schedule.md is left out: its reader `nobody` is not "
+                                              "one of owner, agent\n"))
+
+    def test_with_no_plan_file_the_plans_blocks_are_left_out_and_the_boards_print(self):
+        self.plan.unlink()
+        self.put("queue")
+        self.rows("step | owner | 1 loop |", "queue | owner | 1 loop |", "plan | agent | 1 loop |")
+        out = self.at(1)
+        self.assertEqual(out, owner(1, block("queue", 1, "Queue", *TABLE)))
+        self.line(1, out, None, "schedule", ["queue"], [])
+
+    def test_a_print_of_6000_characters_holds_the_block_whole_and_at_6001_the_block_is_its_short_line(self):
+        self.rows("step | owner | 1 loop |", "queue | owner | 1 loop |")
+        step = block("step", 1, tp.SIZE_1)
+        self.put("queue", title="x")
+        room = 6000 - len(self.at(1)) + 1  # the length of the title that fills the bound
+        self.put("queue", title="x" * room)
+        whole = self.at(1)
+        self.assertEqual((len(whole), whole), (6000, owner(1, step, block("queue", 1, "x" * room, *TABLE))))
+        self.put("queue", title="x" * (room + 1))
+        out = self.at(1)
+        self.assertEqual(out, owner(1, step, short("queue", 1)))
+        self.line(1, out, 1, "schedule", ["step"], [])
+
+    def test_a_plan_block_that_does_not_fit_is_a_short_line_that_names_its_size(self):
+        self.plan.write_text(tp.GOOD + "".join(f"- a shelf of loaves, row {i}\n" for i in range(400)), encoding="utf-8")
+        self.put("queue")
+        self.rows("plan | owner | 1 loop |", "queue | owner | 1 loop |")
+        out = self.at(1)
+        self.assertEqual(out, owner(1, short("plan", 1, "plan --size 3"), block("queue", 1, "Queue", *TABLE)))
+        self.line(1, out, None, "schedule", ["queue"], [])
+
+    def test_with_many_blocks_due_the_print_ends_in_print_order_within_6000(self):
+        names = [f"b{i:02}" for i in range(1, 81)]
+        for name in names:
+            self.put(name)
+        self.rows(*(f"{name} | owner | 1 loop |" for name in names), "step | agent | 1 loop |")
+        out = self.at(1)
+        shown = out.count("\n") - 1
+        self.assertEqual(out, owner(1, *(short(name, 1) for name in names[:shown])))
+        self.assertTrue(6000 - len(short("b01", 1)) < len(out) <= 6000, len(out))
+
+    def test_a_character_the_output_cannot_hold_is_replaced(self):
+        self.put("queue")
+        self.rows("step | owner | 1 loop |", "queue | owner | 1 loop |")
+        table = [x.replace("✅", "?").replace("⏳", "?") for x in TABLE]
+        self.assertEqual(self.at(1, PYTHONIOENCODING="ascii"), owner(
+            1, block("step", 1, tp.plain(tp.SIZE_1)), block("queue", 1, "Queue", *table)))
+
+    def test_a_block_that_raises_is_one_line_and_hides_no_other_block(self):
+        self.put("areas")
+        self.put("queue")
+        self.rows("step | owner | 1 loop |", "areas | owner | 1 loop |", "queue | owner | 1 loop |")
+        step, areas, queue = (block("step", 1, tp.SIZE_1), *(block(x, 1, "Queue", *TABLE) for x in ("areas", "queue")))
+        out = self.patched(1, raises="areas")
+        self.assertEqual(out, owner(1, step, "areas could not be read (RuntimeError)\n", queue))
+        self.line(1, out, 1, "schedule", ["step", "queue"], [])
+        self.assertEqual(self.patched(1, broken="bakehouse_plan.lines"),
+                         owner(1, "step could not be read (ZeroDivisionError)\n", areas, queue))
+
+    def test_a_raise_while_the_schedule_or_the_boards_are_read_gives_the_print_of_no_schedule(self):
+        self.put("queue")
+        self.rows("queue | owner | 1 loop |")
+        for name in ("bakehouse_schedule.read", "bakehouse_schedule.due", "bakehouse_board.boards",
+                     "bakehouse_board.in_force"):
+            with self.subTest(raises=name):
+                self.assertEqual(self.patched(5, broken=name), self.PLAIN_5)
+                self.assertEqual(list(self.seen()[-1]), KEYS)
+
+    def test_the_commands_share_the_seconds_and_with_none_left_a_command_is_not_started(self):
+        for name in ("areas", "costs", "queue"):
+            self.put(name, source="command", from_="slow")
+        self.rows("areas | owner | 1 loop |", "costs | owner | 1 loop |", "queue | agent | 1 loop |")
+        out = self.patched(1, {"slow": "import time; time.sleep(1.2); print('a row')"}, seconds=2)
+        self.assertEqual(out, owner(1, block("areas", 1, "Queue", "a row"), block(
+            "costs", 1, "Queue", "note: `slow` could not be run, or what it printed does not read (TimeoutExpired)"))
+            + agent(1, block("queue", 1, "Queue", "note: `slow` was not started: no time was left for it")))
+
+    def test_the_seconds_are_8(self):
+        self.assertEqual(pb.beat.BOARD_SECONDS, 8)
+
+    def test_a_command_gets_the_session_id_of_the_hooks_input(self):
+        self.put("queue", source="command", from_="who")
+        self.rows("queue | owner | 1 loop |")
+        out = self.patched(1, {"who": "import os; print(os.environ['CLAUDE_CODE_SESSION_ID'])"})
+        self.assertEqual(out, owner(1, block("queue", 1, "Queue", pb.SESSION)))
 
 
 if __name__ == "__main__":
