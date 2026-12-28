@@ -10,6 +10,7 @@ import os
 import subprocess
 import sys
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -22,6 +23,7 @@ import test_bk83_prompt_beat as pb  # noqa: E402
 import test_board as tb  # noqa: E402
 import test_plan as tp  # noqa: E402
 import test_run_folders as rf  # noqa: E402
+import test_usage as tu  # noqa: E402
 
 NOW, GOOD, board = tb.NOW, tb.GOOD, tb.board
 
@@ -145,6 +147,24 @@ class Lines(tb.Folder):
         with mock.patch.dict(os.environ, {"CLAUDE_CODE_SESSION_ID": "the-shells-own"}):
             self.assertEqual(self.data(code, session="made-up-1")["output"], ["made-up-1"])
             self.assertEqual(self.data(code)["output"], ["the-shells-own"])
+
+
+class Usage(tb.Folder):
+    """Expected (7): the usage command as a board's source."""
+
+    def test_a_usage_board_run_with_a_session_id_gives_the_lines_bakehouse_usage_prints_for_it(self):
+        home = Path(self.project.records) / "home"
+        record = home / ".claude" / "projects" / "made-up" / "made-up-1.jsonl"
+        record.parent.mkdir(parents=True)
+        day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        record.write_text(tu.line("a", day=day) + "\n", encoding="utf-8")
+        b = self.read(board(source="command", from_="usage", shown="every 10 loops"))
+        with mock.patch.dict(os.environ, {"HOME": str(home), "CLAUDE_CODE_SESSION_ID": "the-shells-own"}):
+            d = bb.data(b, self.project, NOW, session="made-up-1")
+        printed = subprocess.run([sys.executable, str(rf.BAKEHOUSE), "usage"], capture_output=True, text=True, env={
+            **os.environ, "HOME": str(home), "CLAUDE_CODE_SESSION_ID": "made-up-1"}).stdout
+        self.assertEqual((d["problems"], d["note"], d["output"]), ([], None, printed.splitlines()))
+        self.assertIn("the PM session: context now 111 (loaf-1)", printed)
 
 
 class BoardsDue(unittest.TestCase):

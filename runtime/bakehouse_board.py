@@ -32,7 +32,7 @@ Constraints (each is why a line is where it is):
      rows cannot be read never hides another. Neither opens a path that is not a regular file (file_text): a
      FIFO's read would wait for a writer, and a hang hides every board.
   2. A board never holds a command line: `from:` of a command source is a name in COMMANDS, a closed list, run with
-     no shell and --repo; any other value is a fault and nothing runs.
+     no shell and --repo (not NO_REPO's); any other value is a fault and nothing runs.
   3. A records source never reads outside the records worktree: the named file is resolved first (rows). It never
      reads more than FROM_MAX bytes and one of it either (the read is bounded, not a size check before it): a
      session start reads these rows.
@@ -68,7 +68,9 @@ THIS = "this file"
 _SPEND = ["bash", str(HERE / "spend.sh")]
 COMMANDS = {"spend status": [*_SPEND, "status"], "spend report": [*_SPEND, "report"],
             "spend orders": [*_SPEND, "orders"],
-            "status": [sys.executable, str(HERE.parent / "bin" / "bakehouse"), "status"]}
+            "status": [sys.executable, str(HERE.parent / "bin" / "bakehouse"), "status"],
+            "usage": [sys.executable, str(HERE.parent / "bin" / "bakehouse"), "usage"]}
+NO_REPO = ("usage",)  # the COMMANDS that take no --repo: usage reads the session's record, not the project
 TIMEOUT = 30  # seconds one command of a board may take
 FROM_MAX = 1024 * 1024  # bytes (1 MB): a records `from:` file gives no rows past it; its read stops one byte on
 TIME = re.compile(r"(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2})Z)?")
@@ -284,12 +286,13 @@ def rows(b, project, fetch=True, limit=None, session=None) -> tuple:
             return [], None, f"`bakehouse board {b['name']}` prints its rows (what `{b['from']}` prints)"
         if limit is not None and limit <= 0:
             return [], [], f"`{b['from']}` was not started: no time was left for it"
+        repo = [] if b["from"] in NO_REPO else ["--repo", str(project.root)]
         env = {k: v for k, v in os.environ.items() if k != "CLAUDE_PROJECT_DIR"}
         if session is not None:
             env["CLAUDE_CODE_SESSION_ID"] = session
         try:
-            p = subprocess.run([*argv, "--repo", str(project.root)], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                               text=True, timeout=TIMEOUT if limit is None else limit, env=env)
+            p = subprocess.run([*argv, *repo], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                               timeout=TIMEOUT if limit is None else limit, env=env)
         except (OSError, ValueError, subprocess.SubprocessError) as e:  # ValueError: output that is not UTF-8
             return [], [], f"`{b['from']}` could not be run, or what it printed does not read ({e.__class__.__name__})"
         err = (p.stderr.strip().splitlines() or [""])[0]
