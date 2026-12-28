@@ -145,7 +145,11 @@ def main(env=os.environ, stream=sys.stdin):
         return
     plan = bakehouse_plan.tree(project)
     now = datetime.now(timezone.utc)
-    on_beat = {b["name"]: (b, n) for b in bakehouse_board.boards(project) if (n := bakehouse_board.beat_loops(b))}
+    try:
+        on_beat = {b["name"]: (b, n, bakehouse_board.in_force(b, now)[0]) for b in bakehouse_board.boards(project)
+                   if (n := bakehouse_board.beat_loops(b))}
+    except Exception:  # noqa: BLE001 - the boards never hide the plan: this loop goes on with none on the beat
+        on_beat = {}
     if not plan["present"] and not on_beat:
         return
     log = locator.machine_dir(env) / "beat" / f"{session}.jsonl"
@@ -154,8 +158,8 @@ def main(env=os.environ, stream=sys.stdin):
     loop = len(times) + 1
     size, reason = (size_due(loop, (now - times[-1]).total_seconds() if times else None, NUMBERS) if plan["present"]
                     else (None, None))
-    due = boards_due(loop, [(name, n, bakehouse_board.in_force(b, now)[0]) for name, (b, n) in on_beat.items()])
-    texts = due_texts(project, [on_beat[name] for name in due], loop, now, session)
+    due = boards_due(loop, [(name, n, state) for name, (_, n, state) in on_beat.items()])
+    texts = due_texts(project, [on_beat[name][:2] for name in due], loop, now, session)
     head = f"bakehouse: loop {loop}, the plan at size {size} ({reason}); {ALL}:"
     limit = bakehouse_plan.LIMIT
     room = limit - min(KEPT, sum(len(short) for _, short in texts))  # the plan's; the whole limit with no board due

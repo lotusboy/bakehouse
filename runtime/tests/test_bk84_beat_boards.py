@@ -220,6 +220,8 @@ def raising(b, *a, **k):
     return data(b, *a, **k)
 bb.COMMANDS.update(given["commands"])
 bb.data, m.BOARD_SECONDS = raising, given["seconds"]
+if given["broken"]:
+    setattr(bb, given["broken"], lambda *a: 1 / 0)
 m.main()
 """
 
@@ -259,9 +261,10 @@ class Hook(rf.Project):
         self.assertEqual((self.rows()[-1]["loop"], self.rows()[-1]["characters"]), (loop, len(out)))
         return out
 
-    def patched(self, loop, commands=(), seconds=8, raises=None):
-        """As at(), through PATCHED. `commands`: a name and the Python it runs, or a whole argv."""
-        given = {"seconds": seconds, "raises": raises, "commands": {
+    def patched(self, loop, commands=(), seconds=8, raises=None, broken=None):
+        """As at(), through PATCHED. `commands`: a name and the Python it runs, or a whole argv. `raises`: the board
+        whose data() raises; `broken`: the function of runtime/bakehouse_board.py that raises at each call."""
+        given = {"seconds": seconds, "raises": raises, "broken": broken, "commands": {
             k: [sys.executable, "-c", v] if isinstance(v, str) else v for k, v in dict(commands).items()}}
         self.seed(loop - 1)
         p = subprocess.run([sys.executable, "-c", PATCHED, str(pb.HOOK), json.dumps(given)], capture_output=True,
@@ -339,6 +342,13 @@ class Hook(rf.Project):
         self.assertEqual(self.patched(10, raises="costs"), self.PLAN_10 + title(10, "areas", 10) + lines(
             "Queue", *TABLE) + "bakehouse: loop 10, the board costs (every 10 loops) could not be read (RuntimeError)\n"
             + title(10, "queue", 10) + lines("Queue", *TABLE))
+
+    def test_when_reading_the_boards_or_their_states_raises_the_print_and_the_loop_line_are_todays(self):
+        self.put("queue")
+        for name in ("boards", "beat_loops", "in_force"):
+            with self.subTest(raises=name):
+                self.assertEqual(self.patched(10, broken=name), self.PLAN_10)
+                self.assertEqual(list(self.rows()[-1]), ["time", "loop", "size", "reason", "characters"])
 
     def test_with_no_plan_file_the_due_boards_print_and_the_loop_line_has_no_size_and_no_reason(self):
         self.plan.unlink()
