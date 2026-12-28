@@ -196,6 +196,15 @@ class Hook(rf.Project):
         self.assertEqual(self.prompt(), heading(5, 2, "fifth") + tp.SIZE_2 + "\n")
         self.assertEqual(self.prompt(), heading(6, 1, "loop") + tp.SIZE_1 + "\n")
 
+    def test_after_a_last_line_with_no_line_end_the_new_line_starts_on_a_line_of_its_own(self):
+        self.seed(4, last='{"time": "2026')
+        before = self.log().read_text()
+        self.assertEqual(self.prompt(), heading(5, 2, "fifth") + tp.SIZE_2 + "\n")
+        self.assertEqual(self.prompt(), heading(6, 1, "loop") + tp.SIZE_1 + "\n")
+        after = self.log().read_text()
+        self.assertTrue(after.startswith(before + "\n{"), after)
+        self.assertEqual([json.loads(x)["loop"] for x in after.splitlines()[5:]], [5, 6])
+
     def test_a_loop_file_that_cannot_be_read_counts_as_none(self):
         self.seed(4)
         self.log().chmod(0o200)

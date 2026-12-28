@@ -60,12 +60,16 @@ def session_id(text):
     return found if isinstance(found, str) and re.fullmatch(r"[A-Za-z0-9-]+", found) else None
 
 
-def loop_times(log) -> list:
-    """The time of each loop in the loop file, in order: the lines that can be read, none when the file cannot."""
+def log_text(log) -> str:
+    """The loop file's text; empty when it is absent or cannot be read."""
     try:
-        text = log.read_text(encoding="utf-8", errors="replace")
+        return log.read_text(encoding="utf-8", errors="replace")
     except OSError:
-        return []
+        return ""
+
+
+def loop_times(text) -> list:
+    """The time of each loop in the loop file's text, in order: the lines that can be read."""
     times = []
     for line in text.splitlines():
         try:
@@ -95,7 +99,8 @@ def main(env=os.environ, stream=sys.stdin):
     if not plan["present"]:
         return
     log = locator.machine_dir(env) / "beat" / f"{session}.jsonl"
-    times, now = loop_times(log), datetime.now(timezone.utc)
+    before = log_text(log)
+    times, now = loop_times(before), datetime.now(timezone.utc)
     loop = len(times) + 1
     size, reason = size_due(loop, (now - times[-1]).total_seconds() if times else None, NUMBERS)
     head = f"bakehouse: loop {loop}, the plan at size {size} ({reason}); {ALL}:"
@@ -105,6 +110,8 @@ def main(env=os.environ, stream=sys.stdin):
         f"(cut at {limit:,} characters, at a line end: {ALL})")) + "\n"
     log.parent.mkdir(parents=True, exist_ok=True)
     with log.open("a", encoding="utf-8") as f:  # before the print: when it raises, nothing is printed
+        if before and not before.endswith("\n"):  # a write that was cut off: its line stays apart from this one
+            f.write("\n")
         f.write(json.dumps({"time": now.isoformat(timespec="seconds"), "loop": loop, "size": size, "reason": reason,
                             "characters": len(out)}) + "\n")
     sys.stdout.write(out)
