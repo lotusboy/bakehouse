@@ -74,6 +74,8 @@ def scheduled(project, plan, loop, gap, now):
         name = r["block"]
         if name in bakehouse_schedule.PLAN:
             due += [(r, None)] if plan["present"] else []
+        elif name in bakehouse_board.RESERVED:
+            bad.append(f"{bakehouse_schedule.FILE} names {name}, a reserved name: it is not a board that can be scheduled")
         elif name not in boards:
             bad.append(f"{bakehouse_schedule.FILE} names the board {name}, and there is no board of that name "
                        f"({bakehouse_board.FOLDER}/{name}.md in the records)")
@@ -97,7 +99,7 @@ def parts(project, plan, due, bad, loop, now, session, plain) -> list:
             got.append((None, *[f"bakehouse: loop {loop}, {says}\n"] * 2))
         for r, b in mine:
             name, size = r["block"], PLAN.get(r["block"])
-            head = f"{name} (every {r['every']} loops)"
+            head = f"{name} (every loop)" if r["every"] == 1 else f"{name} (every {r['every']} loops)"
             short = (f"{head} is not printed here, for room: `bakehouse "
                      f"{f'plan --size {size}' if size else f'board {name}'}` prints it\n")
             if b and b["source"] == "command" and first is None:

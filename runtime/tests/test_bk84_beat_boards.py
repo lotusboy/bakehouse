@@ -285,17 +285,24 @@ def agent(loop, *blocks):
     return f"bakehouse: loop {loop}, for the agent, not for the reply:\n" + "".join(blocks)
 
 
+def every(n):
+    return "every loop" if n == 1 else f"every {n} loops"
+
+
 def block(name, n, *some):
-    return lines(f"{name} (every {n} loops):", *some)
+    return lines(f"{name} ({every(n)}):", *some)
 
 
 def short(name, n, command=None):
-    return (f"{name} (every {n} loops) is not printed here, for room: `bakehouse {command or f'board {name}'}` prints "
+    return (f"{name} ({every(n)}) is not printed here, for room: `bakehouse {command or f'board {name}'}` prints "
             "it\n")
 
 
 def schedule(*rows):
     return lines("| block | reader | every | state |", "|---|---|---|---|", *(f"| {x} |" for x in rows))
+
+
+LANES = "problem: schedule.md names lanes, a reserved name: it is not a board that can be scheduled"
 
 
 class Hook(rf.Project):
@@ -412,7 +419,7 @@ class Hook(rf.Project):
         none = ("problem: schedule.md names the board {0}, and there is no board of that name (boards/{0}.md in the "
                 "records)")
         self.assertEqual(self.at(1), owner(1, block("step", 1, tp.SIZE_1)) + agent(
-            1, block("road", 1, tp.SIZE_2), lines(none.format("absent"), none.format("lanes"), *(
+            1, block("road", 1, tp.SIZE_2), lines(none.format("absent"), LANES, *(
                 f"problem: row {n} of schedule.md is left out: its reader `nobody` is not one of owner, agent"
                 for n in range(3, 6)), "3 more problems are not printed: a print shows the first 5")))
 
@@ -430,6 +437,15 @@ class Hook(rf.Project):
         self.assertEqual(self.at(1), agent(1, lines(*(
             f"problem: schedule.md names the board b{i}, and there is no board of that name (boards/b{i}.md in the "
             "records)" for i in range(1, 6)), more.format(2))))
+
+    def test_a_row_of_1_loop_is_headed_every_loop_and_a_row_of_2_every_2_loops(self):
+        self.rows("step | owner | 1 loop |", "plan | agent | 2 loops |")
+        heads = [x for x in self.at(2).splitlines() if x.endswith("):") and x[:4] in ("step", "plan")]
+        self.assertEqual(heads, ["step (every loop):", "plan (every 2 loops):"])
+
+    def test_a_row_that_names_lanes_is_told_the_name_cannot_be_scheduled(self):
+        self.rows("lanes | owner | 1 loop |")
+        self.assertEqual(self.at(1), agent(1, lines(LANES)))
 
     def test_a_problem_with_nothing_due_is_printed_under_the_agents_heading(self):
         self.rows("queue | nobody | 1 loop |", "step | owner | 2 loops |")

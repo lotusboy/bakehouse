@@ -6,7 +6,7 @@ plan alone.
 
 - block: `step`, `road` or `plan` is the plan at size 1, 2 or 3; any other name is a board in `boards/`.
 - reader: `owner` goes into the PM's reply as printed; `agent` stays in the PM's context.
-- every: `1 loop`, or `<N> loops` with N from 1 to 999. After an hour away, every row is due.
+- every: `1 loop`, or `<N> loops` with N from 1 to 999. After an hour away, every row that is not paused is due.
 - state: empty, or `paused until 2026-12-31` (or `2026-12-31T14:30Z`, UTC). A pause ends by itself at that time.
 
 | block | reader | every | state | why |

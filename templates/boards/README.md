@@ -26,7 +26,7 @@ are examples with made-up rows; change or delete them. `bakehouse board` lists e
 - Have it printed at a rhythm: name it in `schedule.md`, at the top of the records. That file is one table with the
   columns `block`, `reader` (`owner` or `agent`), `every` (`<N> loops`; one prompt is one loop), `state` and `why`.
   The PM puts the owner's group into its reply as printed; the agent's group stays with the PM. After an hour away
-  every row is due. A row is paused with `paused until <time>` in `state`, and the pause ends by itself.
+  every row that is not paused is due. A row is paused with `paused until <time>` in `state`, and the pause ends by itself.
 - Start a schedule: copy bakehouse's `templates/schedule.md` to `schedule.md`, and `usage.md` into this folder. With no
   `schedule.md` you get the plan alone, at every 1, 5 and 20 loops. Chat mode and a setup that writes them are not in
   this release.
