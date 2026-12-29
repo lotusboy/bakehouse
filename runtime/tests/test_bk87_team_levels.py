@@ -352,10 +352,11 @@ class Hook(HookFixture):
 CALL = "bakehouse roles normal"
 
 
-def call_row(command, model="claude-opus-5-6", effort="high"):
+def call_row(command, model="claude-opus-5-6", effort="high", message=None):
     """A session record's row for a tool call of the PM's that runs command."""
     block = {"type": "tool_use", "name": "Bash", "input": {"command": command}}
-    return json.dumps({"type": "assistant", "message": {"model": model, "content": [block]}, "effort": effort}) + "\n"
+    said = {"model": model, "content": [block], **({"id": message} if message else {})}
+    return json.dumps({"type": "assistant", "message": said, "effort": effort}) + "\n"
 
 
 class Commands(rv.View):
@@ -408,6 +409,16 @@ class Commands(rv.View):
             with self.subTest(env=env):
                 err = self.refused("normal", env=env)
                 self.assertIn("`bakehouse roles normal --as <model> <effort>`", err)
+        self.assertFalse(self.path.exists())
+
+    def test_a_bare_normal_takes_a_call_that_a_later_tool_call_of_the_same_message_follows(self):
+        _, env = self.record(call_row(CALL, message="msg_2"), json.dumps({"type": "user"}) + "\n",
+                             call_row("ls", message="msg_2"))
+        self.assertIn("held: opus at high, read from claude-opus-5-6", self.roles("normal", env=env))
+
+    def test_a_bare_normal_does_not_use_a_call_of_a_message_before_the_last(self):
+        _, env = self.record(call_row(CALL, message="msg_1"), call_row("ls", message="msg_2"))
+        self.assertIn("--as <model> <effort>", self.refused("normal", env=env))
         self.assertFalse(self.path.exists())
 
     def test_a_bare_normal_waits_for_a_row_that_lands_after_the_command_starts(self):

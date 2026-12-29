@@ -220,8 +220,9 @@ def refuse(why):
 
 
 def own_call(path):
-    """pm_base.own_row of the last row it accepts in the session record at path, when that row's line holds `roles
-    normal`, else None: the row of the call that runs this command, never an older one."""
+    """pm_base.own_row of the last row it accepts in the session record at path, when a row of that row's message
+    (the same `message.id`: each tool call of a message has its own row) holds `roles normal`; else None. An older
+    message is never used."""
     import pm_base
     try:
         with open(path, "rb") as f:
@@ -229,10 +230,18 @@ def own_call(path):
             lines = f.read().split(b"\n")
     except OSError:
         return None
+    last = message = None
     for line in reversed(lines):
         row = pm_base.own_row(line)
-        if row:
-            return row if b"roles normal" in line else None
+        if not row:
+            continue
+        mid = json.loads(line)["message"].get("id")
+        if not last:
+            last, message = row, mid
+        elif not message or mid != message:  # with no id, a row is a message of its own
+            break
+        if b"roles normal" in line:
+            return last
     return None
 
 
@@ -247,7 +256,7 @@ def call_level():
     until = time.monotonic() + WAIT
     while not (row := own_call(path)):
         if time.monotonic() >= until:
-            return None, None, f"the last call {path} records is not one that holds `roles normal`"
+            return None, None, f"the last message {path} records holds no `roles normal`"
         time.sleep(0.1)
     return (role_levels.family(row[0]), row[1]), row[0], None
 
