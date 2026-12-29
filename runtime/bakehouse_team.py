@@ -108,13 +108,18 @@ def utc_day(ts):
 
 def told_sizes(events, day) -> dict:
     """{role name: recorded tokens over told size}, from the spend ledger's rows in read order. An agent counts when
-    its last row is of the day; a correction may name no told size, and then the last one told stands."""
+    its last row is of the day; a correction may name no told size, and then the last one told stands. The ledger may
+    be written by hand: a told size that is no whole number above 0 is none, and a row whose agent id is no text is
+    left out."""
     last = {}
     for e in events:
-        if isinstance(e, dict) and e.get("event") == "agent" and type(e.get("tokens")) is int:
-            told = e.get("predictedTokens") or last.get(e.get("agent"), {}).get("told")
-            last[e.get("agent")] = {"kind": role_name(e.get("kind")), "day": utc_day(e.get("ts")),
-                                    "tokens": e["tokens"], "told": told}
+        if isinstance(e, dict) and e.get("event") == "agent" and type(e.get("tokens")) is int \
+                and isinstance(e.get("agent"), str):
+            told = e.get("predictedTokens")
+            if type(told) is not int or told <= 0:
+                told = last.get(e["agent"], {}).get("told")
+            last[e["agent"]] = {"kind": role_name(e.get("kind")), "day": utc_day(e.get("ts")),
+                                "tokens": e["tokens"], "told": told}
     sums = {}
     for r in last.values():
         if r["day"] == day and r["told"]:

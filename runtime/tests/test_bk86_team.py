@@ -260,6 +260,24 @@ class ToldSize(Home):
     def test_an_agent_told_no_size_does_not_count(self):
         self.assertEqual(self.sizes([spent("1", 50, None)])["Engineer"], "—")
 
+    def test_a_told_size_that_is_no_whole_number_above_0_counts_as_one_that_names_none(self):
+        for odd in ("100", [100], {"n": 100}, 100.0, True, 0, -100):
+            with self.subTest(odd=odd):
+                got = self.sizes([spent("1", 50, 100), spent("1", 250, odd), spent("3", 90, odd),
+                                  spent("2", 90, odd, kind="reviewer")])
+                self.assertEqual((got["Engineer"], got["Reviewer"]), ("2.5×", "—"))
+
+    def test_a_row_whose_agent_id_is_no_text_is_left_out(self):
+        for odd in (["1"], {"id": "1"}, 7, None):
+            with self.subTest(odd=odd):
+                self.assertEqual(self.sizes([spent("1", 100, 100), spent(odd, 900, 100)])["Engineer"], "1.0×")
+
+    def test_an_odd_type_in_another_field_of_a_spend_row_does_not_end_the_print(self):
+        odd = [[1], "a row", 7, None, {**spent("2", 900, 100), "event": ["agent"]}, spent("3", "900", 100),
+               spent("4", [900], 100), spent("5", 900, 100, kind=["engineer"]), spent("6", 900, 100, ts=7),
+               spent("7", 900, 100, ts=[DAY])]
+        self.assertEqual(self.sizes([spent("1", 100, 100), *odd])["Engineer"], "1.0×")
+
     def test_one_file_per_writer_is_read_too(self):
         got = self.sizes([spent("1", 100, 100)], [spent("2", 150, 100, kind="reviewer")])
         self.assertEqual((got["Engineer"], got["Reviewer"]), ("1.0×", "1.5×"))
