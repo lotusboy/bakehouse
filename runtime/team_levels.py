@@ -67,7 +67,8 @@ def _problem(state):
     for key, e in roles.items():
         for field, ladder in ladders:
             if field in e and not role_levels.is_value(e[field], ladder):
-                return f"role '{key}' has `{field}` {json.dumps(e[field])}, which is neither a ladder word nor a `pm` form"
+                return (f"role '{key}' has `{field}` {json.dumps(e[field])}, which is neither a ladder word nor a "
+                        "`pm` form")
     return None
 
 
