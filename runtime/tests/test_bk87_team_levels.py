@@ -510,6 +510,18 @@ class Commands(rv.View):
         self.roles("set", "reviewer", "--clear")
         self.assertFalse(self.path.exists())
 
+    def test_set_clear_takes_the_setting_of_a_role_that_has_left_every_table(self):
+        self.binding({"gone": {"model": "haiku"}})
+        self.roles("set", "gone", "--model", "opus")
+        self.roles("set", "reviewer", "--model", "opus")
+        self.binding({})
+        for args in (("gone", "--model", "opus"), ("gone", "--effort", "low"), ("nobody", "--clear")):
+            with self.subTest(args=args):
+                self.assertIn(f"no role table holds a role '{args[0]}'", self.refused("set", *args))
+        self.roles("set", "gone", "--clear")
+        self.assertEqual(self.held()["roles"], {"reviewer": {"model": "opus"}})
+        self.assertIn("no role table holds a role 'gone'", self.refused("set", "gone", "--clear"))
+
     def test_set_takes_a_key_of_any_of_the_role_tables_from_the_records_worktree_too(self):
         self.binding({"change:engineer": {"effort": "low"}, "of-the-binding": {"model": "haiku"}})
         self.personal({"of-mine": {"model": "haiku"}})

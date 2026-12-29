@@ -326,7 +326,10 @@ def move(name, argv, root=None):
         broken = unusable(binding, why, found[0] if found else None)
         if broken:
             return refuse(f"{broken[0]}: fix that file")
-        if not any(a.role in table for _, table in team_roles.levels(binding)):
+        state, why = team_levels.read(records)
+        # a role that has left every table keeps its setting: --clear takes it away
+        if not (any(a.role in table for _, table in team_roles.levels(binding))
+                or a.clear and state and a.role in state["roles"]):
             return refuse(f"no role table holds a role '{a.role}' (`bakehouse roles` lists them)")
         for field, ladder in zip(FIELDS, (role_levels.MODELS, role_levels.EFFORTS)):
             if field in given and not role_levels.is_value(given[field], ladder):
@@ -336,7 +339,6 @@ def move(name, argv, root=None):
             return refuse("--clear takes no --model or --effort")
         if not (a.clear or given):
             return refuse("give --model, --effort or --clear")
-        state, why = team_levels.read(records)
         if why:
             return refuse(f"{why}: `bakehouse roles normal` makes it new, `bakehouse roles follow` clears it")
         if a.clear:
