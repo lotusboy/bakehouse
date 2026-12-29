@@ -596,5 +596,71 @@ class ViewAgainstHook(rv.View):
                                      (sent["subagent_type"], sent.get("model"), sent.get("effort")))
 
 
+class SessionStart(HookFixture):
+    """Expected (10), and the session start's half of (8): what the PM is told is held."""
+
+    OPUS = {"model": "claude-opus-4-8", "effort": {"level": "medium"}}
+    FOLLOWS = "bakehouse: the team follows this session: "
+
+    def setUp(self):
+        super().setUp()
+        self.env_held = {"BAKEHOUSE_MACHINE_DIR": str(self.machine)}
+
+    def start(self, d):
+        p = subprocess.run([sys.executable, str(RUNTIME / "session-start.py")], input=json.dumps(d),
+                           capture_output=True, text=True, cwd=self.repo,
+                           env={**self.env(), "CLAUDE_PROJECT_DIR": str(self.repo)})
+        self.assertEqual((p.returncode, p.stderr), (0, ""))
+        return p.stdout.splitlines()
+
+    def hold(self, base=None, records=None, **roles):
+        state = team_levels.normal(base, NOW) if base else None
+        for role, (model, effort) in roles.items():
+            state = team_levels.set_role(state, role, model, effort, LATER)
+        team_levels.write(records or self.records, state, self.env_held)
+
+    def test_a_held_base_takes_the_place_of_the_follows_line(self):
+        plain = self.start(self.OPUS)
+        self.assertTrue(plain[-1].startswith(self.FOLLOWS), plain)
+        self.hold(("fable", "high"), reviewer=(None, "medium"))
+        out = self.start(self.OPUS)
+        self.assertEqual(out[:-1], plain[:-1])
+        self.assertEqual(out[-1], "bakehouse: the team's levels are held at fable at high, set 2026-01-02; this "
+                                  "session is opus (claude-opus-4-8), at medium, and does not move them; set on their "
+                                  "own: reviewer (effort medium). `bakehouse roles normal` takes this session's level "
+                                  "for the team, `bakehouse roles follow` lets the team follow the session again.")
+
+    def test_a_held_base_is_said_when_the_input_names_no_model_too(self):
+        plain = self.start({})
+        self.hold(("fable", "high"))
+        out = self.start({})
+        self.assertEqual(out[:-1], plain)
+        self.assertTrue(out[-1].startswith("bakehouse: the team's levels are held at fable at high, set 2026-01-02; "
+                                           "set on their own: none. `bakehouse roles normal`"), out[-1])
+
+    def test_with_settings_and_no_held_base_todays_line_stays_and_one_line_names_the_settings(self):
+        plain = self.start(self.OPUS)
+        self.hold(reviewer=("haiku", None), architect=(None, "max"))
+        self.assertEqual(self.start(self.OPUS), [*plain, "bakehouse: roles held on a level of their own: reviewer "
+                                                         "(model haiku), architect (effort max)."])
+
+    def test_a_file_that_does_not_read_is_named_and_then_todays_line(self):
+        plain = self.start(self.OPUS)
+        path = team_levels.file_for(self.records, self.env_held)
+        path.parent.mkdir(parents=True)
+        path.write_text("{")
+        out = self.start(self.OPUS)
+        self.assertEqual((out[:-2], out[-1]), (plain[:-1], plain[-1]))
+        self.assertTrue(out[-2].startswith(f"bakehouse: the held levels file {path} does not read ("), out[-2])
+
+    def test_another_projects_levels_and_the_role_none_leave_the_output_as_it_is(self):
+        plain = self.start(self.OPUS)
+        self.hold(("haiku", "low"), records=self.other)
+        self.assertEqual(self.start(self.OPUS), plain)
+        self.hold(("fable", "high"))
+        (self.machine / "role").write_text("none\n")
+        self.assertEqual([x for x in self.start(self.OPUS) if "held" in x], [])
+
+
 if __name__ == "__main__":
     unittest.main()
