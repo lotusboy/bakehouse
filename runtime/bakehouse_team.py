@@ -378,11 +378,13 @@ def main(argv, root=None, now=None) -> int:
     kept = kept and moved_on(kept, now.replace(tzinfo=None))
     fitted = kept and fit(kept)
     since = datetime.fromisoformat(min(a.day, fitted[0]["at"]) if fitted else a.day).replace(tzinfo=timezone.utc)
-    by_role = []
+    by_role, unread, skipped = [], 0, 0
     for role, r in records(Path(path), since.timestamp()):
         if role[0] == PM and r["problem"]:
             return not_measured(r["problem"])
         by_role.append((role, r["calls"]))
+        unread += bool(r["problem"])
+        skipped += r["skipped"]
     held = merged(by_role)
     rows = tally(held, a.day)
     if not rows:
@@ -394,6 +396,9 @@ def main(argv, root=None, now=None) -> int:
         out += ["", *([f"problem: {broken}"] if broken else after(kept, fitted, got))]
         if problem:
             out.append(f"problem: the spend ledger was not read, so no told size is shown: {problem}")
+        if unread or skipped:
+            out.append(f"not counted: {unread:,} session record(s) and {skipped:,} line(s) that do not read, so the "
+                       "totals are low")
     print("\n".join(out))
     return 0
 

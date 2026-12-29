@@ -291,6 +291,31 @@ class ToldSize(Home):
         self.assertIn("\nproblem: the spend ledger was not read, so no told size is shown: run setup\n", out)
 
 
+class NotCounted(Home):
+    """Fix round 1, F8: what does not read is counted in one line, so that low totals are not silent."""
+
+    def test_records_and_lines_that_do_not_read_are_counted_after_the_other_lines(self):
+        cut = '{"usage": '
+        self.pm(line("a"), cut)
+        self.agent("1", line("b"), cut, cut)
+        (self.projects / "-Users-Bob-shop").mkdir()
+        os.symlink(self.home / "gone", self.projects / "-Users-Bob-shop" / "gone.jsonl")
+        with mock.patch.object(bt.locator, "find", side_effect=bt.locator.SetupNeeded("run setup")):
+            rc, out, err = self.team()
+        self.assertEqual((rc, err), (0, ""))
+        got = out.split("\n\n")[1].splitlines()
+        self.assertEqual(got[-1], "not counted: 1 session record(s) and 3 line(s) that do not read, so the totals are "
+                                  "low")
+        self.assertTrue(got[-2].startswith("problem: the spend ledger was not read"), got)
+        self.assertNotIn("not counted", self.team("--table-only")[1])
+
+    def test_one_count_alone_is_enough_for_the_line_and_with_none_there_is_no_line(self):
+        self.pm(line("a"))
+        self.assertNotIn("not counted", self.team()[1])
+        self.other('{"usage": ')
+        self.assertIn("\nnot counted: 0 session record(s) and 1 line(s) that do not read", self.team()[1])
+
+
 class Window(Home):
     """Expected (11)."""
 
