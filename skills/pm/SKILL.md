@@ -139,6 +139,12 @@ dispatches is lowered (its model below opus or its effort below high), when its 
 when a table holds a value the formula ignores. An effort set on a dispatch needs Claude Code version 2.1.292 or
 later.
 
+- **The team's level, when the owner asks for it.** "normal" is `bakehouse roles normal`; "normal, as fable high" is
+  `bakehouse roles normal --as fable high`; "the reviewer to opus medium" is
+  `bakehouse roles set reviewer --model opus --effort medium`; "follow me again" is `bakehouse roles follow`. A change
+  of your own model is `/model`, which the owner types. While a base is held, a change of the session's level does not
+  move the team.
+
 ## 3. Opening a session
 
 **The owner should need to say no more than "hi, I'm here."**

@@ -103,7 +103,8 @@ or `pm+N` means N steps below or above it on the ladder (models: haiku, sonnet, 
 high, xhigh, max). A ladder word is a fixed level. The shipped table: the engineer, the reviewer, the architect and
 the two design roles are `pm` for both; the three checkers and `code-review` are `pm-1` for both; `expert` is `pm+1`
 for the model and `pm` for the effort. So when the session that dispatches is on opus at high, a checker runs on
-sonnet at medium. To lower the whole team, lower the model or the effort of the session that dispatches. To pin one
+sonnet at medium. While a base is held for the team (`bakehouse roles normal`), a change of the session's level
+does not move the team. To lower the whole team, lower the model or the effort of the session that dispatches. To pin one
 role, write a fixed name for it in the binding's `roles`. `bakehouse roles` prints what each role gets. The
 `bakehouse:pm` skill says the rest, under "Dispatch by role".
 

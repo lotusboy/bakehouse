@@ -662,5 +662,28 @@ class SessionStart(HookFixture):
         self.assertEqual([x for x in self.start(self.OPUS) if "held" in x], [])
 
 
+class Words(unittest.TestCase):
+    """Expected (12)."""
+
+    def test_the_docs_and_the_skills_say_the_moves_and_that_a_held_base_stays_put(self):
+        stays = "a change of the session's level does not move the team"
+        said = {"docs/PROJECT-TEAM.md": ("`bakehouse roles normal [--as <model> <effort>]`", "`set <role> --clear`",
+                                         "`bakehouse roles follow`", "| the held base | the role's setting |",
+                                         "`team-levels/", "Named limits:", "`/model`, which the owner types", stays),
+                "docs/TOOLS.md": ("| `bakehouse roles normal [--as <model> <effort>]` |",
+                                  "| `bakehouse roles set <role>", "| `bakehouse roles follow` |",
+                                  "| `team_levels.py` |", stays),
+                "bin/bakehouse": ("bakehouse roles normal [--as", "bakehouse roles set <role>",
+                                  "bakehouse roles follow"),
+                "skills/pm/SKILL.md": ('"normal, as fable high"', '"the reviewer to opus medium"',
+                                       '"follow me again"', "`/model`, which the owner types", stays),
+                "skills/dev-team/SKILL.md": (stays,)}
+        for rel, texts in said.items():
+            flat = " ".join((RUNTIME.parent / rel).read_text(encoding="utf-8").split())
+            for text in texts:
+                with self.subTest(text=rel, said=text):
+                    self.assertIn(text, flat)
+
+
 if __name__ == "__main__":
     unittest.main()

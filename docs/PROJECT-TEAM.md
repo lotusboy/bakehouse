@@ -717,6 +717,33 @@ opus at high. In a dispatch made by an agent, the input's model is that agent's,
 dispatch is refused for a base that cannot be read. Named limit: when the input gives no model, the first dispatch
 after a model change may read the old base from the transcript.
 
+**Holding the team's level (BK87).** The owner can hold the team's level apart from the PM's, with three moves:
+
+- `bakehouse roles normal [--as <model> <effort>]` holds a base, from which each role is worked out by the formula
+  above: the level named, or with no `--as` the level of the PM's call that runs the command. It clears the settings
+  of single roles.
+- `bakehouse roles set <role> [--model <value>] [--effort <value>]` gives one role a ladder word or a `pm` form of its
+  own, where `pm` is the held base (or the session's, with none held). `set <role> --clear` takes it away.
+- `bakehouse roles follow` lets the base go and clears the settings: the team follows the session again.
+
+While a base is held, a change of the session's level does not move the team. A change of the PM's own model is
+`/model`, which the owner types.
+
+| the held base | the role's setting | what the role gets |
+|---|---|---|
+| none | none | its table entry, worked out from the session that dispatches |
+| none | a value for a field | that field from the setting; the other from its table entry and the session |
+| a base | none | its table entry, worked out from the held base |
+| a base | a value for a field | that field from the setting; the other from its table entry and the held base |
+| the file does not read, or the records folder is not found | - | as with nothing held, and a message that names the file or the reason |
+| any | a table's fixed name, no setting | the fixed name; the view lists it as fixed when something is held |
+
+The levels are one file for each project, `team-levels/<records folder's name>-<12 characters of its path's
+sha256>.json` in the machine folder. They are this owner's choice on this computer, not part of the records or the
+binding. `bakehouse roles` and the session start say what is held. Named limits: a records folder that moves loses its
+held file; of two `set` runs at one moment the last wins; a `normal` run straight after an interrupted one may read the
+older run's row, and the printed model id shows it.
+
 A text that is neither a ladder word nor a `pm` form (an exact model id too) is ignored for its key. On a `role:`
 dispatch and in the fallback case, the next table's value then applies. On a plain dispatch by agent name, the owner's
 table entry stays the only table read, and a key it lacks, or whose value is ignored, is left as dispatched. A message
