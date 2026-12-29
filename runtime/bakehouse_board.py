@@ -67,7 +67,8 @@ _SPEND = ["bash", str(HERE / "spend.sh")]
 COMMANDS = {"spend status": [*_SPEND, "status"], "spend report": [*_SPEND, "report"],
             "spend orders": [*_SPEND, "orders"],
             "status": [sys.executable, str(HERE.parent / "bin" / "bakehouse"), "status"],
-            "usage": [sys.executable, str(HERE.parent / "bin" / "bakehouse"), "usage"]}
+            "usage": [sys.executable, str(HERE.parent / "bin" / "bakehouse"), "usage"],
+            "team": [sys.executable, str(HERE.parent / "bin" / "bakehouse"), "team"]}
 NO_REPO = ("usage",)  # the COMMANDS that take no --repo: usage reads the session's record, not the project
 TIMEOUT = 30  # seconds one command of a board may take
 FROM_MAX = 1024 * 1024  # bytes (1 MB): a records `from:` file gives no rows past it; its read stops one byte on

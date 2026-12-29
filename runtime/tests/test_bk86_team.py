@@ -11,11 +11,13 @@ import tempfile
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 TESTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(TESTS))
 sys.path.insert(0, str(TESTS.parent))
+import bakehouse_board as bb  # noqa: E402
 import bakehouse_team as bt  # noqa: E402
 import bakehouse_usage as bu  # noqa: E402
 from test_usage import line  # noqa: E402  (one line of a session record)
@@ -454,13 +456,25 @@ class Percents(Kept):
         self.assertEqual({c.args[0].name for c in calls.call_args_list}, {"s1.jsonl", "agent-1.jsonl", "new.jsonl"})
 
 
-class Words(unittest.TestCase):
-    """Expected (12), and the template of (10)."""
+class Board(Home):
+    """Expected (10)."""
 
-    def test_the_template_board_is_a_command_board_from_team_on_demand(self):
-        got = (TESTS.parents[1] / "templates" / "boards" / "team.md").read_text(encoding="utf-8").splitlines()
-        for x in ("board: team", "source: command", "from: team", "shown: on demand"):
-            self.assertIn(x, got)
+    def test_the_template_reads_as_a_good_board_and_prints_the_commands_lines(self):
+        self.pm(line("a", day=datetime.now(timezone.utc).strftime("%Y-%m-%d")))
+        b = bb.read(TESTS.parents[1] / "templates" / "boards" / "team.md")
+        self.assertEqual((b["problems"], b["source"], b["from"], b["shown"]), ([], "command", "team", "on demand"))
+        project = SimpleNamespace(root=self.home, records=self.home / "records")
+        want = subprocess.run([sys.executable, str(BAKEHOUSE), "team", "--repo", str(self.home)], capture_output=True,
+                              text=True).stdout.splitlines()
+        self.assertIn("| PM | loaf-1 | 1 steps |", "".join(want))
+        d = bb.data(b, project)
+        self.assertEqual((d["output"], d["note"]), (want, None))
+        self.assertEqual(bb.beat_lines(d), ["Team", *want])
+        self.assertIn(f"    {want[0]}\n", bb.render(d))
+
+
+class Words(unittest.TestCase):
+    """Expected (12)."""
 
     def test_the_docs_name_the_command_the_reading_and_that_the_percent_is_a_fit(self):
         for doc in ("docs/PROJECT-TEAM.md", "skills/pm/SKILL.md"):
