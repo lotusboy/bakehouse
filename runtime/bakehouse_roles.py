@@ -340,7 +340,7 @@ def move(name, argv, root=None):
         if not (a.clear or given):
             return refuse("give --model, --effort or --clear")
         if why:
-            return refuse(f"{why}: `bakehouse roles normal` makes it new, `bakehouse roles follow` clears it")
+            return refuse(f"{why}: {team_levels.way_out(records)}")
         if a.clear:
             state = team_levels.clear_role(state, a.role, now)
             done = f"cleared: {a.role} has no setting of its own"
@@ -379,17 +379,17 @@ def main(argv, root=None) -> int:
             print(f"bakehouse roles: {w}: fix that file", file=sys.stderr)
         return 1
     kept = pm_base.last()
-    state = unread = held_file = None
+    state = unread = held_file = way = None
     if team_levels.any_held():  # BK87: with no held file on the computer no project is looked for
         records, _ = records_at(cwd)  # records that are not found: the binding's read above has failed already
         if records:
             state, unread = team_levels.read(records)
             held_file = str(team_levels.file_for(records))
+            way = unread and team_levels.way_out(records)
     base = base_of(a.pm_model, a.pm_effort, kept, state and state.get("base"))
     got = rows(base, binding, bfile, cwd, root, state, held_file)
     if unread:  # on stderr with --json, which stays as it was
-        print(f"{unread}, so nothing is held (`bakehouse roles normal` makes it new, `bakehouse roles follow` clears "
-              "it)", file=sys.stderr if a.json else sys.stdout)
+        print(f"{unread}, so nothing is held ({way})", file=sys.stderr if a.json else sys.stdout)
     ignored = [{"file": team_roles.table_file(where, bfile), "key": key, "field": field, "value": v}
                for where, key, field, v in team_roles.ignored_values(team_roles.levels(binding))]
     env = {k: os.environ[k] for k in ENV if os.environ.get(k)}

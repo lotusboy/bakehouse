@@ -247,8 +247,7 @@ def held_lines(text, records, follows):
         return [follows]
     state, unread = team_levels.read(records)
     if unread:
-        return [f"bakehouse: {unread}, so nothing is held (`bakehouse roles normal` makes it new, `bakehouse roles "
-                "follow` clears it).", follows]
+        return [f"bakehouse: {unread}, so nothing is held ({team_levels.way_out(records)}).", follows]
     if not state:
         return [follows]
     import bakehouse_roles

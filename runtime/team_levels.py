@@ -50,6 +50,28 @@ def file_for(records, env=os.environ):
     return folder(env) / f"{real.name}-{hashlib.sha256(os.fsencode(real)).hexdigest()[:12]}.json"
 
 
+def blocked(records, env=os.environ):
+    """What keeps every move from clearing the project's held file: `team-levels` that is no folder, or a folder that
+    holds something at the file's path; None with neither. The owner moves it away: nothing of theirs is removed."""
+    path = file_for(records, env)
+    if os.path.exists(path.parent) and not path.parent.is_dir():
+        return path.parent
+    try:
+        if path.is_dir() and not path.is_symlink() and os.listdir(path):
+            return path
+    except OSError:
+        pass  # a folder that cannot be listed: write() raises with the reason when it cannot remove it
+    return None
+
+
+def way_out(records, env=os.environ, new="it"):
+    """What a message says to do about a held file that does not read. new: what it calls the file `normal` makes."""
+    stuck = blocked(records, env)
+    if stuck:
+        return f"move {stuck} away by hand, no move of `bakehouse roles` clears it"
+    return f"`bakehouse roles normal` makes {new} new, `bakehouse roles follow` clears it"
+
+
 def _problem(state):
     """Why a parsed held file is not a state, or None."""
     import role_levels
@@ -90,9 +112,12 @@ def read(records, env=os.environ):
 
 def write(records, state, env=os.environ):
     """Keep state as the project's held file, whole or not at all: a file beside it, then a rename. A state that
-    holds nothing (None too) removes the file, whether or not it reads. An empty folder at the file's path is removed;
-    one that holds something is left, and raises OSError."""
+    holds nothing (None too) removes the file, whether or not it reads. An empty folder at the file's path is removed.
+    Over what blocked() names, nothing is changed and OSError is raised."""
     path = file_for(records, env)
+    stuck = blocked(records, env)
+    if stuck:
+        raise OSError(f"{stuck} stands in the way: move it away by hand")
     if path.is_dir() and not path.is_symlink():
         path.rmdir()
     if not state or not (state.get("base") or state.get("roles")):

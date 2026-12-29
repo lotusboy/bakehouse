@@ -37,6 +37,27 @@ def got(state, own=PM, entry=TABLE, spec="change:engineer"):
     return out["model"], out["effort"]
 
 
+def stuck_shapes(path):
+    """The two things no move clears, path being the held file's: each made in turn, given as (its name, the path only
+    the owner can move away), and taken away again."""
+    def a_file():
+        path.parent.parent.mkdir(parents=True, exist_ok=True)
+        path.parent.write_text("x")
+
+    def a_full_folder():
+        path.mkdir(parents=True)
+        (path / "kept").write_text("x")
+
+    for name, make, stuck in (("team-levels is a file", a_file, path.parent),
+                              ("a folder that holds something", a_full_folder, path)):
+        make()
+        yield name, stuck
+        shutil.rmtree(stuck) if stuck.is_dir() else stuck.unlink()
+
+
+NAMES_A_MOVE = r"roles (follow|normal)"
+
+
 class CaseTable(unittest.TestCase):
     """One test for each row of the work order's case table."""
 
@@ -307,6 +328,18 @@ class Hook(HookFixture):
         path = team_levels.file_for(self.records, self.env_held)
         self.assertIn(f"the held levels file {path} does not read (", said)
 
+    def test_over_what_no_move_clears_the_dispatchs_message_names_the_path_to_move_away_and_no_command(self):
+        path = team_levels.file_for(self.records, self.env_held)
+        for name, stuck in stuck_shapes(path):
+            with self.subTest(name=name):
+                said = self.dispatched("role:architect")[2]
+                self.assertIn(f"{path} does not read (", said)
+                self.assertIn(f"move {stuck} away by hand", said)
+                self.assertNotRegex(said, NAMES_A_MOVE)
+        path.write_text("{")
+        self.assertIn("(`bakehouse roles normal` makes the file new, `bakehouse roles follow` clears it).",
+                      self.dispatched("role:architect")[2])
+
     def test_a_records_folder_that_is_not_found_with_a_file_held_gives_one_message(self):
         self.hold(("fable", "high"), records=self.other)
         subprocess.run(["git", "-C", str(self.repo), "config", "bakehouse.records", str(self.other / "gone")],
@@ -572,6 +605,22 @@ class Commands(rv.View):
             with self.subTest(args=args):
                 self.assertIn(f"the held levels file {self.path} was not written (", self.refused(*args))
 
+    def test_over_what_no_move_clears_each_move_and_the_view_name_the_path_to_move_away(self):
+        for name, stuck in stuck_shapes(self.path):
+            with self.subTest(name=name):
+                for args in (("follow",), ("normal", "--as", "opus", "high")):
+                    err = self.refused(*args)
+                    self.assertIn(f"the held levels file {self.path} was not written ({stuck} stands in the way: move "
+                                  "it away by hand)", err)
+                for said in (self.refused("set", "reviewer", "--model", "opus"), self.roles().splitlines()[0]):
+                    self.assertIn(f"move {stuck} away by hand", said)
+                    self.assertNotRegex(said, NAMES_A_MOVE)
+                self.assertTrue(stuck.exists())
+        self.path.write_text("{")
+        words = "`bakehouse roles normal` makes it new, `bakehouse roles follow` clears it"
+        self.assertIn(words, self.refused("set", "reviewer", "--model", "opus"))
+        self.assertIn(f"so nothing is held ({words})", self.roles().splitlines()[0])
+
     def test_the_view_says_first_what_is_held_with_the_bases_own_time_and_the_last_dispatchs_level(self):
         self.run_hook("role:architect", **FABLE)
         self.roles("normal", "--as", "opus", "high")
@@ -728,6 +777,18 @@ class SessionStart(HookFixture):
         out = self.start(self.OPUS)
         self.assertEqual((out[:-2], out[-1]), (plain[:-1], plain[-1]))
         self.assertTrue(out[-2].startswith(f"bakehouse: the held levels file {path} does not read ("), out[-2])
+
+    def test_over_what_no_move_clears_the_session_start_names_the_path_to_move_away_and_no_command(self):
+        path = team_levels.file_for(self.records, self.env_held)
+        for name, stuck in stuck_shapes(path):
+            with self.subTest(name=name):
+                said = self.start(self.OPUS)[-2]
+                self.assertIn(f"{path} does not read (", said)
+                self.assertIn(f"move {stuck} away by hand", said)
+                self.assertNotRegex(said, NAMES_A_MOVE)
+        path.write_text("{")
+        self.assertIn("(`bakehouse roles normal` makes it new, `bakehouse roles follow` clears it).",
+                      self.start(self.OPUS)[-2])
 
     def test_another_projects_levels_and_the_role_none_leave_the_output_as_it_is(self):
         plain = self.start(self.OPUS)

@@ -806,8 +806,8 @@ def held_levels(cwd, key, seen):
             records = records_of(cwd)
             if records:
                 seen["held"], why = team_levels.read(records)
-                said = why and (f"bakehouse agent-roles: {why}, so nothing is held for this dispatch (`bakehouse roles "
-                                "normal` makes the file new, `bakehouse roles follow` clears it).")
+                said = why and (f"bakehouse agent-roles: {why}, so nothing is held for this dispatch "
+                                f"({team_levels.way_out(records, new='the file')}).")
                 return team_levels.entries(seen["held"], key), said
             why = _RECORDS_WHY.get((str(cwd), False))
             if why:
