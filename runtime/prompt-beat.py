@@ -51,16 +51,23 @@ def size_due(loop, gap, numbers) -> tuple:
     return 1, "loop"
 
 
+def told(problems) -> list:
+    """The lines for one print's problems: the first bakehouse_plan.SHOWN, then one that counts the rest."""
+    from bakehouse_plan import SHOWN
+    more = len(problems) - SHOWN
+    return [f"problem: {x}\n" for x in problems[:SHOWN]] + (
+        [f"{more} more problems are not printed: a print shows the first {SHOWN}\n"] if more > 0 else [])
+
+
 def scheduled(project, plan, loop, gap, now):
     """What the schedule gives this loop: (the due blocks to print, each a row and its board, None for the plan; the
-    problem sentences). With no schedule file, or one that gives no row, None stands in place of the blocks: the loop
+    problem lines, told()'s). With no schedule file, or one that gives no row, None stands in place of the blocks: the loop
     prints as with none. `plan` is what bakehouse_plan.tree gives."""
     import bakehouse_board
-    import bakehouse_plan
     import bakehouse_schedule
     s = bakehouse_schedule.read(project)
     if not s["rows"]:
-        return None, s["problems"][:bakehouse_plan.SHOWN]
+        return None, told(s["problems"])
     boards = {b["name"]: b for b in bakehouse_board.boards(project)}
     due, bad = [], []
     for r in bakehouse_schedule.due(loop, gap, s["rows"], now, NUMBERS[2]):
@@ -72,7 +79,7 @@ def scheduled(project, plan, loop, gap, now):
                        f"({bakehouse_board.FOLDER}/{name}.md in the records)")
         elif bakehouse_board.in_force(boards[name], now)[0] != "paused":
             due.append((r, boards[name]))
-    return due, bad + s["problems"][:bakehouse_plan.SHOWN]
+    return due, told(bad + s["problems"])
 
 
 def parts(project, plan, due, bad, loop, now, session, plain) -> list:
@@ -103,7 +110,7 @@ def parts(project, plan, due, bad, loop, now, session, plain) -> list:
             except Exception as e:  # noqa: BLE001 - one block never hides another
                 whole, r, short = None, None, f"{name} could not be read ({e.__class__.__name__})\n"
             got.append((None, short, short) if whole is None else (r, f"{whole}\n", short))
-        got += [(None, *[f"problem: {x}\n"] * 2) for x in problems]
+        got += [(None, x, x) for x in problems]
     return got
 
 
@@ -203,7 +210,7 @@ def main(env=os.environ, stream=sys.stdin):
         more = {who: [r["block"] for r in printed if r["reader"] == who] for who in HEADS}
     elif plan["present"] or bad:
         head = f"bakehouse: loop {loop}, the plan at size {size} ({reason}); {ALL}:"
-        tail = "".join(f"problem: {x}\n" for x in bad)
+        tail = "".join(bad)
         size = size if plan["present"] else None
 
         def build(plain):

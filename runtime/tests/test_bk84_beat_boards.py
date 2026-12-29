@@ -414,7 +414,22 @@ class Hook(rf.Project):
         self.assertEqual(self.at(1), owner(1, block("step", 1, tp.SIZE_1)) + agent(
             1, block("road", 1, tp.SIZE_2), lines(none.format("absent"), none.format("lanes"), *(
                 f"problem: row {n} of schedule.md is left out: its reader `nobody` is not one of owner, agent"
-                for n in range(3, 8)))))
+                for n in range(3, 6)), "3 more problems are not printed: a print shows the first 5")))
+
+    def test_all_problem_lines_of_a_print_are_at_most_5_and_then_one_line_counts_the_rest(self):
+        def says(n):
+            return f"problem: row {n} of schedule.md is left out: its reader `nobody` is not one of owner, agent"
+        more, bad = "{} more problems are not printed: a print shows the first 5", "queue | nobody | 1 loop |"
+        for n, end in ((5, []), (6, [more.format(1)])):
+            told = lines(*map(says, range(1, 6)), *end)
+            self.rows(*[bad] * n, "step | owner | 2 loops |")
+            self.assertEqual(self.at(1), agent(1, told))
+            self.rows(*[bad] * n)
+            self.assertEqual(self.at(5), self.PLAIN_5 + told)
+        self.rows(*(f"b{i} | owner | 1 loop |" for i in range(1, 8)))
+        self.assertEqual(self.at(1), agent(1, lines(*(
+            f"problem: schedule.md names the board b{i}, and there is no board of that name (boards/b{i}.md in the "
+            "records)" for i in range(1, 6)), more.format(2))))
 
     def test_a_problem_with_nothing_due_is_printed_under_the_agents_heading(self):
         self.rows("queue | nobody | 1 loop |", "step | owner | 2 loops |")

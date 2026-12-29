@@ -2595,8 +2595,9 @@ order, and text around the table is not read.
 - **Room.** The print is at most 6,000 characters. A block that does not fit whole is one short line naming the
   command that prints it. When the short lines do not fit either, the print ends there.
 - **Time.** The commands of one loop's boards share 8 seconds. A command that is cut off or not started is one line.
-- **A fault is one line.** A row with a fault is left out, with a `problem:` line at the end of the agent's group (at
-  most 5 at a loop). A due row whose board has no file is such a line too. A block that raises is one line.
+- **A fault is one line.** A row with a fault is left out, with a `problem:` line at the end of the agent's group. A
+  due row whose board has no file, or that names `lanes` (a reserved name), is such a line too. A print holds at most 5
+  of these lines, then one line that counts the rest. A block that raises is one line.
 - **A faulty schedule does not hide the plan.** When the file gives no row at all (it cannot be read, it holds no such
   table, or every row has a fault), the loop prints and counts as with no schedule file, then prints the `problem:`
   lines.
