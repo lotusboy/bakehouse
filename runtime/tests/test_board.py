@@ -445,7 +445,7 @@ class Rows(Folder):
         self.assertIn("EX-2 the second page", bb.text(b, self.project, NOW))
 
     def test_the_commands_a_board_may_name_are_a_closed_list(self):
-        self.assertEqual(sorted(bb.COMMANDS), ["spend orders", "spend report", "spend status", "status", "usage"])
+        self.assertEqual(sorted(bb.COMMANDS), ["spend orders", "spend report", "spend status", "status", "team", "usage"])
 
     def test_a_command_outside_the_list_runs_nothing(self):
         b = self.read(board(source="command", from_="status; touch x"))

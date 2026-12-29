@@ -32,6 +32,12 @@
                                   writes nothing (runtime/bakehouse_roles.py)
   bakehouse usage [--day YYYY-MM-DD] [--transcript <path>]   what this PM session itself has used on one day in UTC
                                   (default today), beside its agents; writes nothing (runtime/bakehouse_usage.py)
+  bakehouse team [--repo <path>] [--day YYYY-MM-DD] [--transcript <path>] [--table-only]   the Team table: what each
+                                  role used on one day in UTC (default today) on this computer: the PM session, its
+                                  agents by kind, the other sessions; writes nothing (runtime/bakehouse_team.py)
+  bakehouse team reading <all> <fable> [--resets YYYY-MM-DDTHH:MM]   add the owner's reading of the weekly bar, in
+                                  whole percent; the first one needs --resets, the reset time the usage page shows, in
+                                  UTC (runtime/bakehouse_team.py)
   bakehouse run <script> [args]   run runtime/<script> with the args: the stable way to name a plugin script,
                                   since the plugin folder changes on every update
 """
@@ -45,7 +51,8 @@ sys.path.insert(0, str(ROOT / "runtime"))
 COMMANDS = {"record": "bakehouse_record", "sync": "records_sync", "reserve": "reserve", "ground": "bakehouse_ground",
             "door": "bakehouse_door", "scents": "bakehouse_scents", "mode": "run_mode", "frame": "bakehouse_frame",
             "board": "bakehouse_board", "plan": "bakehouse_plan", "roles": "bakehouse_roles",
-            "usage": "bakehouse_usage", "setup": "bakehouse_setup", "status": "bakehouse_status"}
+            "usage": "bakehouse_usage", "team": "bakehouse_team", "setup": "bakehouse_setup",
+            "status": "bakehouse_status"}
 
 
 def run(argv) -> int:

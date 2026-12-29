@@ -1671,6 +1671,52 @@ Named limits:
 - A message id that stood in both the PM session's record and an agent's would count on both sides, and one that stood
   in two agents' records counts once (neither was seen among the 31,187 ids of one session).
 
+### The Team table: who cost what today, by role
+
+`bakehouse team [--repo <path>] [--day YYYY-MM-DD] [--transcript <path>] [--table-only]` (BK86,
+`runtime/bakehouse_team.py`) prints one row per role with calls on one day in UTC (default today): the PM session, each
+kind of agent it started, and the other sessions on this computer. It writes nothing. `templates/boards/team.md` is a
+board of it.
+
+| Column | What it is |
+|---|---|
+| Ran on today | the models, by name; with several, each one's share of the role's weight |
+| Runs today | the PM's model calls (steps), or how many agents ran |
+| Used of your week, today | the role's weight as a percent of the owner's week, by the readings below |
+| Tokens today, New | every token, and those that are no re-read from the cache |
+| Share of today | the role's weight over the day's |
+| Against told size | the recorded tokens over the told sizes (`predictedTokens`) of that kind's agents whose last spend row is of the day; a correction that names no told size keeps the last one |
+
+A weight counts a model's tokens by kind and by model family; the four pairs of weights stand in
+`runtime/bakehouse_team.py`.
+
+**The readings.** The percent needs the owner's readings of the weekly bar. `bakehouse team reading <all> <fable>
+[--resets YYYY-MM-DDTHH:MM]` adds one, in whole percent, at the clock's time. The first one needs `--resets`: the reset
+time the usage page shows, in UTC. They are kept in `team-readings.json` in the machine folder, not in the records. When
+the reset has passed, the next reading moves the week on. The rate comes from this week's readings once both bars have
+moved 5 points; until then last week's rate stands, and a line says so. With no rate the cells print `not measured`, and
+the line after the table says what is missing.
+
+**The lines after the table.** With a rate, the first line gives both bars now, by this measure, and the owner's last
+reading. Between a reset and the next reading it says that the bar went back to 0 at the reset, and names no reading of
+the owner's. When session records or lines do not read, one more line counts them and says that the totals are low. A
+print of the table alone has none of these lines.
+
+Named limits:
+
+- The percent is a fit for this computer. The weekly bar counts every computer, so with use elsewhere since the reset
+  the percents read high.
+- A reading is a whole percent, and the weights are a fit, not a published figure.
+- `Other sessions here` sums the usage lines of every other session record on the computer, of any project, and prints
+  no name.
+- A week whose rate is changed for a time (a promotion) does not give the next week's rate.
+- `Against told size` joins a spend row's `kind` to the role of the same name. An agent recorded under a kind that no
+  row is named after counts nowhere, so a `—` can mean that, as well as no told size.
+- The time grows with the records changed since the day began, or since the first reading the rate rests on. A board's
+  command has 30 seconds, and the beat's boards share 8. On one computer the table took about 2 seconds with no
+  readings on file, when it reads the day's records, and about 5 seconds with last week's rate, which reads up to two
+  weeks of records.
+
 ### Turn caps
 
 An agent that stops at its turn cap is recorded as an `agent-run` with outcome `turn-cap`: `count` is
@@ -2422,7 +2468,7 @@ then `## Rows`, a table with the columns.
 |---|---|
 | `board:` | the file's name |
 | `source:` | `records`, `command` or `tracker` |
-| `from:` | `records`: `this file`, or a file inside the records, whose first table gives the rows. `command`: one of `spend status`, `spend report`, `spend orders`, `status`, `usage`. `tracker`: the tracker, in words; the PM writes the rows in the file, and no tracker is fetched yet |
+| `from:` | `records`: `this file`, or a file inside the records, whose first table gives the rows. `command`: one of `spend status`, `spend report`, `spend orders`, `status`, `usage`, `team`. `tracker`: the tracker, in words; the PM writes the rows in the file, and no tracker is fetched yet |
 | `shown:` | `every reply` or `on demand` |
 | `state:` | `on`, `paused` (not shown) or `until` (shown, and temporary). `paused` and `until` need an `until:` line |
 | `until:` | a date (`YYYY-MM-DD`) or a time (`YYYY-MM-DDTHH:MMZ`, UTC). A date alone means the start of that day, UTC. A pause needs one of these two; a temporary board (`until`) may name a condition in words instead. `-`, or no line, while the state is `on` |
@@ -2441,7 +2487,7 @@ How a board is read:
   condition in words does not pause a board: the board stays on, with one line naming the value and the two forms.
 - **A temporary board stays shown.** When its `until:` time has passed it is still shown, with a line saying so.
   Only the owner removes a board, by deleting its file.
-- **A board holds no command line.** A `command` board names one of the five commands above. bakehouse runs it
+- **A board holds no command line.** A `command` board names one of the six commands above. bakehouse runs it
   with no shell, on the project, for at most 30 seconds. Any other value runs nothing and is a problem. `usage`
   gives the lines `bakehouse usage` prints for the session it runs in.
 - **A `records` board reads nothing outside the records.** A `from:` file larger than 1 MB is not read: the board
@@ -2468,8 +2514,9 @@ The two commands. Both write nothing. Exit codes: 0; 3, no team here; 4, setup i
 `None` when the records have no `boards/` folder. It is never longer than 6,000 characters: a longer text is cut at a line
 end, and its last line then says so and names `bakehouse frame`. Nothing calls it in this release.
 
-The plugin's `templates/boards/` holds a README for the owner and two example boards with made-up rows, `queue.md`
-and `temporary.md`. `bakehouse setup` does not copy them in this release.
+The plugin's `templates/boards/` holds a README for the owner and four example boards: `queue.md` and `temporary.md`
+with made-up rows, and `team.md` and `usage.md`, whose rows a command of bakehouse prints. `bakehouse setup` does not
+copy them in this release.
 
 ### The plan: one tree file with the owner's aim as its root
 
