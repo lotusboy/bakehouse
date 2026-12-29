@@ -1,0 +1,289 @@
+"""Tests for BK86: `bakehouse team`, who cost what today, by role (runtime/bakehouse_team.py). Every session record,
+meta file, ledger and machine folder here is made up, under a temporary home; no test reads `~/.claude`."""
+
+import contextlib
+import io
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from datetime import datetime, timezone
+from pathlib import Path
+from unittest import mock
+
+TESTS = Path(__file__).resolve().parent
+sys.path.insert(0, str(TESTS))
+sys.path.insert(0, str(TESTS.parent))
+import bakehouse_team as bt  # noqa: E402
+import bakehouse_usage as bu  # noqa: E402
+from test_usage import line  # noqa: E402  (one line of a session record)
+
+BAKEHOUSE = TESTS.parents[1] / "bin" / "bakehouse"
+DAY = "2026-03-09"  # a Monday
+NOW = datetime(2026, 3, 9, 12, 0, tzinfo=timezone.utc)
+FABLE, OPUS, SONNET, HAIKU = "claude-fable-5-2", "claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5"
+
+
+class Home(unittest.TestCase):
+    """A made-up home with one project folder of session records; the PM's session is s1."""
+
+    def setUp(self):
+        t = tempfile.TemporaryDirectory()
+        self.addCleanup(t.cleanup)
+        self.home = Path(t.name)
+        self.projects = self.home / ".claude" / "projects"
+        self.mine = self.projects / "-Users-Bob-bakery"
+        self.machine = self.home / "machine"
+        env = {"HOME": str(self.home), "BAKEHOUSE_MACHINE_DIR": str(self.machine), "CLAUDE_CODE_SESSION_ID": "s1"}
+        p = mock.patch.dict(os.environ, env)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def put(self, path, *lines, kind=None):
+        """One session record; with `kind`, its meta file beside it."""
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("".join(x + "\n" for x in lines), encoding="utf-8")
+        if kind is not None:
+            path.with_suffix(".meta.json").write_text(json.dumps({"agentType": kind}), encoding="utf-8")
+        return path
+
+    def pm(self, *lines):
+        return self.put(self.mine / "s1.jsonl", *lines)
+
+    def agent(self, id_, *lines, kind="bakehouse:engineer"):
+        return self.put(self.mine / "s1" / "subagents" / f"agent-{id_}.jsonl", *lines, kind=kind)
+
+    def other(self, *lines, name="s2"):
+        return self.put(self.projects / "-Users-Bob-shop" / f"{name}.jsonl", *lines)
+
+    def team(self, *args, now=NOW):
+        """(exit code, stdout, stderr) of the command, run in the made-up home."""
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                rc = bt.main(["--repo", str(self.home), "--day", DAY, *args] if args[:1] != ("reading",) else args,
+                             now=now)
+            except SystemExit as e:
+                rc = e.code
+        return rc, out.getvalue(), err.getvalue()
+
+    def rows(self, *args, **kw):
+        """The table's rows, by role: each one's cells after the role."""
+        rc, out, _ = self.team("--table-only", *args, **kw)
+        self.assertEqual(rc, 0)
+        cells = [[c.strip() for c in x.strip("|").split("|")] for x in out.splitlines()[2:]]
+        return {c[0]: c[1:] for c in cells}
+
+
+class Table(Home):
+    """Expected (1)."""
+
+    def test_the_table_has_the_heading_the_pm_first_the_others_by_weight_and_a_last_row_of_all(self):
+        self.pm(line("a", model=HAIKU))
+        self.agent("1", line("b", (1000, 0, 0, 0), model=OPUS))
+        self.agent("2", line("c", (3000, 0, 0, 0), model=OPUS), kind="bakehouse:reviewer")
+        self.other(line("d", (2000, 0, 0, 0), model=OPUS))
+        rc, out, err = self.team("--table-only")
+        got = out.splitlines()
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual(got[:2], [
+            "| Role | Ran on today | Runs today | Used of your week, today | Tokens today | New (not re-read) | "
+            "Share of today | Against told size |", "|---|---|---|---|---|---|---|---|"])
+        self.assertEqual([x.split("|")[1].strip() for x in got[2:]],
+                         ["PM", "Reviewer", "Other sessions here", "Engineer", "**All**"])
+
+    def test_it_writes_nothing(self):
+        self.pm(line("a"))
+        before = sorted(self.home.rglob("*"))
+        self.team()
+        self.assertEqual(sorted(self.home.rglob("*")), before)
+
+    def test_with_no_session_record_it_is_one_not_measured_line_and_exit_0(self):
+        self.projects.mkdir(parents=True)
+        absent = self.home / "absent.jsonl"
+        for args, why in (((), "no file s1.jsonl in a folder of"),
+                          (("--transcript", str(absent)), f"{absent} is not a regular file")):
+            rc, out, err = self.team(*args)
+            self.assertEqual((rc, err, len(out.splitlines())), (0, "", 1))
+            self.assertIn(f"bakehouse team: not measured: {why}", out)
+
+    def test_a_day_with_no_calls_is_one_not_measured_line(self):
+        self.pm(line("a", day="2026-03-08"))
+        self.assertEqual(self.team(), (0, f"bakehouse team: not measured: no calls on {DAY}\n", ""))
+
+    def test_the_day_is_today_in_utc_by_default(self):
+        self.pm(line("a"), line("b", day="2026-03-10"), line("c", day="2026-03-10"))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            bt.main(["--repo", str(self.home), "--table-only"], now=datetime(2026, 3, 10, tzinfo=timezone.utc))
+        self.assertIn("| 2 steps |", out.getvalue())
+
+    def test_bin_bakehouse_runs_it_and_lists_it_after_usage(self):
+        self.pm(line("a"))
+        p = subprocess.run([sys.executable, str(BAKEHOUSE), "team", "--repo", str(self.home), "--day", DAY],
+                           capture_output=True, text=True)
+        self.assertEqual((p.returncode, p.stderr), (0, ""))
+        self.assertIn("| PM | loaf-1 | 1 steps |", p.stdout)
+        p = subprocess.run([sys.executable, str(BAKEHOUSE)], capture_output=True, text=True)
+        self.assertIn("|roles|usage|team|", p.stderr)
+
+    def test_run_directly_the_module_names_its_command(self):
+        p = subprocess.run([sys.executable, bt.__file__], capture_output=True, text=True)
+        self.assertEqual((p.returncode, p.stdout, len(p.stderr.splitlines())), (2, "", 1))
+        self.assertIn("bakehouse_team.py is the `bakehouse team` command", p.stderr)
+
+
+class Roles(Home):
+    """Expected (2)."""
+
+    def test_an_agents_role_is_its_agent_type_without_the_prefix_and_with_a_capital(self):
+        self.pm(line("a"))
+        self.agent("1", line("b"), kind="bakehouse:count-check")
+        self.agent("2", line("c"), kind="statusLine")
+        self.assertEqual(set(self.rows()), {"PM", "Count-check", "StatusLine", "**All**"})
+
+    def test_an_agent_with_no_meta_file_or_one_that_gives_no_type_is_a_question_mark(self):
+        self.pm(line("a"))
+        self.agent("1", line("b"), kind=None)
+        self.agent("2", line("c"), kind=7)
+        self.agent("3", line("d")).with_suffix(".meta.json").write_text("[not json", encoding="utf-8")
+        self.assertEqual(self.rows()["?"][1], "3")
+
+    def test_every_other_session_record_with_its_agents_is_other_sessions_here(self):
+        self.pm(line("a"))
+        self.other(line("b"))
+        self.put(self.projects / "-Users-Bob-shop" / "s2" / "subagents" / "agent-9.jsonl", line("c"), kind="x")
+        got = self.rows()
+        self.assertEqual(set(got), {"PM", "Other sessions here", "**All**"})
+        self.assertEqual(got["Other sessions here"][3], "232")
+
+    def test_a_named_transcript_is_the_pm_and_the_session_of_the_environment_is_another(self):
+        self.pm(line("a"))
+        mine = self.other(line("b"), line("c"))
+        got = self.rows("--transcript", os.path.relpath(mine))
+        self.assertEqual((got["PM"][1], got["Other sessions here"][3]), ("2 steps", "116"))
+
+    def test_a_call_id_in_two_records_counts_once_and_as_the_pms(self):
+        self.pm(line("a"))
+        self.agent("1", line("a"), line("b"))
+        self.other(line("a"), line("b"), line("c"))
+        got = self.rows()
+        self.assertEqual({k: v[3] for k, v in got.items()},
+                         {"PM": "116", "Engineer": "116", "Other sessions here": "116", "**All**": "**348**"})
+
+
+class Figures(Home):
+    """Expected (3), (4) and (5)."""
+
+    def test_the_tokens_the_new_ones_and_the_runs(self):
+        self.pm(line("a", (1000, 29_000_000, 300_000, 100_000)), line("b", (0, 0, 0, 0)))
+        self.agent("1", line("c", (2000, 0, 880_000, 0)))
+        self.agent("2", line("d", (0, 0, 0, 400)))
+        self.agent("3", line("e", day="2026-03-08"))
+        self.other(line("f"))
+        got = self.rows()
+        self.assertEqual([got["PM"][i] for i in (1, 3, 4)], ["2 steps", "29.4M", "401k"])
+        self.assertEqual([got["Engineer"][i] for i in (1, 3, 4)], ["2", "882k", "882k"])
+        self.assertEqual(got["Other sessions here"][1], "—")
+        self.assertEqual([got["**All**"][i] for i in (3, 4)], ["**30.3M**", "**1.3M**"])
+
+    def test_the_pms_steps_and_tokens_are_those_of_bakehouse_usage(self):
+        path = self.pm(line("a", (5, 70, 11, 3)), line("a", (5, 70, 11, 9)), line("b", (1, 2, 3, 4)))
+        m = bu.fold(bu.calls(path)["calls"], DAY)["models"]["loaf-1"]
+        got = self.rows()["PM"]
+        self.assertEqual((got[1], got[3]), (f"{m['calls']} steps",
+                                            str(m["input"] + m["read"] + m["write"] + m["output"])))
+
+    def test_a_figure_just_under_a_million_is_not_1000k(self):
+        self.assertEqual([bt.short(n) for n in (999, 999_499, 999_500)], ["999", "999k", "1.0M"])
+
+    def test_a_calls_weight_by_model_family(self):
+        c = {"input": 1, "read": 1000, "write": 30, "hour": 10, "output": 100}
+        given = 1 + 1.25 * 20 + 2 * 10 + 5 * 100
+        for model, want in ((FABLE, 8 * given + 200), (OPUS, 4 * given + 200), (SONNET, 2 * given + 100),
+                            (HAIKU, 0.1 * given + 10), ("loaf-1", 4 * given + 200)):
+            self.assertAlmostEqual(bt.weigh({**c, "model": model}), want, msg=model)
+
+    def test_the_share_of_today_is_of_the_weight_as_a_whole_percent(self):
+        self.pm(line("a", (100, 0, 0, 0), model=FABLE))
+        self.agent("1", line("b", (100, 0, 0, 0), model=OPUS))
+        got = self.rows()
+        self.assertEqual([got[k][5] for k in ("PM", "Engineer", "**All**")], ["67%", "33%", "100%"])
+
+    def test_a_models_name_comes_from_its_id(self):
+        for model, want in ((FABLE, "Fable 5.2"), ("claude-opus-5", "Opus 5"), ("loaf-1", "loaf-1"),
+                            ("claude-haiku-4-5-20251001", "Haiku 4.5"), ("claude-opus-4-20250514", "Opus 4")):
+            self.assertEqual(bt.name(model), want)
+
+    def test_a_role_that_ran_on_several_models_prints_each_with_its_share_of_the_weight(self):
+        self.pm(line("a", (100, 0, 0, 0), model=OPUS), line("b", (150, 0, 0, 0), model=FABLE))
+        self.assertEqual(self.rows()["PM"][0], "Fable 5.2 75%, Opus 5.6 25%")
+
+
+def spent(agent, tokens, told, kind="engineer", ts=f"{DAY}T09:00:00+00:00"):
+    return {"ts": ts, "event": "agent", "agent": agent, "kind": kind, "tokens": tokens, "predictedTokens": told}
+
+
+class ToldSize(Home):
+    """Expected (6)."""
+
+    def sizes(self, *files):
+        """The last cell of each role, with these spend ledger files (each a list of rows)."""
+        self.pm(line("a"))
+        self.agent("1", line("b"))
+        self.agent("2", line("c"), kind="bakehouse:reviewer")
+        paths = []
+        for n, rows in enumerate(files):
+            paths.append(self.home / f"{n}.jsonl")
+            paths[-1].write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+        project = mock.Mock(read_files=lambda field: paths if field == "spend_ledger" else [])
+        with mock.patch.object(bt.locator, "find", return_value=project):
+            return {k: v[6] for k, v in self.rows().items()}
+
+    def test_the_sum_of_the_last_tokens_over_the_sum_of_the_last_told_sizes(self):
+        got = self.sizes([spent("1", 50, 100), spent("1", 180, 100), spent("3", 120, 200), {"event": "wave-open"}])
+        self.assertEqual(got, {"PM": "—", "Engineer": "1.0×", "Reviewer": "—", "**All**": ""})
+
+    def test_an_agent_whose_last_row_is_of_another_day_in_utc_does_not_count(self):
+        got = self.sizes([spent("1", 300, 100), spent("3", 900, 100),
+                          spent("3", 900, 100, ts="2026-03-10T09:00:00+00:00"),
+                          spent("4", 900, 100, ts=f"{DAY}T00:30:00+01:00")])
+        self.assertEqual(got["Engineer"], "3.0×")
+
+    def test_a_correction_with_no_told_size_keeps_the_last_one_told(self):
+        self.assertEqual(self.sizes([spent("1", 50, 100), spent("1", 250, None)])["Engineer"], "2.5×")
+
+    def test_an_agent_told_no_size_does_not_count(self):
+        self.assertEqual(self.sizes([spent("1", 50, None)])["Engineer"], "—")
+
+    def test_one_file_per_writer_is_read_too(self):
+        got = self.sizes([spent("1", 100, 100)], [spent("2", 150, 100, kind="reviewer")])
+        self.assertEqual((got["Engineer"], got["Reviewer"]), ("1.0×", "1.5×"))
+
+    def test_a_ledger_that_cannot_be_found_is_one_problem_line_and_the_table_still_prints(self):
+        self.pm(line("a"))
+        with mock.patch.object(bt.locator, "find", side_effect=bt.locator.SetupNeeded("run setup")):
+            rc, out, err = self.team()
+        self.assertEqual((rc, err), (0, ""))
+        self.assertIn("| PM |", out)
+        self.assertIn("\nproblem: the spend ledger was not read, so no told size is shown: run setup\n", out)
+
+
+class Window(Home):
+    """Expected (11)."""
+
+    def test_a_record_last_changed_before_the_day_is_not_opened(self):
+        self.pm(line("a"))
+        old, new = self.other(line("b"), name="old"), self.other(line("c"), name="new")
+        start = datetime(2026, 3, 9, tzinfo=timezone.utc).timestamp()
+        os.utime(old, (start - 1, start - 1))
+        os.utime(new, (start, start))
+        with mock.patch.object(bu, "calls", side_effect=bu.calls) as calls:
+            self.team()
+        self.assertEqual(sorted(c.args[0].name for c in calls.call_args_list), ["new.jsonl", "s1.jsonl"])
+
+
+if __name__ == "__main__":
+    unittest.main()
