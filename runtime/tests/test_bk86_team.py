@@ -419,6 +419,22 @@ class Percents(Kept):
         self.check(self.RATED, self.LINE.format(26, 8, 20, 4),
                    "The rate is last week's: this week's readings have not yet moved 5 points on both bars.")
 
+    def test_this_weeks_rate_needs_5_points_on_the_all_models_bar_too(self):
+        self.week(4, 5, before=self.LAST_WEEK)  # Fable moved 5, all models 4
+        self.check(self.RATED, self.LINE.format(10, 9, 4, 5),
+                   "The rate is last week's: this week's readings have not yet moved 5 points on both bars.")
+
+    def test_last_weeks_rate_needs_a_move_of_1_point_or_more_on_both_bars(self):
+        start = reading("2026-02-26T09:00", 0, 0)
+        self.week(20, 4, before=[start, reading("2026-03-04T09:00", 1, 1)])  # 10,000 and 4,000 of weight a point
+        self.check(["0.4%", "0.2%", "**0.6%**"], self.LINE.format(21, 5, 20, 4),
+                   "The rate is last week's: this week's readings have not yet moved 5 points on both bars.")
+        for all_, fable in ((10, 0), (0, 4)):  # one bar did not move
+            self.week(20, 4, before=[start, reading("2026-03-04T09:00", all_, fable)])
+            self.check(self.NONE, "The percent of your week is not measured: no two readings of this week lie 5 points "
+                                  "apart on both bars (so far 20 and 4), and last week's give no rate; add a later one "
+                                  "with `bakehouse team reading <all> <fable>`.")
+
     def test_neither_week_gives_a_rate(self):
         for before in ((), [reading("2026-02-26T09:00", 0, 4), reading("2026-03-04T09:00", 10, 4)],
                        [reading("2026-02-19T09:00", 0, 0), reading("2026-02-25T09:00", 90, 90)]):
@@ -471,6 +487,22 @@ class Board(Home):
         self.assertEqual((d["output"], d["note"]), (want, None))
         self.assertEqual(bb.beat_lines(d), ["Team", *want])
         self.assertIn(f"    {want[0]}\n", bb.render(d))
+
+    def test_the_board_runs_the_command_with_the_projects_folder_as_repo(self):
+        b = bb.read(TESTS.parents[1] / "templates" / "boards" / "team.md")
+        project = SimpleNamespace(root=self.home / "bakery", records=self.home / "records")
+        done = subprocess.CompletedProcess([], 0, "a line\n", "")
+        with mock.patch.object(bb.subprocess, "run", return_value=done) as run:
+            bb.data(b, project)
+        self.assertEqual(run.call_args.args[0][-3:], ["team", "--repo", str(project.root)])
+
+    def test_the_problem_line_of_a_from_that_names_no_command_lists_the_six(self):
+        text = (TESTS.parents[1] / "templates" / "boards" / "team.md").read_text(encoding="utf-8")
+        path = self.home / "team.md"
+        path.write_text(text.replace("from: team\n", "from: oven\n"), encoding="utf-8")
+        self.assertEqual(bb.read(path)["problems"], [
+            "`from: oven` is not a command a board may name (spend status, spend report, spend orders, status, usage, "
+            "team); nothing runs"])
 
 
 class Words(unittest.TestCase):
