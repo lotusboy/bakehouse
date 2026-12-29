@@ -408,6 +408,41 @@ class Readings(Kept):
         self.refused("30", "9", says=f"{self.file} ")
 
 
+class NotWritten(Kept):
+    """Fix round 1, F9: a readings file that cannot be written is one refusal line, and nothing is left behind."""
+
+    def refused_with_nothing_left(self):
+        before = self.file.read_bytes()
+        rc, out, err = self.team("reading", "31", "8")
+        self.assertEqual((rc, out, len(err.splitlines())), (1, "", 1), err)
+        self.assertIn(f"bakehouse team reading: {self.file} cannot be written (", err)
+        self.assertTrue(err.endswith("); nothing is written\n"), err)
+        self.assertEqual(self.file.read_bytes(), before)
+        self.assertEqual(os.listdir(self.machine), [self.file.name])
+
+    @unittest.skipIf(os.geteuid() == 0, "root writes through a file's mode")
+    def test_a_folder_or_a_file_that_cannot_be_written(self):
+        for path, mode in ((self.machine, 0o500), (self.file, 0o400)):
+            with self.subTest(path=path.name):
+                self.keep(self.KEPT)
+                was = path.stat().st_mode
+                path.chmod(mode)
+                try:
+                    self.refused_with_nothing_left()
+                finally:
+                    path.chmod(was)
+
+    def test_a_write_that_stops_half_way(self):
+        self.keep(self.KEPT)
+
+        def half(path, text, **kw):
+            path.write_bytes(text[:20].encode())
+            raise OSError(28, "No space left on device")
+
+        with mock.patch.object(Path, "write_text", autospec=True, side_effect=half):
+            self.refused_with_nothing_left()
+
+
 class Percents(Kept):
     """Expected (8) and (9), one test for each row of the case table, and the readings' part of (11). Every rate here
     is 1,000 of weight a point, and today weighs 6,300: 4,000 the PM's, all Fable's, and 2,300 its engineer's."""

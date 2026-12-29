@@ -27,6 +27,7 @@ Constraints (each is why a line is where it is):
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import re
@@ -342,10 +343,18 @@ def reading(argv, now) -> int:
         return refuse(f"{a.all}% and {a.fable}% are below this week's last reading ({last[0]['all']}% and "
                       f"{last[0]['fable']}%, at {clock(last[0]['at'])})")
     kept = {**kept, "readings": [*kept["readings"], {"at": now.strftime(TIME), "all": a.all, "fable": a.fable}]}
-    path.parent.mkdir(parents=True, exist_ok=True)
+    # A replace goes over a read-only file, so that one is asked about first. A link is replaced as before.
+    if os.path.isfile(path) and not os.path.islink(path) and not os.access(path, os.W_OK):
+        return refuse(f"{path} cannot be written (it is read-only)")
     tmp = path.with_name(f".{path.name}.{os.getpid()}")
-    tmp.write_text(json.dumps(kept, indent=1) + "\n", encoding="utf-8")
-    os.replace(tmp, path)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp.write_text(json.dumps(kept, indent=1) + "\n", encoding="utf-8")
+        os.replace(tmp, path)
+    except OSError as e:
+        with contextlib.suppress(OSError):  # no temporary file was made, or it cannot be taken away
+            tmp.unlink()
+        return refuse(f"{path} cannot be written ({e.__class__.__name__})")
     if old and kept["resets"] != old["resets"]:
         print(f"the week moved on: the last reset is now {clock(kept['last_reset'])}, kept as a reading of 0% and 0%, "
               f"and the next is {clock(kept['resets'])}")
