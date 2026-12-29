@@ -317,6 +317,9 @@ or `3`).
   hand, and nowhere else.
 - **The aim's words are the owner's.** The owner changes the `aim:` line, with a decision. Write that
   decision's id on the `decision:` line.
+- The ledgers commit of section 8 commits the file too, by name; that section's list does not name it
+  yet. The form and an example are in
+  docs/PROJECT-TEAM.md, "The reply frame and its boards", and in the plugin's `templates/plan.md`.
 - **The schedule says what the beat prints.** With a `schedule.md` at the top of the records, each prompt prints
   up to two groups of blocks (the plan at a size, or a board). Put the owner's group into your reply as printed.
   The agent's group is for you: read it, and leave it out of the reply. After an hour away every row is due. With
@@ -324,9 +327,8 @@ or `3`).
 - **The columns are `block`, `reader`, `every`, `state` and `why`.** To pause a row, write `paused until <time>`
   in `state`; the pause ends by itself. A project starts by copying the plugin's `templates/schedule.md` and
   `templates/boards/usage.md` into its records. Chat mode and a setup that writes them are not in this release.
-- The ledgers commit of section 8 commits the file too, by name; that section's list does not name it
-  yet. The form and an example are in
-  docs/PROJECT-TEAM.md, "The reply frame and its boards", and in the plugin's `templates/plan.md`.
+- `schedule.md` is not in the ledgers commit's list in this release: commit it with git, by path, in the records
+  worktree. Pass a `problem:` line in the print on to the owner, in your reply.
 
 ## 8. The records the PM keeps
 

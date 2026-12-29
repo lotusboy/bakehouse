@@ -2571,7 +2571,8 @@ with no schedule file gets the plan alone: size 1 at each loop, size 2 at every 
 an hour away.
 
 To start, a project copies two templates of the plugin into its records: `templates/schedule.md` to `schedule.md`, and
-`templates/boards/usage.md` to `boards/usage.md`. This release has no setup that writes them, and no chat mode.
+`templates/boards/usage.md` to `boards/usage.md`. This release has no setup that writes them, and no chat mode. The
+ledgers commit does not name `schedule.md` in this release: commit it with git, by path, in the records worktree.
 
 The schedule is the first table in the file whose heading names `block`, `reader` and `every`. The columns are in any
 order, and text around the table is not read.
