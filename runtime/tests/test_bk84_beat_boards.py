@@ -68,6 +68,14 @@ class Lines(tb.Folder):
                          ["Queue", *TABLE, "problem: `words:` is empty",
                           "problem: `changed: yesterday` is not a date (YYYY-MM-DD)"])
 
+    def test_a_board_whose_file_cannot_be_read_is_the_one_plain_line_of_render_and_no_table(self):
+        path = self.records / "boards" / "bad.md"
+        path.parent.mkdir(exist_ok=True)
+        path.write_bytes(b"\xff\xfe")
+        d = bb.data(bb.read(path), self.project, NOW)
+        self.assertEqual(bb.beat_lines(d), [tb.GONE])
+        self.assertEqual(bb.render(d), f"board bad: {tb.GONE}")
+
     def test_a_command_cut_off_at_the_given_limit_is_one_line_in_place_of_its_rows(self):
         d = self.data("import time; print('a row', flush=True); time.sleep(20)", limit=0.5)
         self.assertEqual(bb.beat_lines(d), ["Queue", "note: `status` could not be run, or what it printed does not "

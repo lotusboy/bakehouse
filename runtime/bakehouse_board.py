@@ -347,7 +347,10 @@ def render(d) -> str:
 def beat_lines(d) -> list:
     """A board's data (what data() returns) as the lines the beat prints: its title, its rows (the table, or what the
     command printed), its note, and one line for each problem. A command's note says that it failed, so it stands in
-    place of the rows: half of a print is not shown as the whole."""
+    place of the rows: half of a print is not shown as the whole. A file that cannot be read is unread()'s one line, with
+    no title and no table, as in render()."""
+    if unread(d):
+        return [unread(d)] + [f"problem: {x}" for x in d["problems"] if not x.startswith(UNREAD)]
     if d["source"] == "command":
         got = [] if d["note"] else d["output"] or []
     else:
