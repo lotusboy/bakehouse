@@ -1823,3 +1823,5 @@ not touched: "runtime/tests/test_frame.py": a released test; it names no entry o
 not touched: "runtime/tests/test_cli_entry_points.py": a released test with a table of modules and commands of its own; this item adds no row to it
 branch: fix/BK86-team-table
 route: normal (bakehouse door --task BK86, 2026-12-29).
+BASE: ff6a7be
+record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-29-BK86-step1-review
