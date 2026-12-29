@@ -211,6 +211,10 @@ def short(n) -> str:
     return f"{n / 1e6:.1f}M" if n >= 999_500 else f"{n / 1e3:.0f}k" if n >= 1000 else str(n)
 
 
+def counted(n, what) -> str:
+    return f"{n} {what}" if n == 1 else f"{n} {what}s"
+
+
 def clock(text) -> str:
     return text.replace("T", " ") + " UTC"
 
@@ -225,7 +229,7 @@ def table(rows, told, got=None) -> list:
     for (who, role), t in rows:
         on = ", ".join(m if len(t["on"]) == 1 else f"{m} {100 * w / (t['weight'] or 1):.0f}%"
                        for m, w in t["on"].most_common())
-        runs = {PM: f"{t['calls']} steps", AGENT: len(t["records"]), OTHER: "—"}[who]
+        runs = {PM: counted(t["calls"], "step"), AGENT: len(t["records"]), OTHER: "—"}[who]
         size = f"{told[role]:.1f}×" if who == AGENT and role in told else "—"
         out.append(f"| {role} | {on} | {runs} | {percent(t['weight'])} | {short(t['new'] + t['read'])} | "
                    f"{short(t['new'])} | {100 * t['weight'] / (total or 1):.0f}% | {size} |")
@@ -358,7 +362,7 @@ def reading(argv, now) -> int:
     if old and kept["resets"] != old["resets"]:
         print(f"the week moved on: the last reset is now {clock(kept['last_reset'])}, kept as a reading of 0% and 0%, "
               f"and the next is {clock(kept['resets'])}")
-    print(f"{path}: {len(kept['readings'])} readings")
+    print(f"{path}: {counted(len(kept['readings']), 'reading')}")
     return 0
 
 

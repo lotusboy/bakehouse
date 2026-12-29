@@ -127,7 +127,7 @@ class Table(Home):
         p = subprocess.run([sys.executable, str(BAKEHOUSE), "team", "--repo", str(self.home), "--day", DAY],
                            capture_output=True, text=True)
         self.assertEqual((p.returncode, p.stderr), (0, ""))
-        self.assertIn("| PM | loaf-1 | 1 steps |", p.stdout)
+        self.assertIn("| PM | loaf-1 | 1 step |", p.stdout)
         p = subprocess.run([sys.executable, str(BAKEHOUSE)], capture_output=True, text=True)
         self.assertIn("|roles|usage|team|", p.stderr)
 
@@ -393,6 +393,10 @@ class Readings(Kept):
             "last_reset": "2026-03-05T09:00", "resets": "2026-03-12T09:00",
             "readings": [*old["readings"], reading("2026-03-05T09:00", 0, 0), reading("2026-03-09T12:00", 3, 1)]})
 
+    def test_one_reading_in_the_file_is_1_reading(self):
+        self.keep({**self.KEPT, "readings": []})
+        self.assertEqual(self.team("reading", "3", "1"), (0, f"{self.file}: 1 reading\n", ""))
+
     def test_a_value_outside_0_to_100_is_refused(self):
         self.keep(self.KEPT)
         for args in (("101", "9"), ("30", "101"), ("-1", "9")):
@@ -564,7 +568,7 @@ class Board(Home):
         project = SimpleNamespace(root=self.home, records=self.home / "records")
         want = subprocess.run([sys.executable, str(BAKEHOUSE), "team", "--repo", str(self.home)], capture_output=True,
                               text=True).stdout.splitlines()
-        self.assertIn("| PM | loaf-1 | 1 steps |", "".join(want))
+        self.assertIn("| PM | loaf-1 | 1 step |", "".join(want))
         d = bb.data(b, project)
         self.assertEqual((d["output"], d["note"]), (want, None))
         self.assertEqual(bb.beat_lines(d), ["Team", *want])
