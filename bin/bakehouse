@@ -35,6 +35,9 @@
   bakehouse team [--repo <path>] [--day YYYY-MM-DD] [--transcript <path>] [--table-only]   the Team table: what each
                                   role used on one day in UTC (default today) on this computer: the PM session, its
                                   agents by kind, the other sessions; writes nothing (runtime/bakehouse_team.py)
+  bakehouse team reading <all> <fable> [--resets YYYY-MM-DDTHH:MM]   add the owner's reading of the weekly bar, in
+                                  whole percent; the first one needs --resets, the reset time the usage page shows, in
+                                  UTC (runtime/bakehouse_team.py)
   bakehouse run <script> [args]   run runtime/<script> with the args: the stable way to name a plugin script,
                                   since the plugin folder changes on every update
 """

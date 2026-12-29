@@ -2,6 +2,13 @@
 kind of agent it started, and the other sessions. Standard library only. Run through bin/bakehouse.
 
   bakehouse team [--repo <path>] [--day YYYY-MM-DD] [--transcript <path>] [--table-only]     the table; writes nothing
+  bakehouse team reading <all> <fable> [--resets YYYY-MM-DDTHH:MM]     adds the owner's reading of the weekly bar (whole
+                                  percents: all models, Fable) at the clock's time; --resets: the reset time (UTC) that
+                                  the usage page shows, needed at the first reading
+
+The readings are team-readings.json in the machine folder: {"last_reset", "resets", "readings": [{"at", "all",
+"fable"}]}, each time as YYYY-MM-DDTHH:MM in UTC, so that times compare as text. They are not in the records: they are
+one owner's, on one computer.
 
 Three parts. The model is pure functions over calls, ledger rows and readings: it reads no file and no clock. The view
 gives the lines. The command reads the files and the clock.
@@ -23,7 +30,7 @@ import os
 import re
 import sys
 from collections import Counter
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -37,6 +44,9 @@ WEIGHTS = {"fable": (8, 0.2), "opus": (4, 0.2), "sonnet": (2, 0.1), "haiku": (0.
 PM, AGENT, OTHER = "PM", "agent", "Other sessions here"  # who a record is of; a role is (one of these, its name)
 HEAD = ("| Role | Ran on today | Runs today | Used of your week, today | Tokens today | New (not re-read) | "
         "Share of today | Against told size |")
+TIME = "%Y-%m-%dT%H:%M"  # a time in the readings file, in UTC
+WEEK = timedelta(days=7)
+BARS = ("all", "fable")  # the two weekly bars a reading holds
 
 
 # The model
@@ -111,10 +121,59 @@ def told_sizes(events, day) -> dict:
     return {kind: tokens / told for kind, (tokens, told) in sums.items()}
 
 
+def when(text) -> datetime:
+    """A readings file's time. ValueError: it is not in the one form, whose times compare as text."""
+    t = datetime.strptime(text, TIME)
+    if t.strftime(TIME) != text:
+        raise ValueError(text)
+    return t
+
+
+def fault(kept):
+    """Why the data of a readings file does not hold its form, or None."""
+    try:
+        for t in (kept["last_reset"], kept["resets"], *(r["at"] for r in kept["readings"])):
+            when(t)
+        if all(type(r[b]) is int and 0 <= r[b] <= 100 for r in kept["readings"] for b in BARS):
+            return None
+    except (KeyError, TypeError, ValueError):
+        pass
+    return ("does not hold last_reset, resets and readings, each reading with at, all and fable (times as "
+            "YYYY-MM-DDTHH:MM, percents whole and 0 to 100)")
+
+
+def week_to(kept, resets) -> dict:
+    """The readings data with its week set to the one that ends at `resets`; its start is kept as a reading of 0 and
+    0."""
+    start = (resets - WEEK).strftime(TIME)
+    zero = {"at": start, **dict.fromkeys(BARS, 0)}
+    rs = kept["readings"] if zero in kept["readings"] else [*kept["readings"], zero]
+    return {**kept, "last_reset": start, "resets": resets.strftime(TIME), "readings": sorted(rs, key=lambda r: r["at"])}
+
+
+def coming(resets, now) -> datetime:
+    """The first reset after `now`, whole weeks from `resets`."""
+    return resets + WEEK * ((now - resets) // WEEK + 1)
+
+
+def moved_on(kept, now) -> dict:
+    """The readings data at `now`: as it is, or, when its reset has passed, in the week that `now` is in."""
+    resets = when(kept["resets"])
+    return week_to(kept, coming(resets, now)) if resets <= now else kept
+
+
+def this_week(kept) -> list:
+    return [r for r in kept["readings"] if r["at"] >= kept["last_reset"]]
+
+
 # The view
 
 def short(n) -> str:
     return f"{n / 1e6:.1f}M" if n >= 999_500 else f"{n / 1e3:.0f}k" if n >= 1000 else str(n)
+
+
+def clock(text) -> str:
+    return text.replace("T", " ") + " UTC"
 
 
 def table(rows, told) -> list:
@@ -171,6 +230,66 @@ def spend_rows(repo) -> tuple:
         return [], str(e)
 
 
+def readings_file() -> Path:
+    return locator.machine_dir() / "team-readings.json"
+
+
+def read_readings(path) -> tuple:
+    """(the readings data in time order, None), (None, None) with no such file, or (None, why it is not read)."""
+    if not os.path.lexists(path):
+        return None, None
+    try:
+        kept = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, RecursionError) as e:
+        return None, f"{path} cannot be read ({e.__class__.__name__})"
+    why = fault(kept)
+    if why:
+        return None, f"{path} {why}"
+    return {**kept, "readings": sorted(kept["readings"], key=lambda r: r["at"])}, None
+
+
+def reading(argv, now) -> int:
+    """`bakehouse team reading`: one reading added, or one line that says why not and nothing written."""
+    ap = argparse.ArgumentParser(prog="bakehouse team reading", description="Add one reading of the weekly bar.")
+    ap.add_argument("all", type=int, help="the all-models bar, in whole percent")
+    ap.add_argument("fable", type=int, help="the Fable bar, in whole percent")
+    ap.add_argument("--resets", type=when, metavar="YYYY-MM-DDTHH:MM",
+                    help="the reset time the usage page shows, in UTC (the first reading needs it)")
+    a = ap.parse_args(argv)
+
+    def refuse(why):
+        print(f"bakehouse team reading: {why}; nothing is written", file=sys.stderr)
+        return 1
+
+    now = now.replace(second=0, microsecond=0, tzinfo=None)
+    path = readings_file()
+    old, problem = read_readings(path)
+    if problem:
+        return refuse(problem)
+    if not all(0 <= n <= 100 for n in (a.all, a.fable)):
+        return refuse(f"{a.all} and {a.fable} are not both percents, 0 to 100")
+    if a.resets:
+        kept = week_to(old or {"readings": []}, coming(a.resets, now))
+    elif old:
+        kept = moved_on(old, now)
+    else:
+        return refuse("the first reading needs --resets YYYY-MM-DDTHH:MM, the reset time the usage page shows, in UTC")
+    last = this_week(kept)[-1:]
+    if last and (a.all < last[0]["all"] or a.fable < last[0]["fable"]):
+        return refuse(f"{a.all}% and {a.fable}% are below this week's last reading ({last[0]['all']}% and "
+                      f"{last[0]['fable']}%, at {clock(last[0]['at'])})")
+    kept = {**kept, "readings": [*kept["readings"], {"at": now.strftime(TIME), "all": a.all, "fable": a.fable}]}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}")
+    tmp.write_text(json.dumps(kept, indent=1) + "\n", encoding="utf-8")
+    os.replace(tmp, path)
+    if old and kept["resets"] != old["resets"]:
+        print(f"the week moved on: the last reset is now {clock(kept['last_reset'])}, kept as a reading of 0% and 0%, "
+              f"and the next is {clock(kept['resets'])}")
+    print(f"{path}: {len(kept['readings'])} readings")
+    return 0
+
+
 def not_measured(why) -> int:
     print(f"bakehouse team: not measured: {why}")
     return 0
@@ -178,6 +297,8 @@ def not_measured(why) -> int:
 
 def main(argv, root=None, now=None) -> int:
     now = now or datetime.now(timezone.utc)
+    if argv[:1] == ["reading"]:
+        return reading(argv[1:], now)
     ap = argparse.ArgumentParser(prog="bakehouse team",
                                  description="Who cost what on one day on this computer, by role.")
     ap.add_argument("--repo", metavar="<path>", help="a folder in the project (default: the working folder)")

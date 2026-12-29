@@ -63,7 +63,7 @@ class Home(unittest.TestCase):
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             try:
-                rc = bt.main(["--repo", str(self.home), "--day", DAY, *args] if args[:1] != ("reading",) else args,
+                rc = bt.main([*(() if args[:1] == ("reading",) else ("--repo", str(self.home), "--day", DAY)), *args],
                              now=now)
             except SystemExit as e:
                 rc = e.code
@@ -283,6 +283,79 @@ class Window(Home):
         with mock.patch.object(bu, "calls", side_effect=bu.calls) as calls:
             self.team()
         self.assertEqual(sorted(c.args[0].name for c in calls.call_args_list), ["new.jsonl", "s1.jsonl"])
+
+
+def reading(at, all_, fable):
+    return {"at": at, "all": all_, "fable": fable}
+
+
+class Readings(Home):
+    """Expected (7). NOW is Monday 2026-03-09, 12:00 UTC; the week kept here resets on Thursday at 09:00."""
+
+    KEPT = {"last_reset": "2026-03-05T09:00", "resets": "2026-03-12T09:00",
+            "readings": [reading("2026-03-05T09:00", 0, 0), reading("2026-03-08T18:30", 20, 8)]}
+
+    def setUp(self):
+        super().setUp()
+        self.file = self.machine / "team-readings.json"
+
+    def keep(self, kept):
+        self.machine.mkdir(exist_ok=True)
+        self.file.write_text(kept if isinstance(kept, str) else json.dumps(kept), encoding="utf-8")
+
+    def kept(self):
+        return json.loads(self.file.read_text(encoding="utf-8"))
+
+    def refused(self, *args, says):
+        """The command is one line on stderr and exit 1, and the file is as it was."""
+        before = self.file.read_bytes() if self.file.exists() else None
+        rc, out, err = self.team("reading", *args)
+        self.assertEqual((rc, out, len(err.splitlines())), (1, "", 1), err)
+        self.assertIn(says, err)
+        self.assertEqual(self.file.read_bytes() if self.file.exists() else None, before)
+
+    def test_the_first_reading_sets_the_week_and_keeps_the_reset_as_a_reading_of_0(self):
+        rc, out, err = self.team("reading", "6", "9", "--resets", "2026-03-12T09:00")
+        self.assertEqual((rc, out, err), (0, f"{self.file}: 2 readings\n", ""))
+        self.assertEqual(self.kept(), {
+            "last_reset": "2026-03-05T09:00", "resets": "2026-03-12T09:00",
+            "readings": [reading("2026-03-05T09:00", 0, 0), reading("2026-03-09T12:00", 6, 9)]})
+
+    def test_the_first_reading_without_the_reset_time_is_refused(self):
+        self.refused("6", "9", says="--resets")
+
+    def test_a_later_reading_is_added_at_the_clocks_time(self):
+        self.keep(self.KEPT)
+        self.assertEqual(self.team("reading", "31", "8"), (0, f"{self.file}: 3 readings\n", ""))
+        self.assertEqual(self.kept(), {**self.KEPT, "readings": [*self.KEPT["readings"],
+                                                                 reading("2026-03-09T12:00", 31, 8)]})
+
+    def test_a_reset_that_has_passed_moves_both_times_on_by_whole_weeks_and_says_so(self):
+        old = {"last_reset": "2026-02-19T09:00", "resets": "2026-02-26T09:00",
+               "readings": [reading("2026-02-19T09:00", 0, 0), reading("2026-02-25T18:30", 70, 40)]}
+        self.keep(old)
+        rc, out, err = self.team("reading", "3", "1")
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual(out.splitlines(), [
+            "the week moved on: the last reset is now 2026-03-05 09:00 UTC, kept as a reading of 0% and 0%, and the "
+            "next is 2026-03-12 09:00 UTC", f"{self.file}: 4 readings"])
+        self.assertEqual(self.kept(), {
+            "last_reset": "2026-03-05T09:00", "resets": "2026-03-12T09:00",
+            "readings": [*old["readings"], reading("2026-03-05T09:00", 0, 0), reading("2026-03-09T12:00", 3, 1)]})
+
+    def test_a_value_outside_0_to_100_is_refused(self):
+        self.keep(self.KEPT)
+        for args in (("101", "9"), ("30", "101"), ("-1", "9")):
+            self.refused(*args, says="0 to 100")
+
+    def test_a_value_below_this_weeks_last_reading_is_refused(self):
+        self.keep(self.KEPT)
+        for args in (("19", "8"), ("20", "7")):
+            self.refused(*args, says="below this week's last reading (20% and 8%, at 2026-03-08 18:30 UTC)")
+
+    def test_a_file_that_does_not_read_is_refused_and_left_as_it_was(self):
+        self.keep("{")
+        self.refused("30", "9", says=f"{self.file} ")
 
 
 if __name__ == "__main__":
