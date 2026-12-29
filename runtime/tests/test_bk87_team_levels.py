@@ -149,6 +149,7 @@ class TheFile(unittest.TestCase):
     def test_each_way_a_file_does_not_read(self):
         good = {"base": {"model": "fable", "effort": "high", "time": NOW}, "roles": {}, "time": NOW}
         texts = {"not JSON": "{", "not an object": "[1]", "not text": "\udcff",
+                 "nested too deep for the parser": "[" * 200000,
                  "a model off the ladder": json.dumps({**good, "base": {**good["base"], "model": "claude-fable-5-2"}}),
                  "an effort off the ladder": json.dumps({**good, "base": {**good["base"], "effort": "pm"}}),
                  "a base with no time": json.dumps({**good, "base": {"model": "fable", "effort": "high"}}),

@@ -81,7 +81,7 @@ def read(records, env=os.environ):
         why = _problem(state)
     except FileNotFoundError:
         return None, None
-    except (OSError, ValueError) as e:
+    except (OSError, ValueError, RecursionError) as e:  # RecursionError: nested too deep for the parser
         why = str(e)
     if why:
         return None, f"the held levels file {path} does not read ({why})"
