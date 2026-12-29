@@ -454,5 +454,20 @@ class Percents(Kept):
         self.assertEqual({c.args[0].name for c in calls.call_args_list}, {"s1.jsonl", "agent-1.jsonl", "new.jsonl"})
 
 
+class Words(unittest.TestCase):
+    """Expected (12), and the template of (10)."""
+
+    def test_the_template_board_is_a_command_board_from_team_on_demand(self):
+        got = (TESTS.parents[1] / "templates" / "boards" / "team.md").read_text(encoding="utf-8").splitlines()
+        for x in ("board: team", "source: command", "from: team", "shown: on demand"):
+            self.assertIn(x, got)
+
+    def test_the_docs_name_the_command_the_reading_and_that_the_percent_is_a_fit(self):
+        for doc in ("docs/PROJECT-TEAM.md", "skills/pm/SKILL.md"):
+            got = " ".join((TESTS.parents[1] / doc).read_text(encoding="utf-8").split())
+            for x in ("`bakehouse team", "`bakehouse team reading <all> <fable>", "is a fit for this computer"):
+                self.assertIn(x, got, doc)
+
+
 if __name__ == "__main__":
     unittest.main()
