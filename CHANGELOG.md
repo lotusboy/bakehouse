@@ -7,6 +7,58 @@ CI's Tag Release job tags the merge commit `vX.Y.Z` (message `vX.Y.Z — <title>
 "bakehouse X.Y.Z", whose notes are the line "bakehouse X.Y.Z: <title>" and then the section. With no section for the
 version, the job refuses and tags nothing. Releases before 0.18.52 have their notes on their tags and GitHub Releases.
 
+## [0.18.80] — the beat reads one schedule: which blocks go to which reader, every how many loops
+
+One work order (BK84) on one pull request (#85), built in the owner's fast running mode. It had an architect look, a
+two-pass review by an agent and one fix round, re-checked by the reviewer. The whole suite ran as CI runs it on both
+systems. It closed, and passed close --merged, under the running mode with no override.
+
+Why: since 0.18.79 the beat prints the project's plan at every prompt, at the size that is due. What it printed and
+how often were fixed in code. A project could not say "show the owner the usage table at every 10th prompt", or
+"remind the agent of the wider plan at every 5th". Now one file that the project owns says it.
+
+1. The schedule: `schedule.md` at the top of the records, one table with the columns `block`, `reader`, `every`,
+   `state` and `why`. The order of the rows is the order of the print.
+2. A block is the plan at a size (`step`, `road` and `plan` are sizes 1, 2 and 3) or a board in `boards/`. A board
+   does not hold how often it is shown.
+3. A reader is `owner` or `agent`. The hook prints up to two groups: the owner's blocks, which the PM puts into its
+   reply as printed, then the agent's, which stay in the PM's context. A block that is due for both is printed once,
+   in the owner's group. Of the plan's blocks due for one reader the largest is printed alone, and the agent's is
+   left out when the owner's is the same size or larger.
+4. `every` is `<N> loops`; one prompt is one loop. After an hour away, every row that is not paused is due once.
+5. `state` is empty or `paused until <time>`. A pause ends by itself.
+6. One reader and one pure function: `runtime/bakehouse_schedule.py` holds `read`, the one reader of the file, and
+   `due`, which says what a loop prints and opens no file.
+7. With no `schedule.md` the hook prints and writes what 0.18.79 does, byte for byte. A schedule file that gives no
+   row (it cannot be read, it holds no such table, or every row has a fault) prints that too, then a `problem:` line
+   for each fault: a faulty schedule does not hide the plan.
+8. Bounds: a print keeps to 6,000 characters, and a block that does not fit is one short line that names the command
+   that prints it. The boards' commands of one loop share 8 seconds. A row with a fault is left out, with a
+   `problem:` line; a print holds at most 5 of them, then one line counts the rest. A block that raises is one line.
+   The hook exits 0 in every case.
+9. Two templates: `templates/schedule.md` (five default rows, each with its why) and `templates/boards/usage.md`. A
+   board's command may now be `usage`, which is `bakehouse usage`.
+
+This release changes no gate, no refusal, no record format, no command and no exit code. `hooks/hooks.json` has no
+change; the session start, `bakehouse plan` and `bakehouse frame` print as before. One released test's line changed,
+with the owner's approval: the list of the commands a board may name gains `usage`, so the problem sentence of a
+board whose `from:` names no known command ends its list `status, usage`. With a schedule file, a line of the loop
+file gains `owner` and `agent` (the names of the blocks printed whole), and its reason is `schedule` or `gap`.
+
+Upgrading: nothing to do. A project with no `schedule.md` sees no change. To start a schedule, copy
+`templates/schedule.md` to `schedule.md` at the top of the records and `templates/boards/usage.md` to
+`boards/usage.md`, and commit both with git, by path, in the records worktree: `bakehouse record ledgers` does not
+name `schedule.md` in this release.
+
+Named limits: not in this release: chat mode, a setup that writes the schedule and the usage board, a column that
+shows a block alone, and `bakehouse frame` naming the schedule; a row that names `step`, `road`, `plan` or `lanes`
+cannot name a board; a board's own `shown: every reply` is not read by the beat; the description in
+`hooks/hooks.json` still says the beat prints the plan; a command that is cut off can leave a process of its own
+running until that process ends; found at the re-check and not fixed (two small ones, for the next work order): with
+a schedule file that gives no row and no plan file, the `problem:` lines print with no heading line, and a schedule
+table with a heading and no rows prints the plan as with no schedule file, with no line that says so; not seen yet:
+a live session with a schedule file.
+
 ## [0.18.79] — the beat: a prompt hook brings the plan back at every prompt; two refusals say what to change
 
 Two work orders (BK83, BK82) on two pull requests (#83, #82), built in the owner's fast running mode. Each had a
