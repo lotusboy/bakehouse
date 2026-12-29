@@ -4,7 +4,8 @@ the blocks that are due. Standard library only, Python 3.9 or later. A prompt is
 exits 0, and prints nothing when anything raises.
 
 With a schedule file in the records (runtime/bakehouse_schedule.py) a block is the plan at a size or a board, and the
-print is two groups, the owner's and the agent's. With none, the print is the project's plan at the size that is due.
+print is two groups, the owner's and the agent's. With none, the print is the project's plan at the size that is due;
+with one that gives no row it is that print too, then the schedule's problems: a faulty schedule never hides the plan.
 
 The order is read, decide, run the boards' commands, build, write one loop line, print. size_due is the one place a size
 is decided with no schedule, and bakehouse_schedule.due the one place the blocks are decided with one. The loop file,
@@ -52,13 +53,14 @@ def size_due(loop, gap, numbers) -> tuple:
 
 def scheduled(project, plan, loop, gap, now):
     """What the schedule gives this loop: (the due blocks to print, each a row and its board, None for the plan; the
-    problem sentences), or None with no schedule file. `plan` is what bakehouse_plan.tree gives."""
+    problem sentences). With no schedule file, or one that gives no row, None stands in place of the blocks: the loop
+    prints as with none. `plan` is what bakehouse_plan.tree gives."""
     import bakehouse_board
     import bakehouse_plan
     import bakehouse_schedule
     s = bakehouse_schedule.read(project)
-    if not s["present"]:
-        return None
+    if not s["rows"]:
+        return None, s["problems"][:bakehouse_plan.SHOWN]
     boards = {b["name"]: b for b in bakehouse_board.boards(project)}
     due, bad = [], []
     for r in bakehouse_schedule.due(loop, gap, s["rows"], now, NUMBERS[2]):
@@ -182,28 +184,34 @@ def main(env=os.environ, stream=sys.stdin):
     loop = len(times) + 1
     gap = (now - times[-1]).total_seconds() if times else None
     try:
-        by_schedule = scheduled(project, plan, loop, gap, now)
+        due, bad = scheduled(project, plan, loop, gap, now)
     except Exception:  # noqa: BLE001 - the schedule never hides the plan: this loop goes on as with none
-        by_schedule = None
+        due, bad = None, []
     size, reason = size_due(loop, gap, NUMBERS)
     limit, more = bakehouse_plan.LIMIT, {}
-    if by_schedule is not None:
+    if due is not None:
         from bakehouse_schedule import PLAN
         printed = []
 
         def build(plain):
-            text, rows = fitted(parts(project, plan, *by_schedule, loop, now, session, plain), limit)
+            text, rows = fitted(parts(project, plan, due, bad, loop, now, session, plain), limit)
             printed.extend(rows)
             return text
         out = bakehouse_plan.for_output(sys.stdout, build)
         size = max((PLAN[r["block"]] for r in printed if r["block"] in PLAN), default=None)
         reason = "gap" if reason == "gap" else "schedule"
         more = {who: [r["block"] for r in printed if r["reader"] == who] for who in HEADS}
-    elif plan["present"]:
+    elif plan["present"] or bad:
         head = f"bakehouse: loop {loop}, the plan at size {size} ({reason}); {ALL}:"
-        out = bakehouse_plan.for_output(sys.stdout, lambda plain: bakehouse_plan.fit(
-            itertools.chain([head], bakehouse_plan.lines(plan, size, plain=plain)), limit - 1,  # 1: the last line's end
-            f"(cut at {limit:,} characters, at a line end: {ALL})")) + "\n"
+        tail = "".join(f"problem: {x}\n" for x in bad)
+        size = size if plan["present"] else None
+
+        def build(plain):
+            return tail if size is None else bakehouse_plan.fit(
+                itertools.chain([head], bakehouse_plan.lines(plan, size, plain=plain)),
+                limit - 1 - len(tail),  # 1: the end of the plan's last line
+                f"(cut at {limit:,} characters, at a line end: {ALL})") + "\n" + tail
+        out = bakehouse_plan.for_output(sys.stdout, build)
     else:
         return
     log.parent.mkdir(parents=True, exist_ok=True)

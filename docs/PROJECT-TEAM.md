@@ -2596,6 +2596,9 @@ order, and text around the table is not read.
 - **Time.** The commands of one loop's boards share 8 seconds. A command that is cut off or not started is one line.
 - **A fault is one line.** A row with a fault is left out, with a `problem:` line at the end of the agent's group (at
   most 5 at a loop). A due row whose board has no file is such a line too. A block that raises is one line.
+- **A faulty schedule does not hide the plan.** When the file gives no row at all (it cannot be read, it holds no such
+  table, or every row has a fault), the loop prints and counts as with no schedule file, then prints the `problem:`
+  lines.
 - **The loop line** holds the time, the loop, the largest plan size printed (or `null`), the reason (`schedule`, or
   `gap` after a walk-away), the count of characters, and `owner` and `agent`: the names of the blocks printed whole.
 

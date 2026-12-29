@@ -409,9 +409,40 @@ class Hook(rf.Project):
                 for n in range(3, 8)))))
 
     def test_a_problem_with_nothing_due_is_printed_under_the_agents_heading(self):
-        self.rows("queue | nobody | 1 loop |")
+        self.rows("queue | nobody | 1 loop |", "step | owner | 2 loops |")
         self.assertEqual(self.at(1), agent(1, "problem: row 1 of schedule.md is left out: its reader `nobody` is not "
                                               "one of owner, agent\n"))
+
+    NO_TABLE = "problem: schedule.md holds no table whose heading names block, reader, every\n"
+
+    def test_a_schedule_that_gives_no_row_prints_the_plan_as_with_no_file_and_then_its_problems(self):
+        fault = "problem: row {} of schedule.md is left out: its reader `nobody` is not one of owner, agent\n"
+        for text, says in (
+                (TEMPLATE.replace("| block | reader | every |", "| Block | Reader | Every |"), self.NO_TABLE),
+                (b"\xff\xfe", "problem: schedule.md cannot be read (UnicodeDecodeError)\n"),
+                (schedule("step | nobody | 1 loop |", "plan | nobody | 2 loops |"), fault.format(1) + fault.format(2))):
+            with self.subTest(says=says):
+                (self.records / "schedule.md").write_bytes(text if isinstance(text, bytes) else text.encode("utf-8"))
+                self.assertEqual(self.at(5), self.PLAIN_5 + says)
+                line = self.seen()[-1]
+                self.assertEqual((list(line), line["size"], line["reason"]), (KEYS, 2, "fifth"))
+
+    def test_one_good_row_beside_faulty_rows_is_a_schedule(self):
+        self.rows("step | nobody | 1 loop |", "road | owner | 1 loop |")
+        out = self.at(5)
+        self.assertEqual(out, owner(5, block("road", 1, tp.SIZE_2)) + agent(
+            5, "problem: row 1 of schedule.md is left out: its reader `nobody` is not one of owner, agent\n"))
+        self.line(5, out, 2, "schedule", ["road"], [])
+
+    def test_a_schedule_that_gives_no_row_keeps_to_6000_and_its_problem_prints_with_a_long_plan_and_with_none(self):
+        (self.records / "schedule.md").write_text("", encoding="utf-8")
+        self.plan.write_text(tp.GOOD + "".join(f"- a shelf of loaves, row {i}\n" for i in range(400)), encoding="utf-8")
+        out = self.at(20)
+        self.assertTrue(5900 < len(out) <= 6000, len(out))
+        self.assertTrue(out.endswith(f" prints every node)\n{self.NO_TABLE}"), out[-300:])
+        self.plan.unlink()
+        self.assertEqual(self.at(1), self.NO_TABLE)
+        self.assertIsNone(self.seen()[-1]["size"])
 
     def test_with_no_plan_file_the_plans_blocks_are_left_out_and_the_boards_print(self):
         self.plan.unlink()
