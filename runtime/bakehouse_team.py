@@ -19,7 +19,9 @@ Constraints (each is why a line is where it is):
      keeps the first that holds an id, so a call the PM's record holds is the PM's.
   3. A record last changed before the window's start is not opened: a week of records is gigabytes, and a board's
      command has seconds.
-  4. A day is cut in UTC. A session record's times are UTC; a spend row's `ts` holds a zone, so it is moved to UTC.
+  4. `bakehouse team` writes nothing, so when the week kept has reset it moves the week on for its own print alone
+     (moved_on), as the next `reading` will in the file: the bar starts again from 0.
+  5. A day is cut in UTC. A session record's times are UTC; a spend row's `ts` holds a zone, so it is moved to UTC.
 """
 
 from __future__ import annotations
@@ -166,6 +168,37 @@ def this_week(kept) -> list:
     return [r for r in kept["readings"] if r["at"] >= kept["last_reset"]]
 
 
+def points(rs) -> tuple:
+    """How far each bar moved between the first and the last of these readings."""
+    return tuple(rs[-1][b] - rs[0][b] for b in BARS) if rs else (0, 0)
+
+
+def fit(kept):
+    """(the first reading, the last one, True when they are this week's) that the rate rests on, or None: this week's
+    when both bars moved 5 points or more, else last week's when both moved."""
+    now = this_week(kept)
+    if min(points(now)) >= 5:
+        return now[0], now[-1], True
+    before = (when(kept["last_reset"]) - WEEK).strftime(TIME)
+    last = [r for r in kept["readings"] if before <= r["at"] < kept["last_reset"]]
+    return (last[0], last[-1], False) if min(points(last)) > 0 else None
+
+
+def measure(held, kept, fitted):
+    """{"rate": the weight of one point of the all-models bar, "bars": both bars now, "this": the rate is this
+    week's}, or None when this computer has no calls (or none of Fable) between the two readings of `fitted`."""
+    def weight(bar, start, end="9"):  # every time is under "9"
+        return sum(weigh(c) for _, _, c in held
+                   if start <= c["at"][:16] < end and (bar == "all" or family(c["model"]) == bar))
+
+    first, last, this = fitted
+    rate = {b: weight(b, first["at"], last["at"]) / (last[b] - first[b]) for b in BARS}
+    if not all(rate.values()):
+        return None
+    latest = kept["readings"][-1]
+    return {"rate": rate["all"], "bars": [latest[b] + weight(b, latest["at"]) / rate[b] for b in BARS], "this": this}
+
+
 # The view
 
 def short(n) -> str:
@@ -176,8 +209,11 @@ def clock(text) -> str:
     return text.replace("T", " ") + " UTC"
 
 
-def table(rows, told) -> list:
-    """The table's lines, of tally()'s rows and told_sizes()'s ratios."""
+def table(rows, told, got=None) -> list:
+    """The table's lines, of tally()'s rows, told_sizes()'s ratios and what measure() gives."""
+    def percent(weight):
+        return f"{weight / got['rate']:.1f}%" if got else "not measured"
+
     total = sum(t["weight"] for _, t in rows)
     out = [HEAD, "|" + "---|" * 8]
     for (who, role), t in rows:
@@ -185,10 +221,29 @@ def table(rows, told) -> list:
                        for m, w in t["on"].most_common())
         runs = {PM: f"{t['calls']} steps", AGENT: len(t["records"]), OTHER: "—"}[who]
         size = f"{told[role]:.1f}×" if who == AGENT and role in told else "—"
-        out.append(f"| {role} | {on} | {runs} | not measured | {short(t['new'] + t['read'])} | {short(t['new'])} | "
-                   f"{100 * t['weight'] / (total or 1):.0f}% | {size} |")
+        out.append(f"| {role} | {on} | {runs} | {percent(t['weight'])} | {short(t['new'] + t['read'])} | "
+                   f"{short(t['new'])} | {100 * t['weight'] / (total or 1):.0f}% | {size} |")
     new, read = (sum(t[k] for _, t in rows) for k in ("new", "read"))
-    return out + [f"| **All** | | | **not measured** | **{short(new + read)}** | **{short(new)}** | 100% | |"]
+    return out + [f"| **All** | | | **{percent(total)}** | **{short(new + read)}** | **{short(new)}** | 100% | |"]
+
+
+def after(kept, fitted, got) -> list:
+    """The lines after the table: the bars now, or why no percent is measured."""
+    none, add = "The percent of your week is not measured: ", "with `bakehouse team reading <all> <fable>`."
+    if kept is None:
+        return [f"{none}two readings of the weekly bar are needed, added {add}"]
+    if not fitted:
+        moved = " and ".join(map(str, points(this_week(kept))))
+        return [f"{none}no two readings of this week lie 5 points apart on both bars (so far {moved}), and last week's "
+                f"give no rate; add a later one {add}"]
+    if not got:
+        return [f"{none}this computer has no calls, or none of Fable, between the two readings the rate would rest on; "
+                f"add a later one {add}"]
+    last, (every, fable) = kept["readings"][-1], got["bars"]
+    return [f"Your weekly bar now, by this measure: all models about {every:.0f}%, Fable about {fable:.0f}% (your last "
+            f"reading, {clock(last['at'])}: {last['all']}% and {last['fable']}%; resets {clock(kept['resets'])}).",
+            *([] if got["this"] else
+              ["The rate is last week's: this week's readings have not yet moved 5 points on both bars."])]
 
 
 # The command
@@ -311,18 +366,26 @@ def main(argv, root=None, now=None) -> int:
         bakehouse_usage.find(Path.home() / ".claude" / "projects", os.environ.get("CLAUDE_CODE_SESSION_ID"))
     if why:
         return not_measured(f"{why}; name the session record with --transcript <path>")
-    got = []
-    for role, r in records(Path(path), datetime.fromisoformat(a.day).replace(tzinfo=timezone.utc).timestamp()):
+    kept, broken = read_readings(readings_file())
+    kept = kept and moved_on(kept, now.replace(tzinfo=None))
+    fitted = kept and fit(kept)
+    since = datetime.fromisoformat(min(a.day, fitted[0]["at"]) if fitted else a.day).replace(tzinfo=timezone.utc)
+    by_role = []
+    for role, r in records(Path(path), since.timestamp()):
         if role[0] == PM and r["problem"]:
             return not_measured(r["problem"])
-        got.append((role, r["calls"]))
-    rows = tally(merged(got), a.day)
+        by_role.append((role, r["calls"]))
+    held = merged(by_role)
+    rows = tally(held, a.day)
     if not rows:
         return not_measured(f"no calls on {a.day}")
     events, problem = spend_rows(a.repo or Path.cwd())
-    out = table(rows, told_sizes(events, a.day))
-    if problem and not a.table_only:
-        out += ["", f"problem: the spend ledger was not read, so no told size is shown: {problem}"]
+    got = measure(held, kept, fitted) if fitted else None
+    out = table(rows, told_sizes(events, a.day), got)
+    if not a.table_only:
+        out += ["", *([f"problem: {broken}"] if broken else after(kept, fitted, got))]
+        if problem:
+            out.append(f"problem: the spend ledger was not read, so no told size is shown: {problem}")
     print("\n".join(out))
     return 0
 

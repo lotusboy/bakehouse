@@ -289,8 +289,8 @@ def reading(at, all_, fable):
     return {"at": at, "all": all_, "fable": fable}
 
 
-class Readings(Home):
-    """Expected (7). NOW is Monday 2026-03-09, 12:00 UTC; the week kept here resets on Thursday at 09:00."""
+class Kept(Home):
+    """A readings file. NOW is Monday 2026-03-09, 12:00 UTC; the week kept here resets on Thursday at 09:00."""
 
     KEPT = {"last_reset": "2026-03-05T09:00", "resets": "2026-03-12T09:00",
             "readings": [reading("2026-03-05T09:00", 0, 0), reading("2026-03-08T18:30", 20, 8)]}
@@ -305,6 +305,10 @@ class Readings(Home):
 
     def kept(self):
         return json.loads(self.file.read_text(encoding="utf-8"))
+
+
+class Readings(Kept):
+    """Expected (7)."""
 
     def refused(self, *args, says):
         """The command is one line on stderr and exit 1, and the file is as it was."""
@@ -325,10 +329,11 @@ class Readings(Home):
         self.refused("6", "9", says="--resets")
 
     def test_a_later_reading_is_added_at_the_clocks_time(self):
-        self.keep(self.KEPT)
-        self.assertEqual(self.team("reading", "31", "8"), (0, f"{self.file}: 3 readings\n", ""))
-        self.assertEqual(self.kept(), {**self.KEPT, "readings": [*self.KEPT["readings"],
-                                                                 reading("2026-03-09T12:00", 31, 8)]})
+        for args in ((), ("--resets", "2026-03-12T09:00")):  # the reset time given again changes nothing
+            self.keep(self.KEPT)
+            self.assertEqual(self.team("reading", "31", "8", *args), (0, f"{self.file}: 3 readings\n", ""))
+            self.assertEqual(self.kept(), {**self.KEPT, "readings": [*self.KEPT["readings"],
+                                                                     reading("2026-03-09T12:00", 31, 8)]})
 
     def test_a_reset_that_has_passed_moves_both_times_on_by_whole_weeks_and_says_so(self):
         old = {"last_reset": "2026-02-19T09:00", "resets": "2026-02-26T09:00",
@@ -356,6 +361,97 @@ class Readings(Home):
     def test_a_file_that_does_not_read_is_refused_and_left_as_it_was(self):
         self.keep("{")
         self.refused("30", "9", says=f"{self.file} ")
+
+
+class Percents(Kept):
+    """Expected (8) and (9), one test for each row of the case table, and the readings' part of (11). Every rate here
+    is 1,000 of weight a point, and today weighs 6,300: 4,000 the PM's, all Fable's, and 2,300 its engineer's."""
+
+    LINE = ("Your weekly bar now, by this measure: all models about {}%, Fable about {}% (your last reading, "
+            "2026-03-08 18:30 UTC: {}% and {}%; resets 2026-03-12 09:00 UTC).")
+    LAST_WEEK = [reading("2026-02-26T09:00", 0, 0), reading("2026-03-04T09:00", 10, 4)]
+
+    def setUp(self):
+        super().setUp()
+        self.pm(line("a", (500, 0, 0, 0), model=FABLE),
+                line("b", (625, 0, 0, 0), model=FABLE, day="2026-03-06"),  # this week, before its last reading
+                line("c", (500, 0, 0, 0), model=FABLE, day="2026-03-01"))  # last week
+        self.agent("1", line("d", (575, 0, 0, 0), model=OPUS), line("e", (3750, 0, 0, 0), model=OPUS, day="2026-03-07"),
+                   line("f", (1500, 0, 0, 0), model=OPUS, day="2026-03-02"))
+
+    def week(self, all_, fable, before=()):
+        self.keep({**self.KEPT, "readings": [*before, reading("2026-03-05T09:00", 0, 0),
+                                             reading("2026-03-08T18:30", all_, fable)]})
+
+    def check(self, cells, *after):
+        """The percent cells of the PM, its engineer and the whole, and the lines after the table."""
+        got = self.rows()
+        self.assertEqual([got[k][2] for k in ("PM", "Engineer", "**All**")], cells)
+        rc, out, err = self.team()
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual(out.split("\n\n")[1].splitlines(), list(after))
+
+    NONE = ["not measured", "not measured", "**not measured**"]
+    RATED = ["4.0%", "2.3%", "**6.3%**"]
+
+    def test_no_such_file(self):
+        self.check(self.NONE, "The percent of your week is not measured: two readings of the weekly bar are needed, "
+                              "added with `bakehouse team reading <all> <fable>`.")
+
+    def test_a_file_that_cannot_be_read_or_does_not_hold_the_form(self):
+        self.keep("{")
+        self.check(self.NONE, f"problem: {self.file} cannot be read (JSONDecodeError)")
+        for bad in ([], {**self.KEPT, "resets": "Thursday"}, {**self.KEPT, "last_reset": "2026-3-5T09:00"},
+                    {**self.KEPT, "readings": [{"at": "2026-03-05T09:00", "all": 0}]},
+                    {**self.KEPT, "readings": [reading("2026-03-05T09:00", 0, 101)]}):
+            self.keep(bad)
+            self.check(self.NONE, f"problem: {self.file} does not hold last_reset, resets and readings, each reading "
+                                  "with at, all and fable (times as YYYY-MM-DDTHH:MM, percents whole and 0 to 100)")
+
+    def test_this_week_moved_5_points_or_more_on_both_bars(self):
+        self.week(20, 5, before=[reading("2026-02-26T09:00", 0, 0), reading("2026-03-04T09:00", 90, 90)])
+        self.check(self.RATED, self.LINE.format(26, 9, 20, 5))
+
+    def test_this_week_moved_less_and_last_week_moved_on_both_bars(self):
+        self.week(20, 4, before=self.LAST_WEEK)
+        self.check(self.RATED, self.LINE.format(26, 8, 20, 4),
+                   "The rate is last week's: this week's readings have not yet moved 5 points on both bars.")
+
+    def test_neither_week_gives_a_rate(self):
+        for before in ((), [reading("2026-02-26T09:00", 0, 4), reading("2026-03-04T09:00", 10, 4)],
+                       [reading("2026-02-19T09:00", 0, 0), reading("2026-02-25T09:00", 90, 90)]):
+            self.week(20, 4, before=before)
+            self.check(self.NONE, "The percent of your week is not measured: no two readings of this week lie 5 points "
+                                  "apart on both bars (so far 20 and 4), and last week's give no rate; add a later one "
+                                  "with `bakehouse team reading <all> <fable>`.")
+
+    def test_a_week_with_no_calls_here_between_its_readings_gives_no_rate(self):
+        self.week(20, 5)
+        self.pm(line("a", (500, 0, 0, 0), model=FABLE))
+        self.check(self.NONE, "The percent of your week is not measured: this computer has no calls, or none of Fable, "
+                              "between the two readings the rate would rest on; add a later one with `bakehouse team "
+                              "reading <all> <fable>`.")
+
+    def test_after_a_reset_the_bar_starts_again_from_0_at_last_weeks_rate(self):
+        self.keep({"last_reset": "2026-02-26T09:00", "resets": "2026-03-05T09:00", "readings": self.LAST_WEEK})
+        self.assertEqual(self.rows()["PM"][2], "4.0%")
+        self.assertIn("all models about 26%, Fable about 9% (your last reading, 2026-03-05 09:00 UTC: 0% and 0%; "
+                      "resets 2026-03-12 09:00 UTC).", self.team()[1])
+        self.assertEqual(self.kept()["resets"], "2026-03-05T09:00")
+
+    def test_table_only_prints_the_table_alone(self):
+        self.week(20, 5)
+        self.assertEqual(self.team("--table-only")[1].splitlines(), self.team()[1].split("\n\n")[0].splitlines())
+
+    def test_a_record_changed_since_the_fitting_weeks_first_reading_is_opened_and_one_before_it_is_not(self):
+        self.week(20, 4, before=self.LAST_WEEK)
+        old, new = self.other(line("g"), name="old"), self.other(line("h"), name="new")
+        first = datetime(2026, 2, 26, 9, tzinfo=timezone.utc).timestamp()
+        os.utime(old, (first - 1, first - 1))
+        os.utime(new, (first, first))
+        with mock.patch.object(bu, "calls", side_effect=bu.calls) as calls:
+            self.team()
+        self.assertEqual({c.args[0].name for c in calls.call_args_list}, {"s1.jsonl", "agent-1.jsonl", "new.jsonl"})
 
 
 if __name__ == "__main__":
