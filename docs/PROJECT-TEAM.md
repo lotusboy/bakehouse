@@ -1697,6 +1697,11 @@ the reset has passed, the next reading moves the week on. The rate comes from th
 moved 5 points; until then last week's rate stands, and a line says so. With no rate the cells print `not measured`, and
 the line after the table says what is missing.
 
+**The lines after the table.** With a rate, the first line gives both bars now, by this measure, and the owner's last
+reading. Between a reset and the next reading it says that the bar went back to 0 at the reset, and names no reading of
+the owner's. When session records or lines do not read, one more line counts them and says that the totals are low. A
+print of the table alone has none of these lines.
+
 Named limits:
 
 - The percent is a fit for this computer. The weekly bar counts every computer, so with use elsewhere since the reset
@@ -1705,8 +1710,12 @@ Named limits:
 - `Other sessions here` sums the usage lines of every other session record on the computer, of any project, and prints
   no name.
 - A week whose rate is changed for a time (a promotion) does not give the next week's rate.
+- `Against told size` joins a spend row's `kind` to the role of the same name. An agent recorded under a kind that no
+  row is named after counts nowhere, so a `—` can mean that, as well as no told size.
 - The time grows with the records changed since the day began, or since the first reading the rate rests on. A board's
-  command has 30 seconds, and the beat's boards share 8.
+  command has 30 seconds, and the beat's boards share 8. On one computer the table took about 2 seconds with no
+  readings on file, when it reads the day's records, and about 5 seconds with last week's rate, which reads up to two
+  weeks of records.
 
 ### Turn caps
 
@@ -2505,8 +2514,9 @@ The two commands. Both write nothing. Exit codes: 0; 3, no team here; 4, setup i
 `None` when the records have no `boards/` folder. It is never longer than 6,000 characters: a longer text is cut at a line
 end, and its last line then says so and names `bakehouse frame`. Nothing calls it in this release.
 
-The plugin's `templates/boards/` holds a README for the owner and two example boards with made-up rows, `queue.md`
-and `temporary.md`. `bakehouse setup` does not copy them in this release.
+The plugin's `templates/boards/` holds a README for the owner and four example boards: `queue.md` and `temporary.md`
+with made-up rows, and `team.md` and `usage.md`, whose rows a command of bakehouse prints. `bakehouse setup` does not
+copy them in this release.
 
 ### The plan: one tree file with the owner's aim as its root
 
