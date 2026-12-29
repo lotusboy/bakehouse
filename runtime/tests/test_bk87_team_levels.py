@@ -297,6 +297,15 @@ class Hook(HookFixture):
         self.assertIn(self.UNREAD, out["systemMessage"])
         self.assertNotIn("hookSpecificOutput", out)
 
+    def test_a_team_levels_that_cannot_be_listed_is_not_taken_as_nothing_held(self):
+        folder = self.machine / "team-levels"
+        folder.parent.mkdir(parents=True, exist_ok=True)
+        folder.write_text("x")  # a file in its place cannot be listed, with no change of rights
+        self.assertTrue(team_levels.any_held(self.env_held))
+        said = self.dispatched("role:architect")[2]
+        path = team_levels.file_for(self.records, self.env_held)
+        self.assertIn(f"the held levels file {path} does not read (", said)
+
     def test_a_records_folder_that_is_not_found_with_a_file_held_gives_one_message(self):
         self.hold(("fable", "high"), records=self.other)
         subprocess.run(["git", "-C", str(self.repo), "config", "bakehouse.records", str(self.other / "gone")],
