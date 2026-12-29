@@ -471,9 +471,13 @@ class Percents(Kept):
     def test_after_a_reset_the_bar_starts_again_from_0_at_last_weeks_rate(self):
         self.keep({"last_reset": "2026-02-26T09:00", "resets": "2026-03-05T09:00", "readings": self.LAST_WEEK})
         self.assertEqual(self.rows()["PM"][2], "4.0%")
-        self.assertIn("all models about 26%, Fable about 9% (your last reading, 2026-03-05 09:00 UTC: 0% and 0%; "
-                      "resets 2026-03-12 09:00 UTC).", self.team()[1])
+        self.assertIn("all models about 26%, Fable about 9% (the bar went back to 0 at the reset, 2026-03-05 09:00 "
+                      "UTC, and there is no reading since; resets 2026-03-12 09:00 UTC).", self.team()[1])
         self.assertEqual(self.kept()["resets"], "2026-03-05T09:00")
+
+    def test_a_reading_of_0_and_0_made_after_the_reset_is_named_as_the_owners(self):
+        self.week(0, 0, before=self.LAST_WEEK)
+        self.assertIn("(your last reading, 2026-03-08 18:30 UTC: 0% and 0%; resets", self.team()[1])
 
     def test_table_only_prints_the_table_alone(self):
         self.week(20, 5)

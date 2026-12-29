@@ -245,8 +245,11 @@ def after(kept, fitted, got) -> list:
         return [f"{none}this computer has no calls, or none of Fable, between the two readings the rate would rest on; "
                 f"add a later one {add}"]
     last, (every, fable) = kept["readings"][-1], got["bars"]
-    return [f"Your weekly bar now, by this measure: all models about {every:.0f}%, Fable about {fable:.0f}% (your last "
-            f"reading, {clock(last['at'])}: {last['all']}% and {last['fable']}%; resets {clock(kept['resets'])}).",
+    read = f"your last reading, {clock(last['at'])}: {last['all']}% and {last['fable']}%"
+    if last["at"] == kept["last_reset"] and not last["all"] and not last["fable"]:  # week_to's own 0, not the owner's
+        read = f"the bar went back to 0 at the reset, {clock(last['at'])}, and there is no reading since"
+    return [f"Your weekly bar now, by this measure: all models about {every:.0f}%, Fable about {fable:.0f}% ({read}; "
+            f"resets {clock(kept['resets'])}).",
             *([] if got["this"] else
               ["The rate is last week's: this week's readings have not yet moved 5 points on both bars."])]
 
