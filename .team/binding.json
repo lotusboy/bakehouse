@@ -49,7 +49,9 @@
     {"files": "runtime/pm_base.py", "tests": ["runtime/tests/test_pm_base.py", "runtime/tests/test_bk76_hook.py", "runtime/tests/test_bk76_session_start.py", "runtime/tests/test_bk76_roles_view.py"]},
     {"files": "runtime/team_roles.py", "tests": ["runtime/tests/test_pm_base.py", "runtime/tests/test_bk76_tables.py", "runtime/tests/test_bk76_roles_view.py", "runtime/tests/test_team_roles.py"]},
     {"files": "runtime/bakehouse_roles.py", "tests": ["runtime/tests/test_bk76_roles_view.py"]},
-    {"files": "runtime/prompt-beat.py", "tests": ["runtime/tests/test_bk83_prompt_beat.py"]}]},
+    {"files": "runtime/prompt-beat.py", "tests": ["runtime/tests/test_bk83_prompt_beat.py", "runtime/tests/test_bk84_beat_boards.py"]},
+    {"files": "runtime/bakehouse_board.py", "tests": ["runtime/tests/test_board.py", "runtime/tests/test_frame.py", "runtime/tests/test_bk84_beat_boards.py"]},
+    {"files": "runtime/bakehouse_schedule.py", "tests": ["runtime/tests/test_bk84_beat_boards.py"]}]},
   "roles": {
     "engineer": {"model": "pm-1", "effort": "pm"},
     "design-author": {"model": "pm-1", "effort": "pm"},
