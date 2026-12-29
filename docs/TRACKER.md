@@ -1857,3 +1857,5 @@ not this item: a change of the PM's own model by a command (Claude Code's `/mode
 steps: tests first, one commit each, in one engineer brief; every new test is in runtime/tests/test_bk87_team_levels.py, with a machine folder, tables and session records under a temporary home (a written path uses /Users/Bob): (a) runtime/team_levels.py: the state, its file, the moves as pure functions, one test per row of the case table; (b) expected (6), (7), (8) in the hook, with (11) proven by the hook's output and log at BASE against the head; (c) expected (3), (4), (5), (9): the sub-commands and the view; (d) expected (10); (e) expected (12).
 branch: fix/BK87-team-levels
 route: look-around (bakehouse door --task BK87, 2026-12-29: 3 troubled work orders here since the last look, BK80, BK81 and BK82).
+BASE: 4593543
+record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-29-BK87-step1-review
