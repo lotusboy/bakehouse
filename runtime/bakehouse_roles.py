@@ -219,10 +219,28 @@ def refuse(why):
     return 1
 
 
+def blocks(line):
+    """The content blocks of the message of a line of a session record (a tool call, or its result); [] with none."""
+    try:
+        content = json.loads(line)["message"]["content"]
+    except (ValueError, KeyError, TypeError):
+        return []
+    return [b for b in content if isinstance(b, dict)] if isinstance(content, list) else []
+
+
+def runs_the_move(block):
+    """Whether block is a Bash tool call, with an id, whose command holds `roles normal`."""
+    given = block.get("input")
+    command = given.get("command") if isinstance(given, dict) else None
+    return (block.get("type") == "tool_use" and block.get("name") == "Bash" and isinstance(block.get("id"), str)
+            and isinstance(command, str) and "roles normal" in command)
+
+
 def own_call(path):
     """pm_base.own_row of the last row it accepts in the session record at path, when a row of that row's message
-    (the same `message.id`: each tool call of a message has its own row) holds `roles normal`; else None. An older
-    message is never used."""
+    (the same `message.id`: each tool call of a message has its own row) holds the running call: a Bash tool call
+    whose command holds `roles normal` and whose id has no `tool_result` in what was read; else None. A reply's text,
+    a call that has ended and an older message count for nothing."""
     import pm_base
     try:
         with open(path, "rb") as f:
@@ -231,6 +249,7 @@ def own_call(path):
     except OSError:
         return None
     last = message = None
+    calls = set()  # the ids of that message's calls of the move
     for line in reversed(lines):
         row = pm_base.own_row(line)
         if not row:
@@ -240,9 +259,12 @@ def own_call(path):
             last, message = row, mid
         elif not message or mid != message:  # with no id, a row is a message of its own
             break
-        if b"roles normal" in line:
-            return last
-    return None
+        calls.update(b["id"] for b in blocks(line) if runs_the_move(b))
+    if not calls:
+        return None
+    # a result row can stand before its call's row in the file, so every row that was read is asked
+    ended = {b.get("tool_use_id") for line in lines for b in blocks(line) if b.get("type") == "tool_result"}
+    return last if calls - ended else None
 
 
 def call_level():
@@ -256,7 +278,7 @@ def call_level():
     until = time.monotonic() + WAIT
     while not (row := own_call(path)):
         if time.monotonic() >= until:
-            return None, None, f"the last message {path} records holds no `roles normal`"
+            return None, None, f"the last message {path} records holds no running `roles normal` call"
         time.sleep(0.1)
     return (role_levels.family(row[0]), row[1]), row[0], None
 

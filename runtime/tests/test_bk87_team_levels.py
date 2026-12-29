@@ -352,11 +352,26 @@ class Hook(HookFixture):
 CALL = "bakehouse roles normal"
 
 
-def call_row(command, model="claude-opus-5-6", effort="high", message=None):
-    """A session record's row for a tool call of the PM's that runs command."""
-    block = {"type": "tool_use", "name": "Bash", "input": {"command": command}}
+def row_of(block, model="claude-opus-5-6", effort="high", message=None):
+    """A session record's row for one block of a message of the PM's."""
     said = {"model": model, "content": [block], **({"id": message} if message else {})}
     return json.dumps({"type": "assistant", "message": said, "effort": effort}) + "\n"
+
+
+def call_row(command, model="claude-opus-5-6", effort="high", message=None, tid="toolu_1"):
+    """A session record's row for a tool call of the PM's that runs command."""
+    block = {"type": "tool_use", "id": tid, "name": "Bash", "input": {"command": command}}
+    return row_of(block, model, effort, message)
+
+
+def result_row(tid):
+    """A session record's row that holds the result of the tool call tid: the call has ended."""
+    content = [{"type": "tool_result", "tool_use_id": tid, "content": "done"}]
+    return json.dumps({"type": "user", "message": {"content": content}}) + "\n"
+
+
+# an older message of the PM's, on fable, whose text holds the words of the move
+SAID = row_of({"type": "text", "text": f"You can run `{CALL}` for that."}, "claude-fable-5-2", message="msg_0")
 
 
 class Commands(rv.View):
@@ -412,8 +427,8 @@ class Commands(rv.View):
         self.assertFalse(self.path.exists())
 
     def test_a_bare_normal_takes_a_call_that_a_later_tool_call_of_the_same_message_follows(self):
-        _, env = self.record(call_row(CALL, message="msg_2"), json.dumps({"type": "user"}) + "\n",
-                             call_row("ls", message="msg_2"))
+        _, env = self.record(SAID, call_row(CALL, message="msg_2"), call_row("ls", message="msg_2", tid="toolu_2"),
+                             result_row("toolu_2"))
         self.assertIn("held: opus at high, read from claude-opus-5-6", self.roles("normal", env=env))
 
     def test_a_bare_normal_does_not_use_a_call_of_a_message_before_the_last(self):
@@ -421,8 +436,9 @@ class Commands(rv.View):
         self.assertIn("--as <model> <effort>", self.refused("normal", env=env))
         self.assertFalse(self.path.exists())
 
-    def test_a_bare_normal_waits_for_a_row_that_lands_after_the_command_starts(self):
-        record, env = self.record(call_row("ls", "claude-fable-5-2", "max"))
+    def late(self, *rows):
+        """A bare normal over rows, the running call's own row (opus) landing a second after the command starts."""
+        record, env = self.record(*rows)
         p = subprocess.Popen([sys.executable, str(rv.ROOT / "bin" / "bakehouse"), "roles", "normal"], cwd=self.repo,
                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env={**self.env(), **env})
         time.sleep(1)
@@ -430,7 +446,34 @@ class Commands(rv.View):
             f.write(call_row(CALL))
         out, err = p.communicate(timeout=30)
         self.assertEqual((p.returncode, err), (0, ""))
+        return out
+
+    def test_a_bare_normal_waits_for_a_row_that_lands_after_the_command_starts(self):
+        out = self.late(call_row("ls", "claude-fable-5-2", "max", tid="toolu_0"))
         self.assertIn("held: opus at high, read from claude-opus-5-6", out)
+
+    def test_the_words_in_an_older_reply_are_no_call_and_the_running_calls_late_row_is_waited_for(self):
+        self.assertIn("held: opus at high, read from claude-opus-5-6", self.late(SAID))
+
+    def test_an_older_call_that_has_its_result_is_not_taken_and_the_running_calls_late_row_is(self):
+        out = self.late(call_row(CALL, "claude-fable-5-2", tid="toolu_0"), result_row("toolu_0"))
+        self.assertIn("held: opus at high, read from claude-opus-5-6", out)
+
+    def test_a_result_row_that_stands_before_its_calls_row_ends_that_call(self):
+        _, env = self.record(result_row("toolu_1"), call_row(CALL, "claude-fable-5-2"))
+        self.assertIn("--as <model> <effort>", self.refused("normal", env=env))
+
+    def test_with_no_running_call_in_the_record_a_bare_normal_is_refused_whatever_older_text_says(self):
+        agent = {"type": "tool_use", "id": "toolu_3", "name": "Agent", "input": {"command": CALL, "prompt": CALL}}
+        for name, rows in (("the call's row is cut off", (SAID, call_row(CALL)[:-40])),
+                           ("no call row", (SAID,)),
+                           ("another tool's call", (row_of(agent, "claude-fable-5-2"),))):
+            with self.subTest(name=name):
+                _, env = self.record(*rows)
+                err = self.refused("normal", env=env)
+                self.assertIn("holds no running `roles normal` call", err)
+                self.assertIn("`bakehouse roles normal --as <model> <effort>`", err)
+        self.assertFalse(self.path.exists())
 
     def test_normal_takes_two_ladder_words_and_makes_new_a_file_that_does_not_read(self):
         for args in (("claude-opus-5-6", "high"), ("opus", "pm"), ("pm", "high")):
