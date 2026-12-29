@@ -293,8 +293,8 @@ class Hook(HookFixture):
         said = self.dispatched("role:architect", **FABLE)[2]
         self.assertIn("bakehouse agent-roles: the level held for this project's team is lowered: its model is "
                                "below opus at high, and every role worked out from it is lowered with it (`bakehouse "
-                               "roles normal --as <model> <effort>` raises it). This dispatch was worked out from a "
-                               "base of sonnet at high.", said)
+                               "roles normal --as <model> <effort>` raises it, and clears the settings of single roles). This "
+                               "dispatch was worked out from a base of sonnet at high.", said)
         self.assertNotIn("the session that dispatches", said)
 
     def test_a_lowered_session_with_settings_only_is_still_named_as_the_session(self):
@@ -446,11 +446,19 @@ class Commands(rv.View):
 
     def test_normal_as_holds_the_named_base_clears_every_setting_and_prints_the_level_then_the_view(self):
         self.roles("set", "reviewer", "--model", "haiku")
+        self.roles("set", "architect", "--effort", "low")
         out = self.roles("normal", "--as", "fable", "high").splitlines()
         self.assertEqual(out[0], "held: fable at high, as named with --as")
-        self.assertTrue(out[1].startswith("held for this project's team: fable at high, set "), out[1])
+        self.assertEqual(out[1], "cleared the settings of single roles: reviewer (model haiku), architect (effort low)")
+        self.assertTrue(out[2].startswith("held for this project's team: fable at high, set "), out[2])
         self.assertEqual((self.held()["base"]["model"], self.held()["base"]["effort"], self.held()["roles"]),
                          ("fable", "high", {}))
+
+    def test_normal_with_no_setting_to_clear_prints_the_level_and_then_the_view(self):
+        for _ in range(2):  # with nothing held, then with a base alone
+            out = self.roles("normal", "--as", "opus", "high").splitlines()
+            self.assertTrue(out[1].startswith("held for this project's team: opus at high, set "), out[1])
+            self.assertNotIn("cleared", "\n".join(out))
 
     def test_a_bare_normal_holds_the_level_of_the_call_that_runs_it_and_names_the_exact_model_id(self):
         _, env = self.record(call_row("ls", "claude-fable-5-2", "max"), call_row(CALL),

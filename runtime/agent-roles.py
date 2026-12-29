@@ -866,7 +866,8 @@ def base_message(base):
                  f"{' at '.join(role_levels.FULL)}")
         if base["modelSource"] == "held":  # BK87: team_levels.HELD
             said.append(f"the level held for this project's team is lowered: {below}, and every role worked out from "
-                        "it is lowered with it (`bakehouse roles normal --as <model> <effort>` raises it)")
+                        "it is lowered with it (`bakehouse roles normal --as <model> <effort>` raises it, and clears "
+                        "the settings of single roles)")
         else:
             said.append(f"the session that dispatches is lowered: {below}, and every role that follows the session is "
                         "lowered with it (raise the session's model or effort to raise the team)")

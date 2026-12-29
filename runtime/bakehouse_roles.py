@@ -304,7 +304,7 @@ def move(name, argv, root=None):
     if not records:
         return refuse(why or f"{cwd} has no team, so no level is held for it")
     now = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
-    state = None
+    state = cleared = None
     if name == "normal":
         if a.named:
             for v, field, ladder in zip(a.named, FIELDS, (role_levels.MODELS, role_levels.EFFORTS)):
@@ -317,6 +317,8 @@ def move(name, argv, root=None):
                 return refuse(f"the level of this call was not read ({why}), so nothing was written: name it with "
                               "`bakehouse roles normal --as <model> <effort>`")
             said = f"read from {read_from} (the call that ran this command)"
+        before = team_levels.read(records)[0]  # a file that does not read names no setting
+        cleared = before and own_settings(before)
         state = team_levels.normal(level, now)
         done = f"held: {level[0]} at {level[1]}, {said}"
     elif name == "set":
@@ -354,6 +356,8 @@ def move(name, argv, root=None):
     except OSError as e:
         return refuse(f"the held levels file {team_levels.file_for(records)} was not written ({e}): nothing changed")
     print(done)
+    if cleared:
+        print(f"cleared the settings of single roles: {cleared}")
     return main([], root) if name == "normal" else 0
 
 
