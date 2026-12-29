@@ -702,6 +702,8 @@ dispatches is on opus at high, the first group runs on opus at high, the checker
 on fable at high.
 
 - To lower the whole team, lower the model or the effort of the session that dispatches. To raise it, raise them.
+  While a base is held, that moves the PM alone, and `bakehouse roles normal --as <model> <effort>` lowers or raises
+  the team.
   There is no floor under a role.
 - To pin one role, write a fixed name for it in the binding's `roles`, for example `"reviewer": {"model": "opus"}`.
   A key the entry leaves out still follows the base, from the next table.
@@ -721,9 +723,10 @@ after a model change may read the old base from the transcript.
 
 - `bakehouse roles normal [--as <model> <effort>]` holds a base, from which each role is worked out by the formula
   above: the level named, or with no `--as` the level of the PM's call that runs the command. It clears the settings
-  of single roles.
+  of single roles, and names the ones it cleared.
 - `bakehouse roles set <role> [--model <value>] [--effort <value>]` gives one role a ladder word or a `pm` form of its
-  own, where `pm` is the held base (or the session's, with none held). `set <role> --clear` takes it away.
+  own, where `pm` is the held base (or the session's, with none held). `set <role> --clear` takes it away,
+  also from a role that has left every table.
 - `bakehouse roles follow` lets the base go and clears the settings: the team follows the session again.
 
 While a base is held, a change of the session's level does not move the team. A change of the PM's own model is
@@ -742,7 +745,11 @@ The levels are one file for each project, `team-levels/<records folder's name>-<
 sha256>.json` in the machine folder. They are this owner's choice on this computer, not part of the records or the
 binding. `bakehouse roles` and the session start say what is held. Named limits: a records folder that moves loses its
 held file; of two `set` runs at one moment the last wins; a `normal` run straight after an interrupted one may read the
-older run's row, and the printed model id shows it.
+older run's row, and the printed model id shows it; a `normal` run in the background, or from a script whose name
+alone is in the command, stops with a line that names `--as`.
+
+Where `team-levels` is a file, or a folder with something in it stands at the held file's path, no move clears it:
+the messages name the path to move away by hand.
 
 A text that is neither a ladder word nor a `pm` form (an exact model id too) is ignored for its key. On a `role:`
 dispatch and in the fallback case, the next table's value then applies. On a plain dispatch by agent name, the owner's
@@ -755,13 +762,14 @@ What tells you what an agent got:
 - Every dispatch the formula sets writes one `LEVELS` line to `logs/agent-roles.log`: the role, its model and effort,
   the table and the key each came from, and the base with each value's source.
 - A dispatch prints a message only when the session that dispatches is lowered (its model below opus or its effort
-  below high), or when no source gave its model or its effort. It names which.
+  below high), or when no source gave its model or its effort. It names which. With levels held, it prints also when
+  the held base is lowered and when the held file does not read.
 - At a session start, for the PM role, one line says what the team follows, and that the session is lowered when it
-  is.
+  is. While a base is held, that line names the held base instead.
 - `bakehouse roles [--pm-model M] [--pm-effort E] [--json]` prints, for each role, the agent a `role:` dispatch
   resolves to, the model and the effort it gets, and the file each value came from. Its base is the last one a
   dispatch on this machine read (`pm-base.json` in the machine folder), printed with its age, its cwd and its
-  sources; with no such file it is opus at high, said as the default. The two options give another base. It prints
+  sources; with no such file it is opus at high, said as the default. A base held for the project's team goes before it. The two options give another base. It prints
   one line when `CLAUDE_CODE_EFFORT_LEVEL` or `CLAUDE_CODE_SUBAGENT_MODEL` is set, because Claude Code then uses that
   variable. It writes nothing.
 
