@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -19,6 +20,7 @@ RUNTIME = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RUNTIME))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_bk76_hook import FABLE, HookFixture  # noqa: E402
+import test_bk76_roles_view as rv  # noqa: E402
 import role_levels  # noqa: E402
 import team_levels  # noqa: E402
 
@@ -345,6 +347,253 @@ class Hook(HookFixture):
         self.assertIn("the plugin's own module runtime/team_levels.py could not be loaded, so no held level of this "
                       "project was read for this dispatch", said)
         self.assertIn("(import team_levels)", log)
+
+
+CALL = "bakehouse roles normal"
+
+
+def call_row(command, model="claude-opus-5-6", effort="high"):
+    """A session record's row for a tool call of the PM's that runs command."""
+    block = {"type": "tool_use", "name": "Bash", "input": {"command": command}}
+    return json.dumps({"type": "assistant", "message": {"model": model, "content": [block]}, "effort": effort}) + "\n"
+
+
+class Commands(rv.View):
+    """Expected (3), (4), (5), (9), and the view's half of (8): the three moves and what the view says is held."""
+
+    def setUp(self):
+        super().setUp()
+        self.env_held = {"BAKEHOUSE_MACHINE_DIR": str(self.machine)}
+        self.path = team_levels.file_for(self.records, self.env_held)
+
+    def held(self):
+        return team_levels.read(self.records, self.env_held)[0]
+
+    def record(self, *rows, sid="s1"):
+        """The session record of sid, holding rows; gives it and the environment that names the session."""
+        path = self.home / ".claude" / "projects" / "-Users-Bob-app" / f"{sid}.jsonl"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("".join(rows))
+        return path, {"CLAUDE_CODE_SESSION_ID": sid}
+
+    def refused(self, *args, env=None, cwd=None):
+        """A move's one line on stderr; nothing was written and nothing else said."""
+        before = self.files()
+        err = self.roles(*args, env=env, cwd=cwd, code=1)
+        self.assertEqual(len(err.splitlines()), 1, err)
+        self.assertNotIn("Traceback", err)
+        self.assertEqual(self.files(), before)
+        return err
+
+    def test_normal_as_holds_the_named_base_clears_every_setting_and_prints_the_level_then_the_view(self):
+        self.roles("set", "reviewer", "--model", "haiku")
+        out = self.roles("normal", "--as", "fable", "high").splitlines()
+        self.assertEqual(out[0], "held: fable at high, as named with --as")
+        self.assertTrue(out[1].startswith("held for this project's team: fable at high, set "), out[1])
+        self.assertEqual((self.held()["base"]["model"], self.held()["base"]["effort"], self.held()["roles"]),
+                         ("fable", "high", {}))
+
+    def test_a_bare_normal_holds_the_level_of_the_call_that_runs_it_and_names_the_exact_model_id(self):
+        _, env = self.record(call_row("ls", "claude-fable-5-2", "max"), call_row(CALL),
+                             json.dumps({"type": "user"}) + "\n",
+                             json.dumps({"type": "assistant", "isSidechain": True, "effort": "low",
+                                         "message": {"model": "claude-haiku-4-5"}}) + "\n")
+        out = self.roles("normal", env=env).splitlines()
+        self.assertEqual(out[0], "held: opus at high, read from claude-opus-5-6 (the call that ran this command)")
+        self.assertEqual((self.held()["base"]["model"], self.held()["base"]["effort"]), ("opus", "high"))
+
+    def test_a_bare_normal_is_refused_when_the_last_row_does_not_hold_the_call_and_an_older_row_is_not_used(self):
+        _, env = self.record(call_row(CALL, "claude-fable-5-2", "max"), call_row("ls"))
+        for env in (env, {"CLAUDE_CODE_SESSION_ID": ""}, {"CLAUDE_CODE_SESSION_ID": "none-such"}):
+            with self.subTest(env=env):
+                err = self.refused("normal", env=env)
+                self.assertIn("`bakehouse roles normal --as <model> <effort>`", err)
+        self.assertFalse(self.path.exists())
+
+    def test_a_bare_normal_waits_for_a_row_that_lands_after_the_command_starts(self):
+        record, env = self.record(call_row("ls", "claude-fable-5-2", "max"))
+        p = subprocess.Popen([sys.executable, str(rv.ROOT / "bin" / "bakehouse"), "roles", "normal"], cwd=self.repo,
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env={**self.env(), **env})
+        time.sleep(1)
+        with open(record, "a") as f:
+            f.write(call_row(CALL))
+        out, err = p.communicate(timeout=30)
+        self.assertEqual((p.returncode, err), (0, ""))
+        self.assertIn("held: opus at high, read from claude-opus-5-6", out)
+
+    def test_normal_takes_two_ladder_words_and_makes_new_a_file_that_does_not_read(self):
+        for args in (("claude-opus-5-6", "high"), ("opus", "pm"), ("pm", "high")):
+            with self.subTest(args=args):
+                self.assertIn("is not a", self.refused("normal", "--as", *args))
+        self.path.parent.mkdir(parents=True)
+        self.path.write_text("{")
+        self.roles("normal", "--as", "opus", "high")
+        self.assertEqual(self.held()["base"]["model"], "opus")
+
+    def test_set_gives_one_role_a_model_or_an_effort_and_a_field_left_out_keeps_what_it_had(self):
+        self.roles("set", "reviewer", "--model", "opus")
+        self.roles("set", "reviewer", "--effort", "pm-1")
+        self.roles("set", "architect", "--model", "pm", "--effort", "low")
+        self.assertEqual(self.held()["roles"], {"reviewer": {"model": "opus", "effort": "pm-1"},
+                                                "architect": {"model": "pm", "effort": "low"}})
+        self.assertIsNone(self.held()["base"])
+
+    def test_set_clear_takes_the_roles_setting_away_and_one_that_leaves_nothing_removes_the_file(self):
+        self.roles("set", "reviewer", "--model", "opus")
+        self.roles("set", "architect", "--model", "opus")
+        self.roles("set", "architect", "--clear")
+        self.assertEqual(self.held()["roles"], {"reviewer": {"model": "opus"}})
+        self.roles("set", "reviewer", "--clear")
+        self.assertFalse(self.path.exists())
+
+    def test_set_takes_a_key_of_any_of_the_role_tables_from_the_records_worktree_too(self):
+        self.binding({"change:engineer": {"effort": "low"}, "of-the-binding": {"model": "haiku"}})
+        self.personal({"of-mine": {"model": "haiku"}})
+        for cwd, role in ((self.repo, "change:engineer"), (self.repo, "of-mine"), (self.records, "of-the-binding")):
+            self.roles("set", role, "--model", "opus", cwd=cwd)
+        self.assertEqual(set(self.held()["roles"]), {"change:engineer", "of-mine", "of-the-binding"})
+
+    def test_each_refusal_of_set_is_one_line_and_writes_nothing(self):
+        self.roles("set", "reviewer", "--model", "opus")
+        for args, said in ((("nobody", "--model", "opus"), "no role table holds a role 'nobody'"),
+                           (("fix:reviewer", "--model", "opus"), "no role table holds a role 'fix:reviewer'"),
+                           (("nobody", "--clear"), "no role table holds a role 'nobody'"),
+                           (("reviewer", "--model", "claude-opus-5-6"), "--model \"claude-opus-5-6\" is neither"),
+                           (("reviewer", "--model", "high"), "--model \"high\" is neither"),
+                           (("reviewer", "--effort", ""), "--effort \"\" is neither"),
+                           (("reviewer",), "give --model, --effort or --clear"),
+                           (("reviewer", "--clear", "--effort", "low"), "--clear takes no --model or --effort")):
+            with self.subTest(args=args):
+                self.assertIn(said, self.refused("set", *args))
+        self.path.write_text("{")
+        for args in (("reviewer", "--model", "opus"), ("reviewer", "--clear")):
+            with self.subTest(unread=args):
+                self.assertIn(f"the held levels file {self.path} does not read", self.refused("set", *args))
+
+    def test_a_folder_with_no_team_or_whose_records_are_not_found_refuses_the_three_moves(self):
+        moves = (("normal", "--as", "opus", "high"), ("set", "reviewer", "--model", "opus"), ("follow",))
+        for args in moves:
+            with self.subTest(no_team=args):
+                self.assertIn(f"{self.other} has no team", self.refused(*args, cwd=self.other))
+        subprocess.run(["git", "-C", str(self.repo), "config", "bakehouse.records", str(self.other / "gone")],
+                       check=True)
+        for args in moves:
+            with self.subTest(no_records=args):
+                self.assertIn(str(self.other / "gone"), self.refused(*args))
+
+    def test_follow_lets_the_base_go_and_clears_the_settings_and_a_file_that_does_not_read(self):
+        self.roles("normal", "--as", "opus", "high")
+        self.roles("set", "reviewer", "--model", "opus")
+        for spoil in (lambda: None, lambda: self.path.write_text("{"), lambda: None):
+            spoil()
+            self.assertEqual(self.roles("follow"),
+                             "nothing is held now: the team follows the PM's session again\n")
+            self.assertFalse(self.path.exists())
+
+    def test_follow_over_a_folder_that_holds_something_says_so_in_one_line(self):
+        (self.path / "kept").mkdir(parents=True)
+        for args in (("follow",), ("normal", "--as", "opus", "high")):
+            with self.subTest(args=args):
+                self.assertIn(f"the held levels file {self.path} was not written (", self.refused(*args))
+
+    def test_the_view_says_first_what_is_held_with_the_bases_own_time_and_the_last_dispatchs_level(self):
+        self.run_hook("role:architect", **FABLE)
+        self.roles("normal", "--as", "opus", "high")
+        state = self.held()
+        state["base"]["time"] = "2026-01-02T10:00:00+00:00"
+        team_levels.write(self.records, state, self.env_held)
+        self.roles("set", "reviewer", "--effort", "medium")
+        out = self.roles().splitlines()
+        self.assertRegex(out[0], r"^held for this project's team: opus at high, set 2026-01-02T10:00:00\+00:00; the "
+                                 r"last level a dispatch of the PM's session was read at: fable at xhigh, under a "
+                                 r"minute ago \(\S+\) in " + str(self.repo)
+                                 + r"; set on their own: reviewer \(effort medium\)$")
+        self.assertEqual(out[1], "base: opus at high; model and effort from the held base")
+        self.assertIn(f"  reviewer: model opus and effort medium; agent bakehouse:reviewer; model `pm` in "
+                      f"{rv.ROOT / 'runtime' / 'agent-roles.json'}; effort `medium` in {self.path}", out)
+
+    def test_the_view_with_settings_only_says_no_base_and_keeps_todays_base_line(self):
+        plain = self.roles().splitlines()[0]
+        self.roles("set", "reviewer", "--model", "haiku", "--effort", "low")
+        out = self.roles().splitlines()
+        self.assertEqual(out[0], "held for this project's team: no base; the last level a dispatch of the PM's "
+                                 "session was read at: none on this machine; set on their own: reviewer (model haiku, "
+                                 "effort low)")
+        self.assertEqual(out[1], plain)
+        self.assertIn(f"model `haiku` and effort `low` in {self.path}", "\n".join(out))
+
+    def test_a_flag_shows_another_base_than_the_held_one(self):
+        self.roles("normal", "--as", "opus", "high")
+        out = self.roles("--pm-model", "sonnet").splitlines()
+        self.assertEqual(out[1], "base: sonnet at high (model from --pm-model); effort from the held base")
+
+    def test_the_fixed_names_of_the_tables_are_listed_when_something_is_held_and_not_else(self):
+        self.binding({"architect": {"model": "haiku", "effort": "max"}, "reviewer": {"effort": "low"}})
+        self.assertNotIn("fixed by a table", self.roles())
+        self.roles("set", "count-check", "--model", "haiku")
+        lines = [x for x in self.roles().splitlines() if x.startswith("fixed by a table")]
+        self.assertEqual(len(lines), 1)
+        self.assertTrue(lines[0].startswith("fixed by a table, not worked out from the base: "), lines[0])
+        for said in ("architect (model haiku, effort max)", "reviewer (effort low)"):
+            self.assertIn(said, lines[0])
+        self.assertNotIn("count-check", lines[0])  # a setting is not a table's fixed name
+
+    def test_json_gains_the_one_key_held_only_when_something_is_held(self):
+        plain = json.loads(self.roles("--json"))
+        self.assertNotIn("held", plain)
+        self.roles("set", "reviewer", "--model", "haiku")
+        got = json.loads(self.roles("--json"))
+        self.assertEqual(set(got), set(plain) | {"held"})
+        self.assertEqual((got["held"]["file"], got["held"]["base"], got["held"]["roles"]),
+                         (str(self.path), None, {"reviewer": {"model": "haiku"}}))
+
+    def test_the_view_names_a_file_that_does_not_read_and_then_prints_as_today(self):
+        plain, plain_json = self.roles(), self.roles("--json")
+        self.path.parent.mkdir(parents=True)
+        self.path.write_text("{")
+        first, rest = self.roles().split("\n", 1)
+        self.assertTrue(first.startswith(f"the held levels file {self.path} does not read ("), first)
+        self.assertEqual(rest, plain)
+        self.assertEqual(self.roles("--json"), plain_json)
+
+    def test_another_projects_held_levels_leave_the_view_as_it_is(self):
+        plain = self.roles()
+        team_levels.write(self.other, team_levels.normal(("haiku", "low"), NOW), self.env_held)
+        self.assertEqual(self.roles(), plain)
+
+
+class ViewAgainstHook(rv.View):
+    """Expected (9) and (4): with levels held, a role's row is what a `role:` dispatch of it gets."""
+
+    SETTINGS = {"architect": ("fable", "low"), "reviewer": ("haiku", None), "engineer": (None, "max"),
+                "change:engineer": ("sonnet", None), "expert": ("pm-1", None), "code-review": (None, "pm+1")}
+
+    def test_every_role_key_of_several_table_sets_with_held_levels(self):
+        self.plugin_root = rv.ROOT
+        env = {"BAKEHOUSE_MACHINE_DIR": str(self.machine)}
+        brief = f"Review it.\nRecord folder: {self.records}/runs/2026-01-03-T7-x/\nStop line: 90,000\n"
+        sets = rv.Rows.WIDE
+        # (the table set, the held base, the view's flags): with no held base the view is given the dispatch's own
+        for (binding, personal), base, flags in (
+                (sets[0], ("opus", "medium"), ()), (sets[3], ("sonnet", "max"), ()), (sets[7], ("haiku", "low"), ()),
+                (sets[8], ("opus", "high"), ()), (sets[9], None, ("--pm-model", "fable", "--pm-effort", "xhigh"))):
+            self.binding(binding)
+            self.personal(personal)
+            state = team_levels.normal(base, NOW) if base else None
+            for role, (model, effort) in self.SETTINGS.items():
+                state = team_levels.set_role(state, role, model, effort, NOW)
+            team_levels.write(self.records, state, env)
+            rows = json.loads(self.roles("--json", *flags))["roles"]
+            self.assertEqual({r["role"] for r in rows}, set(rv.Rows.SHIPPED) | set(binding) | set(personal))
+            for row in rows:
+                with self.subTest(binding=binding, personal=personal, base=base, role=row["role"]):
+                    out = self.run_hook(f"role:{row['role']}", ti={"prompt": brief}, **FABLE)[0]
+                    if out.get("hookSpecificOutput", {}).get("permissionDecision") == "deny":
+                        self.assertIsNone(row["agent"], out)
+                        continue
+                    sent = self.sent(out)
+                    self.assertEqual((row["agent"], row["model"], row["effort"]),
+                                     (sent["subagent_type"], sent.get("model"), sent.get("effort")))
 
 
 if __name__ == "__main__":

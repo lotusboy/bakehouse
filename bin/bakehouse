@@ -30,6 +30,11 @@
   bakehouse roles [--pm-model M] [--pm-effort E] [--json]   each role's model and effort for the base (the model
                                   and effort of the session that dispatches), and the entry and file each came from;
                                   writes nothing (runtime/bakehouse_roles.py)
+  bakehouse roles normal [--as <model> <effort>]   hold the team's base (the level of the PM's call, or the one
+                                  named) and clear each role's own setting (runtime/bakehouse_roles.py)
+  bakehouse roles set <role> [--model <value>] [--effort <value>] | --clear   give one role a model or an effort of its
+                                  own, or take it away (runtime/bakehouse_roles.py)
+  bakehouse roles follow   hold nothing: the team follows the PM's session again (runtime/bakehouse_roles.py)
   bakehouse usage [--day YYYY-MM-DD] [--transcript <path>]   what this PM session itself has used on one day in UTC
                                   (default today), beside its agents; writes nothing (runtime/bakehouse_usage.py)
   bakehouse team [--repo <path>] [--day YYYY-MM-DD] [--transcript <path>] [--table-only]   the Team table: what each
