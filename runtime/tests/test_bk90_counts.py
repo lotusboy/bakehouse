@@ -439,7 +439,7 @@ class Preflight(rf.Project):
         p = subprocess.run([sys.executable, str(rf.RUNTIME / "team-preflight.py"), "startup", "--repo",
                             str(self.repo)], capture_output=True, text=True, env=self.env)
         got = p.stdout.splitlines()[:-1]  # the last line is the summary
-        return p.returncode, [x for x in got if x.startswith("FAIL")], [x for x in got if "counts" in x]
+        return p.returncode, [x for x in got if x.startswith("FAIL")], [x for x in got if "'counts" in x]
 
     def test_an_entry_that_does_not_read_is_a_note_and_no_failure(self):
         code, fails, said = self.preflight()
