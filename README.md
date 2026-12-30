@@ -120,7 +120,6 @@ machines or people, move to records format 2 first. Nothing yet stops two people
 an agreement to change shared code.
 
 ## Requirements
-
 Claude Code; Git 2.42 or later, with a remote called `origin`; Python 3.10 or later. The plugin's hooks still load under
 the Python 3.9 that macOS ships ([how Python is found](docs/PROJECT-TEAM.md)).
 Licence: GNU GPL v3. See [`LICENSE`](LICENSE).
