@@ -418,6 +418,16 @@ class RecordsSyncRound1(trs.Base):
         self.assertEqual(self.g(self.origin, "for-each-ref", "refs/heads/bakehouse-records"), "")
         self.assertEqual(self.rgit("rev-parse", "HEAD"), before)
 
+    def test_f3_record_ops_with_only_the_single_files_lines_says_so_and_syncs(self):
+        self.published()
+        self.assertEqual(self.note().returncode, 0)
+        self.rgit("config", "bakehouse.writer", "alpha")
+        p = self.bakehouse("record", "ops", "-m", "rows", cwd=self.repo)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertIn(f"committed {SINGLE}", p.stdout)
+        self.assertNotIn("nothing to commit", p.stdout)
+        self.assertEqual(self.tip(), self.rgit("rev-parse", "HEAD"))
+
 
 if __name__ == "__main__":
     unittest.main()

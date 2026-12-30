@@ -319,7 +319,9 @@ def ops_list(project):
     if done:
         say(f"committed {locator.LEDGERS['ops_ledger']}'s last lines on the {locator.RECORDS_BRANCH} branch")
     files = in_records(project, [path])
-    return lambda x: x in files
+    on_list = lambda x: x in files  # noqa: E731
+    on_list.committed = done  # BK92 F3: a commit was made before the list's own
+    return on_list
 
 
 def ledgers(argv, listing=ledgers_list) -> int:
@@ -370,11 +372,12 @@ def ledgers(argv, listing=ledgers_list) -> int:
     if why:
         say(f"nothing committed: git did not commit in {rec}: {why}")
         return 1
-    if not mine:
+    if not mine and not getattr(on_list, "committed", False):
         say("nothing to commit: no file on the list changed" + (f"; {leftline}" if left else ""))
         return 0
-    say(f"committed {', '.join(mine)} on the {locator.RECORDS_BRANCH} branch: "
-        f"{git(rec, 'rev-parse', '--short', 'HEAD').stdout.strip()} in {rec}")
+    if mine:
+        say(f"committed {', '.join(mine)} on the {locator.RECORDS_BRANCH} branch: "
+            f"{git(rec, 'rev-parse', '--short', 'HEAD').stdout.strip()} in {rec}")
     if left:
         say(leftline)
     line = records_sync.quiet(rec)
