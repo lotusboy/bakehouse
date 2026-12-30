@@ -1,6 +1,7 @@
 # bakehouse
 
 A project team for Claude Code, for developers who want to decide what gets built and have agents build it.
+You stay in charge. The team does the work and shows you what it did.
 
 - **You are the owner.** You decide what to build, and you merge it.
 - **Your Claude Code session is the PM** (project manager). It plans, hands out the work and checks what comes back.
@@ -42,31 +43,35 @@ you ask for a change -> the PM writes or reads the work order
   -> YOU MERGE
 ```
 
-On a low-risk job your first go covers a matching prediction. You can turn predictions off. [Full steps](commands/change.md).
+You decide three times, and the team does the rest. On a low-risk job your first go covers a matching prediction, and you
+can turn predictions off. [Full steps](commands/change.md).
 
 ## Is it for you?
 
-It pays when a script can measure your code's outputs (API replies, files, prices) and a wrong change is expensive. It
-does not when there is nothing to measure, or for small one-off changes where a review costs more than the risk it
-removes. Before the first job you write a few small files: about your project, its checks, its outputs and the work.
+**A good fit:** a script can measure what your code puts out (API replies, files, prices), and you want to know that a
+change moved what you meant it to move and nothing else. The more a wrong change costs you, the more the team pays off.
+With nothing to measure, or for a small one-off change, Claude Code on its own is enough.
 
-**One team plugin per repository.** Do not switch bakehouse on where another project-team plugin already runs the work.
-They compete for the same requests, and its rules may refuse bakehouse's branches.
+**Getting ready** takes a few small files. [Getting started](docs/GETTING-STARTED.md) takes you through each one.
+
+**One team plugin per repository.** Does another project-team plugin already run the work? Install bakehouse in a
+different repo instead. They compete for the same requests, and its rules may refuse bakehouse's branches.
 
 ## What it costs to run
 
-Checks and records are scripts and cost no AI tokens. You pay for agents and the PM session. Each work order's agents have
-a token ceiling: you are warned at 80% of it, and raising it needs your decision.
+**You control the cost.** Checks and records are scripts and cost no AI tokens. You pay for agents and the PM session. Each
+work order's agents have a token ceiling: you are warned at 80% of it, the PM starts no more agents at 100%, and raising
+it needs your decision. By default the team follows your session's model and effort: a lighter session, a lighter team.
 
-One real project (one owner, a data pipeline), 27 Oct to 29 Nov 2026, agents only, as Claude Code counted them:
+For scale, one real project (one owner, a data pipeline), 27 Oct to 29 Nov 2026, agents only, as Claude Code counted them:
 
 - 226 work orders used agents: 1,063 agent runs, 159.5M tokens, about 33M a week.
 - Per work order: median 523k tokens, the middle half 274k to 823k, 1 in 10 above 1.2M; median 3 agent runs, 47 used one.
-- Engineers took 45% of the tokens, reviewers 26%. Fix rounds after review took 30% of all tokens, across roles.
+- Engineers took 45% of the tokens, reviewers 26%. Fix rounds took 30%: faults found and fixed before the merge.
 
 ## Status
 
-Status: young, and it changes often. Its author uses it every day on three projects. See the
+Status: young and improving fast. Its author uses it every day on three projects. See the
 [version](.claude-plugin/plugin.json) and the [changelog](CHANGELOG.md). It works for one person on
 one machine; for a second machine or person, see [Getting started, section 10](docs/GETTING-STARTED.md#10-a-second-machine-or-a-second-developer).
 
@@ -78,7 +83,7 @@ and [every script](docs/TOOLS.md).
 
 ## Install
 
-To try it first: the [example project](examples/notes-app/README.md) (needs Node.js 18 or later). For your own, in its main clone:
+New here? Try the [example project](examples/notes-app/README.md) first (needs Node.js 18 or later). For your own, in its main clone:
 
 1. Install it for this project only. Without `--scope project` it is on in every repository.
    ```
@@ -96,7 +101,7 @@ To try it first: the [example project](examples/notes-app/README.md) (needs Node
    `ok` when your files are right.
 6. Type `/bakehouse:change T1 --dry-run` to try the job without changing anything. Then type `/bakehouse:change T1`.
 
-A step fails, or your remote asks for a login? See [Getting started, section 7](docs/GETTING-STARTED.md#7-commit-push-and-run-setup).
+Stuck on a step, or your remote asks for a login? See [Getting started, section 7](docs/GETTING-STARTED.md#7-commit-push-and-run-setup).
 
 ## Commands
 
