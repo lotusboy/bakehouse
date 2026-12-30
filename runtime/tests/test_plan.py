@@ -91,8 +91,9 @@ class Reader(Folder):
     def test_it_returns_the_header_then_the_nodes_in_file_order_with_no_problem(self):
         self.assertEqual(self.tree(), {
             "file": str(self.file), "present": True, "title": "The plan", "aim": "every loaf out of the oven by six",
-            "said": "2026-03-01", "decision": "d20260301-aaaaaa",
-            "measure": "41 of 60 loaves by six; the second oven moved it", "measured": "2026-03-09",
+            "said": "2026-03-01", "decision": "d20260301-aaaaaa", "rule": None,
+            "measure": "41 of 60 loaves by six; the second oven moved it", "measured": "2026-03-09", "done": None,
+            "count": None, "more": [],
             "nodes": [{"level": lv, "words": w, "serves": s, "inHand": h} for lv, w, s, h in NODES], "problems": []})
 
     def test_with_no_plan_file_it_is_not_present_and_holds_nothing(self):
@@ -137,8 +138,8 @@ class Reader(Folder):
     def test_a_header_line_that_does_not_read_is_one_problem_and_the_rest_is_read(self):
         t = self.tree(GOOD.replace("said: 2026-03-01", "Said on 1 March\nbaker: Bob"))
         self.assertEqual(t["problems"], [
-            f"line {n} of the header does not read: a header line is one of aim:, said:, decision:, measure:, "
-            "measured:" for n in (3, 4)])
+            f"line {n} of the header does not read: a header line is one of aim:, said:, decision:, rule:, measure:, "
+            "measured:, done:, count:" for n in (3, 4)])
         self.assertEqual((t["aim"], t["said"], t["decision"], nodes(t)),
                          ("every loaf out of the oven by six", None, "d20260301-aaaaaa", NODES))
 
@@ -146,7 +147,8 @@ class Reader(Folder):
         t = self.tree(GOOD.replace("said:", "aim: another aim\nsaid:").replace("## Tree", "# A second title\n## Tree"))
         self.assertEqual(t["problems"], [
             "line 3: a second `aim:` line; the first one counts",
-            "line 9 of the header does not read: a header line is one of aim:, said:, decision:, measure:, measured:"])
+            "line 9 of the header does not read: a header line is one of aim:, said:, decision:, rule:, measure:, "
+            "measured:, done:, count:"])
         self.assertEqual((t["aim"], t["title"]), ("every loaf out of the oven by six", "The plan"))
 
     def test_with_no_tree_heading_it_is_one_problem(self):
