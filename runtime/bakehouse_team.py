@@ -21,7 +21,8 @@ Constraints (each is why a line is where it is):
      command has seconds.
   4. `bakehouse team` writes nothing, so when the week kept has reset it moves the week on for its own print alone
      (moved_on), as the next `reading` will in the file: the bar starts again from 0.
-  5. A day is cut in UTC. A session record's times are UTC; a spend row's `ts` holds a zone, so it is moved to UTC.
+  5. A day is team_readings.day_of's: the UTC date, or with a reset kept the 24 hours from its clock time. A
+     session record's times are UTC; a spend row's `ts` holds a zone, so it is moved to UTC.
 """
 
 from __future__ import annotations
@@ -40,7 +41,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import bakehouse_usage  # noqa: E402
 import locator  # noqa: E402
-from team_readings import BARS, TIME, fault, read_readings, readings_file, when  # noqa: E402,F401
+from team_readings import BARS, TIME, day_of, fault, read_readings, readings_file, span, when  # noqa: E402,F401
 
 # How a model family's tokens weigh against another's: (what a call is given or gives, a re-read from the cache). A
 # fit, not a published figure. A model of no family here weighs as opus.
@@ -85,10 +86,11 @@ def merged(records) -> list:
 
 
 def tally(held, day) -> list:
-    """[(role, its figures)] of one day in UTC: the PM first, the others by weight."""
+    """[(role, its figures)] of one day, (start, end): the PM first, the others by weight."""
+    start, end = day
     got = {}
     for role, n, c in held:
-        if c["at"].startswith(day):
+        if start <= c["at"][:16] < end:
             t = got.setdefault(role, {"weight": 0, "new": 0, "read": 0, "calls": 0, "records": set(), "on": Counter()})
             t["weight"] += weigh(c)
             t["new"] += c["input"] + c["write"] + c["output"]
@@ -99,18 +101,19 @@ def tally(held, day) -> list:
     return sorted(got.items(), key=lambda kv: (kv[0][0] != PM, -kv[1]["weight"]))
 
 
-def utc_day(ts):
+def utc_time(ts) -> str:
+    """A spend row's time in UTC, or "" (of no day) when it does not read."""
     try:
-        return datetime.fromisoformat(ts).astimezone(timezone.utc).date().isoformat()
+        return datetime.fromisoformat(ts).astimezone(timezone.utc).isoformat()[:16]
     except (TypeError, ValueError, OverflowError):
-        return None
+        return ""
 
 
 def told_sizes(events, day) -> dict:
     """{role name: recorded tokens over told size}, from the spend ledger's rows in read order. An agent counts when
-    its last row is of the day; a correction may name no told size, and then the last one told stands. The ledger may
-    be written by hand: a told size that is no whole number above 0 is none, and a row whose agent id is no text is
-    left out."""
+    its last row is of the day, (start, end); a correction may name no told size, and then the last one told stands.
+    The ledger may be written by hand: a told size that is no whole number above 0 is none, and a row whose agent id is
+    no text is left out."""
     last = {}
     for e in events:
         if isinstance(e, dict) and e.get("event") == "agent" and type(e.get("tokens")) is int \
@@ -118,11 +121,12 @@ def told_sizes(events, day) -> dict:
             told = e.get("predictedTokens")
             if type(told) is not int or told <= 0:
                 told = last.get(e["agent"], {}).get("told")
-            last[e["agent"]] = {"kind": role_name(e.get("kind")), "day": utc_day(e.get("ts")),
+            last[e["agent"]] = {"kind": role_name(e.get("kind")), "at": utc_time(e.get("ts")),
                                 "tokens": e["tokens"], "told": told}
+    start, end = day
     sums = {}
     for r in last.values():
-        if r["day"] == day and r["told"]:
+        if start <= r["at"] < end and r["told"]:
             tokens, told = sums.get(r["kind"], (0, 0))
             sums[r["kind"]] = (tokens + r["tokens"], told + r["told"])
     return {kind: tokens / told for kind, (tokens, told) in sums.items()}
@@ -339,7 +343,7 @@ def main(argv, root=None, now=None) -> int:
                                  description="Who cost what on one day on this computer, by role.")
     ap.add_argument("--repo", metavar="<path>", help="a folder in the project (default: the working folder)")
     ap.add_argument("--day", type=lambda s: date.fromisoformat(s).isoformat(), metavar="YYYY-MM-DD",
-                    default=now.strftime("%Y-%m-%d"), help="the day, in UTC (default: today in UTC)")
+                    help="the day, in UTC (default: today in UTC)")
     ap.add_argument("--transcript", metavar="<path>", help="the PM's session record (default: this session's)")
     ap.add_argument("--table-only", action="store_true", help="print the table alone")
     a = ap.parse_args(argv)
@@ -350,7 +354,8 @@ def main(argv, root=None, now=None) -> int:
     kept, broken = read_readings(readings_file())
     kept = kept and moved_on(kept, now.replace(tzinfo=None))
     fitted = kept and fit(kept)
-    since = datetime.fromisoformat(min(a.day, fitted[0]["at"]) if fitted else a.day).replace(tzinfo=timezone.utc)
+    day = day_of(kept and kept["resets"], now, a.day)
+    since = datetime.fromisoformat(min(day[0], fitted[0]["at"]) if fitted else day[0]).replace(tzinfo=timezone.utc)
     by_role, unread, skipped = [], 0, 0
     for role, r in records(Path(path), since.timestamp()):
         if role[0] == PM and r["problem"]:
@@ -359,12 +364,15 @@ def main(argv, root=None, now=None) -> int:
         unread += bool(r["problem"])
         skipped += r["skipped"]
     held = merged(by_role)
-    rows = tally(held, a.day)
+    rows = tally(held, day)
     if not rows:
-        return not_measured(f"no calls on {a.day}")
+        rc = not_measured(f"no calls from {span(day)}" if kept else f"no calls on {day[0][:10]}")
+        if broken and not a.table_only:
+            print(f"problem: {broken}")
+        return rc
     events, problem = spend_rows(a.repo or Path.cwd())
     got = measure(held, kept, fitted) if fitted else None
-    out = table(rows, told_sizes(events, a.day), got)
+    out = table(rows, told_sizes(events, day), got)
     if not a.table_only:
         out += ["", *([f"problem: {broken}"] if broken else after(kept, fitted, got))]
         if problem:
@@ -372,6 +380,8 @@ def main(argv, root=None, now=None) -> int:
         if unread or skipped:
             out.append(f"not counted: {unread:,} session record(s) and {skipped:,} line(s) that do not read, so the "
                        "totals are low")
+        if kept:
+            out += ["", f"The day shown: {span(day)}; a day starts at the weekly reset's time."]
     print("\n".join(out))
     return 0
 

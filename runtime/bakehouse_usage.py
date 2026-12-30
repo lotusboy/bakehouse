@@ -1,8 +1,10 @@
 """`bakehouse usage` (BK81, the cost formula, work order 1 of 4): what a PM session itself has used on one day, beside
 its agents. Standard library only, Python 3.9 or later. Run through bin/bakehouse. It writes nothing.
 
-  bakehouse usage [--day YYYY-MM-DD] [--transcript <path>]     one day in UTC (default today) of one session record
+  bakehouse usage [--day YYYY-MM-DD] [--transcript <path>]     one day (default today) of one session record
                                                                (default: this session's, by CLAUDE_CODE_SESSION_ID)
+                                  A day is the UTC date, or with a weekly reset kept (`bakehouse team reading`) the 24
+                                  hours from its clock time (team_readings.day_of).
 
 calls() is the one reader of a session record's usage lines, and the one adapter to their form, which is Claude Code's
 and can change without notice. fold() gives the figures of one day, shares() weighs them, text() is the print.
@@ -26,6 +28,8 @@ import os
 import sys
 from datetime import date, datetime, timezone
 from pathlib import Path
+
+from team_readings import day_of, read_readings, readings_file, span
 
 KINDS = {"input": "input_tokens", "read": "cache_read_input_tokens", "write": "cache_creation_input_tokens",
          "output": "output_tokens"}
@@ -89,10 +93,12 @@ def context(c) -> int:
 
 
 def fold(by_id, day):
-    """The figures of the calls (by message id) of one day in UTC (YYYY-MM-DD), or None when it has none: "models"
-    (for each, its "calls", its "average" context and its tokens by kind), the context "now" (of the last call) and
-    that call's "model", the "highest" context, both of any model, and the times of the "first" and the "last" call."""
-    cs = sorted((c for c in by_id.values() if c["at"].startswith(day)), key=lambda c: c["at"])
+    """The figures of the calls (by message id) of one day (a date in UTC as YYYY-MM-DD, or the (start, end) that
+    team_readings.day_of gives), or None when it has none: "models" (for each, its "calls", its "average" context and
+    its tokens by kind), the context "now" (of the last call) and that call's "model", the "highest" context, both of
+    any model, and the times of the "first" and the "last" call."""
+    start, end = day_of(None, None, day) if isinstance(day, str) else day
+    cs = sorted((c for c in by_id.values() if start <= c["at"][:16] < end), key=lambda c: c["at"])
     if not cs:
         return None
     models = {}
@@ -120,8 +126,12 @@ def text(day, path) -> str:
     pm, its = calls(path), agents(path)
     own = fold(pm["calls"], day)
     their = fold({k: c for a in its for k, c in a["calls"].items()}, day)
-    none = f"not measured: no calls on {day}"
-    out = [f"bakehouse usage: {day}, one day in UTC, of {path}"]
+    if isinstance(day, str):
+        named, asked = f"{day}, one day in UTC", f"on {day}"
+    else:
+        named, asked = span(day), f"from {span(day)}"
+    none = f"not measured: no calls {asked}"
+    out = [f"bakehouse usage: {named}, of {path}"]
 
     def models(f):
         return [f"  {name}: calls {m['calls']:,}, average context {m['average']:,}; tokens: input {m['input']:,}, "
@@ -179,7 +189,12 @@ def main(argv, root=None) -> int:
     if why:
         print(f"bakehouse usage: not measured: {why}; name the session record with --transcript <path>")
         return 0
-    print(text(a.day or datetime.now(timezone.utc).strftime("%Y-%m-%d"), path))
+    kept, broken = read_readings(readings_file())
+    if kept:
+        day = day_of(kept["resets"], datetime.now(timezone.utc), a.day)
+    else:
+        day = a.day or datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    print("\n".join([text(day, path), *([f"problem: {broken}"] if broken else [])]))
     return 0
 
 

@@ -457,10 +457,11 @@ class Percents(Kept):
 
     def setUp(self):
         super().setUp()
-        self.pm(line("a", (500, 0, 0, 0), model=FABLE),
+        self.pm(line("a", (500, 0, 0, 0), model=FABLE, at="10:00:00"),
                 line("b", (625, 0, 0, 0), model=FABLE, day="2026-03-06"),  # this week, before its last reading
                 line("c", (500, 0, 0, 0), model=FABLE, day="2026-03-01"))  # last week
-        self.agent("1", line("d", (575, 0, 0, 0), model=OPUS), line("e", (3750, 0, 0, 0), model=OPUS, day="2026-03-07"),
+        self.agent("1", line("d", (575, 0, 0, 0), model=OPUS, at="10:00:00"),
+                   line("e", (3750, 0, 0, 0), model=OPUS, day="2026-03-07"),
                    line("f", (1500, 0, 0, 0), model=OPUS, day="2026-03-02"))
 
     def week(self, all_, fable, before=()):
@@ -527,7 +528,7 @@ class Percents(Kept):
 
     def test_a_week_with_no_calls_here_between_its_readings_gives_no_rate(self):
         self.week(20, 5)
-        self.pm(line("a", (500, 0, 0, 0), model=FABLE))
+        self.pm(line("a", (500, 0, 0, 0), model=FABLE, at="10:00:00"))
         self.check(self.NONE, "The percent of your week is not measured: this computer has no calls, or none of Fable, "
                               "between the two readings the rate would rest on; add a later one with `bakehouse team "
                               "reading <all> <fable>`.")
