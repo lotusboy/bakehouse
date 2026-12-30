@@ -343,7 +343,7 @@ def main(argv, root=None, now=None) -> int:
                                  description="Who cost what on one day on this computer, by role.")
     ap.add_argument("--repo", metavar="<path>", help="a folder in the project (default: the working folder)")
     ap.add_argument("--day", type=lambda s: date.fromisoformat(s).isoformat(), metavar="YYYY-MM-DD",
-                    help="the day, in UTC (default: today in UTC)")
+                    help="the date the day starts on, at 00:00 UTC or a kept reset's time (default: the day now is in)")
     ap.add_argument("--transcript", metavar="<path>", help="the PM's session record (default: this session's)")
     ap.add_argument("--table-only", action="store_true", help="print the table alone")
     a = ap.parse_args(argv)

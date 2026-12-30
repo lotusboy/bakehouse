@@ -183,7 +183,7 @@ def main(argv, root=None) -> int:
     ap = argparse.ArgumentParser(prog="bakehouse usage",
                                  description="What the PM session itself has used on one day, beside its agents.")
     ap.add_argument("--day", type=lambda s: date.fromisoformat(s).isoformat(), metavar="YYYY-MM-DD",
-                    help="the day, in UTC (default: today in UTC)")
+                    help="the date the day starts on, at 00:00 UTC or a kept reset's time (default: the day now is in)")
     ap.add_argument("--transcript", metavar="<path>", help="the session record (default: this session's)")
     a = ap.parse_args(argv)
     path, why = (a.transcript, None) if a.transcript else \

@@ -217,6 +217,18 @@ class CallTime(Two):
         self.check(DAY)
 
 
+class Help(unittest.TestCase):
+    """Fix round 1, F4."""
+
+    def test_both_commands_say_the_same_true_line_for_day(self):
+        for main in (bt.main, bu.main):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
+                main(["--help"])
+            self.assertIn("--day YYYY-MM-DD the date the day starts on, at 00:00 UTC or a kept reset's time (default: "
+                          "the day now is in)", " ".join(out.getvalue().split()))
+
+
 class ReadWhat(unittest.TestCase):
     """Expected (7)."""
 
