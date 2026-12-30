@@ -1,7 +1,7 @@
 """The counts (BK90): the one adapter to a project's own programs. The binding (`.team/binding.json`) takes an optional
 `counts`, `{"<name>": {"command": [<program>, <argument>, ...]}}`: the name in a board's form, the command a list of
-text as `mutation.command` is. A board (runtime/bakehouse_board.py) and a measure of the plan (runtime/bakehouse_plan.py)
-name a count; neither holds a command line. Standard library only, Python 3.9 or later.
+text as `mutation.command` is. A board (runtime/bakehouse_board.py) and a measure of the plan
+(runtime/bakehouse_plan.py) name a count; neither holds a command line. Standard library only, Python 3.9 or later.
 
 entries() is the one reading of `counts` (preflight uses it for its note), command() finds one by its name, and
 counter() makes the function a view is handed: the name in, the lines or the reason out.
@@ -9,8 +9,8 @@ counter() makes the function a view is handed: the name in, the lines or the rea
 Constraints (each is why a line is where it is):
   1. Nothing here raises: a binding that does not read, or a program that cannot run, is one reason in words.
   2. A count runs with no shell, in the project's root, with nothing on its input.
-  3. It runs in a session of its own, and at its limit the whole group is ended: subprocess.run would end the one program
-     it started and then wait for the output a second program still holds open, past the beat's limit.
+  3. It runs in a session of its own, and at its limit the whole group is ended: subprocess.run would end the one
+     program it started and then wait for the output a second program still holds open, past the beat's limit.
 """
 
 from __future__ import annotations

@@ -19,6 +19,7 @@ sys.path.insert(0, str(TESTS))
 sys.path.insert(0, str(TESTS.parent))
 import bakehouse_board as bb  # noqa: E402
 import bakehouse_counts as bc  # noqa: E402
+import bakehouse_plan as bp  # noqa: E402
 import test_board as tb  # noqa: E402
 
 
@@ -171,6 +172,83 @@ class Board(Folder):
             d = bb.data(b, self.project, fetch=False)
         self.assertEqual((d["note"], d["problems"]),
                          ("`bakehouse board queue` prints its rows (what `count ovens` prints)", []))
+
+def head(*lines):
+    """A plan with these header lines and one node."""
+    return "".join(f"{x}\n" for x in ("aim: bread by six", *lines, "## Tree", "- the ovens <- in hand"))
+
+
+def numbers(**of):
+    """A count's function for a view, made up: the names it holds print their lines, any other fails."""
+    return lambda name: (of[name], None) if name in of else (None, f"no {name} here")
+
+
+class Plan(Folder):
+    """Expected (4) to (6): the rule and the measures of plan.md, and the case table."""
+
+    def view(self, *lines, size=1, count=None):
+        """The print's lines from the rule to the tree's first line, for a plan with these header lines."""
+        (self.records / "plan.md").write_text(head(*lines), encoding="utf-8")
+        got = bp.text(self.project, size, count=count).split("\n")
+        self.assertTrue(got[0].startswith("aim: bread by six ("), got[0])
+        return got[1:next(i for i, x in enumerate(got) if x.startswith("└─ "))]
+
+    def test_the_rule_is_printed_as_written_after_the_aim_at_every_size_and_at_a_session_start(self):
+        lines = ("measure: 41", "rule: say BOTH numbers, *each* time: 41 & 60")
+        for size in bp.SIZES:
+            self.assertEqual(self.view(*lines, size=size),
+                             ["rule: say BOTH numbers, *each* time: 41 & 60", "measure: 41 (date not named)"])
+        self.assertIn("\nrule: say BOTH numbers, *each* time: 41 & 60\n", bp.session_text(self.project))
+
+    def test_up_to_5_measures_are_each_printed_in_file_order(self):
+        self.assertEqual(self.view(*(f"measure: m{i}" for i in range(1, 6))),
+                         [f"measure: m{i} (date not named)" for i in range(1, 6)])
+
+    def test_each_line_of_a_measure_belongs_to_the_one_above_or_to_the_first(self):
+        self.assertEqual(
+            self.view("done: all 60", "measure: loaves", "measured: 2026-03-09", "measure: rolls", "count: rolls",
+                      "done: all 90", count=numbers(rolls=["12"])),
+            ["measure: loaves (2026-03-09); done when all 60", "measure: rolls: 12 (counted now); done when all 90"])
+
+    def test_a_sixth_measure_is_a_problem_line_and_its_lines_are_not_read(self):
+        got = self.view(*(f"measure: m{i}" for i in range(1, 7)), "measured: 2026-03-09", "done: never")
+        self.assertEqual(got, [f"measure: m{i} (date not named)" for i in range(1, 6)])
+        self.assertEqual(bp.tree(self.project)["problems"],
+                         ["line 7: a plan takes up to 5 `measure:` lines, so this one and the `measured:`, `done:` and "
+                          "`count:` lines under it are not read"])
+
+    def test_row_1_a_count_that_gives_a_number_prints_its_first_line_as_counted_now(self):
+        count = numbers(loaves=["9" * 250, "more"], rolls=["  41 of 60 ", "more"])
+        self.assertEqual(self.view("measure: loaves", "count: loaves", "measure: rolls", "count: rolls",
+                                   "measured: 2026-03-09", "done: all 60", count=count),
+                         [f"measure: loaves: {'9' * 200} (counted now)",
+                          "measure: rolls: 41 of 60 (counted now); done when all 60"])
+
+    def test_row_2_a_count_that_gives_no_number_says_why(self):
+        self.bind(cold=py("import sys; sys.exit('the oven is cold')"), slow=py("import time; time.sleep(20)"),
+                  quiet=py("pass"))
+        lines = [x for name in ("cold", "slow", "gone", "quiet")
+                 for x in (f"measure: {name}", f"count: {name}", "done: hot")]
+        with mock.patch.object(bc, "TIMEOUT", 1):
+            got = self.view(*lines, count=bc.counter(self.project))
+        self.assertEqual(got, [f"measure: {name}: not counted ({why}); done when hot" for name, why in (
+            ("cold", "it ended with exit 1: the oven is cold"), ("slow", "it ran out of time"),
+            ("gone", "the binding holds no count `gone` that reads"), ("quiet", "it printed no number"))])
+
+    def test_row_3_at_a_session_start_a_count_is_named_as_not_counted_and_nothing_runs(self):
+        with mock.patch.object(bc.subprocess, "Popen", side_effect=AssertionError("ran a count")):
+            got = self.view("measure: loaves", "count: loaves", "measured: 2026-03-09", "done: all 60")
+            self.assertIn(f"\n{got[0]}\n", bp.session_text(self.project))
+        self.assertEqual(got, ["measure: loaves: not counted at a session start (the next prompt counts it); done when "
+                               "all 60"])
+
+    def test_row_4_with_no_count_a_measured_date_is_printed_as_before(self):
+        self.assertEqual(self.view("measure: 41", "measured: 2026-03-09", "done: 60", count=numbers()),
+                         ["measure: 41 (2026-03-09); done when 60"])
+
+    def test_row_5_with_no_count_and_no_date_the_date_is_not_named(self):
+        self.assertEqual(self.view("measure: 41", "done: 60", count=numbers()),
+                         ["measure: 41 (date not named); done when 60"])
 
 
 if __name__ == "__main__":

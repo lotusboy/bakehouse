@@ -278,8 +278,8 @@ def rows(b, project, fetch=True, limit=None, session=None, count=None) -> tuple:
     """(rows as cells, a command's output lines or None, one line about them or None). fetch False: a command source
     runs nothing (the frame, read at a session start, names the command that prints them). `limit`: the seconds a
     command may take (None: TIMEOUT, read at each call); with none left it is not started. `session`: the session id
-    the command's environment holds (None: the environment's own, if any). `count`: bakehouse_counts.counter's function for
-    this print (None: one of its own, with `limit`). Never raises: rows that cannot be read are
+    the command's environment holds (None: the environment's own, if any). `count`: bakehouse_counts.counter's
+    function for this print (None: one of its own, with `limit`). Never raises: rows that cannot be read are
     one line (constraint 1)."""
     if b["source"] == "command":
         argv, name = COMMANDS.get(b["from"]), count_name(b)

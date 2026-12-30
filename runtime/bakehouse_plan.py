@@ -2,15 +2,21 @@
 with the owner's aim as its root. Standard library only, Python 3.9 or later (a session start will read it). Run
 through bin/bakehouse. It writes nothing.
 
-  bakehouse plan [--size 1|2|3] [--repo <folder>]     the aim, the measure, then the tree at a size (default 3)
+  bakehouse plan [--size 1|2|3] [--repo <folder>]     the aim, the rule, the measures, then the tree at a size
+                                                      (default 3)
 
 The plan file. The header lines may be in any order; the tree's lines are in the order they are shown:
   # <title>                      optional
   aim: <the owner's words>
   said: <YYYY-MM-DD>             the date of the aim's words
   decision: <decision id>
-  measure: <one line: the number, and what last moved it>
+  rule: <the owner's words>      optional: printed as written, after the aim (BK90)
+  measure: <one line: the number, and what last moved it>     up to 5, printed in file order (BK90)
   measured: <YYYY-MM-DD>
+  done: <when it is done>        optional
+  count: <name>                  optional: the count of the binding that gives the number (bakehouse_counts.py)
+`measured:`, `done:` and `count:` belong to the nearest `measure:` line above, or to the first measure when none is
+above.
   ## Tree
   - <words>                      a node of level 1; each level under it is two spaces more
     serves: <a few words>        optional: under its node, one level deeper than it
@@ -22,10 +28,10 @@ one reader of it, as data. kept() is the controller: the size cut lives there, a
 lines() is the one view, and text() is its lines: an agent reads them in its context and the owner reads them in a
 reply. session_text() is that view for a session start: one heading line, then the largest of four cuts that fits
 its limit, each cut with one line naming `bakehouse plan --size 3`: the whole tree; levels 1 and 2 with each path to
-a step in hand; the paths alone (size 1); the paths cut from the end at a line end. The aim and the measure are the
-first lines, so they go last.
+a step in hand; the paths alone (size 1); the paths cut from the end at a line end. The aim, the rule and the measures
+are the first lines, so they go last.
 
-The three sizes. Every size prints the aim, then the measure, then its nodes, then the problems:
+The three sizes. Every size prints the aim, then the rule, then each measure, then its nodes, then the problems:
   3   every node
   2   every node of level 1 or 2
   1   each node in hand with its ancestors; with no node in hand, what 2 shows and `step in hand: not marked`; with
@@ -58,6 +64,8 @@ Constraints (each is why a line is where it is):
   8. Nothing is kept at module level, on disk or between runs.
   9. This module imports the standard library and locator only (the work order's layer line), locator lazily in
      main: a session start that reads a plan loads no more than it does today.
+ 10. The view runs no program: it is handed the function that gives a count by its name (BK90). With none, as at a
+     session start, a measure that names a count says the next prompt counts it.
 """
 
 from __future__ import annotations
@@ -71,7 +79,10 @@ import sys
 from pathlib import Path
 
 FILE = "plan.md"  # at the top of the records worktree
-HEADER = ("aim", "said", "decision", "measure", "measured")
+MEASURE = ("measure", "measured", "done", "count")  # the lines of one measure
+MEASURES = 5  # the measures a plan may hold
+NUMBER = 200  # characters of a count's first line that a measure prints
+HEADER = ("aim", "said", "decision", "rule", *MEASURE)
 PART = "Tree"
 SERVES = "serves:"
 MARK = " <- in hand"  # at the end of the line of a step in hand
@@ -121,11 +132,13 @@ def level_of(indent, above, read) -> tuple:
 
 def tree(project) -> dict:
     """The project's plan as data, the one reader of it: "file" (the path), "present" (False when there is no such
-    path), "title", the five header values (None when not named), "nodes" in file order (each "level", "words",
+    path), "title", the header values (HEADER; None when not named; the four of MEASURE are the first measure's),
+    "more" (the second to the fifth measure, each a dict of MEASURE), "nodes" in file order (each "level", "words",
     "serves", "inHand") and "problems", each a sentence. Never raises (constraints 1 to 4)."""
     path = Path(project.records) / FILE
-    t = {"file": str(path), "present": True, "title": None, **{k: None for k in HEADER}, "nodes": [], "problems": []}
-    nodes, bad = t["nodes"], t["problems"]
+    t = {"file": str(path), "present": True, "title": None, **{k: None for k in HEADER}, "more": [], "nodes": [],
+         "problems": []}
+    nodes, bad, at = t["nodes"], t["problems"], t  # at: the measure that a line of MEASURE belongs to
     try:
         raw, more = file_bytes(path)
     except (FileNotFoundError, NotADirectoryError):
@@ -159,10 +172,20 @@ def tree(project) -> dict:
             elif not m or m.group(1) not in HEADER:
                 bad.append(f"line {n} of the header does not read: a header line is one of "
                            + ", ".join(f"{k}:" for k in HEADER))
-            elif t[m.group(1)] is not None:
-                bad.append(f"line {n}: a second `{m.group(1)}:` line; the first one counts")
+            elif m.group(1) == "measure" and at["measure"] is not None:  # the next measure
+                at = dict.fromkeys(MEASURE)
+                at["measure"] = m.group(2)
+                if len(t["more"]) < MEASURES - 1:
+                    t["more"].append(at)
+                else:  # `at` is held by nothing, so the lines under this one are dropped with it
+                    bad.append(f"line {n}: a plan takes up to {MEASURES} `measure:` lines, so this one and the "
+                               "`measured:`, `done:` and `count:` lines under it are not read")
             else:
-                t[m.group(1)] = m.group(2)
+                into = at if m.group(1) in MEASURE else t
+                if into[m.group(1)] is not None:
+                    bad.append(f"line {n}: a second `{m.group(1)}:` line; the first one counts")
+                else:
+                    into[m.group(1)] = m.group(2)
         elif part == PART:
             indent = re.match(r"\s*", line).group()
             if s.startswith(SERVES) and nodes:  # constraint 4
@@ -188,8 +211,9 @@ def tree(project) -> dict:
                           "inHand": hand})
     if PART not in parts:
         bad.append(f"no `## {PART}` heading, so the plan has no node")
-    for k in HEADER:
-        t[k] = t[k] or None
+    for d, keys in ((t, HEADER), *((x, MEASURE) for x in t["more"])):
+        for k in keys:
+            d[k] = d[k] or None
     return t
 
 
@@ -215,14 +239,32 @@ def kept(nodes, size, paths=False) -> list:
     return sorted(hand.union(low) if size == 2 else hand) or low
 
 
-def lines(t, size, paths=False, plain=False):
+def measure(m, count) -> str:
+    """One measure as its line: the first of these that fits decides. `count` is None at a session start."""
+    if not m["measure"]:
+        return "measure: not named"
+    if not m["count"]:
+        known = f" ({m['measured'] or 'date not named'})"
+    elif count is None:
+        known = ": not counted at a session start (the next prompt counts it)"
+    else:
+        got, why = count(m["count"])
+        number = got[0].strip()[:NUMBER] if got else ""
+        known = f": {number} (counted now)" if number else f": not counted ({why or 'it printed no number'})"
+    return f"measure: {m['measure']}{known}" + (f"; done when {m['done']}" if m["done"] else "")
+
+
+def lines(t, size, paths=False, plain=False, count=None):
     """The view: the lines of a plan (what tree() returns) at a size, one at a time. `plain`: the branch characters
-    are ASCII (constraint 7)."""
+    are ASCII (constraint 7). `count`: the function that gives a count by its name (constraint 10)."""
     nodes, (branch, end_, bar) = t["nodes"], PLAIN if plain else BOX
     shown = [nodes[i] for i in kept(nodes, size, paths)]
     yield (f"aim: {t['aim']} (the owner's words, {t['said'] or 'date not named'}, "
            f"{t['decision'] or 'decision not named'})" if t["aim"] else "aim: not named")
-    yield f"measure: {t['measure']} ({t['measured'] or 'date not named'})" if t["measure"] else "measure: not named"
+    if t["rule"]:
+        yield f"rule: {t['rule']}"
+    for m in (t, *t["more"]):
+        yield measure(m, count)
     last, later = [], []  # later[level]: a line shown further down is this line's sibling at that level
     for n in reversed(shown):
         del later[n["level"] + 1:]
@@ -276,13 +318,13 @@ def for_output(stream, make):
     return got and got.encode(name, "replace").decode(name, "replace")
 
 
-def text(project, size, plain=False) -> str:
+def text(project, size, plain=False, count=None) -> str:
     """The project's plan at a size (1, 2 or 3), or one line when it has no plan file."""
     t = tree(project)
     if not t["present"]:
         return (f"bakehouse plan: no plan here: {t['file']} is absent. A plan is one file, the owner's aim and a tree "
                 f"of the work under it; the example is {EXAMPLE}")
-    return fit(lines(t, size, plain=plain), PRINT_MOST,
+    return fit(lines(t, size, plain=plain, count=count), PRINT_MOST,
                f"(cut at {PRINT_MOST:,} characters, at a line end: the rest of the plan is not printed)")
 
 
