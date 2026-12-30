@@ -518,7 +518,8 @@ class Commands(rv.View):
         agent = {"type": "tool_use", "id": "toolu_3", "name": "Agent", "input": {"command": CALL, "prompt": CALL}}
         for name, rows in (("the call's row is cut off", (SAID, call_row(CALL)[:-40])),
                            ("no call row", (SAID,)),
-                           ("another tool's call", (row_of(agent, "claude-fable-5-2"),))):
+                           ("another tool's call", (row_of(agent, "claude-fable-5-2"),)),
+                           ("a running call with other words", (call_row("bakehouse roles", "claude-fable-5-2"),))):
             with self.subTest(name=name):
                 _, env = self.record(*rows)
                 err = self.refused("normal", env=env)
