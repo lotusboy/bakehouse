@@ -262,6 +262,8 @@ machines then never write the same file, so a plain `git pull` merges their reco
      next records write, or run this command before the update.
    - Without it, bring two machines that both added lines to a single file level before the update: a
      hand merge of two chained ends breaks the chain.
+   - A backfilled answer in a single file is not overruled by a later answer in a writer's file: ask a new
+     decision.
    - A sync that would leave a frozen file changed merges and pushes nothing, and its line names the file.
      Save the lines the freeze did not see, then: when `FORMAT` came from the remote, `git -C <records>
      checkout <remote>/bakehouse-records -- <file>` and commit that file; when `FORMAT` is on this machine,
@@ -448,7 +450,7 @@ reading its own branches. A second machine's branches are not there until they a
 machines can pick the same number.
 
 **The fix (bakehouse 0.10.0).** An id is reserved on the records branch, through the remote, before
-the tracker row is written. It is on only when the binding has `tracker.reserve` Without it, nothing changes. An id is
+the tracker row is written. It is on only when the binding has `tracker.reserve`. Without it, nothing changes. An id is
 reserved by a writer, so the records worktree needs a writer id.
 
 1. **The binding field.** `tracker.reserve` is `{"prefix": "<prefix>"}`, for example
