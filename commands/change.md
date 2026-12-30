@@ -62,9 +62,8 @@ the owner needs now; where the repo's gate list has a scope gate, that gate says
 slice or a sample the work was framed on is counted the same way. Whoever writes the work order
 writes this line; the job never fills it.
 
-**A new work order's id comes from `bakehouse reserve`** when the binding has `tracker.reserve` and the
-records are in format 2 (bakehouse `docs/PROJECT-TEAM.md`, "Work-order ids reserved before
-use"). Whoever writes the work order runs it before writing the tracker row, and writes the id it
+**A new work order's id comes from `bakehouse reserve`** when the binding has `tracker.reserve` (bakehouse
+`docs/PROJECT-TEAM.md`, "Work-order ids reserved before use"). Whoever writes the work order runs it before writing the tracker row, and writes the id it
 prints. The id must be reserved first: preflight (step 1) fails an id above the floor with no
 reservation, naming `bakehouse reserve`.
 
@@ -621,10 +620,10 @@ After the pull request that carries the job's branch **has merged**:
   roots in the binding it passes, and says the merge of the code was not checked. It writes a `note` line, not a second close. The work
   order is not done until it exits 0.
 - Commit the ops ledger with `bakehouse record ops -m "<id>: ops ledger"`. No other tool commits its door,
-  agent-run and gate-refused rows, and close commits its own line only in records format 2. It commits this
+  agent-run and gate-refused rows, and close commits its own line. It commits this
   writer's ops ledger file by its path, and says so when nothing changed. It stops, naming the line, when the
   file holds a sealed line no commit holds yet: only an anchor commits such a line, with its trailer (a seal,
-  revise, retire or seal-code of that file, or a close in records format 2), so seal that file again first.
+  revise, retire or seal-code of that file, or a close), so seal that file again first.
 
 ## The predicted-moves gate
 

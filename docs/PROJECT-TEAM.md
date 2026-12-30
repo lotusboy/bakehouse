@@ -76,8 +76,8 @@ its `projectPath`, compared resolved), then a user-scope one. There is no regist
 | `approvals.json` | beside the binding | approvals for work in a repo another party owns | the owner, with the PM |
 | the register (`registers/<binding.register>`) | records | each part's health signal, state and decision | the signal command; decisions by the owner |
 | the driver register (`registers/<drivers.register>`, default `drivers.json`) | records | each driver family seen in 2 or more run folders, its coherence, state and decision | `runtime/driver-signal.py`; decisions by the owner |
-| `ops/events.jsonl` (in records format 2, frozen, and `ops/events/<writer>.jsonl`) | records | the ops ledger | `runtime/ops-event.sh` only |
-| `FORMAT` | records | the records format (2) and the frozen legacy ledgers' sha256 ([One records file per writer](#one-records-file-per-writer)) | `bakehouse setup migrate` |
+| `ops/events.jsonl` (and `ops/events/<writer>.jsonl`) | records | the ops ledger | `runtime/ops-event.sh` only |
+| `FORMAT` | records | written when the old single files are frozen: the number 2 and each frozen ledger's sha256 ([One records file per writer](#one-records-file-per-writer)) | `bakehouse setup migrate` |
 | the run folders (`runs/<record folder>/`), in records mode | records | each job's record: prediction, baseline, measured files, findings | the agents; committed with `bakehouse record commit` |
 
 ### Where the run folders live
@@ -198,7 +198,7 @@ receipt, because the receipt is made now.
 the same file. The second push was refused, because it was not a fast forward. A merge then conflicted,
 or, with a line-union merge, reordered lines and broke the ops ledger's hash chain.
 
-**The fix (records format 2, bakehouse 0.8.0).** Each machine appends only to its own files. Two
+**The fix (bakehouse 0.8.0).** Each machine appends only to its own files. Two
 machines then never write the same file, so a plain `git pull` merges their records with no conflict.
 
 1. **The writer id.** Each records worktree has one writer id, in its repository's own git config
@@ -209,10 +209,10 @@ machines then never write the same file, so a plain `git pull` merges their reco
    - Setup never changes an id that is set. A `--writer` that differs from it is refused.
    - A lane clone's records worktree is its main clone's records worktree. So every lane on one machine
      shares the main clone's writer id.
-2. **The layout.** Each of the five ledgers keeps its legacy file and gains a folder of writer files.
-   The folder is the legacy file's path without `.jsonl`.
+2. **The layout.** Each of the five ledgers has its single file and a folder of writer files.
+   The folder is the single file's path without `.jsonl`.
 
-   | Ledger | Legacy file (frozen) | Writer files |
+   | Ledger | Single file | Writer files |
    |---|---|---|
    | ops ledger | `ops/events.jsonl` | `ops/events/<writer>.jsonl` |
    | lane ledger | `ops/lanes.jsonl` | `ops/lanes/<writer>.jsonl` |
@@ -220,52 +220,62 @@ machines then never write the same file, so a plain `git pull` merges their reco
    | spend ledger | `spend/ledger.jsonl` | `spend/ledger/<writer>.jsonl` |
    | ratification ledger | `ratifications/ledger.jsonl` | `ratifications/ledger/<writer>.jsonl` |
 
-   - A tool appends only to its own writer's file (`runtime/locator.py` `writer_file`).
+   - A tool appends to its own writer's file (`runtime/locator.py` `writer_file`). A records folder with no
+     writer id is written in the single file.
+   - With a writer id, `bakehouse record ops`, each seal, revise, retire and seal-code, and a sync commit
+     the last lines of `ops/events.jsonl`, each sealed line with its `Sealed-line` trailer.
    - The hash chain is unchanged. Each ops writer file is its own chain. A seal's anchor commits that
      writer file, by path. `predict-gate.sh verify-chain` reports each file on its own line.
-3. **The read order.** Every reader reads the legacy file first, then every writer file, sorted by
+3. **The read order.** Every reader reads the single file first, then every writer file, sorted by
    name (`runtime/locator.py` `ledger_files`, the one helper every reader uses).
    - A writer file is read from disk, and also from the records worktree's HEAD. So a deleted writer
      file is still read as git holds it.
    - Order rules (for example "the prediction was sealed before the code") are judged within one
      file's order. They are never judged across writers by timestamp.
-   - A work order whose events began in the legacy file and go on in a writer file reads in that
-     order. So its seal and close order holds across the migration.
-4. **The migration.** `bakehouse setup migrate [--writer <name>]`, run once per project, in the main
-   clone or a lane clone.
+   - A work order whose events began in the single file and go on in a writer file reads in that
+     order. So its seal and close order holds across the two.
+4. **Freezing the old single files.** `bakehouse setup migrate [--writer <name>]` freezes them, for a
+   project where an older bakehouse may still write. It runs once per project, in the main clone or a
+   lane clone. A project needs no such step to write one file per writer.
    - It writes `FORMAT` at the records root. `FORMAT` holds the format number (2), the bakehouse
-     version that reads it (0.8.0), and the sha256 of each of the five legacy files. A legacy file
-     that does not exist is recorded as `absent`.
+     version that reads it (0.8.0), and the sha256 of each of the five single files. A single file that does not exist is recorded as `absent`.
    - It commits `FORMAT` in the records worktree only, by path. After that commit, it sets the writer
      id when it is unset. A refused migration changes nothing, the writer id included.
-   - From then on the five legacy files are frozen: no tool appends to them again.
+   - From then on the five single files are frozen: no tool appends to them again.
    - It is refused when the records worktree has uncommitted changes to tracked files. The ops ledger
      is often one of them, because only the seal anchors and closes commit it.
    - The refusal names how to commit each file. The ops ledger goes through `bakehouse record ops`.
-     The other legacy ledgers go through `bakehouse record ledgers`. Any other file gets a git line,
+     The other single ledger files go through `bakehouse record ledgers`. Any other file gets a git line,
      and that line never lists the ops ledger.
    - A sealed, revised or retired line that no commit holds goes into git only through a seal's
      anchor, with its Sealed-line trailer. So `bakehouse record ops` refuses such a line: seal again,
      then run the migration again.
-   - It is also refused when a legacy file exists but git does not hold it (untracked). Such a file
+   - It is also refused when a single file exists but git does not hold it (untracked). Such a file
      would be frozen on this machine only, and every other clone would then refuse. Commit it first,
      as the refusal names.
    - A second run changes nothing and says so.
    - Order: every machine moves to bakehouse 0.8.0 first (limit 2, below). Then one person migrates
      and pushes the records branch. Each other machine pulls it and runs `bakehouse setup` in its main
      clone, which sets that machine's writer id.
+   - Without it, a session that still runs an older bakehouse reads and writes the single files alone,
+     so it does not see a seal, ask or wave in a writer's file. Reload every open session before its
+     next records write, or run this command before the update.
+   - Without it, bring two machines that both added lines to a single file level before the update: a
+     hand merge of two chained ends breaks the chain.
+   - Two machines with no writer id write one shared file, until `bakehouse setup` runs on each.
+   - A project whose records branch is already on its remote starts to sync by itself with this
+     version, and pushes its earlier local records commits too.
 5. **The refusals.**
    - A `FORMAT` this bakehouse does not know: every tool refuses, naming the bakehouse version that
      `FORMAT` says it needs.
-   - A frozen legacy file whose sha256 is not the one `FORMAT` records (or an absent one that now
+   - A frozen file whose sha256 is not the one `FORMAT` records (or an absent one that now
      exists): every tool refuses, naming the file. This is how an older bakehouse, still writing the
      old path, is caught.
    - `FORMAT` missing on disk while the records branch's HEAD holds it: every tool refuses, naming
-     `git -C <records> checkout -- FORMAT`. Without this, the tools would read format 1 again and
-     append to the frozen files.
-   - After migration, a records worktree with no writer id: every write refuses, naming
+     `git -C <records> checkout -- FORMAT`. Without this, the tools would append to the frozen files.
+   - With a `FORMAT` file, a records worktree with no writer id: every write refuses, naming
      `bakehouse setup`. Reads still work.
-   - A records folder with no `FORMAT` is format 1: one file per ledger, exactly as before 0.8.0.
+   
 6. **The limits.**
    1. Until a later release splits the registers, only one person runs the health and driver passes.
       Each pass rewrites one register file (`registers/*.json`), so two people running them conflict.
@@ -286,13 +296,13 @@ machines then never write the same file, so a plain `git pull` merges their reco
 
 ### Records sync
 
-**The problem.** Records format 2 lets two machines write without touching each other's files. But
+**The problem.** One file per writer lets two machines write without touching each other's files. But
 nothing moved the records between them. So each machine saw only its own work orders, decisions and
 spend, until someone pushed and pulled `bakehouse-records` by hand.
 
-**The fix (bakehouse 0.9.0, records format 2 only).** bakehouse syncs the records branch at fixed
-points. One function does it for every caller: `runtime/records_sync.py` `sync`. In format 1 (no
-`FORMAT` file) nothing fetches, merges or pushes.
+**The fix (bakehouse 0.9.0).** bakehouse syncs the records branch at fixed
+points. One function does it for every caller: `runtime/records_sync.py` `sync`. Where the records branch is not on a remote
+and `setup migrate` has not run, nothing fetches, merges or pushes, and the sync makes no commit.
 
 1. **The fixed points.**
    - After each seal, revise, retire and seal-code, once the anchor commit is made.
@@ -320,7 +330,7 @@ points. One function does it for every caller: `runtime/records_sync.py` `sync`.
    - After `bakehouse record ledgers` commits (the PM skill's records commit, `skills/pm/SKILL.md`): it commits
      the ledgers' files, `modes/`, `TOOLS.md`, `registers/drivers.json` and `plan.md` by name, then syncs.
    - After `bakehouse record register` or `bakehouse record ops` commits: each commits its own files by name (the
-     health register, with `registers/records.json` in records format 1; this writer's ops ledger file), then syncs.
+     health register, with `registers/records.json` while the records branch's `.gitignore` does not name it; this writer's ops ledger file), then syncs.
    - `bakehouse sync [--repo <folder>]`, run by hand. It moves commits only: anything else in the records
      worktree is committed first, a run folder with `bakehouse record commit` and the rest with
      `bakehouse record ledgers`.
@@ -353,7 +363,7 @@ points. One function does it for every caller: `runtime/records_sync.py` `sync`.
      single-branch clone works too.
 4. **The derived register is not committed.** `registers/records.json` is rewritten by records-check
    from a code ref on each machine. Two machines on different branches write different ones, so a
-   pull would conflict on it. In format 2 it is ignored (a line in the records branch's `.gitignore`)
+   pull would conflict on it. The sync has it ignored (a line in the records branch's `.gitignore`)
    and removed from git, in one commit.
    - A new migration does this, in its own commit just before the `FORMAT` commit. A migration that is
      refused takes that commit back too.
@@ -418,8 +428,7 @@ points. One function does it for every caller: `runtime/records_sync.py` `sync`.
       can (limit 1 of [One records file per writer](#one-records-file-per-writer)).
    5. The token is in the environment of what git starts for that fetch or push (a pre-push hook, ssh),
       and the helper gives it for any host that asks.
-10. **A second machine, and format 2.** A machine still in format 1 never syncs, so it does not
-    get `FORMAT` by itself. After one person migrates and pushes, each other machine, once, by hand:
+10. **A second machine.** On each other machine, once, by hand:
     `git -C <records> pull --no-rebase`, then `bakehouse setup` in its main clone (which sets its
     writer id). From then on the sync moves its records.
 
@@ -434,8 +443,8 @@ reading its own branches. A second machine's branches are not there until they a
 machines can pick the same number.
 
 **The fix (bakehouse 0.10.0).** An id is reserved on the records branch, through the remote, before
-the tracker row is written. It is on only when the binding has `tracker.reserve` and the records are in
-format 2. Without either, nothing changes.
+the tracker row is written. It is on only when the binding has `tracker.reserve` Without it, nothing changes. An id is
+reserved by a writer, so the records worktree needs a writer id.
 
 1. **The binding field.** `tracker.reserve` is `{"prefix": "<prefix>"}`, for example
    `{"prefix": "A"}`.
@@ -521,7 +530,7 @@ format 2. Without either, nothing changes.
      tracker file whose copy holds the item's `id:` line; commits from it on are the work order's own.
      `bakehouse setup` notes a tracker id form that already matches commit subjects, with the count, so a
      project can pick a clean prefix before its first work order.
-6. **The order on a project already in format 2.** Migrate first. Then add `tracker.reserve` to the
+6. **The order on a project.** Run `bakehouse setup` first, which sets the writer id. Then add `tracker.reserve` to the
    binding: `--start` reads the prefix from it. Then run `bakehouse reserve --start`. Between the last
    two, `/bakehouse:change` fails preflight check 7 ("no floor"). From then on, the PM runs `bakehouse
    reserve` before it writes each new tracker row, and writes the id it prints.
@@ -833,7 +842,7 @@ in the binding, because preflight cannot check it.
 | `approver` | who approves work when `owned` is false — a role, never a name | when `owned` is false |
 | `register` | the register's path | for `health` and `refactor` |
 | `signal` | what rewrites the register: a command, a pointer, or rules for the shipped script (see "The signal") | for `health` and `refactor` |
-| `tracker` | `file`: where a job opens or reads its item; `id`: the id form, as a regular expression; `reserve`: `{"prefix": "<prefix>"}`, which turns on work-order ids reserved before use, in records format 2 ("Work-order ids reserved before use") | when owned; `reserve` no |
+| `tracker` | `file`: where a job opens or reads its item; `id`: the id form, as a regular expression; `reserve`: `{"prefix": "<prefix>"}`, which turns on work-order ids reserved before use, ("Work-order ids reserved before use") | when owned; `reserve` no |
 | `measure` | `commands`: what the architect runs; `layerRules`: where the layer rules are (optional) | `commands` when owned |
 | `gates.byteIdentical` | the gate list for `refactor` | when owned |
 | `gates.predictedMoves` | `gates`: the gate list for `change`; `prediction`: the prediction file's name, `moves.prediction.json` (preflight refuses a prose file; one may sit beside it) | when owned |
@@ -1624,7 +1633,7 @@ runs read-only git commands; it writes nothing. One line per failure; exit 1 on 
    does a binding whose `roles` is not an object. A `model` or an `effort` in a role table that is neither a
    ladder word nor a `pm` form is named in a note, and is not a failure ("Roles").
 6. For a job when `owned` is false: an unconsumed approval of this exact scope exists.
-7. For `change <id>`, when reservations are on (`tracker.reserve`, records format 2): the id has a
+7. For `change <id>`, when reservations are on (`tracker.reserve`; with no `FORMAT` file in the records folder, once the records branch holds a floor): the id has a
    reservation on the records branch, or is at or under the floor. A reservation by another writer is a
    note. Check 2 checks `tracker.reserve`'s shape, for every job ("Work-order ids reserved before use").
 
@@ -1644,7 +1653,7 @@ reference.
 | `spend/ledger.jsonl` | `spend.sh` | measured tokens per agent, grouped into waves with a ceiling. |
 | `ratifications/ledger.jsonl` | `ratify.sh` | which entries of a closed vocabulary two blind readers agreed are right. |
 
-In records format 2 each ledger above is its frozen legacy file plus one file per writer, read in that
+Each ledger above is its single file plus one file per writer, read in that
 order ([One records file per writer](#one-records-file-per-writer)).
 
 No record holds an absolute home path (0.18.1). Every line bakehouse writes to a ledger, the lanes ledger
@@ -1795,7 +1804,7 @@ look (BK69), written by `spend.sh`; never by hand:
 |---|---|---|
 | `fix-round` | `decision.sh ask --fix-round N` (after the ask row; a refused ask writes none), and `decision.sh backfill-rounds` | `round`, `ask` (the ask's id), `opener` (review, owner-blind-review, andon, recheck-of-round, or null), `findings` (the findings file relative to the root that holds the project's run folders: the records worktree in records mode, the repository in tree or local mode; or null) |
 | `andon` | `decision.sh ask --task <id> --andon <kind> --andon-path <file>` | `round` (the task's latest fix round, or null), `andonKind` (one of the six in commands/change.md step 6, item 4), `path` (from the repository root, with `~`, `..` and links resolved; a path outside the repository is refused), `ask`, `outsideGround` (the path under none of the work order's `ground:` paths; null with no ground line) |
-| `look` | `spend.sh record --kind architect --look-report <file> --look-area <slug> --look-signs <list> --look-verdict <v> --look-findings <n> [--look-reach <paths>] [--look-read <paths>] [--look-level R1\|R2\|R3\|R4]` (after the spend row, with `--repo` and `--no-ops` too; a refused record writes no row, no event and no file) | `look` (the look id, `l<YYYYMMDD>-<area>-<n>`, n counting up for that area and date), `area` (a slug), `signs` (look-visits, look-findings, look-fix-round, look-altitude, asked), `reach` and `read` (paths from the repository root; a path outside it is refused), `report` (`looks/<look id>.md` in the records, saved by save-report and, in records format 2, committed by path), `verdict` (restructure, redesign, refactor, method, accept, partial; BK72: six), `tally` (`{"findings": n, "disposed": null}`; BK72: when the report holds a findings table, a `Findings table` heading and then the columns id, finding, origin, where, disposition, n is its row count, or the record is refused; fix round 1: the heading's words may differ in case, follow a number or end with a colon, the column names may differ in case, and lines may stand between the heading and the columns; a row with every cell empty is not counted; a table that does not read is said on stdout, not refused), and, last and only when `--look-level` is given, `reachLevel` (R1 to R4, the reach level the look ended at; BK72: a look event without it stays valid and reads as R1); the look's task is the event's own `task` |
+| `look` | `spend.sh record --kind architect --look-report <file> --look-area <slug> --look-signs <list> --look-verdict <v> --look-findings <n> [--look-reach <paths>] [--look-read <paths>] [--look-level R1\|R2\|R3\|R4]` (after the spend row, with `--repo` and `--no-ops` too; a refused record writes no row, no event and no file) | `look` (the look id, `l<YYYYMMDD>-<area>-<n>`, n counting up for that area and date), `area` (a slug), `signs` (look-visits, look-findings, look-fix-round, look-altitude, asked), `reach` and `read` (paths from the repository root; a path outside it is refused), `report` (`looks/<look id>.md` in the records, saved by save-report and committed by path), `verdict` (restructure, redesign, refactor, method, accept, partial; BK72: six), `tally` (`{"findings": n, "disposed": null}`; BK72: when the report holds a findings table, a `Findings table` heading and then the columns id, finding, origin, where, disposition, n is its row count, or the record is refused; fix round 1: the heading's words may differ in case, follow a number or end with a colon, the column names may differ in case, and lines may stand between the heading and the columns; a row with every cell empty is not counted; a table that does not read is said on stdout, not refused), and, last and only when `--look-level` is given, `reachLevel` (R1 to R4, the reach level the look ended at; BK72: a look event without it stays valid and reads as R1); the look's task is the event's own `task` |
 
 `decision.sh backfill-rounds` writes one `fix-round` event for each fix-round ask that has none, stamped with the
 ask's time and the note `backfilled from decisions <id>`, with `opener` and `findings` null; its `commit` is the
@@ -2137,7 +2146,7 @@ same-kind asks after it count. An answer choosing another option clears nothing.
 - The asker declares which option is the architect check; the tool cannot check that its text names one.
 - The area is free text, so two names for one area split the count. The list of recorded areas
   reduces this; it does not remove it.
-- Across machines, the count sees another writer's asks once they are synced (records format 2).
+- Across machines, the count sees another writer's asks once they are synced.
 - Only recorded asks count toward a cluster. A refused ask is not recorded.
 - `DECISION_BACKFILL=1` skips every check of `decision.sh ask`, these too: a backfilled ask prints no
   trigger line and records `triggers: []`, and it still counts toward a cluster by its recorded
@@ -2289,7 +2298,7 @@ refusals can be counted per tool and per check. The event is ops-event.sh's, wit
 | `dispatch:record-folder` | agent-roles.py (PreToolUse) | a `Record folder:` line that cannot be decided, or a role with `run_record` dispatched with no such line where the binding demands its record (owned, or naming a reviews folder) or, for a role from the owner's personal table, wherever the working directory has a binding (BK64) |
 | `dispatch:findings-name` | agent-roles.py (PreToolUse) | a reviewer's brief names a file starting `findings` that no review round declares (record-contracts.json, rounds), such as `findings.fix1.md`; the reason names the declared pair |
 | `dispatch:record-name` | agent-roles.py (PreToolUse) | a change engineer's brief names a `Record folder:` that does not match the binding's reviewName for its `Work order <id>:` (with `{n}` as 1), the only name close finds a record by (predict-gate.py record_name); the reason names the folder close looks for (0.18.11) |
-| `dispatch:door` | agent-roles.py (PreToolUse) | a change engineer's dispatch (`role:change:engineer`, or the change engineer by its plain name) with a `Work order <id>:` line while the project's ops ledger holds no `door` event for that id (commands/change.md step 4.3: `bakehouse door --task <id>` records it), in a project whose ledger holds a door event for any work order (one that has never run the door is not gated). The ledger files are read once, both records formats, with no git (finding the records worktree may use git). A ledger file that cannot be read, or no records found, lets the dispatch pass with one message. A line that is not JSON is skipped: with no door event for the id among the other lines the dispatch is refused, the reason naming that line's file; with one it passes. An architect, a reviewer, a dispatch with no `Work order` line and a later engineer on a work order that has a door event (a fix round) are not gated |
+| `dispatch:door` | agent-roles.py (PreToolUse) | a change engineer's dispatch (`role:change:engineer`, or the change engineer by its plain name) with a `Work order <id>:` line while the project's ops ledger holds no `door` event for that id (commands/change.md step 4.3: `bakehouse door --task <id>` records it), in a project whose ledger holds a door event for any work order (one that has never run the door is not gated). The ledger files are read once, with no git (finding the records worktree may use git). A ledger file that cannot be read, or no records found, lets the dispatch pass with one message. A line that is not JSON is skipped: with no door event for the id among the other lines the dispatch is refused, the reason naming that line's file; with one it passes. An architect, a reviewer, a dispatch with no `Work order` line and a later engineer on a work order that has a door event (a fix round) are not gated |
 | `dispatch:stop-line` | agent-roles.py (PreToolUse) | a dispatch the brief check reads (a `role:` dispatch, or an agent a role table lists, from a repo with a binding, whose prompt names a brief file, a `Work order <id>:` line or a `Record folder:` line) whose prompt has no `Stop line:` the stop-line hook reads, or one it cannot read as tokens; the reason names the form `Stop line: 90,000` and says a line only in a brief file is not read (BK52) |
 | `dispatch:always-run-tests` | agent-roles.py (PreToolUse) | a change engineer's dispatch (`role:change:engineer`, or the change engineer by its plain name with a `Work order <id>:` line) from a repo whose binding lists `alwaysRunTests`, while the running mode in force has engineer_tests touched (predictions on or off), whose prompt and brief file (`Brief: <path>`, read as the brief check reads it) have no always-run line (a line starting `Always run`) naming every listed file as a whole path; the reason names the mode, the missing files, the one form it reads (one line starting `Always run`, each path as the binding writes it), and a brief file that cannot be read. No list, a mode not in force, or one whose engineer_tests is not touched: no refusal (BK66) |
 | `stop:prediction` | agent-roles.py (SubagentStop) | a change job stops with no machine prediction |
@@ -2377,7 +2386,7 @@ The JSON object:
 | `unattended` | whether unattended mode is on ("Unattended mode"): `on`, and `since`, `why` and `wave` from its start event (`null` when off) |
 | `assumedToConfirm` | each decision whose latest answer is an assumed one, for the owner to confirm or reverse: `id`, `question`, `confidence`, `estTokens`, and `confidenceWhy` and `properFix` when the ask has them |
 | `closedSince` | each `work-order-closed` event at or after `--since` (all of them without it): `workOrder`, `closedAt`, `commit` (the commit the close event names), `overridden` (`true` when the close was the owner's override) |
-| `sync` | records format 2 ([Records sync](#records-sync)): `upstream` (`"<remote>/<branch>"`, or `null` when there is none to sync with), `waiting` (the local records commits not on the upstream, from local refs, so only as current as the last sync), `lastFailure` (`at` and `line` of the last sync failure; `null` after a sync that ends level). `null` in format 1 |
+| `sync` | ([Records sync](#records-sync)): `upstream` (`"<remote>/<branch>"`, or `null` when there is none to sync with), `waiting` (the local records commits not on the upstream, from local refs, so only as current as the last sync), `lastFailure` (`at` and `line` of the last sync failure; `null` after a sync that ends level) |
 
 `predict-gate.sh close` writes a `work-order-closed` event only when the close passes, or when it
 fails and the owner's override is recorded first.
@@ -2820,8 +2829,8 @@ For whoever adds a tool or changes one.
 
 ## Known limits in this release
 
-- Records format 2 (one records file per writer) has three named limits: one person runs the health and
-  driver passes; an older bakehouse still writing the old paths is caught at the next read, not stopped;
+- One records file per writer has three named limits: one person runs the health and
+  driver passes; an older bakehouse still writing frozen files is caught at the next read, not stopped;
   the writer id names a records worktree, not a person ([One records file per writer](#one-records-file-per-writer)).
 - The records sync has named limits: a push needs git to reach the remote without asking; an
   offline machine sees other machines' records only at its next successful sync; status is only as current
