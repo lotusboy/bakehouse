@@ -849,6 +849,7 @@ in the binding, because preflight cannot check it.
 | `careLimits` | hard limits, never fast: `{"paths": [<glob>...], "predictionKeys": [<glob>...]}`, globs repository-relative, `**` any depth; a folder is written `folder/**`. `paths`: a door path that matches, or that holds a tracked file that matches, fails `fast-limit`. `predictionKeys`: keys of the prediction file that mark a change only a measure shows; a match, or a predicted key that is itself a pattern (holds `*` or `?`), raises fast to normal at the prediction ("The door"). A hard limit is never fast; the route rises to normal at the prediction when a predicted key matches. Two examples: `{"paths": ["src/billing/**", "schema/*.sql"]}` (priced code and the database schema); `{"predictionKeys": ["*.price", "*.requestHash"]}` (a priced output, a request hash). A careLimits that is not an object, has a key other than these two, or a list that is not a list of strings, is exit 2, naming the key. Preflight notes a `paths` glob that can match nothing under a code root ("Preflight", check 2) | no |
 | `alwaysRunTests` | a list of repository-relative test files a change engineer always runs, beside the tests it touches, whenever the running mode in force has engineer_tests touched (predictions on or off): the engineer brief names them, and the role hook refuses a change engineer's dispatch whose prompt and brief file have no always-run line naming every one, each as a whole path (`dispatch:always-run-tests`). Preflight checks it is a list of such paths (check 2) and that each is a file in the checkout (check 3). Without it, or under a mode whose engineer_tests is not touched, nothing changes (BK66) | no |
 | `mutation` | what the mutation runner runs for a mutated file: `command`, `env`, `timeout`, `tests` (a list of `{"files": <glob>, "tests": [<path>, ...]}`, each with an optional `command` and `timeout` of its own), `loads` (a command that prints where the tests' environment loads a file from), and `links` (paths in the copy that get a snapshot of a linked git repository; see "The mutation runner") | no |
+| `counts` | the project's own programs that give a number: `{"<name>": {"command": [<program>, <argument>, ...]}}` (["Counts"](#counts-a-projects-own-number-counted-at-each-print)) | no |
 
 Placeholders are `{…}` only, from this closed list: `{root}`, `{register}`, `{id}`, `{n}`, `{date}`,
 `{part}`, `{name}`. Anything else fails preflight.
@@ -1609,7 +1610,7 @@ runs read-only git commands; it writes nothing. One line per failure; exit 1 on 
    that is not an object with a non-empty string `branch` fails. A `careLimits.paths` glob that can match
    nothing under a code root is a note, not a failure: a work order that changes only files it matches
    commits no code under the code roots, so `seal-code` finds nothing to seal. If those files are code, add
-   their folder to the code roots.
+   their folder to the code roots. A `counts` entry that does not read is a note too ("Counts").
 3. Every path field exists in the checkout. Each `records.codeRoots` entry is one, for every job; an entry
    that starts with `:` or holds `*`, `?` or `[` is a git pathspec or a glob, and fails. `reviews` is one
    folder, read by the role hook's own rule: `null`, a list, a full path (one inside the repository too)
@@ -2563,7 +2564,7 @@ then `## Rows`, a table with the columns.
 |---|---|
 | `board:` | the file's name |
 | `source:` | `records`, `command` or `tracker` |
-| `from:` | `records`: `this file`, or a file inside the records, whose first table gives the rows. `command`: one of `spend status`, `spend report`, `spend orders`, `status`, `usage`, `team`. `tracker`: the tracker, in words; the PM writes the rows in the file, and no tracker is fetched yet |
+| `from:` | `records`: `this file`, or a file inside the records, whose first table gives the rows. `command`: one of `spend status`, `spend report`, `spend orders`, `status`, `usage`, `team`; or `count <name>`, a count of the binding ("Counts"). `tracker`: the tracker, in words; the PM writes the rows in the file, and no tracker is fetched yet |
 | `shown:` | `every reply` or `on demand` |
 | `state:` | `on`, `paused` (not shown) or `until` (shown, and temporary). `paused` and `until` need an `until:` line |
 | `until:` | a date (`YYYY-MM-DD`) or a time (`YYYY-MM-DDTHH:MMZ`, UTC). A date alone means the start of that day, UTC. A pause needs one of these two; a temporary board (`until`) may name a condition in words instead. `-`, or no line, while the state is `on` |
@@ -2585,6 +2586,8 @@ How a board is read:
 - **A board holds no command line.** A `command` board names one of the six commands above. bakehouse runs it
   with no shell, on the project, for at most 30 seconds. Any other value runs nothing and is a problem. `usage`
   gives the lines `bakehouse usage` prints for the session it runs in.
+- **A board that names a count** says `from: count <name>` and shows what the count prints. The board holds the name,
+  and the binding holds the command. A name the binding does not hold is a problem line, and nothing runs.
 - **A `records` board reads nothing outside the records.** A `from:` file larger than 1 MB is not read: the board
   says so in one line.
 - `boards/lanes.md` is reserved and is not a board: its `columns:` line holds the project's extra columns of the
@@ -2626,8 +2629,11 @@ The file has a header and a tree:
 aim: <the owner's words>
 said: <YYYY-MM-DD, the date of those words>
 decision: <the decision id>
+rule: <optional: the owner's standing rule, in the owner's words>
 measure: <one line: the number, and what last moved it>
 measured: <YYYY-MM-DD>
+done: <optional: when this measure is done>
+count: <optional: the name of a count that gives the number>
 
 ## Tree
 - <a node of level 1>
@@ -2642,7 +2648,7 @@ measured: <YYYY-MM-DD>
 - The aim's words are the owner's. Only the owner changes them, with a decision, and the print shows its id.
 
 `bakehouse plan [--size 1|2|3] [--repo <folder>]` prints the plan (`runtime/bakehouse_plan.py`). It writes nothing.
-Every size prints the aim first, then the measure, then its nodes:
+Every size prints the aim first, then the rule as written, then each measure, then its nodes:
 
 | Size | Nodes printed |
 |---|---|
@@ -2694,7 +2700,9 @@ A fault never hides the tree. Each of these is one `problem:` line, and the rest
 - a file over 65,536 bytes: the rest is not read;
 - a `plan.md` that is not a regular file (a link too): it is not opened;
 - a `plan.md` that cannot be read: nothing of it is printed;
-- a header line that is none of the five, or a second line of one header name: the first line of a name counts;
+- a header line that is none of the eight, or a second line of one header name (for `measured:`, `done:` and
+  `count:`, a second one under the same measure): the first line of a name counts;
+- a sixth `measure:` line: it and the lines under it are not read;
 - a second `serves:` line for one node (the first counts), or a `serves:` line that is not indented one level deeper
   than its node (it is read as that node's);
 - no `## Tree` heading: the plan has no node.
@@ -2704,6 +2712,50 @@ A print shows at most 5 problem lines, then the count of the rest. No print is l
 `bakehouse record ledgers` commits a changed `plan.md`, by name, with the ledgers' files. The name is `plan.md`, in
 lower case, and the file is a regular file: the commit goes by the name alone, so it takes a link of that name, which
 the reader never opens, and it leaves out a `Plan.md`, which a file system that ignores case still reads.
+
+A plan takes one `rule:` line and up to 5 `measure:` lines, printed in file order. `measured:`, `done:` and `count:`
+belong to the nearest `measure:` line above, or to the first measure when none is above. A measure prints by the first
+row that fits. W is the words of `measure:`; with a `done:` line, `; done when <its words>` follows.
+
+| What is known | The print |
+|---|---|
+| `count:` names a count, and it gives a number | `measure: W: <the first line it prints, at most 200 characters> (counted now)` |
+| `count:` names a count, and it fails, runs out of time or is not in the binding | `measure: W: not counted (<why>)` |
+| `count:` names a count, at a session start | `measure: W: not counted at a session start (the next prompt counts it)` |
+| no `count:`, a `measured:` date | `measure: W (<the date>)` |
+| no `count:`, no date | `measure: W (date not named)` |
+
+### Counts: a project's own number, counted at each print
+
+A count is a program of the project that prints a number. The binding (`.team/binding.json`) names each one, in the
+optional `counts`:
+
+```json
+"counts": {"ovens": {"command": ["python3", "tools/count-ovens.py"]}}
+```
+
+The name has a board's form, and the command is a list, as `mutation.command` is. A board names a count with
+`from: count <name>`, and a measure of the plan with `count: <name>` (`runtime/bakehouse_counts.py`).
+
+- A count runs with no shell, in the project's root, with nothing on its input.
+- It has at most 30 seconds. At the limit it ends, with the programs it started.
+- It gives the lines it prints. A count that fails gives one line that says why, and no number.
+- In one print a name runs once, however many blocks use it.
+- `bakehouse plan`, `bakehouse board <name>` and the beat run counts. In the beat, the counts and the boards' commands
+  of one loop share 8 seconds. A session start and `bakehouse frame` run none.
+- Preflight prints a note for a `counts` entry that does not read, and the job goes on.
+
+Known limits of a count:
+
+- Each prompt a count is due at waits for it, so a slow count belongs on a longer rhythm.
+- It reads the checkout as it stands, edits not committed included.
+- A count that is cut off gives no number, and no earlier number stands in for it.
+- A program that starts a session of its own is not ended at the limit. The print stops waiting for it.
+- Preflight fails a `<...>` or an unknown `{...}` in a count's command, as in every text of the binding.
+- A bakehouse older than counts prints a problem line for each of `rule:`, `done:`, `count:` and a second `measure:`,
+  and shows the tree.
+- The binding's command runs at a prompt with no question asked, as a hook in a project's own settings file does once
+  its folder is trusted in Claude Code.
 
 ### The schedule: which blocks the beat prints, for whom and how often
 
@@ -2736,7 +2788,8 @@ order, and text around the table is not read.
 - **A paused block is not printed**: a row paused here, or a board paused in its own header.
 - **Room.** The print is at most 6,000 characters. A block that does not fit whole is one short line naming the
   command that prints it. When the short lines do not fit either, the print ends there.
-- **Time.** The commands of one loop's boards share 8 seconds. A command that is cut off or not started is one line.
+- **Time.** The commands of one loop's boards and its counts share 8 seconds. A command or a count that is cut off or
+  not started is one line.
 - **A fault is one line.** A row with a fault is left out, with a `problem:` line at the end of the agent's group. A
   due row whose board has no file, or that names `lanes` (a reserved name), is such a line too. A print holds at most 5
   of these lines, then one line that counts the rest. A block that raises is one line.

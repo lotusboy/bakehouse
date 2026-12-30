@@ -318,6 +318,27 @@ class Beat(rf.Project):
         self.assertIn("\nmeasure: slow: not counted (it ran out of time)\n"
                       "measure: quick: not counted (no time was left for it)\n", out)
 
+class Preflight(rf.Project):
+    """Expected (8): a `counts` entry that does not read is a note, and no failure."""
+
+    def preflight(self, **more):
+        self.bind({**rf.BINDING, **more})
+        p = subprocess.run([sys.executable, str(rf.RUNTIME / "team-preflight.py"), "startup", "--repo",
+                            str(self.repo)], capture_output=True, text=True, env=self.env)
+        got = p.stdout.splitlines()[:-1]  # the last line is the summary
+        return p.returncode, [x for x in got if x.startswith("FAIL")], [x for x in got if "counts" in x]
+
+    def test_an_entry_that_does_not_read_is_a_note_and_no_failure(self):
+        code, fails, said = self.preflight()
+        self.assertEqual(said, [])
+        self.assertEqual(self.preflight(counts={"ovens": py("print(1)")}), (code, fails, []))
+        self.assertEqual(self.preflight(counts={"ovens": {"command": "count.sh"}, "Rolls": py("print(1)")}), (
+            code, fails,
+            ["note check 2: 'counts.ovens.command' must be a list of text, the program first",
+             "note check 2: 'counts.Rolls': the name is not 1 to 32 lower-case letters, digits or hyphens"]))
+        self.assertEqual(self.preflight(counts=[]), (code, fails, [
+            'note check 2: \'counts\' must be an object of <name> -> {"command": [argv...]}']))
+
 
 if __name__ == "__main__":
     unittest.main()

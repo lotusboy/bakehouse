@@ -34,7 +34,34 @@ are examples with made-up rows; change or delete them. `bakehouse board` lists e
   date alone means the start of that day, UTC. A pause needs one of these two: words do not pause a board.
 - A temporary board: `state: until`, with `until:` saying when it ends: a date, a time or a condition in words.
 - Remove a board: delete its file.
+- Show a number of your project's own: `source: command` and `from: count <name>`. The command is in the binding,
+  `.team/binding.json`, under `counts`: `{"<name>": {"command": [<program>, <argument>, ...]}}`. The board holds the
+  name. A name the binding does not hold is a problem line, and nothing runs.
 - Each change: set `changed:` to the date, `words:` to your own words, and `decision:` to the decision id, or `-`.
+
+## Your rule and your numbers in the plan
+
+`plan.md`, at the top of the records, takes one `rule:` line, your words, printed after the aim. It takes up to 5
+`measure:` lines. Under each, `measured:` gives its date, `done:` says when it is done, and `count: <name>` names a
+count that gives its number. These lines belong to the measure above them, or to the first when none is above. A sixth
+measure is a problem line.
+
+A counted measure prints as `<words>: <number> (counted now)`, or `not counted` with the reason. A session start runs
+no count and says that the next prompt counts it.
+
+## What a count does, and its limits
+
+- It runs with no shell, in the project's folder, with nothing on its input, at most 30 seconds. In the beat, counts
+  and the boards' commands share 8 seconds. In one print a name runs once.
+- Each prompt a count is due at waits for it, so put a slow count on a longer rhythm.
+- It reads the checkout as it stands, edits not committed included.
+- A count that is cut off gives no number, and no earlier number stands in for it.
+- A program that starts a session of its own is not ended at the limit. The print stops waiting for it.
+- Preflight notes a `counts` entry that does not read. It fails a `<...>` or an unknown `{...}` in a count's command,
+  as in every text of the binding.
+- A bakehouse older than counts prints a problem line for each new line of the plan's header, and shows the tree.
+- The binding's command runs at a prompt with no question asked, as a hook in a project's own settings file does once
+  its folder is trusted in Claude Code.
 
 ## Turning the boards off
 
