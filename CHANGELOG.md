@@ -7,6 +7,64 @@ CI's Tag Release job tags the merge commit `vX.Y.Z` (message `vX.Y.Z — <title>
 "bakehouse X.Y.Z", whose notes are the line "bakehouse X.Y.Z: <title>" and then the section. With no section for the
 version, the job refuses and tags nothing. Releases before 0.18.52 have their notes on their tags and GitHub Releases.
 
+## [0.18.81] — the Team table, and the team's levels held apart from the PM's
+
+Two work orders on two pull requests: BK86 (#87) and BK87 (#88), built in the owner's fast running mode. Each had a
+two-pass review by an agent and was re-checked by the reviewer after each fix round: BK86 had one fix round; BK87 had an
+architect look and two. The whole suite ran as CI runs it on both systems. Both closed, and passed close --merged, under
+the running mode with no override.
+
+Why: two things an owner could not do. They could not see what each role of the team cost in one day, or what part of
+their week it took. And a change of the PM's model changed every agent with it, so the owner could not talk to another
+PM model without changing the cost and the strength of the whole team.
+
+The Team table (BK86):
+
+1. `bakehouse team` prints one row per role for one day on this computer: the PM session, each kind of agent it
+   started, and the other sessions. A row gives the model, the runs, the tokens, the share of the day and, for agents,
+   the recorded tokens against the told size. It writes nothing.
+2. `bakehouse team reading <all> <fable> [--resets YYYY-MM-DDTHH:MM]` adds the owner's reading of the weekly bar, as the
+   usage page shows it. The first one needs `--resets`, the reset time in UTC. The readings are kept in the machine
+   folder, not in the records.
+3. With readings far enough apart, each row also gives the percent of the owner's week it used, and a line gives both
+   bars now by this measure. The percent is a fit to the readings. Until then the cells say `not measured`, and a line
+   says what is missing.
+4. A board may name the command `team`, so the schedule can show the table. `templates/boards/team.md` is the board to
+   copy.
+
+The team's levels (BK87), like the presets and the sliders of a graphic equalizer:
+
+5. `bakehouse roles normal [--as <model> <effort>]` works every role out from the PM's level now, or from the level
+   named, and holds it. It clears what was set on single roles, and names what it cleared.
+6. `bakehouse roles set <role> [--model <value>] [--effort <value>]` gives one role a level of its own; `--clear` takes
+   it away.
+7. `bakehouse roles follow` lets go: the team follows the PM's session again.
+8. While a level is held, a change of the PM's own model (`/model`) moves the PM alone. `bakehouse roles` and the session
+   start say what is held. The levels are one file per project in the machine folder: they are this owner's choice on
+   this computer, not part of the records or the binding.
+
+This release changes no gate and no record format, and `hooks/hooks.json` has no change. With nothing held, every
+dispatch gets the model and the effort it got in 0.18.80. `bakehouse usage` prints as before. One released test's line
+changed, with the owner's approval: the list of the commands a board may name gains `team`.
+
+Upgrading: nothing to do. With no reading added and no level held, a project works as before. To show the Team table on
+a schedule, copy `templates/boards/team.md` to `boards/team.md` in the records, add a row `team` to `schedule.md`, and
+commit both with git, by path, in the records worktree.
+
+Named limits of the Team table: a day is a UTC day in this release; a day that starts at the weekly reset's clock time is
+the next work order's. The percent is for one computer, while the weekly bar counts every computer, so with use
+elsewhere the percents read high. An owner who does not use Fable gets no percent. The time grows with the session
+records it reads: on one computer about 2 seconds, and about 5 with last week's rate; the boards of one beat share 8.
+Found at the re-check and not fixed: the line that counts the records and lines left out says the totals are low also
+when the bad line is of another day.
+
+Named limits of the levels: a records folder that moves loses its held levels. Of two `set` runs at one moment the last
+wins. A bare `normal` in the background or from a script stops with a line that names `--as`. A bare `normal` right after
+one that was cut off may read the older one's level; the model it read is printed.
+
+Not seen yet: the Team table on a live beat, and a bare `normal` just after a real change of the PM's model (tests cover
+it with made-up session records).
+
 ## [0.18.80] — the beat reads one schedule: which blocks go to which reader, every how many loops
 
 One work order (BK84) on one pull request (#85), built in the owner's fast running mode. It had an architect look, a
