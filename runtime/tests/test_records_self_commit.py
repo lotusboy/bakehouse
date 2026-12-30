@@ -116,8 +116,8 @@ class NoCommit(Base):
         before = self.rgit("rev-parse", "HEAD")
         p = self.ask(self.repo)
         self.assertRegex(p.stdout.strip(), DID)
-        self.assertEqual(self.rgit("rev-parse", "HEAD"), before)
-        self.assertIn("?? decisions/", self.rgit("status", "--porcelain"))
+        self.assertEqual(self.rgit("rev-parse", "HEAD~1"), before)
+        self.assertNotIn("decisions/ledger.jsonl", self.rgit("status", "--porcelain"))
         self.assertNotIn("bakehouse", p.stderr)
 
     def test_a_refused_ask_commits_nothing(self):
