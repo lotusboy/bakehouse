@@ -367,7 +367,7 @@ clone writes its own records files. bakehouse moves them through the `bakehouse-
 
 1. Every machine that runs bakehouse in this project runs the same bakehouse version. Step 2 freezes the
    old single files. It is for a project where an older bakehouse may still write.
-2. Move the records to format 2:
+2. Where an older bakehouse may still write these records, freeze the old single files:
 
    ```bash
    bakehouse setup migrate
