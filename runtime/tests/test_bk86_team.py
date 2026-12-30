@@ -589,7 +589,7 @@ class Board(Home):
         path.write_text(text.replace("from: team\n", "from: oven\n"), encoding="utf-8")
         self.assertEqual(bb.read(path)["problems"], [
             "`from: oven` is not a command a board may name (spend status, spend report, spend orders, status, usage, "
-            "team); nothing runs"])
+            "team, count <name>); nothing runs"])
 
 
 class Words(unittest.TestCase):
