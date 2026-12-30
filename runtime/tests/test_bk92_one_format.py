@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import locator  # noqa: E402
 import ops_ledger  # noqa: E402
 import test_loose_seal_trailers as tlst  # noqa: E402 - modules, so their tests are not collected here again
+import test_records_sync as trs  # noqa: E402
 import test_sealed_close as tsc  # noqa: E402
 import test_writer_files as twf  # noqa: E402
 
@@ -219,6 +220,51 @@ class RecordCommands(Base):
                            capture_output=True, text=True, env=self.env, timeout=60, check=False)
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         self.assertEqual(self.names(), [SINGLE])
+
+
+class Sync(trs.Base):
+    """Expected (4)."""
+
+    def published(self):
+        self.origin_setup(migrate=False)
+        self.other = self.repo.parent / "other"
+        self.g(self.repo.parent, "clone", "-q", "-b", "bakehouse-records", str(self.origin), str(self.other))
+
+    def test_a_branch_on_its_remote_syncs_with_no_format_file(self):
+        self.published()
+        self.assertEqual(self.note().returncode, 0)
+        self.assertIn("level with origin/bakehouse-records", self.sync(self.repo))
+        self.assertIn("registers/records.json", (self.records / ".gitignore").read_text().splitlines())
+        self.assertEqual(self.tip(), self.rgit("rev-parse", "HEAD"))
+
+    def test_with_no_branch_on_a_remote_it_does_nothing_and_commits_nothing(self):
+        self.assertEqual(self.note().returncode, 0)
+        self.rgit("config", locator.WRITER_KEY, "alpha")
+        before = self.rgit("rev-parse", "HEAD"), self.rgit("status", "--porcelain")
+        self.assertEqual(self.sync(self.repo), "")
+        self.assertEqual((self.rgit("rev-parse", "HEAD"), self.rgit("status", "--porcelain")), before)
+
+    def test_the_single_files_last_lines_are_committed_before_the_merge_of_a_moved_remote(self):
+        self.published()
+        self.local_commit(self.other, "TOOLS.md", "a lesson\n")
+        self.g(self.other, "push", "-q")
+        self.assertEqual(self.note().returncode, 0)
+        self.rgit("config", locator.WRITER_KEY, "alpha")
+        self.assertIn("level with origin/bakehouse-records", self.sync(self.repo))
+        self.assertEqual(ops_ledger.committed(self.records / SINGLE), (self.records / SINGLE).read_bytes())
+        self.assertTrue((self.records / "TOOLS.md").is_file())
+        self.assertEqual(self.tip(), self.rgit("rev-parse", "HEAD"))
+
+    def test_a_single_file_that_removes_a_committed_line_stops_the_sync_and_says_so(self):
+        self.published()
+        self.assertEqual(self.note().returncode, 0)
+        self.sync(self.repo)
+        self.commit_records()
+        (self.records / SINGLE).write_text("")
+        self.rgit("config", locator.WRITER_KEY, "alpha")
+        head = self.rgit("rev-parse", "HEAD")
+        self.assertIn(ops_ledger.REFUSALS["changed"], self.sync(self.repo, rc=1))
+        self.assertEqual(self.rgit("rev-parse", "HEAD"), head)
 
 
 if __name__ == "__main__":

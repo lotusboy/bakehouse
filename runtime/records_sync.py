@@ -348,11 +348,14 @@ def level(records, remote: str, branch: str, ref: str, net) -> str | None:
     return None
 
 
+def idle(records) -> bool:
+    """No FORMAT file and no records branch on a remote (upstream): the sync does nothing here and makes no commit."""
+    return not locator.has_format(records) and upstream(records) is None
+
+
 def sync(records) -> Result:
     """The one sync step (the module's header). Never raises for a git failure; every failure is a Result."""
     records = Path(records)
-    if locator.records_format(records) != locator.FORMAT:
-        return Result("none", None)
     lock = git_dir(records) / LOCK
     with lock.open("a") as f:
         if fcntl:
@@ -365,7 +368,10 @@ def sync(records) -> Result:
 
 def sync_held(records) -> Result:
     """sync's steps 2 to 4, for a caller that holds the sync lock already (sync, and bakehouse reserve, which holds it
-    from its sync to its last push)."""
+    from its sync to its last push). With no FORMAT file, the single ops file's last lines are committed before the
+    merge (finish_single)."""
+    if idle(records):
+        return Result("none", None)
     with writer_lock(records):
         _, err = untrack_register(records)
     if err:
@@ -373,6 +379,10 @@ def sync_held(records) -> Result:
     up = upstream(records)
     if up is None:
         return Result("none", None)
+    with writer_lock(records):
+        _, why = finish_single(records, LOCAL)
+    if why:
+        return failed(records, f"failed: could not commit the single ops file's last lines: {why}")
     text, even = exchange(records, *up)
     if text:
         return failed(records, text, even)
@@ -438,10 +448,10 @@ def status(records) -> dict | None:
 def ops_uncommitted(records) -> tuple:
     """BK59: (how many lines this writer's ops file (locator.writer_file, as `bakehouse record ops` finds it) has that
     no commit holds, why record ops would refuse the file or None); BK62 (59): both from ops_ledger.record_ops_check,
-    record ops' own check, counted by line, not by git's '+' lines. (0, None) in records format 1, and when the file
-    or git cannot be read: `bakehouse sync` then says nothing more."""
+    record ops' own check, counted by line, not by git's '+' lines. (0, None) where the sync does nothing (idle), and
+    when the file or git cannot be read: `bakehouse sync` then says nothing more."""
     try:
-        if locator.records_format(records) != locator.FORMAT:
+        if idle(records):
             return 0, None
         path = locator.writer_file(records, "ops_ledger")
         if not path.is_file():
