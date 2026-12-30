@@ -275,6 +275,32 @@ def file_sha(path: Path) -> str:
         return ABSENT
 
 
+def changed_frozen(frozen: dict, sha):
+    """The one rule for a frozen ledger, its sha256 is the one FORMAT holds: yields (file, its sum) for each that
+    breaks it, the files read through sha(file)."""
+    for rel in sorted(frozen):
+        got = sha(rel)
+        if got != frozen[rel]:
+            yield rel, got
+
+
+def would_break(read) -> str | None:
+    """The first frozen ledger that would break the rule in a records folder whose files read(path) gives (bytes, or
+    None for no file): what records_sync asks of a merge's result before it merges. None with no FORMAT file there."""
+    try:
+        frozen = json.loads(read(FORMAT_FILE))["frozen"]
+    except (TypeError, ValueError, KeyError):  # no FORMAT file, or one has_format refuses for its own reason
+        return None
+    if not isinstance(frozen, dict):
+        return None
+
+    def sha(rel):
+        data = read(rel)
+        return ABSENT if data is None else hashlib.sha256(data).hexdigest()
+
+    return next((rel for rel, _ in changed_frozen(frozen, sha)), None)
+
+
 def has_format(records) -> bool:
     """Whether the records folder has a FORMAT file. BadFormat: a FORMAT this bakehouse cannot read (naming the
     bakehouse version it says it needs), one that is missing while HEAD holds it, or a frozen ledger whose sha256 is
@@ -301,9 +327,7 @@ def has_format(records) -> bool:
     if not isinstance(frozen, dict) or set(frozen) != set(LEDGERS.values()):
         raise BadFormat(f"{path} does not list the five frozen ledgers ({', '.join(sorted(LEDGERS.values()))}): "
                         f"restore it from git (`git -C {records} checkout -- {FORMAT_FILE}`)")
-    for rel in sorted(frozen):
-        got = file_sha(Path(records) / rel)
-        if got != frozen[rel]:
+    for rel, got in changed_frozen(frozen, lambda rel: file_sha(Path(records) / rel)):
             raise BadFormat(f"the frozen ledger {rel} in {records} is not the file {FORMAT_FILE} froze (sha256 "
                             f"{frozen[rel]}, now {got}): since migration only writer files are appended, so another "
                             f"bakehouse, older than {FORMAT_VERSION}, may still be writing it. Update bakehouse on every "

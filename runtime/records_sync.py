@@ -286,12 +286,62 @@ def writer_lock(records):
         yield
 
 
+def frozen_stop(records, ref: str) -> str | None:
+    """BK92 F1: the failure text when merging ref would leave a folder with a FORMAT file holding a ledger unlike the
+    one it froze, else None. Judged before anything is committed or merged: `git stash create` makes a commit of the
+    tracked files as they are on disk and `git merge-tree` the tree of its merge with ref, and neither changes the
+    folder, its branch or its index. A conflict is left to the merge, which aborts."""
+    ours = git(records, *LOCAL, "stash", "create").stdout.strip() or "HEAD"
+    p = git(records, "merge-tree", "--write-tree", ours, ref)
+    if p.returncode:
+        return None
+    tree = p.stdout.split()[0]
+
+    def read(rel):
+        got = subprocess.run(["git", "-C", str(records), "cat-file", "blob", f"{tree}:{rel}"], capture_output=True,
+                             env=locator.git_env(), check=False)
+        if got.returncode == 0:
+            return got.stdout
+        here = Path(records) / rel  # in no tree: a file git does not hold stays on disk through a merge
+        return here.read_bytes() if here.is_file() else None
+
+    bad = locator.would_break(read)
+    if bad is None:
+        return None
+    name = ref.removeprefix("refs/remotes/")
+    g = f"git -C {records}"
+    if locator.has_format(records):
+        way = (f"{name}'s {bad} has lines the freeze did not see. Run `{g} merge --no-commit {name}`, `{g} checkout "
+               f"HEAD -- {bad}`, `{g} commit --no-edit`, then sync and record those lines again")
+    else:
+        way = (f"this machine's {bad} has lines the freeze did not see. Copy the file, run `{g} checkout {name} -- "
+               f"{bad}` and `{g} commit -m records -- {bad}`, then sync and record those lines again")
+    return (f"conflict: merging {name} would change a frozen ledger, so nothing is merged or pushed: {way} "
+            "(docs/PROJECT-TEAM.md, \"One records file per writer\")")
+
+
+def before_merge(records) -> str | None:
+    """With no FORMAT file, the sync's own commits, made once the fetch found the branch and the merge is judged: the
+    derived register untracked, and the single ops file's last lines (finish_single). The caller holds the writer
+    lock. The failure text, or None."""
+    if locator.has_format(records):
+        return None  # untracked before the fetch (sync_held), and a frozen file has no last lines
+    _, err = untrack_register(records)
+    if err:
+        return f"failed: could not stop committing {REGISTER}: {detail(err)}"
+    _, why = finish_single(records, LOCAL)
+    return f"failed: could not commit the single ops file's last lines: {why}" if why else None
+
+
 def merge(records, ref: str) -> str | None:
     """Merge ref into the records branch, under this writer's ops ledger lock; None when merged (or nothing to merge),
     else the failure text. A merge with a conflict is aborted, so the local commits stay as they were; an abort that
     fails is reported, since the worktree is then mid-merge."""
     name = ref.removeprefix("refs/remotes/")
     with writer_lock(records):
+        stop = frozen_stop(records, ref) or before_merge(records)
+        if stop:
+            return stop
         p = git(records, *LOCAL, "merge", "-q", "--no-edit", ref)
         if p.returncode == 0:
             return None
@@ -371,21 +421,17 @@ def sync(records) -> Result:
 
 def sync_held(records) -> Result:
     """sync's steps 2 to 4, for a caller that holds the sync lock already (sync, and bakehouse reserve, which holds it
-    from its sync to its last push). With no FORMAT file, the single ops file's last lines are committed before the
-    merge (finish_single)."""
+    from its sync to its last push). With no FORMAT file the sync's commits come after the fetch (before_merge)."""
     if idle(records):
         return Result("none", None)
-    with writer_lock(records):
-        _, err = untrack_register(records)
-    if err:
-        return failed(records, f"failed: could not stop committing {REGISTER}: {detail(err)}")
+    if locator.has_format(records):
+        with writer_lock(records):
+            _, err = untrack_register(records)
+        if err:
+            return failed(records, f"failed: could not stop committing {REGISTER}: {detail(err)}")
     up = upstream(records)
     if up is None:
         return Result("none", None)
-    with writer_lock(records):
-        _, why = finish_single(records, LOCAL)
-    if why:
-        return failed(records, f"failed: could not commit the single ops file's last lines: {why}")
     text, even = exchange(records, *up)
     if text:
         return failed(records, text, even)

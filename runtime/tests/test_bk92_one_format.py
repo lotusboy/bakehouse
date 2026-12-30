@@ -338,5 +338,70 @@ class Runner(unittest.TestCase):
             self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
 
 
+class FrozenMerge(trs.Base):
+    """F1: after a sync, a folder that holds a FORMAT file holds the files it froze."""
+
+    REL = "decisions/ledger.jsonl"
+    published = Sync.published
+
+    def setUp(self):
+        super().setUp()
+        self.published()
+        self.local_commit(self.records, self.REL, "{}\n")
+        self.sync(self.repo)
+        self.g(self.other, "pull", "-q")
+
+    def freeze(self, rec):
+        frozen = {rel: locator.file_sha(rec / rel) for rel in locator.LEDGERS.values()}
+        self.local_commit(rec, "FORMAT", json.dumps({"format": 2, "bakehouse": "0.8.0", "frozen": frozen}))
+
+    def state(self):
+        return (self.rgit("rev-parse", "HEAD"), self.rgit("status", "--porcelain"), self.tip(),
+                (self.records / self.REL).read_bytes())
+
+    def stopped(self):
+        before = self.state()
+        out = self.sync(self.repo, rc=1)
+        self.assertIn(f"would change a frozen ledger, so nothing is merged or pushed", out)
+        self.assertIn(self.REL, out)
+        self.assertEqual(self.state(), before)
+
+    def level(self):
+        self.assertIn("level with origin/bakehouse-records", self.sync(self.repo))
+        locator.has_format(self.records)  # BadFormat: a frozen file that changed
+        self.assertEqual(self.tip(), self.rgit("rev-parse", "HEAD"))
+
+    def test_a_format_file_from_the_remote_over_a_committed_line_here_and_the_way_back(self):
+        self.freeze(self.other)
+        self.g(self.other, "push", "-q")
+        self.local_commit(self.records, self.REL, "{}\n{}\n")
+        self.stopped()
+        self.rgit("checkout", "origin/bakehouse-records", "--", self.REL)
+        self.rgit("commit", "-q", "-m", "records", "--", self.REL)
+        self.level()
+
+    def test_a_format_file_here_and_a_new_line_on_the_remote_and_the_way_back(self):
+        self.freeze(self.records)
+        self.local_commit(self.other, self.REL, "{}\n{}\n")
+        self.g(self.other, "push", "-q")
+        self.rgit("config", "bakehouse.writer", "alpha")
+        self.stopped()
+        self.rgit("merge", "--no-commit", "origin/bakehouse-records")
+        self.rgit("checkout", "HEAD", "--", self.REL)
+        self.rgit("commit", "-q", "--no-edit")
+        self.level()
+
+    def test_a_format_file_from_the_remote_over_a_line_here_that_no_commit_holds(self):
+        self.freeze(self.other)
+        self.g(self.other, "push", "-q")
+        (self.records / self.REL).write_text("{}\n{}\n")
+        self.stopped()
+
+    def test_a_machine_that_is_only_behind_is_brought_level(self):
+        self.local_commit(self.other, self.REL, "{}\n{}\n")
+        self.freeze(self.other)
+        self.g(self.other, "push", "-q")
+        self.level()
+
 if __name__ == "__main__":
     unittest.main()

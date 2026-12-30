@@ -262,6 +262,11 @@ machines then never write the same file, so a plain `git pull` merges their reco
      next records write, or run this command before the update.
    - Without it, bring two machines that both added lines to a single file level before the update: a
      hand merge of two chained ends breaks the chain.
+   - A sync that would leave a frozen file changed merges and pushes nothing, and its line names the file.
+     Save the lines the freeze did not see, then: when `FORMAT` came from the remote, `git -C <records>
+     checkout <remote>/bakehouse-records -- <file>` and commit that file; when `FORMAT` is on this machine,
+     `git -C <records> merge --no-commit <remote>/bakehouse-records`, `git -C <records> checkout HEAD --
+     <file>` and `git -C <records> commit --no-edit`. Then `bakehouse sync`, and record the saved lines again.
    - Two machines with no writer id write one shared file, until `bakehouse setup` runs on each.
    - A project whose records branch is already on its remote starts to sync by itself with this
      version, and pushes its earlier local records commits too.
