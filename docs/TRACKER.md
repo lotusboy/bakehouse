@@ -1831,6 +1831,7 @@ result: expected (1) to (12) are built. 982233b: the table, by role. 741c4c5: `b
 review: the first review (two-pass, on 44edb6e): ready to merge; ANDON 0, P1 0, P2 5, P3 7; 14 mutants: 11 killed, 3 survived (F1, F2, F3: a test each in fix round 1). `bakehouse usage` prints BASE's bytes in 4 forms.
 fix round 1, built (456bfda, 17a24a5, 75d09a9, 434fa85, 9b47c6d, 9fbd3c1, 5255380): F1 to F3, F6 to F9, F11 in code or tests; F4, F5, F12 in the docs; F10 a test. The re-check (on 5255380): ready to merge; F1 to F12 closed; one new P3 (N1); 6 mutants, 6 killed.
 found, not fixed: N1 (P3): the line that counts records and lines left out says the totals are low also for a bad line of another day, a folder or a dangling link named as a record; no such line prints on the one computer tried, with a window of 1, 2 or 9 days. An owner who does not use Fable gets no percent (the case table needs both bars). With no calls on the day, a record that does not read is not named. Not seen yet: the table on a live beat.
+done: BK86 done, 2026-12-29; merged by pull request #87 (4e25ced); closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
 
 ## BK87: the team's levels are held apart from the PM's: normal, set, follow
 
@@ -1868,3 +1869,4 @@ fix round 1: all seven findings (owner, 2026-12-29, d20261229-af03e8): F1 a bare
 review of fix round 1: findings-fix1.md in the record folder (at c4830ed): F1 to F7 closed; ready to merge; two new P3, N1 and N2, reach 0; 5 mutants, 4 killed.
 fix round 2: N1 and N2 (owner, 2026-12-30, d20261230-a34f20): N1 `set` over a held file that does not read names the file, also for a role no table holds; N2 a test that a running Bash call with other words is not taken.
 fix rounds, built: round 1: 319e075 (F1), f88a41e (F7), 5310664 (F4), 15a3578 (F5), 8d237f9 (F3), c6c111b (F6), c4830ed (F2 and the words). Round 2: 164fd06 (N1), 98798e2 (N2). The last re-check (findings-fix2.md, on 98798e2): ready to merge; N1 and N2 closed; no new finding; 2 mutants, 2 killed.
+done: BK87 done, 2026-12-30; merged by pull request #88 (1bccf03); closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
