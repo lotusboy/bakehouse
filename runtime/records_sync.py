@@ -248,6 +248,27 @@ def untrack_register(records) -> tuple[bool, str | None]:
     return True, None
 
 
+def finish_single(records, config: tuple = ()) -> tuple[bool, str | None]:
+    """BK92 (11): the single ops file's last lines, which this writer no longer appends to, committed through
+    ops_ledger.anchor, each loose sealed line with its Sealed-line trailer. The caller holds this writer's lock
+    (writer_lock, or a seal's append); the single file's lock is taken inside it, in that order. Nothing to do with a
+    FORMAT file (a frozen file never differs from its commit), or when the single file is this writer's file: one
+    path, one lock, which the caller holds. (committed, why not)."""
+    if locator.has_format(records):
+        return False, None
+    single = Path(records) / locator.LEDGERS["ops_ledger"]
+    if ops_ledger.lock_path(single) == ops_ledger.lock_path(locator.writer_file(records, "ops_ledger")):
+        return False, None
+    with ops_ledger.locked(single):
+        n, why, _ = ops_ledger.record_ops_check(single)
+        if why == "changed":
+            return False, f"{single} {ops_ledger.REFUSALS['changed']}"
+        if not n:
+            return False, None
+        why = ops_ledger.anchor(single, None, "ops ledger: the single file's last lines", trailer=None, config=config)
+    return why is None, why
+
+
 @contextlib.contextmanager
 def writer_lock(records):
     """This writer's ops ledger lock (ops_ledger.locked), which every seal anchor and close commit holds: a step that

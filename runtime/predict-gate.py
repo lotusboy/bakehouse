@@ -2338,6 +2338,15 @@ def sync_records(project):
         print(line, file=sys.stderr)
 
 
+def finish_single(project) -> None:
+    """BK92 (11): a seal also commits the single ops file's last lines (records_sync.finish_single), under the writer
+    lock its append holds. A failure is one line; the seal's own anchor and result stay as they are."""
+    import records_sync
+    _, why = records_sync.finish_single(project.records)
+    if why:
+        print(f"bakehouse: the single ops file's last lines are not committed: {why}", file=sys.stderr)
+
+
 def commit_close_line(project, ledger: Path, kind: str, wo: str) -> str | None:
     """In records format 2, commit the writer file that holds the close's own line, by path, as an anchor does
     (trailer Closed-line). None when committed or in format 1; else why not."""
@@ -2718,6 +2727,7 @@ def run_seal(cmd: str, wo: str, rnd: str, file: str, repo_arg: str | None, repor
 
     def anchor(line: bytes):  # under the ledger lock: sealers never race each other for git's index
         ev = json.loads(line)
+        finish_single(project)
         unanchored.append(ledger_module().anchor(
             ledger, line, f"ops ledger: {ev['kind']} {wo} round {rnd} {ev['fileKind']} (predict-gate.sh {cmd})"))
 
@@ -2830,6 +2840,7 @@ def run_seal_code(wo: str, rnd: str, repo_arg: str | None, commit_args: list) ->
     unanchored = []
 
     def anchor(line: bytes):
+        finish_single(project)
         unanchored.append(ledger_module().anchor(
             ledger, line, f"ops ledger: sealed {wo} round {rnd} code commit {commit[:8]} (predict-gate.sh seal-code)"))
 

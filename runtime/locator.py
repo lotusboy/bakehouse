@@ -12,11 +12,12 @@ Every hook and script asks this module, so path identity is computed once (desig
 5. No repo, or no binding: the repo has no team, and the caller does nothing. Inside the records
    worktree itself (on the records branch, with no `.team/binding.json` at its top) the answer is the same.
 
-Ledgers (format 2, 0.8.0): once `bakehouse setup migrate` has written `FORMAT` at the records root, each of the five
-ledgers is read from its legacy file (frozen: never appended again) and then from one file per writer, in the
-folder named like the legacy file without `.jsonl` (`ops/events/<writer>.jsonl`, ...). A tool appends only to
-its own writer's file; the writer id is the records worktree's git config `bakehouse.writer`. ledger_files is the
-one read order, writer_file the one write path. With no FORMAT (format 1) both are the legacy file, as before.
+Ledgers: each of the five is read from its single file and then from one file per writer, in the folder named like
+the single file without `.jsonl` (`ops/events/<writer>.jsonl`, ...). A tool appends to its own writer's file; the
+writer id is the records worktree's git config `bakehouse.writer`, and a records folder with no usable id is written
+in the single file. ledger_files is the one read order, writer_file the one write path. `bakehouse setup migrate`
+writes `FORMAT` at the records root: it freezes the single files, which are then never appended again, and a write
+with no usable writer id is refused. This module alone reads FORMAT; has_format answers for every other module.
 
 There is no registry and no text matching of paths. git gives the repo's real path; the records path
 is compared after resolving both sides.
@@ -52,17 +53,17 @@ class SetupNeeded(Exception):
 
 
 class BadFormat(SetupNeeded):
-    """The records folder's FORMAT is one this bakehouse cannot read, or a frozen legacy ledger changed after
-    migration. The message names the file and the fix."""
+    """The records folder's FORMAT is one this bakehouse cannot read, or a frozen ledger changed after
+    `bakehouse setup migrate`. The message names the file and the fix."""
 
 
-# The five ledgers: the locator field and the legacy file, a path in the records worktree. In format 2 each one's
-# writer files are <the legacy file without .jsonl>/<writer>.jsonl.
+# The five ledgers: the locator field and the single file, a path in the records worktree. Each one's writer files
+# are <the single file without .jsonl>/<writer>.jsonl.
 LEDGERS = {"ops_ledger": "ops/events.jsonl", "lanes_ledger": "ops/lanes.jsonl",
            "decisions_ledger": "decisions/ledger.jsonl", "spend_ledger": "spend/ledger.jsonl",
            "ratify_ledger": "ratifications/ledger.jsonl"}
 FORMAT_FILE = "FORMAT"
-FORMAT = 2  # the format this bakehouse writes; no FORMAT file is format 1
+FORMAT = 2  # the number a FORMAT file holds, as `bakehouse setup migrate` writes it
 FORMAT_VERSION = "0.8.0"  # the first bakehouse that reads FORMAT, written into it for an older one to name
 ABSENT = "absent"
 WRITER_KEY = "bakehouse.writer"
@@ -169,7 +170,7 @@ class Project:
     def driver_register(self) -> Path:
         return self.records / "registers" / "drivers.json"
 
-    # A ledger's files (format 2): ledger_files and writer_file, below.
+    # A ledger's files: ledger_files and writer_file, below.
     def read_files(self, field: str) -> list:
         return ledger_files(self.records, field)
 
@@ -262,7 +263,7 @@ def find(folder=None, env=os.environ) -> Project | None:
             raise SetupNeeded(f"{top}: the records folder {records} is a worktree of {common.parent}, and {why}: run "
                               "`bakehouse setup --pointer <main clone>` in a lane clone, or `bakehouse setup` in the "
                               "main clone")
-    records_format(records)  # BadFormat: an unknown FORMAT, or a frozen ledger that changed
+    has_format(records)  # BadFormat: an unknown FORMAT, or a frozen ledger that changed
     return Project(root=top, team=team, records=records)
 
 
@@ -274,27 +275,27 @@ def file_sha(path: Path) -> str:
         return ABSENT
 
 
-def records_format(records) -> int:
-    """The records folder's format: 1 with no FORMAT file (today's single files), else 2. BadFormat: a FORMAT this
-    bakehouse cannot read (naming the bakehouse version it says it needs), or a frozen legacy ledger whose sha256 is
+def has_format(records) -> bool:
+    """Whether the records folder has a FORMAT file. BadFormat: a FORMAT this bakehouse cannot read (naming the
+    bakehouse version it says it needs), one that is missing while HEAD holds it, or a frozen ledger whose sha256 is
     not the one FORMAT records (naming it: an older bakehouse may still be writing it)."""
     path = Path(records) / FORMAT_FILE
     if not os.path.lexists(path):
         if _git(Path(records), "cat-file", "-e", f"HEAD:{FORMAT_FILE}") is not None:
-            # git holds it and the disk does not: read as format 1, the tools would append to the frozen files
-            raise BadFormat(f"{path} is missing, and the records branch's HEAD holds it (records format {FORMAT}): "
+            # git holds it and the disk does not: read as absent, the tools would append to the frozen files
+            raise BadFormat(f"{path} is missing, and the records branch's HEAD holds it: "
                             f"restore it with `git -C {records} checkout -- {FORMAT_FILE}`")
-        return 1
+        return False
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
-        raise BadFormat(f"{path} cannot be read as a records format ({e}): restore it from git "
+        raise BadFormat(f"{path} cannot be read ({e}): restore it from git "
                         f"(`git -C {records} checkout -- {FORMAT_FILE}`)")
     fmt = data.get("format") if isinstance(data, dict) else None
     if fmt != FORMAT:
         need = data.get("bakehouse") if isinstance(data, dict) else None
-        raise BadFormat(f"{path} says records format {fmt!r}, which this bakehouse does not read (it reads format 1, "
-                        f"no FORMAT file, and format {FORMAT}): it needs bakehouse "
+        raise BadFormat(f"{path} says records format {fmt!r}, which this bakehouse does not read (it reads "
+                        f"{FORMAT}): it needs bakehouse "
                         f"{need if isinstance(need, str) else 'of a later version'}; update bakehouse on this machine")
     frozen = data.get("frozen")
     if not isinstance(frozen, dict) or set(frozen) != set(LEDGERS.values()):
@@ -308,7 +309,12 @@ def records_format(records) -> int:
                             f"bakehouse, older than {FORMAT_VERSION}, may still be writing it. Update bakehouse on every "
                             f"machine, then restore {rel} as {FORMAT_FILE} froze it (`git -C {records} log -- "
                             f"{FORMAT_FILE}` names the commit) and record its new lines again with this bakehouse")
-    return FORMAT
+    return True
+
+
+def records_format(records) -> int:
+    """For the callers not yet moved to has_format; goes with the last of them."""
+    return FORMAT if has_format(records) else 1
 
 
 def writer_folder(legacy: Path) -> Path:
@@ -323,13 +329,11 @@ def writer_id(records) -> str | None:
 
 
 def ledger_files(records, field: str) -> list:
-    """The files of the ledger `field` (a key of LEDGERS), in read order: the legacy file first (it may not exist),
-    then, in format 2, every writer file, sorted by name: those on disk and those the records worktree's HEAD holds,
-    so a deleted writer file is still read as git holds it. The one read order for every reader. BadFormat: as
-    records_format."""
+    """The files of the ledger `field` (a key of LEDGERS), in read order: the single file first (it may not exist),
+    then every writer file, sorted by name: those on disk and those the records worktree's HEAD holds, so a deleted
+    writer file is still read as git holds it. The one read order for every reader. BadFormat: as has_format."""
     legacy = Path(records) / LEDGERS[field]
-    if records_format(records) == 1:
-        return [legacy]
+    has_format(records)
     folder = writer_folder(legacy)
     names = {p.name for p in folder.glob("*.jsonl")} if folder.is_dir() else set()
     held = _git(Path(records), "ls-tree", "--name-only", "HEAD", "--", f"{writer_folder(LEDGERS[field])}/")
@@ -338,22 +342,23 @@ def ledger_files(records, field: str) -> list:
 
 
 def writer_file(records, field: str) -> Path:
-    """The file this records worktree's writer appends to for the ledger `field`: the legacy file in format 1; in
-    format 2, <writer folder>/<writer id>.jsonl. SetupNeeded: format 2 and no writer id (or one that is not 1 to 32
-    letters, digits or hyphens); BadFormat: as records_format."""
+    """The file this records worktree's writer appends to for the ledger `field`: with a valid writer id (1 to 32
+    letters, digits or hyphens), <writer folder>/<writer id>.jsonl; with none, the single file. SetupNeeded: a FORMAT
+    file, which freezes the single file, and no valid writer id; BadFormat: as has_format."""
     legacy = Path(records) / LEDGERS[field]
-    if records_format(records) == 1:
-        return legacy
+    frozen = has_format(records)
     w = writer_id(records)
+    if w and WRITER.fullmatch(w):
+        return writer_folder(legacy) / f"{w}.jsonl"
+    if not frozen:
+        return legacy
     if not w:
-        raise SetupNeeded(f"the records folder {records} keeps one file per writer (records format {FORMAT}), and its "
-                          f"records worktree has no writer id (git config {WRITER_KEY}), so nothing is written: run "
-                          "`bakehouse setup` in the main clone, which sets one")
-    if not WRITER.fullmatch(w):
-        raise SetupNeeded(f"the writer id {w!r} (git config {WRITER_KEY} in {records}) is not 1 to 32 letters, digits "
-                          f"or hyphens, so nothing is written: set it with `git -C {records} config {WRITER_KEY} "
-                          "<name>`, or unset it and run `bakehouse setup` in the main clone")
-    return writer_folder(legacy) / f"{w}.jsonl"
+        raise SetupNeeded(f"the records folder {records} keeps one file per writer, and its records worktree has no "
+                          f"writer id (git config {WRITER_KEY}), so nothing is written: run `bakehouse setup` in the "
+                          "main clone, which sets one")
+    raise SetupNeeded(f"the writer id {w!r} (git config {WRITER_KEY} in {records}) is not 1 to 32 letters, digits "
+                      f"or hyphens, so nothing is written: set it with `git -C {records} config {WRITER_KEY} "
+                      "<name>`, or unset it and run `bakehouse setup` in the main clone")
 
 
 def main_clone_problem(top: Path, main: Path) -> str | None:
