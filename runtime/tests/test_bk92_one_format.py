@@ -1,8 +1,10 @@
 """BK92: one way to read and write the records, with or without a FORMAT file."""
 
 import json
+import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -316,6 +318,24 @@ class OneReader(unittest.TestCase):
 
     def test_only_setup_migrate_itself_names_its_command(self):
         self.assertEqual({n for n, s in self.sources().items() if "locator.MIGRATE" in s}, {"bakehouse_setup.py"})
+
+
+class Runner(unittest.TestCase):
+    """Expected (10)."""
+
+    def test_run_tests_names_the_temporary_folder_after_the_test_file(self):
+        with tempfile.TemporaryDirectory() as t:
+            top = Path(t)
+            (top / "tools").mkdir()
+            (top / "runtime" / "tests").mkdir(parents=True)
+            runner = Path(__file__).resolve().parent.parent.parent / "tools" / "run-tests.sh"
+            shutil.copy(runner, top / "tools" / "run-tests.sh")
+            (top / "runtime" / "tests" / "test_probe.py").write_text(
+                "import os\nimport unittest\n\n\nclass Probe(unittest.TestCase):\n    def test_path(self):\n"
+                "        self.assertIn('test_probe', os.environ['TMPDIR'])\n")
+            p = subprocess.run(["bash", str(top / "tools" / "run-tests.sh"), "runtime/tests/test_probe.py"], cwd=top,
+                               capture_output=True, text=True, check=False)
+            self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
 
 
 if __name__ == "__main__":
