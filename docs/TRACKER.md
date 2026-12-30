@@ -1869,3 +1869,4 @@ fix round 1: all seven findings (owner, 2026-12-29, d20261229-af03e8): F1 a bare
 review of fix round 1: findings-fix1.md in the record folder (at c4830ed): F1 to F7 closed; ready to merge; two new P3, N1 and N2, reach 0; 5 mutants, 4 killed.
 fix round 2: N1 and N2 (owner, 2026-12-30, d20261230-a34f20): N1 `set` over a held file that does not read names the file, also for a role no table holds; N2 a test that a running Bash call with other words is not taken.
 fix rounds, built: round 1: 319e075 (F1), f88a41e (F7), 5310664 (F4), 15a3578 (F5), 8d237f9 (F3), c6c111b (F6), c4830ed (F2 and the words). Round 2: 164fd06 (N1), 98798e2 (N2). The last re-check (findings-fix2.md, on 98798e2): ready to merge; N1 and N2 closed; no new finding; 2 mutants, 2 killed.
+done: BK87 done, 2026-12-30; merged by pull request #88 (1bccf03); closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
