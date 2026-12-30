@@ -1915,3 +1915,5 @@ not touched: "runtime/bakehouse_roles.py": it calls `find` of bakehouse_usage.py
 not touched: "runtime/tests/test_usage.py": a released test; it keeps no readings file, so what it reads is what 0.18.81 prints
 branch: fix/BK88-day-and-command
 route: normal (bakehouse door --task BK88, 2026-12-30).
+BASE: dac89bf
+record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-30-BK88-step1-review
