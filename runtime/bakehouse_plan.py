@@ -62,8 +62,8 @@ Constraints (each is why a line is where it is):
      ASCII branch characters, and a character of the plan's words that the output cannot hold is replaced, never
      dropped. A print never ends with an encoding error. The view alone knows the two sets of characters.
   8. Nothing is kept at module level, on disk or between runs.
-  9. This module imports the standard library and locator only (the work order's layer line), locator lazily in
-     main: a session start that reads a plan loads no more than it does today.
+  9. This module imports the standard library, locator and bakehouse_counts only (the work orders' layer lines), the
+     two of bakehouse lazily in main: a session start that reads a plan loads no more than it does today.
  10. The view runs no program: it is handed the function that gives a count by its name (BK90). With none, as at a
      session start, a measure that names a count says the next prompt counts it.
 """
@@ -353,6 +353,7 @@ def session_text(project, limit=LIMIT, plain=False):
 
 
 def main(argv, root=None) -> int:
+    import bakehouse_counts
     import locator
     ap = argparse.ArgumentParser(prog="bakehouse plan", description="The project's plan: the aim, then the tree.")
     ap.add_argument("--size", type=int, choices=SIZES, default=3,
@@ -368,7 +369,8 @@ def main(argv, root=None) -> int:
     if project is None:
         print(f"bakehouse plan: {where}: no team here (no .team/binding.json)", file=sys.stderr)
         return locator.NO_TEAM
-    print(for_output(sys.stdout, lambda plain: text(project, a.size, plain)))
+    count = bakehouse_counts.counter(project)
+    print(for_output(sys.stdout, lambda plain: text(project, a.size, plain, count)))
     return 0
 
 

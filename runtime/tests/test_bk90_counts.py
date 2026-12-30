@@ -6,6 +6,7 @@ nothing outside a temporary folder is read or written."""
 
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import time
@@ -20,7 +21,10 @@ sys.path.insert(0, str(TESTS.parent))
 import bakehouse_board as bb  # noqa: E402
 import bakehouse_counts as bc  # noqa: E402
 import bakehouse_plan as bp  # noqa: E402
+import test_bk83_prompt_beat as pb  # noqa: E402
+import test_bk84_beat_boards as beats  # noqa: E402
 import test_board as tb  # noqa: E402
+import test_run_folders as rf  # noqa: E402
 
 
 def py(code, *args):
@@ -249,6 +253,70 @@ class Plan(Folder):
     def test_row_5_with_no_count_and_no_date_the_date_is_not_named(self):
         self.assertEqual(self.view("measure: 41", "done: 60", count=numbers()),
                          ["measure: 41 (date not named); done when 60"])
+
+# a count that says it ran, in the root's file `runs`, then gives a number
+ONCE = "open('runs', 'a').write('x'); print(41)"
+SLOW = "import time; time.sleep(20)"
+
+
+class Beat(rf.Project):
+    """Expected (7): `bakehouse plan` and the beat count, and in the beat the counts share the commands' seconds."""
+
+    run_hook, prompt, log, seen, seed = (pb.Hook.run_hook, pb.Hook.prompt, pb.Hook.log, pb.Hook.rows, pb.Hook.seed)
+    patched, last, rows = beats.Hook.patched, beats.Hook.last, beats.Hook.rows
+
+    def setUp(self):
+        super().setUp()
+        self.machine, self.plan = self.t / "machine", self.records / "plan.md"
+        (self.records / "boards").mkdir()
+
+    def counts(self, *measures, **counts):
+        """A plan with a measure for each name in `measures`, and these counts in the binding (name=code)."""
+        self.bind({**rf.BINDING, "counts": {name: py(code) for name, code in counts.items()}})
+        self.plan.write_text(head(*(x for m in measures for x in (f"measure: {m}", f"count: {m}"))), encoding="utf-8")
+
+    def put(self, name, from_):
+        (self.records / "boards" / f"{name}.md").write_text(
+            tb.board(board=name, source="command", from_=from_), encoding="utf-8")
+
+    def test_bakehouse_plan_counts(self):
+        self.counts("loaves", loaves="print(41)")
+        p = subprocess.run([sys.executable, str(rf.RUNTIME.parent / "bin" / "bakehouse"), "plan", "--repo",
+                            str(self.repo)], capture_output=True, text=True, env=self.env)
+        self.assertEqual((p.returncode, p.stderr), (0, ""))
+        self.assertIn("\nmeasure: loaves: 41 (counted now)\n", p.stdout)
+
+    def test_the_beat_with_no_schedule_counts(self):
+        self.counts("loaves", loaves="print(41)")
+        self.assertIn("\nmeasure: loaves: 41 (counted now)\n", self.prompt())
+
+    def test_one_count_used_by_two_blocks_of_one_loop_runs_once(self):
+        self.counts("loaves", loaves=ONCE)
+        self.put("ovens", "count loaves")
+        self.rows("plan | owner | 1 loop |", "ovens | agent | 1 loop |")
+        out = self.prompt()
+        self.assertIn("\nmeasure: loaves: 41 (counted now)\n", out)
+        self.assertIn("\novens (every loop):\nQueue\n41\n", out)
+        self.assertEqual((self.repo / "runs").read_text(), "x")
+
+    def test_the_counts_of_the_plan_and_the_boards_share_the_seconds_of_the_commands(self):
+        self.counts("slow", "quick", slow=SLOW, quick=ONCE, oven=ONCE)
+        self.put("ovens", "count oven")
+        self.put("costs", "spend status")
+        self.rows("plan | owner | 1 loop |", "ovens | agent | 1 loop |", "costs | agent | 1 loop |")
+        out = self.patched(1, {"spend status": "print(9)"}, seconds=1)
+        for line in ("measure: slow: not counted (it ran out of time)",
+                     "measure: quick: not counted (no time was left for it)",
+                     "note: `count oven`: no time was left for it",
+                     "note: `spend status` was not started: no time was left for it"):
+            self.assertIn(f"\n{line}\n", out)
+        self.assertFalse((self.repo / "runs").exists())
+
+    def test_the_counts_of_the_plan_with_no_schedule_share_the_seconds_too(self):
+        self.counts("slow", "quick", slow=SLOW, quick=ONCE)
+        out = self.patched(1, seconds=1)
+        self.assertIn("\nmeasure: slow: not counted (it ran out of time)\n"
+                      "measure: quick: not counted (no time was left for it)\n", out)
 
 
 if __name__ == "__main__":

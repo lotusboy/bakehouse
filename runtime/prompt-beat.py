@@ -7,14 +7,16 @@ With a schedule file in the records (runtime/bakehouse_schedule.py) a block is t
 print is two groups, the owner's and the agent's. With none, the print is the project's plan at the size that is due;
 with one that gives no row it is that print too, then the schedule's problems: a faulty schedule never hides the plan.
 
-The order is read, decide, run the boards' commands, build, write one loop line, print. size_due is the one place a size
-is decided with no schedule, and bakehouse_schedule.due the one place the blocks are decided with one. The loop file,
-<machine folder>/beat/<session id>.jsonl, is an append-only log with this hook as its one writer: one line a loop, the
-count worked out from its lines, so it goes on across a compaction and a resume.
+The order is read, decide, run the commands of the boards and the counts, build, write one loop line, print. size_due
+is the one place a size is decided with no schedule, and bakehouse_schedule.due the one place the blocks are decided
+with one. The loop file, <machine folder>/beat/<session id>.jsonl, is an append-only log with this hook as its one
+writer: one line a loop, the loop's number worked out from its lines, so it goes on across a compaction and a resume.
 
 The print of a schedule never hides a fault and never waits long: a block that raises is one line, the commands of one
-loop share BOARD_SECONDS, and the whole print is at most bakehouse_plan.LIMIT characters. When the schedule or the
-boards cannot be read at all (a raise), the loop goes on as if there were no schedule.
+loop and its counts (BK90: the plan's measures and the boards' `from: count <name>`, run by runtime/bakehouse_counts.py,
+a name once a loop) share BOARD_SECONDS, with a schedule or with none, and the whole print is at most
+bakehouse_plan.LIMIT characters. When the schedule or the boards cannot be read at all (a raise), the loop goes on as if
+there were no schedule.
 
 It prints nothing and writes nothing with no team, with setup needed, for a role that is not `pm`, with neither a plan
 file nor a schedule file, and with an input that names no usable session. The session-start hook's own reader of the
@@ -84,14 +86,27 @@ def scheduled(project, plan, loop, gap, now):
     return due, told(bad + s["problems"])
 
 
-def parts(project, plan, due, bad, loop, now, session, plain) -> list:
+def share(seconds):
+    """A function that gives what is left of `seconds`, counted from its first call: the start of the first command or
+    count of a loop."""
+    first = None
+
+    def left():
+        nonlocal first
+        first = time.monotonic() if first is None else first
+        return seconds - (time.monotonic() - first)
+    return left
+
+
+def parts(project, plan, due, bad, loop, now, session, plain, left, count) -> list:
     """The print's parts in print order, each (its row, its whole text, its short text), with their line ends. A part
     that is not a block printed whole (a heading, a problem, a block that raised or is too long) has no row and one
-    text. The boards' commands run here: each gets what is left of BOARD_SECONDS, counted from the first one's start."""
+    text. The boards' commands and the counts run here: `left` is share()'s function, and `count` is the loop's
+    bakehouse_counts.counter."""
     import bakehouse_board
     import bakehouse_plan
     from bakehouse_schedule import PLAN
-    got, first = [], None
+    got = []
     for reader, says in HEADS.items():
         mine = [x for x in due if x[0]["reader"] == reader]
         problems = bad if reader == "agent" else []
@@ -102,12 +117,11 @@ def parts(project, plan, due, bad, loop, now, session, plain) -> list:
             head = f"{name} (every loop)" if r["every"] == 1 else f"{name} (every {r['every']} loops)"
             short = (f"{head} is not printed here, for room: `bakehouse "
                      f"{f'plan --size {size}' if size else f'board {name}'}` prints it\n")
-            if b and b["source"] == "command" and first is None:
-                first = time.monotonic()
-            left = None if first is None else BOARD_SECONDS - (time.monotonic() - first)
+            limit = left() if b and b["source"] == "command" else None
             try:
-                lines = (bakehouse_plan.lines(plan, size, plain=plain) if size else bakehouse_board.beat_lines(
-                    bakehouse_board.data(b, project, now, limit=left, session=session)))
+                lines = (bakehouse_plan.lines(plan, size, plain=plain, count=count) if size
+                         else bakehouse_board.beat_lines(
+                             bakehouse_board.data(b, project, now, limit=limit, session=session, count=count)))
                 whole = bakehouse_plan.fit(itertools.chain([f"{head}:"], lines), bakehouse_plan.LIMIT)
             except Exception as e:  # noqa: BLE001 - one block never hides another
                 whole, r, short = None, None, f"{name} could not be read ({e.__class__.__name__})\n"
@@ -173,6 +187,7 @@ def loop_times(text) -> list:
 
 
 def main(env=os.environ, stream=sys.stdin):
+    import bakehouse_counts
     import bakehouse_plan
     import locator
     start = session_start()
@@ -198,12 +213,14 @@ def main(env=os.environ, stream=sys.stdin):
         due, bad = None, []
     size, reason = size_due(loop, gap, NUMBERS)
     limit, more = bakehouse_plan.LIMIT, {}
+    left = share(BOARD_SECONDS)
+    count = bakehouse_counts.counter(project, left)  # one for the loop: a name runs once
     if due is not None:
         from bakehouse_schedule import PLAN
         printed = []
 
         def build(plain):
-            text, rows = fitted(parts(project, plan, due, bad, loop, now, session, plain), limit)
+            text, rows = fitted(parts(project, plan, due, bad, loop, now, session, plain, left, count), limit)
             printed.extend(rows)
             return text
         out = bakehouse_plan.for_output(sys.stdout, build)
@@ -217,7 +234,7 @@ def main(env=os.environ, stream=sys.stdin):
 
         def build(plain):
             return tail if size is None else bakehouse_plan.fit(
-                itertools.chain([head], bakehouse_plan.lines(plan, size, plain=plain)),
+                itertools.chain([head], bakehouse_plan.lines(plan, size, plain=plain, count=count)),
                 limit - 1 - len(tail),  # 1: the end of the plan's last line
                 f"(cut at {limit:,} characters, at a line end: {ALL})") + "\n" + tail
         out = bakehouse_plan.for_output(sys.stdout, build)
