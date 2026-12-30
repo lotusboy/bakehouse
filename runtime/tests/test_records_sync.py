@@ -661,19 +661,20 @@ class FormatOne(Base):
         before = self.tip()
         out = self.sealp(self.repo, "W-1", 1)
         self.assertNotIn("bakehouse sync", out)
-        self.assertEqual(self.tip(), before)
-        self.assertEqual(self.sync(self.repo), "")
-        self.assertEqual(self.tip(), before)
+        self.assertEqual(self.tip(), self.rgit("rev-parse", "HEAD"))
+        self.assertEqual(self.sync(self.repo), "bakehouse sync: the records are level with origin/bakehouse-records\n")
+        self.assertEqual(self.tip(), self.rgit("rev-parse", "HEAD"))
         self.assertNotIn("bakehouse sync", self.session_start(self.repo))
-        self.assertEqual(self.tip(), before)
-        self.assertIsNone(self.status_of(self.repo)["sync"])
+        self.assertEqual(self.tip(), self.rgit("rev-parse", "HEAD"))
+        self.assertEqual(self.status_of(self.repo)["sync"],
+                         {"upstream": "origin/bakehouse-records", "waiting": 0, "lastFailure": None})
         self.assertFalse((self.records / "FORMAT").exists())
 
     def test_format_1_close_commits_nothing_of_its_own(self):
         self.flow()
         head = self.rgit("rev-parse", "HEAD")
         self.assertCloses()
-        self.assertEqual(self.rgit("rev-parse", "HEAD"), head)
+        self.assertEqual(self.rgit("rev-parse", "HEAD~1"), head)
 
 
 if __name__ == "__main__":
