@@ -51,9 +51,36 @@ def own_row(line):
     return None
 
 
+COMPACTED = (None, None)  # size_row: a compaction of the session's own chain; no row before it gives the size now
+CONTEXT = ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
+
+
+def size_row(line):
+    """(exact model id, the context's tokens) when line is a turn's row of the session's own chain, COMPACTED when it
+    is that chain's compaction row, else None. The context is the sum of CONTEXT. A row with no tokens is no turn:
+    Claude Code writes such rows itself (model "<synthetic>")."""
+    try:
+        r = json.loads(line)
+    except ValueError:
+        return None
+    if not isinstance(r, dict) or r.get("isSidechain") is True or r.get("agentId") is not None:
+        return None
+    if r.get("type") == "system" and r.get("subtype") == "compact_boundary":
+        return COMPACTED
+    msg = r.get("message") if r.get("type") == "assistant" else None
+    if not isinstance(msg, dict):
+        return None
+    model, usage = msg.get("model"), msg.get("usage")
+    if not isinstance(model, str) or not isinstance(usage, dict):
+        return None
+    size = sum(v for v in map(usage.get, CONTEXT) if type(v) is int)
+    return (model, size) if size > 0 else None
+
+
 def last_row(path, judge):
     """The first truthy value judge gives for a line of the transcript at path, the lines taken from the file's end; None
-    when it gives none in the last LAST_READ bytes, or the file cannot be read. read() judges with own_row."""
+    when it gives none in the last LAST_READ bytes, or the file cannot be read. read() judges with own_row,
+    compact_support.py with size_row."""
     if not isinstance(path, str):  # a number would be read as an open file descriptor
         return None
     try:
