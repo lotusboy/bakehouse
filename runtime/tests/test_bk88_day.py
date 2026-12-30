@@ -10,6 +10,7 @@ import sys
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 TESTS = Path(__file__).resolve().parent
@@ -17,6 +18,7 @@ sys.path.insert(0, str(TESTS))
 sys.path.insert(0, str(TESTS.parent))
 import bakehouse_team as bt  # noqa: E402
 import bakehouse_usage as bu  # noqa: E402
+import decision  # noqa: E402
 import team_readings as tr  # noqa: E402
 from test_bk86_team import DAY, NOW, Kept, reading, spent  # noqa: E402  (classes with no test of their own)
 from test_usage import line  # noqa: E402
@@ -189,6 +191,24 @@ class Usage(Two):
         self.put(self.mine / "s1" / "subagents" / "agent-1.jsonl", line("x"))
         self.assertEqual(self.usage("--day", "2026-03-01")[2],
                          f"its agents together: not measured: no calls {span}")
+
+
+class ReadWhat(unittest.TestCase):
+    """Expected (7)."""
+
+    FIRST = "decision: --read-what is required: the rows, cells or lines you looked at in the --read file(s)"
+
+    def refusal(self, *whats):
+        a = SimpleNamespace(category="data", read=[__file__], read_what=list(whats))
+        with self.assertRaises(SystemExit) as e:
+            decision.check_grounding(a, {})
+        return e.exception.code
+
+    def test_the_refusal_quotes_the_text_it_turned_down_and_says_what_it_lacks(self):
+        self.assertEqual(self.refusal(), self.FIRST)
+        for whats in (("L5-9",), ("rows 1-2", "L5-9"), ("L5-9", "12-40")):
+            self.assertEqual(self.refusal(*whats), f"{self.FIRST}. The text 'L5-9' holds no word of two letters or more")
+        self.assertEqual(self.refusal(""), f"{self.FIRST}. The text '' holds no word of two letters or more")
 
 
 if __name__ == "__main__":
