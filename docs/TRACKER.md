@@ -1952,7 +1952,7 @@ cases: who prints, by what the user settings file wires.
 | the settings file is missing or does not read | the same | both |
 
 mustNotMove: what runtime/prompt-beat.py, runtime/session-start.py, runtime/stop-line.py and runtime/agent-roles.py print and write; the base that runtime/pm_base.py gives for every input, and pm-base.json; the form of schedule.md and of a board; the beat's own entry in hooks.json and every other group there; every gate id, the gate count, runtime/rules.json and the census in runtime/tests/test_gate_events.py; .team/binding.json (the route lines for the new test file are the PM's commit, on the owner's yes); every assertion of a released test but one: `test_hooks_json_runs_the_beat_at_every_prompt_and_its_description_names_it` in runtime/tests/test_bk83_prompt_beat.py holds that the beat is the one prompt hook, and it changes to hold that the beat is the first of two, on the owner's decision.
-decided: owner, 2026-12-30 (write the work order for all four pieces and bring the price, d20261230-111ede). The build's spend waits for the owner's go.
+decided: owner, 2026-12-30 (write the work order for all four pieces and bring the price, d20261230-111ede). The build: owner, 2026-12-30 (all of it, on a wave of 300,000, with the one assertion in test_bk83_prompt_beat.py and the route lines, d20261230-eb9de9).
 serves: a person who installs bakehouse alone gets the help with long sessions that until now needed a second tool, and long sessions cost less; in scope: every project where the plugin is on. On the 1 computer where the owner runs this project nothing changes, since the other tool's hooks are wired in there.
 ground: "runtime/compact_support.py" "runtime/pm_base.py" "hooks/hooks.json" "skills/pm/SKILL.md" "docs/PROJECT-TEAM.md" "docs/TOOLS.md" "runtime/tests/test_bk89_compact_support.py" "runtime/tests/test_bk83_prompt_beat.py"
 not this item: a count of the agent's own slips; a log of compactions; any change to the user's auto-compact size; a `bakehouse` command for the setting; a plugin `userConfig` value (it asks every user a question when the plugin is enabled); any change to the other tool; any gate, refusal, binding field or registered rule sentence.
@@ -1963,3 +1963,5 @@ not touched: "runtime/session-start.py": it uses `read` of pm_base.py, which giv
 not touched: "runtime/tests/test_pm_base.py": a released test; it holds the base that `read` gives, which does not change
 branch: fix/BK89-compact-support
 route: normal (bakehouse door --task BK89, 2026-12-30).
+BASE: 39e005f
+record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-30-BK89-step1-review
