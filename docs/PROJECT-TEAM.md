@@ -2703,6 +2703,7 @@ A fault never hides the tree. Each of these is one `problem:` line, and the rest
 - a header line that is none of the eight, or a second line of one header name (for `measured:`, `done:` and
   `count:`, a second one under the same measure): the first line of a name counts;
 - a sixth `measure:` line: it and the lines under it are not read;
+- a `count:` or a `done:` with words whose measure has no words: the measure prints as not named;
 - a second `serves:` line for one node (the first counts), or a `serves:` line that is not indented one level deeper
   than its node (it is read as that node's);
 - no `## Tree` heading: the plan has no node.
@@ -2739,6 +2740,11 @@ The name has a board's form, and the command is a list, as `mutation.command` is
 
 - A count runs with no shell, in the project's root, with nothing on its input.
 - It has at most 30 seconds. At the limit it ends, with the programs it started.
+- It prints at most 1,000,000 bytes on each of its two outputs. Past that it ends as at the time limit, and the line
+  says `it printed more than 1,000,000 bytes`.
+- A count starts no count. One that runs `bakehouse plan` or `bakehouse board <name>` gets `a count starts no count`
+  in the place of each number. Its environment carries the mark `BAKEHOUSE_COUNT`.
+- When a prompt is stopped while a count runs, the count ends by itself a few seconds after its limit.
 - It gives the lines it prints. A count that fails gives one line that says why, and no number.
 - In one print a name runs once, however many blocks use it.
 - `bakehouse plan`, `bakehouse board <name>` and the beat run counts. In the beat, the counts and the boards' commands
@@ -2751,6 +2757,7 @@ Known limits of a count:
 - It reads the checkout as it stands, edits not committed included.
 - A count that is cut off gives no number, and no earlier number stands in for it.
 - A program that starts a session of its own is not ended at the limit. The print stops waiting for it.
+- A program the count started may outlive a stopped prompt.
 - Preflight fails a `<...>` or an unknown `{...}` in a count's command, as in every text of the binding.
 - A bakehouse older than counts prints a problem line for each of `rule:`, `done:`, `count:` and a second `measure:`,
   and shows the tree.
