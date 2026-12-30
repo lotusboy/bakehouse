@@ -110,6 +110,22 @@ class Window(Home):
                 self.save(modelSettings={saved: {"autoCompactWindow": 100_000}})
                 self.assert_limit(60_000, model)
 
+    def test_an_entry_with_no_size_is_passed_over(self):
+        effort, size = {"effortLevel": "high"}, {"autoCompactWindow": 100_000}
+        with self.subTest("the size for every model counts"):
+            self.save(autoCompactWindow=100_000, modelSettings={BIG: effort})
+            self.assert_limit(60_000)
+        with self.subTest("the size under the model's dated key counts"):
+            self.save(modelSettings={"claude-haiku-4-5": effort, SHORT: size})
+            self.assert_limit(60_000, SHORT)
+
+    def test_of_two_keys_of_one_model_the_bare_keys_size_counts_whichever_is_written_first(self):
+        entries = [("claude-haiku-4-5", {"autoCompactWindow": 100_000}), (SHORT, {"autoCompactWindow": 150_000})]
+        for first, order in (("the bare key", entries), ("the dated key", entries[::-1])):
+            with self.subTest(written_first=first):
+                self.save(modelSettings=dict(order))
+                self.assert_limit(60_000, SHORT)
+
     def test_auto_saved_for_the_model_is_its_own_window_whatever_is_saved_for_every_model(self):
         for model, limit in ((BIG, 250_000), (SHORT, 120_000)):
             with self.subTest(model):
