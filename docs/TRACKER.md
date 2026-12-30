@@ -1924,6 +1924,27 @@ review of fix round 1: findings-fix1.md in the record folder (at ec9472d): F1, F
 fix round 2: N1 and F5 (owner, 2026-12-30, d20261230-065cc7), one class: `bakehouse team` returns early and says nothing of what was not read. N1: with no call left on the day it counts the lines and records that do not read; F5: with a session record that does not read it names a readings file that does not read either. `--table-only` leaves both lines out. A third exception to expected (5): N1's line, printed with no readings file too. Built: 3c85505.
 review of fix round 2: findings-fix2.md in the record folder (at 3c85505): N1 and F5 closed; ready to merge; no fault in the code; one new P2, N2, reach 0: no test holds the count of session records that do not read on a day with no calls; it goes to the backlog; 2 mutants, 1 killed.
 
+## BK91: a README a newcomer can read in five minutes, and every line of it true
+
+id: BK91
+need: a person who has never seen bakehouse learns from README.md alone what it is, what working with it looks like, whether it fits their project, and how to start.
+evidence: the owner, 2026-12-30: "does the readme for this project need a bit of tlc?", and the yes to a new one (d20261230-7f6268). Read at 779ef05: README.md last changed on 2026-12-16; it says "Status: early. Release R0" and "It works on one project at a time" (plugin.json says 0.18.81); it names 5 of the 16 commands that `bakehouse --help` lists; the plan, the boards, the beat, the Team table, the team's levels and the running modes are not in it; its install steps hold their special cases inside them.
+layer: README.md, the front page. A detail belongs to the document that owns it, and the front page links to it.
+gates: unit, suite, home-scan
+expected: (1) The first screen says in plain words what bakehouse is, for whom, and who does what: the owner decides, the session is the PM, agents build and review. (2) It shows what the owner sees: one real print of a bakehouse command on the plugin's own made-up example, labelled as made up. (3) It shows the path of one piece of work, from the request to the merge, as a small text drawing, with the points where the owner decides. (4) It says when bakehouse pays and when it does not. (5) Install is numbered steps that a newcomer can follow as written; a special case stands in docs/GETTING-STARTED.md, linked. (6) Each of the 16 commands and the 3 slash commands is named once, with a few words, grouped by what a person wants to do. (7) The status, the cost figures with their dates, the requirements and the licence stay, each short; more than one machine or person is one line that links to docs/GETTING-STARTED.md section 10 (owner, 2026-12-30, d20261230-0b7c25). (8) It is no longer than now: 125 lines and 1,125 words at most. (9) No fact is lost: one that leaves README.md stands in a document it links to, moved there when it stands nowhere else.
+mustNotMove: every released test but the sentence on records format 2 that runtime/tests/test_newcomer_docs.py reads between `Status:` and `## Docs`, which now names one person on one machine (owner, 2026-12-30, d20261230-0b7c25); the headings that other documents and tests link to; every file under runtime, bin, hooks, skills, agents, commands and templates; the meaning of each document that takes a moved fact.
+decided: owner, 2026-12-30 (a new README on a wave of 130,000, the draft shown to the owner before any push, d20261230-7f6268).
+serves: a person who opens the repository can decide in five minutes whether to try bakehouse; in scope: 1 page, the first that each new person reads.
+ground: "README.md" "docs/GETTING-STARTED.md" "docs/PROJECT-TEAM.md" "runtime/tests/test_newcomer_docs.py"
+not this item: new cost figures (they need a new count over a real project's ledger); the look of docs/PROJECT-TEAM.md; BK90's lines of the plan; pictures.
+steps: one writer; the owner reads the draft; one check of each fact, command and link; then the push, on the owner's word.
+branch: fix/BK91-readme
+route: normal (bakehouse door --task BK91, 2026-12-30).
+BASE: 779ef05
+record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-30-BK91-step1-review
+review: findings.md in the record folder (2026-12-30, at 22eac82): ready to merge; no untrue sentence; two P3, facts of the old page that stood in no linked document.
+fix: both facts are back on the page, by the PM. The owner left the page to the PM and asked that it encourages the reader (2026-12-30, d20261230-d15c2f): "Is it for you?", the cost, the status and the install's first line are worded so, with every figure and limit kept.
+
 ## BK89: compact support in bakehouse itself: a reminder at a set context size, and instructions for the summary; silent where another tool already does the job
 
 id: BK89
