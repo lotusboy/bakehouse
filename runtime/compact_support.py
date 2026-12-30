@@ -35,6 +35,7 @@ SHARE = 60  # percent of the window in force: the limit is at most this
 SETTING = "compact-at"  # the setting's file, in the machine folder
 NUMBER = re.compile(r"[0-9]{1,12}")
 FULL, SMALL = 1_000_000, 200_000  # the two windows a model has
+VARIABLE_LEAST = 100_000  # Claude Code raises a smaller size in the variable to this; a saved size is not raised
 # shortcut: claude-opus-4-6 and claude-sonnet-4-6 can also run with 1,000,000 and the session record does not say which,
 # so such a session is reminded early; upgrade when the record or the hook input names the window
 SMALL_MODELS = ("claude-opus-4-6", "claude-sonnet-4-6", "claude-opus-4-5", "claude-opus-4-1", "claude-opus-4-2025",
@@ -60,16 +61,40 @@ def number(text):
     return int(text) or None if NUMBER.fullmatch(text) else None
 
 
+def bare(name):
+    """A model's name without a trailing [1m] and a trailing date (`-` or `@` and eight digits)."""
+    return re.sub(r"([-@][0-9]{8})?(\[1m\])?$", "", name)
+
+
+def variable_size(text):
+    """The size CLAUDE_CODE_AUTO_COMPACT_WINDOW gives: a whole number above 0, alone or with k or M in either case,
+    and at least VARIABLE_LEAST, as Claude Code takes it; None for any other text."""
+    found = re.fullmatch(r"([0-9]{1,12})([kKmM]?)", text)
+    size = found and int(found[1]) * {"": 1, "k": 1_000, "m": 1_000_000}[found[2].lower()]
+    return max(size, VARIABLE_LEAST) if size else None
+
+
+def saved_size(model, settings):
+    """What the settings file saves as model's own size, None when it saves nothing. The names are compared bare, and
+    the key Claude Code saves under, the bare one, comes first."""
+    saved = settings.get("modelSettings")
+    mine = bare(model)
+    for name, entry in sorted(saved.items() if isinstance(saved, dict) else (), key=lambda x: x[0] != mine):
+        if bare(name) == mine and isinstance(entry, dict) and "autoCompactWindow" in entry:
+            return entry["autoCompactWindow"]
+    return None
+
+
 def window(model, env, settings) -> int:
     """The window in force for a session on model: env is the process's variables, settings the object of the user
-    settings file. The first size wins: the variable, the model's saved size, the saved size for every model."""
+    settings file. The first size wins: the variable, the model's saved size, the saved size for every model. With no
+    size from the variable, "auto" saved for the model is the model's own window."""
     off = str(env.get("CLAUDE_CODE_DISABLE_1M_CONTEXT", "")).strip().lower() in ("1", "true", "yes", "on")
     own = SMALL if off or model.startswith(SMALL_MODELS) else FULL
-    saved = settings.get("modelSettings")
-    mine = saved.get(model) if isinstance(saved, dict) else None
-    for size in (number(env.get("CLAUDE_CODE_AUTO_COMPACT_WINDOW", "")),
-                 mine.get("autoCompactWindow") if isinstance(mine, dict) else None,
-                 settings.get("autoCompactWindow")):
+    given, saved = variable_size(env.get("CLAUDE_CODE_AUTO_COMPACT_WINDOW", "")), saved_size(model, settings)
+    if not given and saved == "auto":
+        return own
+    for size in (given, saved, settings.get("autoCompactWindow")):
         if type(size) is int and size > 0:
             return min(size, own)
     return own

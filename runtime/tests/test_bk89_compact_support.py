@@ -85,7 +85,7 @@ class Window(Home):
             for value in ("auto", "0", "-5", ""):
                 self.assert_limit(120_000, CLAUDE_CODE_AUTO_COMPACT_WINDOW=value)
         with self.subTest("a saved value that is no size"):
-            for value in ("auto", 0, -1, 2.5, True, None):
+            for value in (0, -1, 2.5, True, None):
                 self.save(autoCompactWindow=100_000, modelSettings={BIG: {"autoCompactWindow": value}})
                 self.assert_limit(60_000)
         with self.subTest("at most 250,000"):
@@ -93,6 +93,34 @@ class Window(Home):
             self.assert_limit(250_000)
         with self.subTest("at most the model's own window"):
             self.assert_limit(120_000, SHORT)
+
+    def test_the_variable_takes_k_and_m_and_one_under_100000_counts_as_100000(self):
+        self.save(autoCompactWindow=200_000)  # so that a variable that is not read shows as 120,000
+        for value, limit in (("300k", 180_000), ("300K", 180_000), ("1m", 250_000), ("1M", 250_000),
+                             ("50000", 60_000), ("1k", 60_000)):
+            with self.subTest(value):
+                self.assert_limit(limit, CLAUDE_CODE_AUTO_COMPACT_WINDOW=value)
+        self.save(autoCompactWindow=50_000)  # the minimum is the variable's alone
+        self.assert_limit(30_000)
+
+    def test_a_saved_name_and_the_records_name_are_compared_without_a_date_or_1m(self):
+        for saved, model in (("claude-haiku-4-5", SHORT), ("claude-opus-4@20250514", "claude-opus-4-20250514"),
+                             ("claude-opus-5-6[1m]", BIG), (BIG, BIG + "[1m]")):
+            with self.subTest(saved=saved, model=model):
+                self.save(modelSettings={saved: {"autoCompactWindow": 100_000}})
+                self.assert_limit(60_000, model)
+
+    def test_auto_saved_for_the_model_is_its_own_window_whatever_is_saved_for_every_model(self):
+        for model, limit in ((BIG, 250_000), (SHORT, 120_000)):
+            with self.subTest(model):
+                self.save(autoCompactWindow=100_000, modelSettings={model: {"autoCompactWindow": "auto"}})
+                self.assert_limit(limit, model)
+                self.assert_limit(90_000, model, CLAUDE_CODE_AUTO_COMPACT_WINDOW="150000")  # the variable comes first
+
+    def test_1m_is_switched_off_by_true_yes_and_on_too(self):
+        for value in ("true", "yes", "on"):
+            with self.subTest(value):
+                self.assert_limit(120_000, CLAUDE_CODE_DISABLE_1M_CONTEXT=value)
 
     def test_1m_switched_off_or_a_model_on_the_short_list_gives_120000(self):
         self.assert_limit(120_000, CLAUDE_CODE_DISABLE_1M_CONTEXT="1")
