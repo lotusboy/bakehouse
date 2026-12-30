@@ -7,6 +7,68 @@ CI's Tag Release job tags the merge commit `vX.Y.Z` (message `vX.Y.Z — <title>
 "bakehouse X.Y.Z", whose notes are the line "bakehouse X.Y.Z: <title>" and then the section. With no section for the
 version, the job refuses and tags nothing. Releases before 0.18.52 have their notes on their tags and GitHub Releases.
 
+## [0.18.82] — a day that starts at your weekly reset, compact support, and numbers the plan counts itself
+
+Four work orders on four pull requests: BK88 (#90), BK89 (#91), BK90 (#92) and BK91 (#93), built in the owner's fast
+running mode. BK88, BK89 and BK90 each had a two-pass review by an agent, which re-checked them after fix rounds 1 and 2.
+BK90 had a third round, one line of a test, which no agent read. BK91 is a document: an agent checked its facts, commands
+and links. The whole suite ran on Linux for each pull request, and on both systems for #91, #92 and #93; #93 holds all
+four. On #90 GitHub had no Mac free, so no test ran there. All four closed, and passed close --merged, under the running
+mode with no override.
+
+Why: a working evening that crossed midnight UTC showed as two days. A person with bakehouse alone got no word that a
+session had grown long and costly. The plan could hold one measure, typed by hand, and not the owner's own rule. And the
+README was hard for a newcomer to read.
+
+The day (BK88):
+
+1. `bakehouse team` and `bakehouse usage` count a day as the 24 hours from the weekly reset's clock time, once
+   `bakehouse team reading ... --resets` has given that time. The print names the day's two ends. With no reset kept, a
+   day is the UTC date, as before.
+2. The commands' briefs, the PM skill and the documents say to run the two lane scripts as `bakehouse run heavy-run.sh`
+   and `bakehouse run lane-event.sh`, so that an old copy that another tool keeps on the computer is not the one run.
+3. When `decision.sh ask` turns down a `--read-what` text, it says which text, and what the text lacks.
+
+Compact support (BK89), in every project, with a team or without one:
+
+4. A reminder: at a prompt, when the session's context is at or past a limit, one line says so and says what to do. The
+   limit is the smaller of your setting (250,000 tokens with none) and 60 percent of the window in force. The setting is
+   one line in the file `compact-at` in the machine folder; `paused until <time>` there switches the reminder off until
+   then, and it comes back by itself.
+5. Before each compaction, Claude Code is given instructions for the summary: what to keep, what to list apart and what
+   to drop.
+6. Each of the two stays silent where the user settings file already wires another tool for the same job.
+
+The plan (BK90):
+
+7. `plan.md` takes a `rule:` line, the owner's words, printed after the aim, and up to 5 `measure:` lines, each with its
+   date, a `done:` line that says when it is done, and a `count:` line.
+8. A count is a program of the project that prints a number. The binding names it under `counts`; a measure names it with
+   `count: <name>`, and a board with `from: count <name>`. It runs at each print, so the number is not typed by hand. A
+   count that fails prints one line that says why, and no number.
+
+The README (BK91):
+
+9. A new README, worded for someone who has not seen bakehouse before: what it does, who it is for, what it costs, how to
+   install it. Details it held have moved to the linked documents.
+
+This release adds no gate and no refusal, and changes no record format. `hooks/hooks.json` changes: one more command at a
+prompt, and one before a compaction. Both end with exit 0 in every case. Lines in five released test files changed, each
+named in its work order.
+
+Upgrading: nothing to do beyond the update and a plugin reload in each open session. With no reset kept, no `counts` in
+the binding and no new line in `plan.md`, the prints are as before. To use a count, follow "Counts" in
+docs/PROJECT-TEAM.md.
+
+Named limits: `--day` names another 24 hours on a computer with a reset kept than on one without. The reminder comes with
+the next prompt, not in the middle of a long turn, and a tool wired in a project's own settings file is not seen. Each
+prompt a count is due at waits for it; in one prompt the counts and the boards' commands share 8 seconds. A count's
+command runs with no question asked, as a hook in a project's settings file does once its folder is trusted. A bakehouse
+older than this one prints a problem line for each new line of the plan's header, and shows the tree. The full lists are
+in docs/PROJECT-TEAM.md.
+
+Not seen yet: the reminder, the summary's instructions and a counted measure in a live session (tests cover them).
+
 ## [0.18.81] — the Team table, and the team's levels held apart from the PM's
 
 Two work orders on two pull requests: BK86 (#87) and BK87 (#88), built in the owner's fast running mode. Each had a
