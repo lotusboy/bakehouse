@@ -1945,6 +1945,7 @@ BASE: 779ef05
 record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-30-BK91-step1-review
 review: findings.md in the record folder (2026-12-30, at 22eac82): ready to merge; no untrue sentence; two P3, facts of the old page that stood in no linked document.
 fix: both facts are back on the page, by the PM. The owner left the page to the PM and asked that it encourages the reader (2026-12-30, d20261230-d15c2f): "Is it for you?", the cost, the status and the install's first line are worded so, with every figure and limit kept.
+done: BK91 done, 2026-12-30; merged by pull request #93 (2756a14); closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
 
 ## BK89: compact support in bakehouse itself: a reminder at a set context size, and instructions for the summary; silent where another tool already does the job
 
