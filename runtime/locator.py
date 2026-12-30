@@ -328,11 +328,11 @@ def has_format(records) -> bool:
         raise BadFormat(f"{path} does not list the five frozen ledgers ({', '.join(sorted(LEDGERS.values()))}): "
                         f"restore it from git (`git -C {records} checkout -- {FORMAT_FILE}`)")
     for rel, got in changed_frozen(frozen, lambda rel: file_sha(Path(records) / rel)):
-            raise BadFormat(f"the frozen ledger {rel} in {records} is not the file {FORMAT_FILE} froze (sha256 "
-                            f"{frozen[rel]}, now {got}): since migration only writer files are appended, so another "
-                            f"bakehouse, older than {FORMAT_VERSION}, may still be writing it. Update bakehouse on every "
-                            f"machine, then restore {rel} as {FORMAT_FILE} froze it (`git -C {records} log -- "
-                            f"{FORMAT_FILE}` names the commit) and record its new lines again with this bakehouse")
+        raise BadFormat(f"the frozen ledger {rel} in {records} is not the file {FORMAT_FILE} froze (sha256 "
+                        f"{frozen[rel]}, now {got}): since migration only writer files are appended, so another "
+                        f"bakehouse, older than {FORMAT_VERSION}, may still be writing it. Update bakehouse on every "
+                        f"machine, then restore {rel} as {FORMAT_FILE} froze it (`git -C {records} log -- "
+                        f"{FORMAT_FILE}` names the commit) and record its new lines again with this bakehouse")
     return True
 
 
