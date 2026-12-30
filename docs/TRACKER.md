@@ -2013,3 +2013,83 @@ review: findings.md in the record folder (2026-12-30, at 160583b): ANDON 0, P1 2
 fix round 1: all six (owner, 2026-12-30, d20261230-dcfe81): F1 to F3 in runtime/bakehouse_counts.py; F4 in the plan's head; F5 and F6 are tests. Built: ab6b0f5, 5085cbd, cf2cf79. Re-check at cf2cf79 (findings-fix1.md): all six closed; new N1 to N3 (P2), reach 0; 6 mutants, 5 killed.
 fix round 2: N1 to N3 (owner, 2026-12-30, d20261230-43b4fa): a clause in two documents and two edits in the new test file, no code change. A named limit: a program that handles or ignores the alarm signal (one written in Go does) may outlive a stopped prompt. Built: 99c3a96. Re-check at 99c3a96 (findings-fix2.md): N1 to N3 closed, no new finding; 2 mutants, 2 killed; ready to merge.
 fix round 3: one line of the new test file (owner, 2026-12-30, d20261230-21c92c), no code change: GitHub's Linux run on f977906 failed 1 test of 3,781, because its temporary folder holds the test file's name, and the test took a line with that path for a note on counts. Built: ccebc59. Run by the PM in a folder named that way: it fails before the change and passes after it. No agent read this line.
+
+## BK92: one way to read and write the records, with or without a FORMAT file
+
+id: BK92
+need: every project's records are read and written one way, so records format 1 is gone and no project has to move its records.
+evidence: the owner, 2026-12-30: "i don't want to support format 1. what blocks us?" Read at 779ef05: a records folder with no FORMAT file is format 1, and `bakehouse setup` makes no FORMAT file, so each new project starts in format 1; nine modules branch on the format (runtime/locator.py, decision.py, spend.py, predict-gate.py, reserve.py, records-check.py, bakehouse_record.py, records_sync.py, bakehouse_setup.py). In format 1 a decision or spend line is not committed by its tool, nothing syncs, and `bakehouse reserve` refuses. Measured in a scratch copy: a refusal of format 1 breaks 159 test files; reading every folder one way breaks 12 of those, and 11 tests in 9 files once the sync makes no commit of its own in a folder that has neither a FORMAT file nor a branch on its remote.
+layer: runtime/locator.py, the one owner of where a ledger is read and written. Pattern: one owner and one reader per fact: the callers stop asking which format a folder is in.
+gates: unit, test-moves, suite, home-scan
+expected: (1) Every ledger of every records folder is read as `ledger_files` reads a format 2 folder now: the single file first, then each writer's file. (2) A write goes where the case table below says. (3) decision.sh, spend.sh, a look's report, a close's own line and the backfilled receipts are committed by their tool in every records folder, as in format 2 now. (4) `bakehouse sync`, and each fixed point that syncs, works in every records folder whose branch is already on its remote. In a folder with neither that nor a FORMAT file it does nothing and makes no commit of its own. (5) `bakehouse reserve` and preflight's check 7 ask for `tracker.reserve` and a writer id, not for a format. (6) `predict-gate.sh verify-chain` reports each ops file on its own line, `record register` commits the health register alone, and `bakehouse status` gives the sync field, in every folder. (7) No caller branches on a format; the check of a FORMAT file stays in runtime/locator.py. (8) `bakehouse setup migrate` does what it does now, and no text asks for it: the documents say that it freezes the old single files, for a project where an older bakehouse may still write. (9) The documents, the prompts and the usage text describe one way, and name FORMAT only where a file of that name is explained; so do the comments and messages of the modules in the ground (for example the refusal text in runtime/ops_ledger.py). (10) tools/run-tests.sh runs each test file in a temporary folder that holds the file's name, as GitHub's run does (.github/workflows/ci.yml), so a test that reads its own path fails here first.
+cases: where a tool writes; the first row that fits decides.
+
+| the records folder | the write |
+|---|---|
+| FORMAT cannot be read, is missing while HEAD holds it, or a frozen file changed | refused, as now |
+| it has a writer id | the writer's own file |
+| a FORMAT file, no writer id | refused, naming `bakehouse setup`, as now |
+| no FORMAT file, no writer id | the single file, as now |
+
+mustNotMove: every print, refusal, file and commit of a records folder that has a FORMAT file; `bakehouse setup migrate`, its prints and its refusals; the first publish of a records branch, which stays the owner's own `git push -u`; every line already in a ledger, and the bytes of the old single files; the ops ledger's chain and seal rules; every gate id, the gate count and every refusal; runtime/rules.json but for one sentence, the PM skill's on committing the records folder; .team/binding.json (the route line for the new test is the PM's commit, on the owner's yes); every assertion of a released test but those in the tests named here: test_a_close_in_format_1_still_commits_nothing (test_loose_seal_trailers), test_an_ask_in_format_1_commits_nothing (test_records_self_commit), test_format_1_never_syncs and test_format_1_close_commits_nothing_of_its_own (test_records_sync), test_format_1_refuses_and_changes_nothing and test_off_no_reserve_field_or_format_1_changes_nothing (test_reservations), test_records_format_1_says_nothing_new (test_sync_names_uncommitted_ops) and test_records_json_is_committed_in_format_1 (test_record_register_ops), whose subject is format 1; test_a_role_added_to_the_table_is_a_kind (test_gate_events), whose copy of the tool has no records_sync.py; test_backfill_takes_only_closes_from_the_windows_start (test_close_receipts) and test_a_work_order_with_a_fix_round_runs_from_dispatch_to_the_merged_close (test_release_check), which count commits the tools now make themselves.
+decided: owner, 2026-12-30 (d20261230-13e73e; "i don't want to support format 1"). The build's spend waits for the owner's go.
+serves: one way to know, to test and to explain; in scope: 2 projects have records with no FORMAT file or a format not known, and every new project starts that way.
+ground: "runtime/locator.py" "runtime/ops_ledger.py" "runtime/agent-roles.py" "runtime/bakehouse_status.py" "runtime/session-start.py" "runtime/ratify.py" "runtime/team-preflight.py" "runtime/records_sync.py" "runtime/decision.py" "runtime/spend.py" "runtime/predict-gate.py" "runtime/reserve.py" "runtime/records-check.py" "runtime/bakehouse_record.py" "runtime/bakehouse_setup.py" "runtime/rules.json" "bin/bakehouse" "runtime/decision.sh" "runtime/spend.sh" "runtime/lane-event.sh" "runtime/ops-event.sh" "runtime/ops-gap.sh" "docs/PROJECT-TEAM.md" "docs/TOOLS.md" "docs/PREDICT-GATE.md" "docs/GETTING-STARTED.md" "skills/pm/SKILL.md" "commands/change.md" "commands/refactor.md" "commands/health.md" "runtime/tests/test_bk92_one_format.py" "tools/run-tests.sh" "runtime/tests/test_loose_seal_trailers.py" "runtime/tests/test_records_self_commit.py" "runtime/tests/test_records_sync.py" "runtime/tests/test_reservations.py" "runtime/tests/test_sync_names_uncommitted_ops.py" "runtime/tests/test_record_register_ops.py" "runtime/tests/test_gate_events.py" "runtime/tests/test_close_receipts.py" "runtime/tests/test_release_check.py"
+not this item: taking `bakehouse setup migrate` away; a FORMAT file for new projects; a writer id made at the first write; moving any project's old lines into a writer's file.
+steps: tests first, one commit each, in one engineer brief; new tests in runtime/tests/test_bk92_one_format.py, under a temporary home (a written path uses /Users/Bob): (a) expected (1) and (2), one test per row of the case table, and one work order sealed in the single file and closed in a writer's file; (b) expected (3) and (6); (c) expected (4), with and without the branch on the remote; (d) expected (5); (e) expected (7) and (8); (f) expected (9); (g) expected (10). The released tests named above change in commits of their own.
+named limits: a session that still runs an older bakehouse reads the old single file alone in a folder with no FORMAT file, so every open session is reloaded after the update; two machines with no writer id write one shared file, as now, until `bakehouse setup` runs on each; a project whose records branch is already on its remote starts to sync by itself with this version.
+not touched: "runtime/bakehouse_board.py": it names no records format, and the names it imports stay
+not touched: "runtime/bakehouse_door.py": it names no records format, and the names it imports stay
+not touched: "runtime/bakehouse_frame.py": it names no records format, and the names it imports stay
+not touched: "runtime/bakehouse_ground.py": it names no records format, and the names it imports stay
+not touched: "runtime/bakehouse_plan.py": it names no records format, and the names it imports stay
+not touched: "runtime/bakehouse_roles.py": it names no records format, and the names it imports stay
+not touched: "runtime/bakehouse_scents.py": it names no records format, and the names it imports stay
+not touched: "runtime/bakehouse_team.py": it names no records format, and the names it imports stay
+not touched: "runtime/compact_support.py": it names no records format, and the names it imports stay
+not touched: "runtime/driver-signal.py": it names no records format, and the names it imports stay
+not touched: "runtime/gate_event.py": it names no records format, and the names it imports stay
+not touched: "runtime/health-signal.py": it names no records format, and the names it imports stay
+not touched: "runtime/mutate.py": it names no records format, and the names it imports stay
+not touched: "runtime/pm_base.py": it names no records format, and the names it imports stay
+not touched: "runtime/prompt-beat.py": it names no records format, and the names it imports stay
+not touched: "runtime/run_mode.py": it names no records format, and the names it imports stay
+not touched: "runtime/stop-line.py": it names no records format, and the names it imports stay
+not touched: "runtime/team_levels.py": it names no records format, and the names it imports stay
+not touched: "runtime/team_readings.py": it names no records format, and the names it imports stay
+not touched: "runtime/team_roles.py": it names no records format, and the names it imports stay
+not touched: "runtime/tests/test_bk62_small_fixes.py": no assertion of it moves (the last trial of 2026-12-30)
+not touched: "runtime/tests/test_bk63_small_fixes.py": no assertion of it moves (the last trial of 2026-12-30)
+not touched: "runtime/tests/test_bk64_dispatch_hook.py": no assertion of it moves (the last trial of 2026-12-30)
+not touched: "runtime/tests/test_bk68_ops_events.py": no assertion of it moves (the last trial of 2026-12-30)
+not touched: "runtime/tests/test_bk88_day.py": no assertion of it moves (the last trial of 2026-12-30)
+not touched: "runtime/tests/test_code_roots_agree.py": no assertion of it moves (the last trial of 2026-12-30)
+not touched: "runtime/tests/test_commit_advice_records_path.py": no assertion of it moves (the last trial of 2026-12-30)
+not touched: "runtime/tests/test_decision_int_ts.py": no assertion of it moves (the last trial of 2026-12-30)
+not touched: "runtime/tests/test_decision_refusal_order.py": no assertion of it moves (the last trial of 2026-12-30)
+not touched: "runtime/tests/test_failed_anchor_unstages.py": no assertion of it moves (the last trial of 2026-12-30)
+not touched: "runtime/tests/test_failed_commit_leaves_nothing_staged.py": no assertion of it moves (the last trial of 2026-12-30)
+not touched: "runtime/tests/test_git_env_and_scrub_review.py": no assertion of it moves (the last trial of 2026-12-30)
+not touched: "runtime/tests/test_hook_launcher.py": no assertion of it moves (the last trial of 2026-12-30)
+not touched: "runtime/tests/test_item_branch.py": no assertion of it moves (the last trial of 2026-12-30)
+not touched: "runtime/tests/test_lighter_setup.py": no assertion of it moves (the last trial of 2026-12-30)
+not touched: "runtime/tests/test_locator.py": no assertion of it moves (the last trial of 2026-12-30)
+not touched: "runtime/tests/test_migrate_commit_advice.py": no assertion of it moves (the last trial of 2026-12-30)
+not touched: "runtime/tests/test_mutation_routes.py": no assertion of it moves (the last trial of 2026-12-30)
+not touched: "runtime/tests/test_no_home_paths.py": no assertion of it moves (the last trial of 2026-12-30)
+not touched: "runtime/tests/test_outcome_prompt.py": no assertion of it moves (the last trial of 2026-12-30)
+not touched: "runtime/tests/test_preflight_id_history.py": no assertion of it moves (the last trial of 2026-12-30)
+not touched: "runtime/tests/test_record_ledgers.py": no assertion of it moves (the last trial of 2026-12-30)
+not touched: "runtime/tests/test_records_commit_race.py": no assertion of it moves (the last trial of 2026-12-30)
+not touched: "runtime/tests/test_records_race_2.py": no assertion of it moves (the last trial of 2026-12-30)
+not touched: "runtime/tests/test_round_count.py": no assertion of it moves (the last trial of 2026-12-30)
+not touched: "runtime/tests/test_run_folders.py": no assertion of it moves (the last trial of 2026-12-30)
+not touched: "runtime/tests/test_scrub_glued_home_paths.py": no assertion of it moves (the last trial of 2026-12-30)
+not touched: "runtime/tests/test_seal.py": no assertion of it moves (the last trial of 2026-12-30)
+not touched: "runtime/tests/test_sealed_close.py": no assertion of it moves (the last trial of 2026-12-30)
+not touched: "runtime/tests/test_setup.py": no assertion of it moves (the last trial of 2026-12-30)
+not touched: "runtime/tests/test_spend_latest_answer.py": no assertion of it moves (the last trial of 2026-12-30)
+not touched: "runtime/tests/test_spend_waves.py": no assertion of it moves (the last trial of 2026-12-30)
+not touched: "runtime/tests/test_writer_files.py": no assertion of it moves (the last trial of 2026-12-30)
+branch: fix/BK92-one-format
+route: look-around (bakehouse door --task BK92, 2026-12-30: BK87, BK88 and BK90 had trouble in these files).
