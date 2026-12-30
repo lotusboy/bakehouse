@@ -488,7 +488,7 @@ class Off(Base):
         before = (self.rgit("rev-parse", "HEAD"), self.tip())
         for args in ((), ("--start",)):
             p = self.reserve(self.repo, *args, rc=1)
-            self.assertIn("records format 2", p.stderr)
+            self.assertIn("writer id", p.stderr)
         self.assertEqual((self.rgit("rev-parse", "HEAD"), self.tip()), before)
 
 
@@ -591,7 +591,7 @@ class Preflight(ttp.Fixture):
     def test_off_no_reserve_field_or_format_1_changes_nothing(self):
         for fmt, field in ((2, False), (1, True)):
             with self.subTest(fmt=fmt, field=field):
-                self.records(fmt=fmt)
+                self.records(fmt=fmt, floor=7 if fmt == 2 else None)
                 if field:
                     self.on()
                 else:
