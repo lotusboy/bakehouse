@@ -284,8 +284,8 @@ def changed_frozen(frozen: dict, sha):
             yield rel, got
 
 
-def would_break(read) -> str | None:
-    """The first frozen ledger that would break the rule in a records folder whose files read(path) gives (bytes, or
+def would_break(read) -> tuple | None:
+    """(file, whether FORMAT lists it as absent) for the first frozen ledger that would break the rule in a records folder whose files read(path) gives (bytes, or
     None for no file): what records_sync asks of a merge's result before it merges. None with no FORMAT file there."""
     try:
         frozen = json.loads(read(FORMAT_FILE))["frozen"]
@@ -298,7 +298,7 @@ def would_break(read) -> str | None:
         data = read(rel)
         return ABSENT if data is None else hashlib.sha256(data).hexdigest()
 
-    return next((rel for rel, _ in changed_frozen(frozen, sha)), None)
+    return next(((rel, frozen[rel] == ABSENT) for rel, _ in changed_frozen(frozen, sha)), None)
 
 
 def has_format(records) -> bool:

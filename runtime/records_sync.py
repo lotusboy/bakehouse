@@ -305,17 +305,31 @@ def frozen_stop(records, ref: str) -> str | None:
         here = Path(records) / rel  # in no tree: a file git does not hold stays on disk through a merge
         return here.read_bytes() if here.is_file() else None
 
-    bad = locator.would_break(read)
-    if bad is None:
+    found = locator.would_break(read)
+    if found is None:
         return None
+    bad, absent = found
     name = ref.removeprefix("refs/remotes/")
     g = f"git -C {records}"
     if locator.has_format(records):
-        way = (f"{name}'s {bad} has lines the freeze did not see. Run `{g} merge --no-commit {name}`, `{g} checkout "
-               f"HEAD -- {bad}`, `{g} commit --no-edit`, then sync and record those lines again")
+        merge_, undo = ("merge --no-ff --no-commit", f"rm -f -q -- {bad}") if absent else (
+            "merge --no-commit", f"checkout HEAD -- {bad}")
+        way = (f"{name}'s {bad} has lines the freeze did not see. Run `{g} {merge_} {name}`, `{g} {undo}`, "
+               f"`{g} commit --no-edit`, then sync and record those lines again")
     else:
-        way = (f"this machine's {bad} has lines the freeze did not see. Copy the file, run `{g} checkout {name} -- "
-               f"{bad}` and `{g} commit -m records -- {bad}`, then sync and record those lines again")
+        in_head = git(records, "cat-file", "-e", f"HEAD:{bad}").returncode == 0
+        if not absent:
+            steps = [f"checkout {name} -- {bad}"]
+            commit = git(records, "diff", "--quiet", "HEAD", name, "--", bad).returncode != 0
+        elif in_head or git(records, "ls-files", "--", bad).stdout.strip():
+            steps, commit = [f"rm -f -q -- {bad}"], in_head
+        else:
+            steps, commit = [f"clean -f -q -- {bad}"], False  # git does not hold it: out of the folder
+        if commit:  # none where HEAD holds it as the step leaves it: git would find nothing to commit
+            steps.append(f"commit -m records -- {bad}")
+        run = " and ".join(f"`{g} {x}`" for x in steps)
+        way = (f"this machine's {bad} has lines the freeze did not see. Copy the file, run {run}, then sync and record "
+               "those lines again")
     return (f"conflict: merging {name} would change a frozen ledger, so nothing is merged or pushed: {way} "
             "(docs/PROJECT-TEAM.md, \"One records file per writer\")")
 

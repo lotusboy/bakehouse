@@ -1,6 +1,7 @@
 """BK92: one way to read and write the records, with or without a FORMAT file."""
 
 import json
+import shlex
 import shutil
 import subprocess
 import sys
@@ -396,6 +397,49 @@ class FrozenMerge(trs.Base):
         self.g(self.other, "push", "-q")
         (self.records / self.REL).write_text("{}\n{}\n")
         self.stopped()
+
+    ABSENT_REL = "ratifications/ledger.jsonl"
+
+    def printed_way_back(self, rel):
+        """The sync stops naming rel; then the commands its line prints, taken out of the line, and level."""
+        before = self.state()
+        out = self.sync(self.repo, rc=1)
+        self.assertIn(f"{rel} has lines the freeze did not see", out)
+        self.assertEqual(self.state(), before)
+        commands = [x for x in out.split("`")[1::2] if x.startswith("git ")]
+        self.assertTrue(commands, out)
+        for command in commands:
+            p = self.run_(shlex.split(command))
+            self.assertEqual(p.returncode, 0, command + p.stdout + p.stderr)
+        self.level()
+        return commands
+
+    def test_the_printed_way_back_for_an_absent_file_that_is_committed_here(self):
+        self.freeze(self.other)
+        self.g(self.other, "push", "-q")
+        self.local_commit(self.records, self.ABSENT_REL, "{}\n")
+        self.printed_way_back(self.ABSENT_REL)
+
+    def test_the_printed_way_back_for_an_absent_file_that_git_does_not_hold(self):
+        self.freeze(self.other)
+        self.g(self.other, "push", "-q")
+        (self.records / self.ABSENT_REL).parent.mkdir(exist_ok=True)
+        (self.records / self.ABSENT_REL).write_text("{}\n")
+        self.printed_way_back(self.ABSENT_REL)
+
+    def test_the_printed_way_back_for_an_absent_file_the_remote_added(self):
+        self.freeze(self.records)
+        self.local_commit(self.other, self.ABSENT_REL, "{}\n")
+        self.g(self.other, "push", "-q")
+        self.rgit("config", "bakehouse.writer", "alpha")
+        self.printed_way_back(self.ABSENT_REL)
+
+    def test_the_printed_way_back_for_a_line_that_no_commit_holds(self):
+        self.freeze(self.other)
+        self.g(self.other, "push", "-q")
+        (self.records / self.REL).write_text("{}\n{}\n")
+        commands = self.printed_way_back(self.REL)
+        self.assertEqual(len(commands), 1, commands)
 
     def test_a_machine_that_is_only_behind_is_brought_level(self):
         self.local_commit(self.other, self.REL, "{}\n{}\n")
