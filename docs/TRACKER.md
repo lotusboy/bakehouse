@@ -1994,6 +1994,7 @@ result: expected (1) to (9) are built. 2f07292: the read takes the function that
 review: findings.md in the record folder (2026-12-30, at 39cca0e): ANDON 0, P1 1 (F1), P2 2 (F2, F3), P3 4 (F4 to F7); not ready to merge; 7 mutants, 6 killed.
 fix round 1: all seven (owner, 2026-12-30, d20261230-b2b71a): F1 to F3 in `window()`; F4 to F6 as named limits in docs/PROJECT-TEAM.md; F7 a test. Built: 12b5129, 8977235. Re-check at 8977235 (findings-fix1.md): all seven closed; new N1 (P2) and N2 (P3), reach 0; 4 mutants, 2 killed.
 fix round 2: N1 (owner, 2026-12-30, d20261230-440566): two tests, no code change. N2 stays a named limit: a size saved under an alias is not seen. Built: d7fb5a9. Re-check at d7fb5a9 (findings-fix2.md): N1 closed, no new finding; 2 mutants, 2 killed; ready to merge.
+done: BK89 done, 2026-12-30; merged by pull request #91 (779ef05); closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
 
 ## BK90: the owner's rule and more than one measure in the plan, and a number that code counts at each print
 
