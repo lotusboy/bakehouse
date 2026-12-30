@@ -229,6 +229,28 @@ class Help(unittest.TestCase):
                           "the day now is in)", " ".join(out.getvalue().split()))
 
 
+class NotRead(Two):
+    """Fix round 2: the two returns before the table say what was not read, as a full print does."""
+
+    def team(self, *args):
+        return self.run_main(bt.main, "--repo", str(self.home), *args, now=NIGHT)
+
+    def test_a_day_with_no_calls_still_says_what_did_not_read(self):  # N1
+        self.put(self.record, line("a"), '{"usage": ')
+        none = "bakehouse team: not measured: no calls on 2026-03-01\n"
+        self.assertEqual(self.team("--day", "2026-03-01"), none + "not counted: 0 session record(s) and 1 line(s) that "
+                         "do not read, so the totals are low\n")
+        self.assertEqual(self.team("--day", "2026-03-01", "--table-only"), none)
+
+    def test_a_pm_record_and_a_readings_file_that_do_not_read_are_both_named(self):  # F5
+        self.keep("{")
+        absent = self.home / "absent.jsonl"
+        none = f"bakehouse team: not measured: {absent} is not a regular file\n"
+        self.assertEqual(self.team("--transcript", str(absent)),
+                         f"{none}problem: {self.file} cannot be read (JSONDecodeError)\n")
+        self.assertEqual(self.team("--transcript", str(absent), "--table-only"), none)
+
+
 class ReadWhat(unittest.TestCase):
     """Expected (7)."""
 

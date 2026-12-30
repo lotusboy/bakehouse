@@ -330,8 +330,16 @@ def reading(argv, now) -> int:
     return 0
 
 
-def not_measured(why) -> int:
-    print(f"bakehouse team: not measured: {why}")
+def not_counted(unread, skipped) -> list:
+    """The line that counts what did not read, or none."""
+    if not (unread or skipped):
+        return []
+    return [f"not counted: {unread:,} session record(s) and {skipped:,} line(s) that do not read, so the "
+            "totals are low"]
+
+
+def not_measured(why, notes=()) -> int:
+    print("\n".join([f"bakehouse team: not measured: {why}", *notes]))
     return 0
 
 
@@ -352,6 +360,7 @@ def main(argv, root=None, now=None) -> int:
     if why:
         return not_measured(f"{why}; name the session record with --transcript <path>")
     kept, broken = read_readings(readings_file())
+    unreadable = [f"problem: {broken}"] if broken else []
     kept = kept and moved_on(kept, now.replace(tzinfo=None))
     fitted = kept and fit(kept)
     day = day_of(kept and kept["resets"], now, a.day)
@@ -359,27 +368,23 @@ def main(argv, root=None, now=None) -> int:
     by_role, unread, skipped = [], 0, 0
     for role, r in records(Path(path), since.timestamp()):
         if role[0] == PM and r["problem"]:
-            return not_measured(r["problem"])
+            return not_measured(r["problem"], [] if a.table_only else unreadable)
         by_role.append((role, r["calls"]))
         unread += bool(r["problem"])
         skipped += r["skipped"]
     held = merged(by_role)
     rows = tally(held, day)
     if not rows:
-        rc = not_measured(f"no calls from {span(day)}" if kept else f"no calls on {day[0][:10]}")
-        if broken and not a.table_only:
-            print(f"problem: {broken}")
-        return rc
+        return not_measured(f"no calls from {span(day)}" if kept else f"no calls on {day[0][:10]}",
+                            [] if a.table_only else [*unreadable, *not_counted(unread, skipped)])
     events, problem = spend_rows(a.repo or Path.cwd())
     got = measure(held, kept, fitted) if fitted else None
     out = table(rows, told_sizes(events, day), got)
     if not a.table_only:
-        out += ["", *([f"problem: {broken}"] if broken else after(kept, fitted, got))]
+        out += ["", *(unreadable or after(kept, fitted, got))]
         if problem:
             out.append(f"problem: the spend ledger was not read, so no told size is shown: {problem}")
-        if unread or skipped:
-            out.append(f"not counted: {unread:,} session record(s) and {skipped:,} line(s) that do not read, so the "
-                       "totals are low")
+        out += not_counted(unread, skipped)
         if kept:
             out += ["", f"The day shown: {span(day)}; a day starts at the weekly reset's time."]
     print("\n".join(out))
