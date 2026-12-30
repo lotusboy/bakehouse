@@ -378,7 +378,12 @@ def exchange(records, remote: str, branch: str) -> tuple[str | None, bool]:
         return git(records, *helper, *args, env=env, timeout=left)
 
     text = level(records, remote, branch, ref, net)
+    if text == GONE:
+        return text, False
     return (f"{problem}; then {text}" if problem and text else problem or text), text is None
+
+
+GONE = "gone"  # level's answer for a branch the fetch did not find, with no FORMAT file: no failure, nothing done
 
 
 def level(records, remote: str, branch: str, ref: str, net) -> str | None:
@@ -387,6 +392,8 @@ def level(records, remote: str, branch: str, ref: str, net) -> str | None:
         p = net("fetch", "-q", remote, f"+refs/heads/{branch}:{ref}")
         if p.returncode != 0 and "couldn't find remote ref" not in (p.stderr or "").lower():
             return why(p, remote, "fetch")  # a remote with no records branch yet: nothing to merge, the push makes it
+        if p.returncode != 0 and not locator.has_format(records):
+            return GONE  # BK92 F2: the branch is not on the remote, and only a folder with a FORMAT file makes it there
         if p.returncode == 0:
             m = merge(records, ref)
             if m:
@@ -433,6 +440,8 @@ def sync_held(records) -> Result:
     if up is None:
         return Result("none", None)
     text, even = exchange(records, *up)
+    if text == GONE:
+        return Result("none", None)
     if text:
         return failed(records, text, even)
     (git_dir(records) / FAILURE).unlink(missing_ok=True)

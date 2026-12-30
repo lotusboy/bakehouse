@@ -403,5 +403,21 @@ class FrozenMerge(trs.Base):
         self.g(self.other, "push", "-q")
         self.level()
 
+
+class RecordsSyncRound1(trs.Base):
+    """F2, F3 and F8."""
+
+    published = Sync.published
+
+    def test_f2_a_branch_gone_from_the_remote_is_not_made_again(self):
+        self.published()
+        self.assertEqual(self.note().returncode, 0)
+        self.g(self.origin, "update-ref", "-d", "refs/heads/bakehouse-records")
+        before = self.rgit("rev-parse", "HEAD")
+        self.assertEqual(self.sync(self.repo).count("level with"), 0)
+        self.assertEqual(self.g(self.origin, "for-each-ref", "refs/heads/bakehouse-records"), "")
+        self.assertEqual(self.rgit("rev-parse", "HEAD"), before)
+
+
 if __name__ == "__main__":
     unittest.main()
