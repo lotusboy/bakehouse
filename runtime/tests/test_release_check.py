@@ -291,7 +291,7 @@ class ChangeJob(run_folders.Project):
                          "step 4 (close --merged): no second work-order-closed line")
         # change.md step 10: the ops ledger is committed by its path
         self.git(self.records, "add", "--", "ops/events.jsonl")
-        self.git(self.records, "commit", "-q", "-m", "W-1: ops ledger", "-m", TRAILER, "--", "ops/events.jsonl")
+        self.git(self.records, "commit", "-q", "--allow-empty", "-m", "W-1: ops ledger", "-m", TRAILER, "--", "ops/events.jsonl")
         self.assertEqual(self.git(self.repo, "status", "--porcelain"), "", "step 4: the code tree is clean")
 
     def tree_names(self, where, ref="HEAD"):
