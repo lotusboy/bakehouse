@@ -33,7 +33,7 @@ missing script is a note, except for `refactor`, which runs the signal); 5 every
 role the job dispatches resolves (a `model` or `effort` in a role table that is neither a ladder word nor a `pm` form
 is named in a note, never a failure: a dispatch ignores it for that key); 6 for a job when owned is false, an
 unconsumed approval of this
-exact scope exists; 7 for `change` when reservations are on (`tracker.reserve`, records format 2; runtime/reserve.py),
+exact scope exists; 7 for `change` when reservations are on (`tracker.reserve`; runtime/reserve.py),
 the work order has a reservation on the records branch or is at or under the floor, a reservation by another writer
 being a note (check 2 checks `tracker.reserve`'s shape for every job); 8 for `change`, no commit subject older than
 the work order's tracker item names its id (BK3). `startup` runs checks 1-4 and exits 0 when

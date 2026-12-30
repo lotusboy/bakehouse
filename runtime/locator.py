@@ -289,13 +289,13 @@ def has_format(records) -> bool:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
-        raise BadFormat(f"{path} cannot be read ({e}): restore it from git "
+        raise BadFormat(f"{path} cannot be read as a records format ({e}): restore it from git "
                         f"(`git -C {records} checkout -- {FORMAT_FILE}`)")
     fmt = data.get("format") if isinstance(data, dict) else None
     if fmt != FORMAT:
         need = data.get("bakehouse") if isinstance(data, dict) else None
         raise BadFormat(f"{path} says records format {fmt!r}, which this bakehouse does not read (it reads "
-                        f"{FORMAT}): it needs bakehouse "
+                        f"format {FORMAT}): it needs bakehouse "
                         f"{need if isinstance(need, str) else 'of a later version'}; update bakehouse on this machine")
     frozen = data.get("frozen")
     if not isinstance(frozen, dict) or set(frozen) != set(LEDGERS.values()):
@@ -310,11 +310,6 @@ def has_format(records) -> bool:
                             f"machine, then restore {rel} as {FORMAT_FILE} froze it (`git -C {records} log -- "
                             f"{FORMAT_FILE}` names the commit) and record its new lines again with this bakehouse")
     return True
-
-
-def records_format(records) -> int:
-    """For the callers not yet moved to has_format; goes with the last of them."""
-    return FORMAT if has_format(records) else 1
 
 
 def writer_folder(legacy: Path) -> Path:

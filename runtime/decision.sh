@@ -4,7 +4,7 @@
 # The ledger is <records>/decisions/ledger.jsonl, append-only, and is the source of truth for the
 # scores. <records>/DECISIONS.md is its readable view, regenerated after every write. The project
 # is found from the current folder by runtime/locator.py (as ops-event.sh does), or is named with
-# --repo <folder>. In records format 2 each line goes to this writer's decisions/ledger/<writer>.jsonl,
+# --repo <folder>. Each line goes to this writer's decisions/ledger/<writer>.jsonl (decisions/ledger.jsonl with no id),
 # which the tool then commits by path and syncs: each line waits for that sync (normally under a
 # second, at most the 20-second bound). docs/PROJECT-TEAM.md, "Records sync".
 #

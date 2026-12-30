@@ -108,7 +108,7 @@ def stamp(check=True):
 
 def resolve_project(repo, write=False):
     """The project of --repo, else of the current folder (runtime/locator.py). write: the command appends to the
-    ledger, so its records must name a file to append to (locator.writer_file: in records format 2, a writer id)."""
+    ledger, so its records must name a file to append to (locator.writer_file)."""
     env = {k: v for k, v in os.environ.items() if k != "CLAUDE_PROJECT_DIR"} if repo else os.environ
     try:
         project = locator.find(repo, env)
@@ -129,8 +129,8 @@ def name_of(project):
 
 
 def read_events(project):
-    """Every event, from the ledger's files in read order (locator.ledger_files): the ledger itself, then in
-    records format 2 each writer's file."""
+    """Every event, from the ledger's files in read order (locator.ledger_files): the single file, then
+    each writer's file."""
     rows = []
     for p in project.read_files("spend_ledger"):
         if not p.exists():
@@ -571,8 +571,8 @@ def look_id(project, area, ts):
 
 
 def save_look(project, a, look):
-    """BK69: the look's report into the records as looks/<look id>.md, byte for byte below save-report's header, then in
-    records format 2 that file committed by path (records_sync.commit_own), as append commits this writer's file.
+    """BK69: the look's report into the records as looks/<look id>.md, byte for byte below save-report's header, then
+    that file committed by path (records_sync.commit_own), as append commits this writer's file.
     Returns its path from the records root, or None with save-report's own words on stderr."""
     dest = project.records / "looks" / f"{look}.md"
     p = subprocess.run([str(HERE / "save-report.sh"), str(dest), "--title", look, "--source-agent", a.agent],

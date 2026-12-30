@@ -1,4 +1,4 @@
-"""Records sync (records format 2, bakehouse 0.9.0): move the records branch between machines at fixed points.
+"""Records sync (bakehouse 0.9.0): move the records branch between machines at fixed points.
 Standard library only. docs/PROJECT-TEAM.md, "Records sync", is the reference.
 
   bakehouse sync [--repo <folder>]   (default folder: the current one)
@@ -11,7 +11,7 @@ commits that writer's file first), after `bakehouse record ledgers` commits (bak
 1. takes the sync lock, a file in the records worktree's git folder; when another sync holds it, it skips. Lanes on
    one machine share the records worktree, so they share the lock;
 2. untracks the derived register `registers/records.json` once (it is rewritten on each machine, so it is never
-   committed in format 2): adds it to .gitignore and removes it from git, in one commit;
+   committed): adds it to .gitignore and removes it from git, in one commit;
 3. finds the upstream: the branch's own upstream (git config branch.bakehouse-records.remote and .merge), else the
    remote `origin` with the branch's own name (setup's worktree from origin/bakehouse-records may have none set);
    neither: it does nothing and says nothing;
@@ -31,7 +31,9 @@ It never prompts (GIT_TERMINAL_PROMPT=0; for SSH, BatchMode=yes and a connect ti
 GIT_SSH_COMMAND, GIT_SSH or core.sshCommand) and its network steps share one bound, BOUND seconds. A failure leaves
 the commits local and returns one line naming why (offline, refused, no credential, conflict, failed); the last one,
 with its time, is kept in the records worktree's git folder for `bakehouse status`, and cleared by a sync that
-ends level. Format 1 (no FORMAT file): nothing is fetched, merged or pushed.
+ends level. With no FORMAT file and no records branch on a remote it does nothing and makes no commit (idle). With no
+FORMAT file it commits, before the merge, the last lines of a single ops file that is no longer this writer's file
+(finish_single).
 """
 
 from __future__ import annotations
@@ -59,6 +61,7 @@ except ImportError:  # no fcntl on native Windows: no lock, as ops_ledger
 BOUND = 20  # seconds: every network step of one sync shares it
 BRANCH = locator.RECORDS_BRANCH
 REGISTER = "registers/records.json"
+# IGNORE and the untrack commit keep their words: a folder with a FORMAT file gets the same file and commit as before
 IGNORE = ("# The records register, rewritten by records-check on each machine: not committed in records format 2.\n"
           f"{REGISTER}\n")
 LOCK = "bakehouse-sync.lock"
@@ -73,7 +76,7 @@ LOCAL = ("-c", "commit.gpgsign=false", "-c", "merge.autoStash=false")
 
 
 class Result(NamedTuple):
-    state: str  # "level", "none" (format 1, or no upstream and no remote), "skipped" (locked), "failed"
+    state: str  # "level", "none" (no upstream and no remote), "skipped" (locked), "failed"
     line: str | None  # what to print: the failure line; for "level" and "skipped", bakehouse sync's own line
 
 

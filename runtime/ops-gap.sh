@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # How far a repository's ops ledger has drifted behind the work, in commits. Reads the ledger in the
-# project's team records (<records>/ops/events.jsonl, and in records format 2 each writer's file under
+# project's team records (<records>/ops/events.jsonl, and each writer's file under
 # <records>/ops/events/; see ops-event.sh), never a file in the
 # repository.
 #
@@ -20,7 +20,7 @@ THRESHOLD="${1:-5}"
 REPO="$(git -C "${OPS_REPO:-$PWD}" rev-parse --show-toplevel 2>/dev/null)" \
   || { echo "ops-gap: ${OPS_REPO:-$PWD} is not inside a git repository" >&2; exit 1; }
 locate() { env -u CLAUDE_PROJECT_DIR python3 "$HERE/locator.py" "$1" "$REPO"; }
-# The ledger's files in read order, one per line: the ledger itself, then in records format 2 each writer's file.
+# The ledger's files in read order, one per line: the single file, then each writer's file.
 FILES="$(env -u CLAUDE_PROJECT_DIR python3 "${HERE}/locator.py" --read ops_ledger "${REPO}")" || {
   [ $? -eq 3 ] && echo "ops-gap: ${REPO} has no team (no .team/binding.json)" >&2
   exit 1; }

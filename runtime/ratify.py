@@ -311,8 +311,8 @@ def resolve_project(repo):
 
 
 def latest(project):
-    """id -> its latest row, from the ledger's files in read order (locator.ledger_files): the ledger itself, then
-    in records format 2 each writer's file."""
+    """id -> its latest row, from the ledger's files in read order (locator.ledger_files): the single file, then
+    each writer's file."""
     rows = {}
     for path in project.read_files("ratify_ledger"):
         if path.is_file():
@@ -338,7 +338,7 @@ def cmd_record(a):
         if by_id[i]["verdict"] != "held":
             fail(f"--owner-approved {i}: its verdict is {by_id[i]['verdict']}; the owner approves held entries "
                  "only. A rejected entry goes back for a fix and a new round.")
-    try:  # the ledger itself, or in records format 2 this writer's own file (locator.writer_file)
+    try:  # this writer's own file, or the single file (locator.writer_file)
         path = project.write_file("ratify_ledger")
     except locator.SetupNeeded as e:
         fail(str(e))

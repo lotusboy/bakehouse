@@ -298,5 +298,25 @@ class Reserve(trs.Base):
             self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
 
 
+class OneReader(unittest.TestCase):
+    """Expected (7) and (8): only locator reads FORMAT, and only the named callers ask it."""
+
+    def sources(self):
+        runtime = Path(__file__).resolve().parent.parent
+        return {f.name: f.read_text(encoding="utf-8") for f in runtime.glob("*.py")}
+
+    def test_only_the_named_callers_ask_whether_the_folder_has_a_format_file(self):
+        src = self.sources()
+        self.assertEqual({n for n, s in src.items() if "has_format(" in s},
+                         {"locator.py", "bakehouse_setup.py",  # setup migrate
+                          "records_sync.py",  # the sync's step order, and the step of (11)
+                          "reserve.py",  # check 7
+                          "bakehouse_record.py"})  # record register
+        self.assertEqual([n for n, s in src.items() if "records_format" in s], [])
+
+    def test_only_setup_migrate_itself_names_its_command(self):
+        self.assertEqual({n for n, s in self.sources().items() if "locator.MIGRATE" in s}, {"bakehouse_setup.py"})
+
+
 if __name__ == "__main__":
     unittest.main()

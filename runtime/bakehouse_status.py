@@ -17,10 +17,10 @@ The JSON object (docs/PROJECT-TEAM.md, "Reading team state"):
                     {id, question, confidence, estTokens}, and confidenceWhy and properFix when the ask has them
   closedSince       each work-order-closed event at or after --since (all of them without it):
                     {workOrder, closedAt, commit, overridden}
-  sync              records format 2: {upstream, waiting, lastFailure}: the records branch's upstream
+  sync              {upstream, waiting, lastFailure}: the records branch's upstream
                     ("<remote>/<branch>", or null), the local records commits not on it (from local refs, so only as
-                    current as the last sync), and the last sync failure {at, line} (null after a sync ends level);
-                    null in format 1 (runtime/records_sync.py)
+                    current as the last sync), and the last sync failure {at, line} (null after a sync ends level)
+                    (runtime/records_sync.py)
 A work-order-closed event is written by `predict-gate.sh close` only when the close passes, or fails and
 the owner's override is recorded first; such a close's note starts OVERRIDDEN.
 

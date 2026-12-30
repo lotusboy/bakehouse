@@ -296,8 +296,8 @@ def refusal_event(gate, reason, prompt, where, keep=False):
 def door_routes(cwd):
     """(the work orders, lower case, with a door event in the ops ledger of cwd's project, None, the first file
     with a line that is not JSON or None), or (None, why the ledger cannot be read, None). A line that is not JSON
-    is skipped and the other lines are read. Read as `bakehouse status` reads it, in both records formats: the
-    ledger file, then each writer file on disk (format 2); the files read once, with no git (the hook's deadline;
+    is skipped and the other lines are read. Read as `bakehouse status` reads it: the
+    ledger file, then each writer file on disk; the files read once, with no git (the hook's deadline;
     finding the records worktree may use git)."""
     try:
         import ops_ledger
@@ -311,7 +311,7 @@ def door_routes(cwd):
         seen, bad = set(), None
         for f in files:
             if not os.path.lexists(f) and f == legacy:
-                continue  # format 2 may have no legacy file; format 1 none yet: an empty ledger
+                continue  # no single file (yet, or ever): an empty ledger
             try:
                 raw = f.read_bytes()
             except OSError as e:

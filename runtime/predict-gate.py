@@ -2261,7 +2261,7 @@ def run_close(wo: str, repo_arg: str | None, binding_arg: str | None, merged: bo
         print(f"Result: REFUSED. The close could not be recorded in the ops ledger ({err}).")
         return 1
     print(f"Result: CLOSED. Recorded in {ledger} as {kind}, with each file's sha256.")
-    if project is not None:  # records format 2: the close commits its own line, then syncs; neither changes the result
+    if project is not None:  # the close commits its own line, then syncs; neither changes the result
         try:
             why = commit_close_line(project, ledger, kind, wo)
         except Exception as e:  # noqa: BLE001 - the close is recorded; its commit never changes the result
@@ -2327,7 +2327,7 @@ def reader_module(name):
 
 
 def sync_records(project):
-    """A fixed point of the records sync (runtime/records_sync.py; records format 2 only): print its failure line,
+    """A fixed point of the records sync (runtime/records_sync.py): print its failure line,
     if any. It never changes the tool's own result."""
     try:
         import records_sync
@@ -2592,7 +2592,7 @@ def main_follows_note(project, b: dict, seal_events: list, roots) -> str | None:
 def in_read_order(project, ledger: Path, make):
     """make for ops_ledger.append to the writer's file ledger, given every ops ledger event in read order: each
     other file's events as they are now, and the writer's own file's as append reads them under its lock. In
-    format 1 the one file is the writer's, so make gets exactly what append read, as before."""
+    with no writer id the one file is the writer's, so make gets exactly what append read, as before."""
     files = read_ledger(project)
     at = next((i for i, f in enumerate(files) if f.resolve() == ledger.resolve()), len(files))
     ol = ledger_module()
@@ -2739,7 +2739,7 @@ def run_seal(cmd: str, wo: str, rnd: str, file: str, repo_arg: str | None, repor
                       f"the {ev['kind']} line of {rel} is written to the ledger but is not in a commit | {unanchored[0]}",
                       wo, None, path)
         return 1
-    sync_records(project)  # after the anchor commit (records format 2 only)
+    sync_records(project)  # after the anchor commit
     if rc:
         print("The sealed check REFUSED: the seal records it, and close needs an approved retire for it.")
     return rc
@@ -2850,7 +2850,7 @@ def run_seal_code(wo: str, rnd: str, repo_arg: str | None, commit_args: list) ->
                       f"the code seal of {commit[:8]} is written to the ledger but is not in a commit | {unanchored[0]}",
                       wo, None, repo)
         return 1
-    sync_records(project)  # after the anchor commit (records format 2 only)
+    sync_records(project)  # after the anchor commit
     return 0
 
 
