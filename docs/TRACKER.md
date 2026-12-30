@@ -1923,6 +1923,7 @@ fix round 1: five findings (owner, 2026-12-30, d20261230-2cf9d6): F1 `call` take
 review of fix round 1: findings-fix1.md in the record folder (at ec9472d): F1, F2, F3, F4 and F7 closed; ready to merge; one new P2, N1, reach 0, in code of BK86; 3 mutants, 3 killed.
 fix round 2: N1 and F5 (owner, 2026-12-30, d20261230-065cc7), one class: `bakehouse team` returns early and says nothing of what was not read. N1: with no call left on the day it counts the lines and records that do not read; F5: with a session record that does not read it names a readings file that does not read either. `--table-only` leaves both lines out. A third exception to expected (5): N1's line, printed with no readings file too. Built: 3c85505.
 review of fix round 2: findings-fix2.md in the record folder (at 3c85505): N1 and F5 closed; ready to merge; no fault in the code; one new P2, N2, reach 0: no test holds the count of session records that do not read on a day with no calls; it goes to the backlog; 2 mutants, 1 killed.
+done: BK88 done, 2026-12-30; merged by pull request #90 (39e005f); closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
 
 ## BK91: a README a newcomer can read in five minutes, and every line of it true
 
