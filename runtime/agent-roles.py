@@ -760,10 +760,12 @@ def is_above(model, ceiling):
     return m is None or order[m] > order[c]
 
 
-# BK76 (the first review's F3): the level step's two modules, in the order they load (pm_base imports role_levels),
-# each with what a dispatch goes without when it cannot be loaded, and what it passed with (the re-check's G2: a
-# ceiling written as a fixed name is still applied without pm_base, so that dispatch's model may not be the one given)
+# BK76 (the first review's F3): the level step's modules, in the order they load (BK87: team_levels first, which
+# imports role_levels only inside its functions; pm_base imports role_levels), each with what a dispatch goes without
+# when it cannot be loaded, and what it passed with (the re-check's G2: a ceiling written as a fixed name is still
+# applied without pm_base, so that dispatch's model may not be the one given)
 LEVEL_MODULES = {
+    "team_levels": "no held level of this project was read for this dispatch: it went as with no level held.",
     "role_levels": "no model and no effort was worked out for this dispatch, and no nested ceiling was applied. The "
                    "dispatch passed with the model and effort it was given.",
     "pm_base": "no model and no effort was worked out for this dispatch; a nested ceiling written as a fixed model "
@@ -792,6 +794,30 @@ def unloaded_message(name):
             "update or reinstall the plugin.")
 
 
+def held_levels(cwd, key, seen):
+    """BK87: the levels this computer holds for the team of the project at cwd (team_levels.read), read once a
+    dispatch: (the entries of key's setting, for the head of its chain; a message, or None). The state goes into
+    seen["held"], where role_levels_for takes the base in force from it. With no held file on the computer no project
+    is looked for. A file that does not read, and a records folder that is not found, hold nothing, and the message
+    says why; a folder with no team holds nothing and gets none. Fail open."""
+    team_levels = level_module("team_levels", seen)
+    try:
+        if team_levels and team_levels.any_held():
+            records = records_of(cwd)
+            if records:
+                seen["held"], why = team_levels.read(records)
+                said = why and (f"bakehouse agent-roles: {why}, so nothing is held for this dispatch "
+                                f"({team_levels.way_out(records, new='the file')}).")
+                return team_levels.entries(seen["held"], key), said
+            why = _RECORDS_WHY.get((str(cwd), False))
+            if why:
+                return [], ("bakehouse agent-roles: a level is held on this computer and this project's records folder "
+                            f"was not found ({why}), so no held level was read for this dispatch.")
+    except Exception as e:  # fail open
+        log(f"ERROR role levels: {e!r}")
+    return [], None
+
+
 def role_levels_for(d, chain, seen):
     """BK76: the one place a dispatch's model and effort are worked out; the model step and the nested cap both call
     it. chain: the entries they are read from, in the order of winners, as (where, key, entry). Each of `model` and
@@ -800,7 +826,8 @@ def role_levels_for(d, chain, seen):
     read once a dispatch and kept in seen: the hook reads no Claude Code field for it itself. A text that is no value
     is passed over for its field and listed. Gives {"model", "effort": the word or None; "from": {field: (where, key,
     value)}; "ignored": [(where, key, field, value)]; "base": pm_base's}. Entries that give neither field resolve
-    nothing: the base is then not read ("base": None), and the dispatch is as it was before BK76. The two modules are
+    nothing: the base is then not read ("base": None), and the dispatch is as it was before BK76. BK87: a held base
+    (seen["held"], held_levels) is the base in force in place of pm_base's. The two modules are
     imported here (level_module, role_levels first: pm_base imports it), so a failed import fails open: None, the
     dispatch keeps the model and effort it was given, and seen["unloaded"] names the module for the message."""
     out = {"model": None, "effort": None, "from": {}, "ignored": [], "base": None}
@@ -812,7 +839,9 @@ def role_levels_for(d, chain, seen):
         return None
     try:
         if "base" not in seen:
-            seen["base"] = pm_base.read(d)
+            own = pm_base.read(d)  # BK87: runs with a base held too: pm-base.json keeps the session's own level
+            held = seen.get("held")
+            seen["base"] = level_module("team_levels", seen).base_in_force(held, own) if held else own
         base = seen["base"]
         # the walk is role_levels.read_chain, which the view (bakehouse_roles.py) reads a chain through too
         return {**role_levels.read_chain((base["model"], base["effort"]), chain), "base": base}
@@ -822,8 +851,9 @@ def role_levels_for(d, chain, seen):
 
 
 def base_message(base):
-    """BK76: what the user is told of a dispatch's base (pm_base.read's), or None. Only for a lowered session (its
-    model below opus or its effort below high: role_levels.lowered) and for a value no source gave, naming which."""
+    """BK76: what the user is told of a dispatch's base (role_levels_for's seen["base"]), or None. Only for a lowered
+    one (its model below opus or its effort below high: role_levels.lowered), naming the session or the held level
+    (BK87), and for a value no source gave, naming which."""
     import role_levels
     said = []
     unread = [k for k in ("model", "effort") if base[f"{k}Source"] == "default"]
@@ -832,9 +862,15 @@ def base_message(base):
                     f"was used for {'them' if len(unread) > 1 else 'it'}")
     low = role_levels.lowered((base["model"], base["effort"]))
     if low:
-        said.append(f"the session that dispatches is lowered: its {' and its '.join(low)} "
-                    f"{'are' if len(low) > 1 else 'is'} below {' at '.join(role_levels.FULL)}, and every role that "
-                    "follows the session is lowered with it (raise the session's model or effort to raise the team)")
+        below = (f"its {' and its '.join(low)} {'are' if len(low) > 1 else 'is'} below "
+                 f"{' at '.join(role_levels.FULL)}")
+        if base["modelSource"] == "held":  # BK87: team_levels.HELD
+            said.append(f"the level held for this project's team is lowered: {below}, and every role worked out from "
+                        "it is lowered with it (`bakehouse roles normal --as <model> <effort>` raises it, and clears "
+                        "the settings of single roles)")
+        else:
+            said.append(f"the session that dispatches is lowered: {below}, and every role that follows the session is "
+                        "lowered with it (raise the session's model or effort to raise the team)")
     if not said:
         return None
     return (f"bakehouse agent-roles: {'; '.join(said)}. This dispatch was worked out from a base of {base['model']} "
@@ -1110,6 +1146,10 @@ def pre_tool_use(d):
         r = {**(r or {}), **over}
     if own:
         chain = [("binding roles", spec if by_role or renamed else rname, own), *chain]
+    # BK87: a role's held setting goes at the head, before the chain is tested for being empty, so that a role whose
+    # entries give no value takes it too; a held base is left in seen for role_levels_for and the nested cap
+    setting, unheld = held_levels(cwd, spec if by_role or renamed else rname, seen)
+    chain = [*setting, *chain]
     # BK76: model and effort are set to the resolved words, and a typed one is overwritten and logged. [model-approved]
     # keeps both as typed: the dispatch's own model and effort are not worked out from the base, so the base is not
     # read for them (a nested dispatch's cap is resolved against the base with the marker too, further down)
@@ -1180,6 +1220,9 @@ def pre_tool_use(d):
             notes.append(f"nested spawn by {parent}: model {ti.get('model')} -> {cap}")
             ti["model"] = cap
 
+    if unheld:  # BK87: a held file that does not read, or a project that could not be found for it
+        log(f"WARN {unheld}")
+        warn = f"{warn} {unheld}" if warn else unheld
     said = base_message(seen["base"]) if "base" in seen else None  # BK76: a lowered or an unread base
     if said:
         log(f"WARN {said}")

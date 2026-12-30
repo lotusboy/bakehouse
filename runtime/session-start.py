@@ -212,17 +212,23 @@ def hook_input(stream):
     return None, None
 
 
-def follows_line(text):
-    """BK76: what the team follows, in one line, when the input (text) names the session's model; else None. The
-    base is pm_base.read's and the lowered values role_levels.lowered's: this line holds no rule of its own. The base
-    is read and not kept: only a dispatch writes pm-base.json, which the view calls the last base a dispatch read."""
+def session_base(text):
+    """pm_base.read's base when the input (text) names the session's model; else None. The base is read and not kept:
+    only a dispatch writes pm-base.json, which the view calls the last base a dispatch read."""
     import pm_base
-    import role_levels
     try:
         base = pm_base.read(json.loads(text or "{}"), write=False)
     except ValueError:
         return None
-    if base["modelSource"] != "input":
+    return base if base["modelSource"] == "input" else None
+
+
+def follows_line(text):
+    """BK76: what the team follows, in one line, when the input (text) names the session's model; else None. The
+    base is session_base's and the lowered values role_levels.lowered's: this line holds no rule of its own."""
+    import role_levels
+    base = session_base(text)
+    if not base:
         return None
     low = role_levels.lowered((base["model"], base["effort"]))
     return (f"bakehouse: the team follows this session: {base['model']} ({base['id']}), "
@@ -230,6 +236,31 @@ def follows_line(text):
             + ": each role's model and effort are worked out from it."
             + (f" This session is lowered (its {' and its '.join(low)} below {' at '.join(role_levels.FULL)}), and "
                "every role that follows it is lowered with it." if low else ""))
+
+
+def held_lines(text, records, follows):
+    """BK87: follows (follows_line's answer) with what is held for the team whose records folder is records: a held
+    base takes its place, settings with no held base add a line after it, and a file that does not read is named
+    before it. With no held file on the computer: [follows]."""
+    import team_levels
+    if not team_levels.any_held():
+        return [follows]
+    state, unread = team_levels.read(records)
+    if unread:
+        return [f"bakehouse: {unread}, so nothing is held ({team_levels.way_out(records)}).", follows]
+    if not state:
+        return [follows]
+    import bakehouse_roles
+    own, base = bakehouse_roles.own_settings(state), state.get("base")
+    if not base:
+        return [follows, f"bakehouse: roles held on a level of their own: {own}."]
+    now, session = session_base(text), ""
+    if now:
+        effort = "" if now["effortSource"] == "default" else f", at {now['effort']}"
+        session = f"this session is {now['model']} ({now['id']}){effort}, and does not move them; "
+    return [f"bakehouse: the team's levels are held at {base['model']} at {base['effort']}, set {base['time'][:10]}; "
+            f"{session}set on their own: {own or 'none'}. `bakehouse roles normal` takes this session's level for the "
+            "team, `bakehouse roles follow` lets the team follow the session again."]
 
 
 def version_line(env, text):
@@ -304,7 +335,11 @@ def main(env=os.environ, stream=sys.stdin):
             line = follows_line(text)
         except Exception:  # noqa: BLE001 - a notice never stops a session
             line = None
-        if line:
+        try:  # BK87: what is held for the team goes in that line's place, or beside it
+            lines = held_lines(text, project.records, line)
+        except Exception:  # noqa: BLE001 - a notice never stops a session
+            lines = [line]
+        for line in filter(None, lines):
             print(line)
         try:  # BK80: the project's plan, last, after the sync (which may bring a newer one); no plan file: nothing
             import bakehouse_plan
