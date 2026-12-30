@@ -67,8 +67,8 @@ One real project (one owner, a data pipeline), 27 Oct to 29 Nov 2026, agents onl
 ## Status
 
 Status: young, and it changes often. Its author uses it every day on three projects. See the
-[version](.claude-plugin/plugin.json) and the [changelog](CHANGELOG.md). Two or more machines, or two or more people, work
-once the records are in format 2 (`bakehouse setup migrate`): [Getting started, section 10](docs/GETTING-STARTED.md#10-a-second-machine-or-a-second-developer) says how, and what bakehouse does not do yet.
+[version](.claude-plugin/plugin.json) and the [changelog](CHANGELOG.md). It works for one person on
+one machine; for a second machine or person, see [Getting started, section 10](docs/GETTING-STARTED.md#10-a-second-machine-or-a-second-developer).
 
 ## Docs
 
@@ -110,12 +110,6 @@ Type a `/` command in a session. For a `bakehouse` command, ask the session to r
 | Control cost and care | `bakehouse usage` (what this session used), `bakehouse team` (what each role used), `bakehouse roles` (each role's model and effort), `bakehouse mode` (how much checking) |
 | Prepare a work order | `bakehouse reserve` (next free id), `bakehouse door` (how much care it needs), `bakehouse ground` (recent work on the same files), `bakehouse scents` (signs that those files keep causing trouble) |
 | Keep records | `bakehouse record` (commit them), `bakehouse sync` (share them between machines) |
-
-## People and machines
-
-On one machine, several sessions and [lanes](docs/PROJECT-TEAM.md#lanes) (extra clones) share one history. For more
-machines or people, move to records format 2 first. Nothing yet stops two people taking the same work order, or records
-an agreement to change shared code.
 
 ## Requirements
 

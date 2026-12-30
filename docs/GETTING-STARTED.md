@@ -19,8 +19,7 @@ To try bakehouse before you write any of these files, copy the finished project:
 - The project in git, with a remote `origin`. Setup asks `origin` whether it already holds the team's
   records branch.
 - This guide starts on one machine. A second machine, or a second developer, comes in at
-  [section 10](#10-a-second-machine-or-a-second-developer)
-  ([README, "People and machines"](../README.md#people-and-machines)).
+  [section 10](#10-a-second-machine-or-a-second-developer).
 
 ## Words this guide uses
 

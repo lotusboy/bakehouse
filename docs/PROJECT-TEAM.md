@@ -543,7 +543,7 @@ format 2. Without either, nothing changes.
 
 A lane is one line of work running beside others in the same project, on the same machine: usually its
 own clone, its own branch and its own session. Lanes let one person run two or three work orders at once.
-A second person, or a second machine, has its own main clone ([README, "People and machines"](../README.md#people-and-machines)).
+A second person, or a second machine, has its own main clone ([Getting started, section 10](GETTING-STARTED.md#10-a-second-machine-or-a-second-developer)).
 
 **The PM decides the lanes.** How many lanes run, which work orders may run side by side, and when a lane
 merges are the project PM's judgement. No tool decides them. Two work orders that change the same files
