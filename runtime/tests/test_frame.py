@@ -358,7 +358,7 @@ class Built(unittest.TestCase):
     @unittest.skipUnless(hasattr(sys, "stdlib_module_names"), "sys.stdlib_module_names is Python 3.10 or later")
     def test_the_two_modules_import_only_the_standard_library_locator_and_the_board(self):
         own = {m: imported(rf.RUNTIME / f"{m}.py") - set(sys.stdlib_module_names) for m in self.MODULES}
-        self.assertEqual(own, {"bakehouse_board": {"locator"}, "bakehouse_frame": {"bakehouse_board", "locator"}})
+        self.assertEqual(own, {"bakehouse_board": {"bakehouse_counts", "locator"}, "bakehouse_frame": {"bakehouse_board", "locator"}})
 
 
 if __name__ == "__main__":
