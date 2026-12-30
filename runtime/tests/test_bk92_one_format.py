@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import locator  # noqa: E402
 import ops_ledger  # noqa: E402
+import reserve  # noqa: E402
 import test_loose_seal_trailers as tlst  # noqa: E402 - modules, so their tests are not collected here again
 import test_records_sync as trs  # noqa: E402
 import test_sealed_close as tsc  # noqa: E402
@@ -265,6 +266,36 @@ class Sync(trs.Base):
         head = self.rgit("rev-parse", "HEAD")
         self.assertIn(ops_ledger.REFUSALS["changed"], self.sync(self.repo, rc=1))
         self.assertEqual(self.rgit("rev-parse", "HEAD"), head)
+
+
+class Reserve(trs.Base):
+    """Expected (5): a records folder with no FORMAT file."""
+
+    TRACKER = {"tracker": {"reserve": {"prefix": "W-"}}}
+
+    def reserving(self):
+        self.origin_setup(migrate=False)
+        path = self.repo / ".team" / "binding.json"
+        b = json.loads(path.read_text())
+        b["tracker"]["reserve"] = {"prefix": "W-"}
+        path.write_text(json.dumps(b))
+
+    def test_check_7_says_nothing_until_the_folder_holds_a_floor(self):
+        self.reserving()
+        self.assertEqual(reserve.preflight(self.repo, self.TRACKER, "W-9999"), ([], []))
+        self.local_commit(self.records, reserve.FLOOR, '{"floor": 7}\n')
+        fails, _ = reserve.preflight(self.repo, self.TRACKER, "W-9999")
+        self.assertEqual([x.split(":")[0] for x in fails], ["check 7"])
+
+    def test_reserve_asks_for_a_writer_id_and_not_for_a_format(self):
+        self.reserving()
+        p = self.bakehouse("reserve", "--start", "--repo", self.repo)
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+        self.assertIn("writer id", p.stderr)
+        self.rgit("config", locator.WRITER_KEY, "alpha")
+        for args in (("--start",), ()):
+            p = self.bakehouse("reserve", *args, "--repo", self.repo)
+            self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
 
 
 if __name__ == "__main__":

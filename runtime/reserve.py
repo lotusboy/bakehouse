@@ -135,19 +135,22 @@ def reservation(records, wo: str, ref: str = "HEAD") -> dict | None:
 
 
 def preflight(repo, binding: dict, wo: str) -> tuple[list, list]:
-    """Preflight check 7, for `change <wo>`: (fails, notes). Reservations off (no well-formed tracker.reserve, no
-    records worktree, or records format 1): nothing. On: the id must be the prefix and a number, and have a
+    """Preflight check 7, for `change <wo>`: (fails, notes). Nothing when reservations are off (no well-formed
+    tracker.reserve, or no records worktree), or in a records folder with no FORMAT file until it holds a floor
+    (reservations/FLOOR). Else the id must be the prefix and a number, and have a
     reservation or be at or under the floor; a reservation by another writer is a note."""
     pfx = prefix(binding)
     if pfx is None:
         return [], []
     try:
         project = locator.find(repo, {k: v for k, v in os.environ.items() if k != "CLAUDE_PROJECT_DIR"})
-        if project is None or locator.records_format(project.records) != locator.FORMAT:
+        if project is None:
             return [], []
     except locator.SetupNeeded:
         return [], []
     records = project.records
+    if not locator.has_format(records) and git(records, "cat-file", "-e", f"HEAD:{FLOOR}").returncode:
+        return [], []
     n = number(pfx, wo)
     if n is None:
         return [f"check 7: work order {wo} is not {pfx} and a number, the form reservations hand out "
@@ -476,9 +479,6 @@ def main(argv, root=None) -> int:
         if pfx is None:
             raise Refused("reservations are off: the binding has no tracker.reserve (for example "
                           '"tracker": {..., "reserve": {"prefix": "A"}})')
-        if locator.records_format(project.records) != locator.FORMAT:
-            raise Refused(f"reservations need records format 2, and {project.records} is in format 1: run "
-                          f"`{locator.MIGRATE}` first")
         writer = locator.writer_id(project.records)
         if not writer or not locator.WRITER.fullmatch(writer):
             raise Refused(f"the records worktree {project.records} has no usable writer id (git config "
