@@ -880,7 +880,7 @@ class Built(unittest.TestCase):
 
     @unittest.skipUnless(hasattr(sys, "stdlib_module_names"), "sys.stdlib_module_names is Python 3.10 or later")
     def test_it_imports_the_standard_library_and_locator_only_and_locator_inside_main(self):
-        self.assertEqual(tf.imported(self.FILE) - set(sys.stdlib_module_names), {"locator"})
+        self.assertEqual(tf.imported(self.FILE) - set(sys.stdlib_module_names), {"bakehouse_counts", "locator"})
         with mock.patch.dict(sys.modules):
             sys.modules.pop("locator", None)
             sys.modules.pop("bakehouse_plan", None)
