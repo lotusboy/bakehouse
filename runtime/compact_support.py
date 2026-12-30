@@ -12,9 +12,10 @@ The order is read, decide, print. window() and reminder() decide, and read no fi
 fields of the session record are read by pm_base.py (size_row); the settings file's fields are read here.
 
 Named limits: a counterpart wired in a project's settings file is not seen; with the other tool's reminder switched off
-but still wired in, the reminder here stays silent too; a session started with --autocompact, or under managed settings or a project's own settings file that
-sets a size, may compact before the reminder; with a window of 100,000 a session that opens with many tools may be past
-60,000 from its first turn; the reminder comes with the owner's next prompt, not in the middle of a long turn.
+but still wired in, the reminder here stays silent too; a session started with --autocompact, or under managed settings
+or a project's own settings file that sets a size, may compact before the reminder; with a window of 100,000 a session
+that opens with many tools may be past 60,000 from its first turn; the reminder comes with the owner's next prompt, not
+in the middle of a long turn.
 """
 import json
 import os

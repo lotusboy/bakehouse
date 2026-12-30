@@ -296,5 +296,44 @@ class ExitZero(Home):
             self.assertEqual(p.returncode, 0, p.stderr)
 
 
+class Wiring(unittest.TestCase):
+    """Expected (7)'s end, (8) and (9)."""
+
+    def setUp(self):
+        self.data = json.loads((ROOT / "hooks" / "hooks.json").read_text(encoding="utf-8"))
+        self.commands = {kind: f'python3 "${{CLAUDE_PLUGIN_ROOT}}/runtime/compact_support.py" {kind} || true'
+                         for kind in ("remind", "summary")}
+
+    def test_hooks_json_runs_the_reminder_after_the_beat_and_the_summary_before_a_compaction(self):
+        def entry(kind):
+            return {"type": "command", "command": self.commands[kind], "timeout": 15}
+        beat, remind = self.data["hooks"]["UserPromptSubmit"][0]["hooks"]
+        self.assertIn("/runtime/prompt-beat.py", beat["command"])
+        self.assertEqual(remind, entry("remind"))
+        self.assertEqual(self.data["hooks"]["PreCompact"], [{"hooks": [entry("summary")]}])
+        for part in ("a reminder at a set context size", "instructions for a compaction's summary"):
+            self.assertIn(part, self.data["description"])
+
+    def test_each_command_ends_0_and_prints_nothing_when_the_plugin_root_holds_no_such_script(self):
+        """Python exits 2 on a missing file, and either hook's exit 2 blocks."""
+        ran = [h["command"] for groups in self.data["hooks"].values() for g in groups for h in g["hooks"]
+               if "compact_support.py" in h["command"]]
+        self.assertEqual(ran, list(self.commands.values()))
+        for command in ran:
+            with self.subTest(command=command), tempfile.TemporaryDirectory() as root:
+                p = subprocess.run(["sh", "-c", command], input="{}", capture_output=True, text=True,
+                                   env={**os.environ, "CLAUDE_PLUGIN_ROOT": root}, timeout=60)
+                self.assertEqual((p.returncode, p.stdout), (0, ""), p.stderr)
+
+    def test_the_pm_skill_and_the_two_documents_say_it(self):
+        def read(*path):
+            return ROOT.joinpath(*path).read_text(encoding="utf-8")
+        closing = read("skills", "pm", "SKILL.md").split("## 5. Closing a session")[1].split("## 6.")[0]
+        self.assertIn("save the state at the next natural break, then ask the owner to compact",
+                      " ".join(closing.split()))
+        self.assertIn("\n## Compact support", read("docs", "PROJECT-TEAM.md"))
+        self.assertIn("\n| `compact_support.py` |", read("docs", "TOOLS.md"))
+
+
 if __name__ == "__main__":
     unittest.main()

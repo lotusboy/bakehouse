@@ -2316,6 +2316,42 @@ refusals can be counted per tool and per check. The event is ops-event.sh's, wit
   `os._exit`, a bare `exit()`, an aliased `sys`, a return placed after a covered branch, or an exit code
   passed through a variable.
 
+## Compact support: a reminder, and instructions for the summary
+
+Two hooks of the plugin help with long sessions, in every project, with a team or without one
+(`runtime/compact_support.py`).
+
+- **The reminder.** At a prompt, when the context of the session's last turn is at or past the limit, one line goes into
+  the session: the size, the limit, and what to do (write down what is not yet in a file at the next natural break, then
+  ask you to type `/compact`). After a compaction it waits for the next turn.
+- **The summary.** Before every compaction, typed or automatic, Claude Code is given a fixed text of instructions for the
+  summary: what to keep, what to list apart, and what to drop.
+
+The limit is the smaller of your setting (250,000 tokens with none) and 60 percent of the window in force. That window is
+the auto-compaction size you have set (`CLAUDE_CODE_AUTO_COMPACT_WINDOW`, else your user settings file), at most the
+model's own window. With no size set it is the model's own: 200,000 or 1,000,000. So the limit with no setting of any
+kind is 120,000 or 250,000.
+
+**The setting** is one line in the file `compact-at` in the machine folder (`~/.local/state/bakehouse/` by default): a
+whole number of tokens with no separators, such as `200000`, or `paused until <time>`. A line that reads as neither
+counts as no setting, and the reminder says so.
+
+**It stays silent** where another tool already does the job, judged for each of the two at each run. The user settings
+file (`$CLAUDE_CONFIG_DIR/settings.json`, else `~/.claude/settings.json`) wires that tool: a `UserPromptSubmit` command
+that runs a file ending in `/runtime/context-meter.sh` silences the reminder, and a `PreCompact` command that runs a file
+ending in `/runtime/pre-compact.sh` silences the summary's instructions. A command whose file is not on the disk does not
+count. Neither file is opened.
+
+**To switch the reminder off for a time**, write `paused until 2027-01-15` (a date, or a time as
+`2027-01-15T09:00Z`, in UTC) in `compact-at`. It comes back by itself. The summary's instructions stay on.
+
+Named limits: a session started with `--autocompact`, or under managed settings or a project's own settings file that
+sets a size, may compact before the reminder; with a window of 100,000 a session that opens with many tools may be past
+60,000 from its first turn; the reminder comes with your next prompt, not in the middle of a long turn; a counterpart
+wired in a project's settings file is not seen; with the other tool's reminder switched off but still wired in, this one
+stays silent too; `claude-opus-4-6` and `claude-sonnet-4-6` are taken as 200,000, so a session that runs one with
+1,000,000 is reminded early.
+
 ## Reading team state
 
 `bakehouse status --json [--since <ISO time>] [--repo <folder>]` is the one way anything outside the
