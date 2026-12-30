@@ -113,6 +113,12 @@ class Team(Two):
         self.assertEqual(len(out.split("\n\n")), 3)
         self.assertNotIn(DAY_LINE, self.run_team("--table-only"))
 
+    def test_the_day_line_stands_when_a_reset_is_kept_and_no_rate_is_fitted(self):
+        self.keep({**self.KEPT, "readings": []})
+        out = self.run_team()
+        self.assertIn("not measured", out)
+        self.assertEqual(out.split("\n\n")[-1], DAY_LINE + "\n")
+
     def test_a_line_that_says_there_are_no_calls_names_the_two_ends(self):
         self.keep(self.KEPT)
         self.assertEqual(self.run_team("--day", "2026-03-01"),
