@@ -329,6 +329,8 @@ def move(name, argv, root=None):
         if broken:
             return refuse(f"{broken[0]}: fix that file")
         state, why = team_levels.read(records)
+        if why:
+            return refuse(f"{why}: {team_levels.way_out(records)}")
         # a role that has left every table keeps its setting: --clear takes it away
         if not (any(a.role in table for _, table in team_roles.levels(binding))
                 or a.clear and state and a.role in state["roles"]):
@@ -341,8 +343,6 @@ def move(name, argv, root=None):
             return refuse("--clear takes no --model or --effort")
         if not (a.clear or given):
             return refuse("give --model, --effort or --clear")
-        if why:
-            return refuse(f"{why}: {team_levels.way_out(records)}")
         if a.clear:
             state = team_levels.clear_role(state, a.role, now)
             done = f"cleared: {a.role} has no setting of its own"

@@ -563,6 +563,11 @@ class Commands(rv.View):
         self.assertEqual(self.held()["roles"], {"reviewer": {"model": "opus"}})
         self.assertIn("no role table holds a role 'gone'", self.refused("set", "gone", "--clear"))
 
+    def test_over_a_file_that_does_not_read_set_names_the_file_before_an_unknown_role(self):
+        self.path.parent.mkdir(parents=True)
+        self.path.write_text("{")
+        self.assertIn(f"the held levels file {self.path} does not read (", self.refused("set", "gone", "--clear"))
+
     def test_set_takes_a_key_of_any_of_the_role_tables_from_the_records_worktree_too(self):
         self.binding({"change:engineer": {"effort": "low"}, "of-the-binding": {"model": "haiku"}})
         self.personal({"of-mine": {"model": "haiku"}})
