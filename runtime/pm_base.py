@@ -51,9 +51,9 @@ def own_row(line):
     return None
 
 
-def last_row(path):
-    """own_row of the last such row in the transcript at path, read from the file's end; None when there is none in
-    its last LAST_READ bytes, or the file cannot be read."""
+def last_row(path, judge):
+    """The first truthy value judge gives for a line of the transcript at path, the lines taken from the file's end; None
+    when it gives none in the last LAST_READ bytes, or the file cannot be read. read() judges with own_row."""
     if not isinstance(path, str):  # a number would be read as an open file descriptor
         return None
     try:
@@ -65,7 +65,7 @@ def last_row(path):
                 lines = f.read(size - start).split(b"\n")
                 # a read that starts inside the file starts inside a row: that piece is left to the next, larger read
                 for line in reversed(lines[1:] if start else lines):
-                    row = own_row(line)
+                    row = judge(line)
                     if row:
                         return row
                 if not start or n >= LAST_READ:
@@ -90,7 +90,7 @@ def read(d, write=True):
         if e in role_levels.EFFORTS:
             effort = (e, "input")
     if model is None or effort is None:
-        row = last_row(d.get("transcript_path"))
+        row = last_row(d.get("transcript_path"), own_row)
         if row:
             model, effort = model or (row[0], "transcript"), effort or (row[1], "transcript")
     base = {"id": model[0] if model else None,
