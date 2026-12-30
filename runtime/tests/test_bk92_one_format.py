@@ -441,6 +441,14 @@ class FrozenMerge(trs.Base):
         commands = self.printed_way_back(self.REL)
         self.assertEqual(len(commands), 1, commands)
 
+    def test_the_printed_way_back_when_this_machine_is_strictly_behind_the_remote(self):
+        self.freeze(self.records)
+        self.sync(self.repo)
+        self.g(self.other, "pull", "-q")
+        self.local_commit(self.other, self.REL, "{}\n{}\n")  # a session on an older bakehouse appends
+        self.g(self.other, "push", "-q")
+        self.printed_way_back(self.REL)
+
     def test_a_machine_that_is_only_behind_is_brought_level(self):
         self.local_commit(self.other, self.REL, "{}\n{}\n")
         self.freeze(self.other)

@@ -312,9 +312,8 @@ def frozen_stop(records, ref: str) -> str | None:
     name = ref.removeprefix("refs/remotes/")
     g = f"git -C {records}"
     if locator.has_format(records):
-        merge_, undo = ("merge --no-ff --no-commit", f"rm -f -q -- {bad}") if absent else (
-            "merge --no-commit", f"checkout HEAD -- {bad}")
-        way = (f"{name}'s {bad} has lines the freeze did not see. Run `{g} {merge_} {name}`, `{g} {undo}`, "
+        undo = f"rm -f -q -- {bad}" if absent else f"checkout HEAD -- {bad}"
+        way = (f"{name}'s {bad} has lines the freeze did not see. Run `{g} merge --no-ff --no-commit {name}`, `{g} {undo}`, "
                f"`{g} commit --no-edit`, then sync and record those lines again")
     else:
         in_head = git(records, "cat-file", "-e", f"HEAD:{bad}").returncode == 0
