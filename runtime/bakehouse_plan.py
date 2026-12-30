@@ -209,6 +209,10 @@ def tree(project) -> dict:
                            "under the nearest line above it whose level read, or level 1 when there is none")
             nodes.append({"level": level, "words": words[:-len(MARK)].rstrip() if hand else words, "serves": None,
                           "inHand": hand})
+    for i, d in enumerate((t, *t["more"]), 1):
+        if (d["count"] or d["done"]) and not d["measure"]:
+            bad.append(f"measure {i} has a `count:` or `done:` line and no words on a `measure:` line, so it reads as "
+                       "not named and neither line is used")
     if PART not in parts:
         bad.append(f"no `## {PART}` heading, so the plan has no node")
     for d, keys in ((t, HEADER), *((x, MEASURE) for x in t["more"])):

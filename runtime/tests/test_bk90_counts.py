@@ -222,6 +222,21 @@ class Plan(Folder):
                          ["line 7: a plan takes up to 5 `measure:` lines, so this one and the `measured:`, `done:` and "
                           "`count:` lines under it are not read"])
 
+    def test_a_count_or_done_of_a_measure_with_no_words_is_one_problem_line(self):
+        said = ("measure {} has a `count:` or `done:` line and no words on a `measure:` line, so it reads as not named "
+                "and neither line is used")
+        for lines, at in ((("count: c",), 1), (("done: hot",), 1), (("measure:", "count: c", "done: hot"), 1),
+                          (("measure: a", "measure:", "done: hot"), 2)):
+            with self.subTest(lines=lines):
+                self.assertIn("measure: not named", self.view(*lines))
+                self.assertEqual(bp.tree(self.project)["problems"], [said.format(at)])
+        self.view("measure:", "measured: 2026-03-09")
+        self.assertEqual(bp.tree(self.project)["problems"], [])
+
+    def test_an_empty_measure_line_is_one_of_the_measures(self):
+        self.assertEqual(self.view("measure:", "measure: 41"), ["measure: not named", "measure: 41 (date not named)"])
+        self.assertEqual(bp.tree(self.project)["problems"], [])
+
     def test_row_1_a_count_that_gives_a_number_prints_its_first_line_as_counted_now(self):
         count = numbers(loaves=["9" * 250, "more"], rolls=["  41 of 60 ", "more"])
         self.assertEqual(self.view("measure: loaves", "count: loaves", "measure: rolls", "count: rolls",
