@@ -166,5 +166,135 @@ class Reminder(Home):
         self.assertIn("does not read", self.remind(250_000))
 
 
+class Summary(Home):
+    """Expected (5)."""
+
+    def test_summary_prints_one_fixed_text_under_2000_characters_that_says_what_to_keep(self):
+        out = self.run_script("summary", text="")
+        self.assertEqual(self.run_script("summary", text='{"trigger": "auto", "custom_instructions": "x"}'), out)
+        self.assertLess(len(out), 2000)
+        for part in ("the task in hand and its state", "each open decision, and whose it is",
+                     "branch names, commit ids and counts, as written", "what the owner said to do or not to do",
+                     "List apart what was decided or done and is in no file yet",
+                     "Drop tool output and file contents"):
+            self.assertIn(part, out)
+
+
+class Counterparts(Home):
+    """Expected (6): one test per row of the table of who prints."""
+
+    def setUp(self):
+        super().setUp()
+        scripts = self.home / "other" / "runtime"
+        scripts.mkdir(parents=True)
+        self.meter, self.compact = scripts / "context-meter.sh", scripts / "pre-compact.sh"
+        for f in (self.meter, self.compact):
+            f.write_text("exit 1\n", encoding="utf-8")
+        self.rows(turn(300_000))
+
+    def wire(self, prompt=None, compaction=None):
+        given = {"UserPromptSubmit": prompt, "PreCompact": compaction}
+        self.save(hooks={e: [{"hooks": [{"type": "command", "command": c}]}] for e, c in given.items() if c})
+
+    def printed(self, **env):
+        """(whether the reminder is printed, whether the summary's text is)."""
+        return bool(self.run_script("remind", **env)), bool(self.run_script("summary", **env))
+
+    def test_with_neither_counterpart_wired_both_print(self):
+        self.save(hooks={})
+        self.assertEqual(self.printed(), (True, True))
+        self.wire(prompt=f"bash {self.compact}", compaction=f"bash {self.meter}")  # each under the other's event
+        self.assertEqual(self.printed(), (True, True))
+
+    def test_with_both_counterparts_wired_and_on_the_disk_neither_prints(self):
+        self.wire(f"bash {self.meter}", f"bash {self.compact}")
+        self.assertEqual(self.printed(), (False, False))
+
+    def test_with_the_prompt_hooks_counterpart_alone_the_summary_alone_prints(self):
+        self.wire(prompt=f"bash {self.meter}")
+        self.assertEqual(self.printed(), (False, True))
+
+    def test_with_the_compaction_hooks_counterpart_alone_the_reminder_alone_prints(self):
+        self.wire(compaction=f"bash {self.compact}")
+        self.assertEqual(self.printed(), (True, False))
+
+    def test_a_wired_counterpart_whose_file_is_gone_does_not_count(self):
+        self.wire(f"bash {self.meter}", f"bash {self.compact}")
+        self.meter.unlink()
+        self.compact.unlink()
+        self.assertEqual(self.printed(), (True, True))
+
+    def test_with_the_settings_file_missing_or_not_reading_both_print(self):
+        self.assertEqual(self.printed(), (True, True))
+        for text in (b"not json", b"[]", b"\xff\xfe", b'{"hooks": []}', b'{"hooks": {"UserPromptSubmit": 5}}',
+                     b'{"hooks": {"UserPromptSubmit": [5, {"hooks": 5}, {"hooks": [5, {"command": 5}]}]}}',
+                     b'{"hooks": {"UserPromptSubmit": [{"hooks": [{"command": "bash \'open"}]}]}}'):
+            with self.subTest(text=text):
+                self.settings.write_bytes(text)
+                self.assertEqual(self.printed(), (True, True))
+        self.settings.unlink()
+        self.settings.mkdir()
+        self.assertEqual(self.printed(), (True, True))
+
+    def test_the_path_may_be_quoted_hold_home_or_a_tilde_and_follow_bash_or_an_assignment(self):
+        for command in ("~/other/runtime/context-meter.sh", "$HOME/other/runtime/context-meter.sh",
+                        'bash "${HOME}/other/runtime/context-meter.sh"', f"bash '{self.meter}'",
+                        f"METER=1 bash {self.meter} || true", f"bash {self.meter}; exit 0"):
+            with self.subTest(command=command):
+                self.wire(prompt=command)
+                self.assertEqual(self.printed(), (False, True))
+
+    def test_the_settings_file_is_the_one_under_claude_config_dir_when_that_is_set(self):
+        self.wire(prompt=f"bash {self.meter}")
+        other = self.t / "config"
+        other.mkdir()
+        self.assertEqual(self.printed(CLAUDE_CONFIG_DIR=str(other)), (True, True))
+        self.settings.rename(other / "settings.json")
+        self.assertEqual(self.printed(CLAUDE_CONFIG_DIR=str(other)), (False, True))
+
+    def test_a_counterpart_is_looked_for_on_the_disk_and_not_opened(self):
+        self.wire(prompt=f"bash {self.meter}")
+        self.meter.chmod(0)
+        self.assertEqual(self.printed(), (False, True))
+
+
+class ExitZero(Home):
+    """Expected (7). run_script holds the exit code at 0."""
+
+    def test_a_transcript_that_is_missing_or_wrongly_formed_prints_nothing(self):
+        self.save(autoCompactWindow=1)  # a limit of 0: any size that is read is printed
+        self.assertEqual(self.run_script("remind"), "")  # no file
+        for data in (b"", b"\xff\xfe\n", b"[]\n5\nnot json\n", b'{"type": "assistant", "message": 5}\n',
+                     b'{"type": "assistant", "message": {"model": 5, "usage": []}}\n', b"[" * 100_000 + b"\n"):
+            with self.subTest(data=data[:60]):
+                self.record.write_bytes(data)
+                self.assertEqual(self.run_script("remind"), "")
+        self.record.unlink()
+        self.record.mkdir()
+        self.assertEqual(self.run_script("remind"), "")
+
+    def test_an_input_that_is_wrongly_formed_prints_no_reminder_and_the_summary_still(self):
+        for text in ("", "not json", "[]", "{}", '{"transcript_path": 5}'):
+            with self.subTest(text=text):
+                self.assertEqual(self.run_script("remind", text=text), "")
+                self.assertNotEqual(self.run_script("summary", text=text), "")
+
+    def test_a_word_that_is_neither_of_the_two_prints_nothing(self):
+        self.assertEqual(self.run_script("other"), "")
+
+    def test_an_output_closed_by_its_reader_still_ends_0(self):
+        self.rows(turn(300_000))
+        for kind in ("remind", "summary"):
+            read, write = os.pipe()
+            os.close(read)
+            try:
+                p = subprocess.run([sys.executable, str(SCRIPT), kind], stdout=write, stderr=subprocess.PIPE,
+                                   input=json.dumps({"transcript_path": str(self.record)}), text=True,
+                                   env=self.env, timeout=60)
+            finally:
+                os.close(write)
+            self.assertEqual(p.returncode, 0, p.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()
