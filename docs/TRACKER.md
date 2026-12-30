@@ -1992,7 +1992,7 @@ cases: how one measure prints; the first row that fits decides. W is the words o
 | no `count:`, no date | measure: W (date not named), as now |
 
 mustNotMove: every print of a plan with one `measure:` line and none of the new lines, at each size, at a session start and on the beat; every print of a board whose `from:` is one of the six; a board file still holds no command line: it holds a name; the beat's exit 0, its 8 seconds and its 6,000 characters; the two readers' bounded reads; what a project with no `counts` in its binding prints; every gate id, the gate count, every refusal, runtime/rules.json and the census in runtime/tests/test_gate_events.py; .team/binding.json (the route lines for the new module and its test are the PM's commit, on the owner's yes); every assertion of a released test but four, which hold a list this item makes longer: in runtime/tests/test_plan.py, the reader's whole data for the example plan, and the two texts that list the header's lines; in runtime/tests/test_bk86_team.py, the text that lists what a board may name.
-decided: owner, 2026-12-30 (write the work order for the first three requests as one change and bring the price, d20261230-64e868). The build's spend waits for the owner's go.
+decided: owner, 2026-12-30 (write the work order for the first three requests as one change and bring the price, d20261230-64e868). The build: owner, 2026-12-30 (all of it, on a wave of 330,000, with the four released assertions and the route lines, d20261230-36f534).
 serves: the owner sees the rule and every number of the plan in each reply without asking, and no number is older than the print; in scope: 1 project has a rule and two numbers today, and every project that keeps a plan can use it.
 ground: "runtime/bakehouse_counts.py" "runtime/bakehouse_plan.py" "runtime/bakehouse_board.py" "runtime/prompt-beat.py" "runtime/team-preflight.py" "docs/PROJECT-TEAM.md" "docs/TOOLS.md" "templates/boards/README.md" "runtime/tests/test_bk90_counts.py" "runtime/tests/test_plan.py" "runtime/tests/test_bk86_team.py"
 not this item: a check that sends back a reply which gives one number without the other (the board in the owner's group of schedule.md comes first); a line at a close for a count that is old (a number counted at the print is never old); a store of earlier numbers; a count at a session start; a change to templates/plan.md or to the PM skill.
@@ -2007,3 +2007,5 @@ not touched: "runtime/tests/test_board.py": a released test; the six commands an
 not touched: "runtime/tests/test_frame.py": a released test; the frame runs no command, as now
 branch: fix/BK90-plan-counts
 route: normal (bakehouse door --task BK90, 2026-12-30).
+BASE: 779ef05
+record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-30-BK90-step1-review
