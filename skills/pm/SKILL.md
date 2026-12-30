@@ -365,7 +365,8 @@ them, and each tool's header comment is its full reference.
 - **A lane's commands carry its lane and its work order.** Where work runs in lanes, set
   `BAKEHOUSE_LANE=<lane>` and `BAKEHOUSE_WO=<work order id>` in each lane's commands: `heavy-run.sh` takes
   that lane's lock and `lane-event.sh` labels the lane's events with them. The older lane variable names
-  are not read, so a lane without these shares the main lane's lock.
+  are not read, so a lane without these shares the main lane's lock. Run the two scripts as
+  `bakehouse run heavy-run.sh <resource> <command>` and `bakehouse run lane-event.sh <kind> [key=value ...]`.
 
 - **Decisions are recorded, so the agent's judgement can be measured.** Before sending the owner a
   question, record it with `bakehouse run decision.sh ask` (the question as sent, the options, the

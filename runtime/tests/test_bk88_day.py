@@ -6,6 +6,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import sys
 import unittest
 from datetime import datetime, timezone
@@ -209,6 +210,43 @@ class ReadWhat(unittest.TestCase):
         for whats in (("L5-9",), ("rows 1-2", "L5-9"), ("L5-9", "12-40")):
             self.assertEqual(self.refusal(*whats), f"{self.FIRST}. The text 'L5-9' holds no word of two letters or more")
         self.assertEqual(self.refusal(""), f"{self.FIRST}. The text '' holds no word of two letters or more")
+
+
+class LaneCommands(unittest.TestCase):
+    """Expected (6)."""
+
+    HEAVY = "bakehouse run heavy-run.sh <resource> <command>"
+    EVENT = "bakehouse run lane-event.sh <kind> [key=value ...]"
+    # A script's name with no `bakehouse run` before it, where the text tells a reader to run it: with its words after
+    # it, as a path under runtime/, or after "run" or "through".
+    BARE = re.compile(r"(?<!bakehouse run )(?<![\w-])(?:heavy-run|lane-event)\.sh`? (?=[<\[])"
+                      r"|runtime/(?:heavy-run|lane-event)\.sh|(?:run|through) `(?:heavy-run|lane-event)\.sh")
+
+    def places(self):
+        """(where, its text on one line, the commands it gives) for each place of expected (6)."""
+        def part(path, start, end):
+            text = (TESTS.parents[1] / path).read_text(encoding="utf-8")
+            at = text.index(start)
+            return " ".join(text[at:text.index(end, at + len(start))].split())
+
+        both = (self.HEAVY, self.EVENT)
+        team, lane = "docs/PROJECT-TEAM.md", "A lane's commands carry"
+        for brief in ("commands/change.md", "commands/refactor.md"):
+            yield brief, part(brief, lane, "Leave alone:" if "change" in brief else "Previous step's pre-mortem"), both
+        yield "skills/pm/SKILL.md", part("skills/pm/SKILL.md", "**A lane's commands carry", "**Decisions are"), both
+        yield "Lanes 3", part(team, "3. **A lock per lane.**", "4. **A lane ledger.**"), (self.HEAVY,)
+        yield "Lanes 4", part(team, "4. **A lane ledger.**", "5. **Close across lanes.**"), (self.EVENT,)
+        yield "start to end 3", part(team, "3. Run the job there", "4. Close it"), (self.HEAVY,)
+        yield "docs/TOOLS.md", part("docs/TOOLS.md", "| `lane-event.sh`, `heavy-run.sh` |", "\n"), both
+        for script, command in (("heavy-run.sh", self.HEAVY), ("lane-event.sh", self.EVENT)):
+            yield script, part(f"runtime/{script}", "# Usage:", "set -"), (command,)
+
+    def test_no_text_that_sends_a_reader_to_a_lane_script_names_it_without_bakehouse_run(self):
+        for where, text, commands in self.places():
+            with self.subTest(where=where):
+                self.assertEqual(self.BARE.findall(text), [])
+                for command in commands:
+                    self.assertIn(command, text)
 
 
 if __name__ == "__main__":

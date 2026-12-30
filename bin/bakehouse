@@ -35,11 +35,14 @@
   bakehouse roles set <role> [--model <value>] [--effort <value>] | --clear   give one role a model or an effort of its
                                   own, or take it away (runtime/bakehouse_roles.py)
   bakehouse roles follow   hold nothing: the team follows the PM's session again (runtime/bakehouse_roles.py)
-  bakehouse usage [--day YYYY-MM-DD] [--transcript <path>]   what this PM session itself has used on one day in UTC
-                                  (default today), beside its agents; writes nothing (runtime/bakehouse_usage.py)
+  bakehouse usage [--day YYYY-MM-DD] [--transcript <path>]   what this PM session itself has used on one day
+                                  (default today), beside its agents; writes nothing (runtime/bakehouse_usage.py).
+                                  A day is the UTC date; with a weekly reset kept (bakehouse team reading) it is the 24
+                                  hours from the reset's clock time, and --day names the date it starts on
   bakehouse team [--repo <path>] [--day YYYY-MM-DD] [--transcript <path>] [--table-only]   the Team table: what each
-                                  role used on one day in UTC (default today) on this computer: the PM session, its
-                                  agents by kind, the other sessions; writes nothing (runtime/bakehouse_team.py)
+                                  role used on one day (default today; a day and --day as for usage) on this computer:
+                                  the PM session, its agents by kind, the other sessions; writes nothing
+                                  (runtime/bakehouse_team.py)
   bakehouse team reading <all> <fable> [--resets YYYY-MM-DDTHH:MM]   add the owner's reading of the weekly bar, in
                                   whole percent; the first one needs --resets, the reset time the usage page shows, in
                                   UTC (runtime/bakehouse_team.py)

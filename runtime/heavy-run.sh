@@ -6,7 +6,7 @@
 # heavy jobs here.
 #
 # Usage:
-#   heavy-run.sh <resource> <command> [args ...]
+#   bakehouse run heavy-run.sh <resource> <command> [args ...]
 # <resource> names the lock, e.g. `heavy`; the lock is <resource>.lane<$BAKEHOUSE_LANE> (`main` when
 # $BAKEHOUSE_LANE is unset), in the machine folder's locks/ (runtime/locator.py). $BAKEHOUSE_LANE /
 # $BAKEHOUSE_WO label the events (see lane-event.sh). The command's exit code is returned.

@@ -476,6 +476,9 @@ Both: run BASE against BASE first. Scratch dir: [PM: a folder under the system t
   there refuses, and heavy-run's lane events are lost.
   A lane's commands carry `BAKEHOUSE_LANE=[PM: the lane]` and `BAKEHOUSE_WO={id}`: heavy-run.sh takes that
   lane's lock and lane-event.sh labels its events with them. The older lane variable names are not read.
+  Run them as `bakehouse run heavy-run.sh <resource> <command>` and
+  `bakehouse run lane-event.sh <kind> [key=value ...]`, which run the running plugin's copy: another tool on the
+  computer can hold an old copy of the script.
 Previous step's pre-mortem: [tracker: step {n}-1's pre-mortem, or "first step"] — each item needs a
 test that fails on the mutation.
 Leave alone: [binding.leaveAlone, or "none named"].
