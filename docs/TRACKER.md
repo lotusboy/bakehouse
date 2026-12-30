@@ -1970,4 +1970,5 @@ BASE: 39e005f
 record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-30-BK89-step1-review
 result: expected (1) to (9) are built. 2f07292: the read takes the function that judges a row. 4bcac78: the reminder. 112cf5d: the summary's text, silence beside a counterpart, exit 0. c3bb413: the hooks, the rule and the documents. 2ce1581: the one released assertion. 39cca0e (the PM): the binding's route lines (the owner's decision d20261230-eb9de9).
 review: findings.md in the record folder (2026-12-30, at 39cca0e): ANDON 0, P1 1 (F1), P2 2 (F2, F3), P3 4 (F4 to F7); not ready to merge; 7 mutants, 6 killed.
-fix round 1: all seven (owner, 2026-12-30, d20261230-b2b71a): F1 to F3 in `window()`; F4 to F6 as named limits in docs/PROJECT-TEAM.md; F7 a test.
+fix round 1: all seven (owner, 2026-12-30, d20261230-b2b71a): F1 to F3 in `window()`; F4 to F6 as named limits in docs/PROJECT-TEAM.md; F7 a test. Built: 12b5129, 8977235. Re-check at 8977235 (findings-fix1.md): all seven closed; new N1 (P2) and N2 (P3), reach 0; 4 mutants, 2 killed.
+fix round 2: N1 (owner, 2026-12-30, d20261230-440566): two tests, no code change. N2 stays a named limit: a size saved under an alias is not seen.
