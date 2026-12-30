@@ -52,6 +52,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import locator  # noqa: E402
+import bakehouse_counts  # noqa: E402
 import reserve  # noqa: E402
 import team_roles  # noqa: E402
 
@@ -579,6 +580,7 @@ def main(argv):
     fails += check_main_follows(b, repo)
     fails += check_local_runs(b, repo)
     notes += care_notes(b)
+    notes += [f"check 2: {e}" for e in bakehouse_counts.entries(b)[1]]  # BK90: a note, never a failure
     if "reviews" in b and "runs" not in b:
         notes.append('check 2: the run folders stay in the code tree, under "reviews": the binding names "reviews" '
                      'and no "runs"; add "runs": "tree" to say so')

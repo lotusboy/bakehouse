@@ -9,8 +9,9 @@ order below is the usual one, and it is not checked.
   # <title>
   board: <name>                  the file's name
   source: records | command | tracker
-  from: <one value>              records: `this file`, or a file inside the records; command: one of COMMANDS;
-                                 tracker: the tracker (the PM writes the rows: no tracker is fetched yet)
+  from: <one value>              records: `this file`, or a file inside the records; command: one of COMMANDS, or
+                                 `count <name>`, a count the binding holds (bakehouse_counts.py); tracker: the
+                                 tracker (the PM writes the rows: no tracker is fetched yet)
   shown: every reply | on demand
   state: on | paused | until     paused: not shown; until: shown, temporary. Both need `until:`
   until: <YYYY-MM-DD, or YYYY-MM-DDTHH:MMZ (UTC; a date alone is the start of that day)>   a pause needs one of
@@ -31,11 +32,13 @@ Constraints (each is why a line is where it is):
      rows cannot be read never hides another. Neither opens a path that is not a regular file (file_text): a
      FIFO's read would wait for a writer, and a hang hides every board.
   2. A board never holds a command line: `from:` of a command source is a name in COMMANDS, a closed list, run with
-     no shell and --repo (not NO_REPO's); any other value is a fault and nothing runs.
+     no shell and --repo (not NO_REPO's), or `count <name>`: the board holds the name, the binding the command
+     (BK90); any other value is a fault and nothing runs.
   3. A records source never reads outside the records worktree: the named file is resolved first (rows). It never
      reads more than FROM_MAX bytes and one of it either (the read is bounded, not a size check before it): a
      session start reads these rows.
-  4. This module imports locator only (the work order's layer line), and that lazily in main.
+  4. This module imports locator and bakehouse_counts only (the work orders' layer lines), and each lazily: locator
+     in main, bakehouse_counts where a board names a count.
 """
 
 from __future__ import annotations
@@ -73,6 +76,12 @@ NO_REPO = ("usage",)  # the COMMANDS that take no --repo: usage reads the sessio
 TIMEOUT = 30  # seconds one command of a board may take
 FROM_MAX = 1024 * 1024  # bytes (1 MB): a records `from:` file gives no rows past it; its read stops one byte on
 TIME = re.compile(r"(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2})Z)?")
+
+
+def count_name(b):
+    """The name a command board's `from: count <name>` gives (BK90), or None."""
+    m = re.fullmatch(f"count ({NAME.pattern})", b["from"] or "") if b["source"] == "command" else None
+    return m and m.group(1)
 
 
 def cells(line) -> list:
@@ -196,8 +205,9 @@ def read(path) -> dict:
             if b[k] and b[k] not in allowed:
                 bad.append(f"`{k}: {b[k]}` is not one of {', '.join(allowed)}"
                            + ("; the board reads as shown in every reply" if k == "shown" else ""))
-        if b["source"] == "command" and b["from"] and b["from"] not in COMMANDS:
-            bad.append(f"`from: {b['from']}` is not a command a board may name ({', '.join(COMMANDS)}); nothing runs")
+        if b["source"] == "command" and b["from"] and b["from"] not in COMMANDS and not count_name(b):
+            bad.append(f"`from: {b['from']}` is not a command a board may name ({', '.join(COMMANDS)}, count <name>); "
+                       "nothing runs")
         fault = state_fault(b)
         if fault:
             bad.append(fault)
@@ -264,18 +274,25 @@ def in_force(b, now=None) -> tuple:
     return "paused", None
 
 
-def rows(b, project, fetch=True, limit=None, session=None) -> tuple:
+def rows(b, project, fetch=True, limit=None, session=None, count=None) -> tuple:
     """(rows as cells, a command's output lines or None, one line about them or None). fetch False: a command source
     runs nothing (the frame, read at a session start, names the command that prints them). `limit`: the seconds a
     command may take (None: TIMEOUT, read at each call); with none left it is not started. `session`: the session id
-    the command's environment holds (None: the environment's own, if any). Never raises: rows that cannot be read are
+    the command's environment holds (None: the environment's own, if any). `count`: bakehouse_counts.counter's
+    function for this print (None: one of its own, with `limit`). Never raises: rows that cannot be read are
     one line (constraint 1)."""
     if b["source"] == "command":
-        argv = COMMANDS.get(b["from"])
-        if argv is None:
+        argv, name = COMMANDS.get(b["from"]), count_name(b)
+        if name:
+            import bakehouse_counts
+        if argv is None and (not name or bakehouse_counts.command(project, name)[1]):
             return [], None, None
         if not fetch:
             return [], None, f"`bakehouse board {b['name']}` prints its rows (what `{b['from']}` prints)"
+        if name:
+            count = count or bakehouse_counts.counter(project, None if limit is None else lambda: limit)
+            got, why = count(name)
+            return [], got or [], why and f"`{b['from']}`: {why}"
         if limit is not None and limit <= 0:
             return [], [], f"`{b['from']}` was not started: no time was left for it"
         repo = [] if b["from"] in NO_REPO else ["--repo", str(project.root)]
@@ -306,14 +323,20 @@ def rows(b, project, fetch=True, limit=None, session=None) -> tuple:
                              if b["source"] == "tracker" else None)
 
 
-def data(b, project, now=None, fetch=True, limit=None, session=None) -> dict:
-    """A board as data: its fields, rows, state in force (inForce, why) and problems. `limit` and `session` are
-    rows()'s."""
+def data(b, project, now=None, fetch=True, limit=None, session=None, count=None) -> dict:
+    """A board as data: its fields, rows, state in force (inForce, why) and problems. `limit`, `session` and `count`
+    are rows()'s. A count the binding does not hold is one of the problems, whether or not a command is run."""
     state, why = in_force(b, now)
-    got, output, note = rows(b, project, fetch, limit, session)
+    got, output, note = rows(b, project, fetch, limit, session, count)
+    problems, name = b["problems"], count_name(b)
+    if name:
+        import bakehouse_counts
+        no = bakehouse_counts.command(project, name)[1]
+        if no:
+            problems = [*problems, f"`from: {b['from']}`: {no}; nothing runs"]
     return {"name": b["name"], "file": f"{FOLDER}/{b['file']}", "title": b["title"], **{k: b[k] for k in HEADER[1:]},
             "rules": b["rules"], "rows": got, "output": output, "note": note, "inForce": state, "why": why,
-            "problems": b["problems"]}
+            "problems": problems}
 
 
 def state_text(d) -> str:
