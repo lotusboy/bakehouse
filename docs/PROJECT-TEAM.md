@@ -2744,7 +2744,7 @@ The name has a board's form, and the command is a list, as `mutation.command` is
   says `it printed more than 1,000,000 bytes`.
 - A count starts no count. One that runs `bakehouse plan` or `bakehouse board <name>` gets `a count starts no count`
   in the place of each number. Its environment carries the mark `BAKEHOUSE_COUNT`.
-- When a prompt is stopped while a count runs, the count ends by itself a few seconds after its limit.
+- When a prompt is stopped while a count runs, the count ends by itself a few seconds after its limit, unless it ignores the alarm signal, as a program written in Go does.
 - It gives the lines it prints. A count that fails gives one line that says why, and no number.
 - In one print a name runs once, however many blocks use it.
 - `bakehouse plan`, `bakehouse board <name>` and the beat run counts. In the beat, the counts and the boards' commands

@@ -55,8 +55,8 @@ no count and says that the next prompt counts it.
   and the boards' commands share 8 seconds. In one print a name runs once.
 - It prints at most 1,000,000 bytes on each of its two outputs. Past that it ends, with one line that says so.
 - A count starts no count: one that runs `bakehouse plan` or a board of its own gets `a count starts no count`.
-- When a prompt is stopped while a count runs, the count ends by itself a few seconds after its limit. A program it
-  started may outlive it.
+- When a prompt is stopped while a count runs, the count ends by itself a few seconds after its limit, unless it ignores the alarm signal, as a program written in Go does.
+  A program it started may outlive it.
 - Each prompt a count is due at waits for it, so put a slow count on a longer rhythm.
 - It reads the checkout as it stands, edits not committed included.
 - A count that is cut off gives no number, and no earlier number stands in for it.

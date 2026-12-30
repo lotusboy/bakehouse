@@ -305,18 +305,29 @@ class Bounds(Folder):
     def test_a_count_whose_caller_is_ended_ends_by_itself_after_its_limit(self):
         code = "import os, time; open('count.pid', 'w').write(str(os.getpid())); time.sleep(15)"
         for sig in (signal.SIGTERM, signal.SIGKILL):
+            pid_file = self.root / "count.pid"
+            pid_file.unlink(missing_ok=True)
+            caller = subprocess.Popen(self.runner(code, 1), cwd=self.root, start_new_session=True)
+            until = time.monotonic() + 10
+            while not (pid_file.exists() and pid_file.read_text()):
+                if time.monotonic() > until:
+                    caller.kill()
+                    caller.wait()
+                    self.fail("the count did not start: no count.pid after 10 seconds")
+                time.sleep(0.05)
             with self.subTest(sig=sig.name):
-                pid_file = self.root / "count.pid"
-                pid_file.unlink(missing_ok=True)
-                caller = subprocess.Popen(self.runner(code, 1), cwd=self.root, start_new_session=True)
-                while not (pid_file.exists() and pid_file.read_text()):
-                    time.sleep(0.05)
                 os.killpg(caller.pid, sig)
                 caller.wait()
                 pid, until = int(pid_file.read_text()), time.monotonic() + 6
                 while alive(pid) and time.monotonic() < until:
                     time.sleep(0.1)
                 self.assertFalse(alive(pid))
+
+    def test_a_count_that_closes_its_outputs_and_goes_on_has_its_limit_too(self):
+        self.bind(ovens=py("import os, time; os.close(1); os.close(2); time.sleep(12)"))
+        start = time.monotonic()
+        self.assertEqual(bc.counter(self.project, lambda: 1)("ovens"), (None, "it ran out of time"))
+        self.assertLess(time.monotonic() - start, 5)
 
     def test_the_callers_input_does_not_reach_a_count(self):
         p = subprocess.run(self.runner("import sys; print(repr(sys.stdin.read()))", 10), cwd=self.root,
