@@ -1831,6 +1831,7 @@ result: expected (1) to (12) are built. 982233b: the table, by role. 741c4c5: `b
 review: the first review (two-pass, on 44edb6e): ready to merge; ANDON 0, P1 0, P2 5, P3 7; 14 mutants: 11 killed, 3 survived (F1, F2, F3: a test each in fix round 1). `bakehouse usage` prints BASE's bytes in 4 forms.
 fix round 1, built (456bfda, 17a24a5, 75d09a9, 434fa85, 9b47c6d, 9fbd3c1, 5255380): F1 to F3, F6 to F9, F11 in code or tests; F4, F5, F12 in the docs; F10 a test. The re-check (on 5255380): ready to merge; F1 to F12 closed; one new P3 (N1); 6 mutants, 6 killed.
 found, not fixed: N1 (P3): the line that counts records and lines left out says the totals are low also for a bad line of another day, a folder or a dangling link named as a record; no such line prints on the one computer tried, with a window of 1, 2 or 9 days. An owner who does not use Fable gets no percent (the case table needs both bars). With no calls on the day, a record that does not read is not named. Not seen yet: the table on a live beat.
+done: BK86 done, 2026-12-29; merged by pull request #87 (4e25ced); closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
 
 ## BK87: the team's levels are held apart from the PM's: normal, set, follow
 
