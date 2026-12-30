@@ -319,9 +319,7 @@ def append(project, event):
     event = locator.scrub(event, roots(project))  # no absolute home paths in a record
     with locked(project):
         _append(project, event)
-    if locator.records_format(project.records) != locator.FORMAT:
-        return  # format 1 commits nothing, and needs no more of the runtime than locator
-    # records format 2: this writer's file, committed by path and synced (records_sync.commit_own)
+    # this writer's file, committed by path and synced (records_sync.commit_own)
     import records_sync
     what = event.get("id") or event.get("action") or ""
     records_sync.commit_own(project.records, project.write_file("decisions_ledger"),

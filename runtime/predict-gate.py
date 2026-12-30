@@ -2348,11 +2348,8 @@ def finish_single(project) -> None:
 
 
 def commit_close_line(project, ledger: Path, kind: str, wo: str) -> str | None:
-    """In records format 2, commit the writer file that holds the close's own line, by path, as an anchor does
-    (trailer Closed-line). None when committed or in format 1; else why not."""
-    import locator
-    if locator.records_format(project.records) != locator.FORMAT:
-        return None
+    """Commit the writer file that holds the close's own line, by path, as an anchor does (trailer Closed-line). None
+    when committed; else why not."""
     ol = ledger_module()
     with ol.locked(ledger):  # as the sealers' anchors: one writer of git's index at a time
         lines = ol.lines_of(ledger.read_bytes() if ledger.is_file() else b"")
@@ -2867,15 +2864,13 @@ def run_verify_chain(repo_arg: str | None, ledger_arg: str | None) -> int:
             raise BadInput(f"{repo_arg or os.getcwd()} has no team (no .team/binding.json): give --repo or --ledger")
         files = read_ledger(project)
         import locator
-        if locator.records_format(project.records) == locator.FORMAT:  # each writer file is its own chain
-            have = [f for f in files if f.is_file()]
-            if not have:
-                raise BadInput(f"no ledger at {files[0]}")
-            results = [(locator.ledger_name(f, project), *ledger_module().verify(f)) for f in have]
-            for name, _, text in results:
-                print("\n".join(f"{name}: {x}" for x in text.split("\n")))
-            return 0 if all(ok for _, ok, _ in results) else 1
-        ledger = files[0]
+        have = [f for f in files if f.is_file()]  # each writer file is its own chain
+        if not have:
+            raise BadInput(f"no ledger at {files[0]}")
+        results = [(locator.ledger_name(f, project), *ledger_module().verify(f)) for f in have]
+        for name, _, text in results:
+            print("\n".join(f"{name}: {x}" for x in text.split("\n")))
+        return 0 if all(ok for _, ok, _ in results) else 1
     if not ledger.is_file():
         raise BadInput(f"no ledger at {ledger}")
     ok, text = ledger_module().verify(ledger)

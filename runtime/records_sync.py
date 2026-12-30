@@ -391,9 +391,9 @@ def quiet(records) -> str | None:
 
 
 def commit_own(records, path, subject: str, line: str) -> None:
-    """Records format 2: after decision.sh or spend.sh appends a line to this writer's file `path`, commit that file
+    """After decision.sh or spend.sh appends a line to this writer's file `path`, commit that file
     alone, by path (ops_ledger.anchor, no trailer), under this writer's ops ledger lock, as the seal anchors and close
-    commits are, with LOCAL's settings (no signing); then sync, outside the lock. Format 1: nothing. A commit that
+    commits are, with LOCAL's settings (no signing); then sync, outside the lock. A commit that
     fails while HEAD's file holds `line`, this call's own line, as many times as the file does (and at least once) is
     a commit (another call's commit took this line too), whether or not a later call's line is in the file by then.
     The file's index entry is HEAD's after, commit or not. A commit that
@@ -401,8 +401,6 @@ def commit_own(records, path, subject: str, line: str) -> None:
     of it carries it. A sync that fails is its one line on stderr. Never raises, so the tool's own exit code and
     stdout stay as they are."""
     try:
-        if locator.records_format(records) != locator.FORMAT:
-            return
         with writer_lock(records):
             why = ops_ledger.anchor(Path(path), None, subject, trailer=None, config=LOCAL)
             rel = Path(path).resolve().relative_to(Path(records).resolve()).as_posix()
@@ -425,10 +423,8 @@ def commit_own(records, path, subject: str, line: str) -> None:
 
 
 def status(records) -> dict | None:
-    """`bakehouse status`'s sync field, from local refs only: None in format 1; else the upstream, the number of local
-    records commits not on it, and the last failure line with its time."""
-    if locator.records_format(records) != locator.FORMAT:
-        return None
+    """`bakehouse status`'s sync field, from local refs only: the upstream, the number of local records commits not on
+    it, and the last failure line with its time."""
     up = upstream(records)
     waiting = None
     if up:

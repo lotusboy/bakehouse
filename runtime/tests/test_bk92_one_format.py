@@ -127,5 +127,99 @@ class SingleFileThenWritersFile(Base):
         self.assertEqual(ops_ledger.committed(self.records / SINGLE), head_has)
 
 
+class ToolsCommit(Base):
+    """Expected (3): each tool commits its own line in a folder with no FORMAT file."""
+
+    def head_names(self, p, subject):
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertIn(subject, self.rgit("log", "-1", "--format=%s"))
+        return self.names()
+
+    def test_an_ask_commits_the_writers_decisions_file(self):
+        self.writer()
+        p = self.ask()
+        self.assertEqual(self.head_names(p, "decisions: ask"), ["decisions/ledger/alpha.jsonl"])
+
+    def test_a_spend_record_commits_the_single_spend_file_with_no_writer_id(self):
+        p = self.tool("spend.sh", "record", "--repo", self.repo, "--agent", "a-1", "--label", "one run",
+                      "--tokens", "1000", "--kind", "no-role", "--why", "it fits", "--predicted", "it works",
+                      "--predicted-tokens", "1000", "--result", "it worked", "--outcome", "as-predicted")
+        self.assertEqual(self.head_names(p, "spend: agent a-1"), ["spend/ledger.jsonl"])
+
+    def test_a_close_commits_its_own_line_with_no_writer_id(self):
+        self.flow()
+        self.assertCloses()
+        self.assertEqual(self.names(), [SINGLE])
+        self.assertEqual(self.trailers("Closed-line"), [self.sha_of(SINGLE, kind="work-order-closed")])
+
+    def ask(self):
+        return self.tool("decision.sh", "ask", "--repo", self.repo, "--question", "Run it?", "--category", "spend",
+                         "--option", "yes", "--option", "no", "--recommendation", "yes", "--confidence", "0.9",
+                         "--evidence-kind", "measured", "--evidence", "WIP.md")
+
+
+class RecordCommands(Base):
+    """Expected (6), and (11) for ordinary lines."""
+
+    def test_verify_chain_reports_each_ops_file_on_its_own_line(self):
+        self.assertEqual(self.note().returncode, 0)
+        self.writer()
+        self.assertEqual(self.note().returncode, 0)
+        p = self.gate("verify-chain", "--repo", str(self.repo))
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertEqual([x.split(": ")[0] for x in p.stdout.splitlines()], [SINGLE, MINE])
+
+    def test_status_gives_the_sync_field(self):
+        self.assertEqual(self.status()["sync"], {"upstream": None, "waiting": None, "lastFailure": None})
+
+    def register(self):
+        for name in ("health.json", "records.json"):
+            f = self.records / "registers" / name
+            f.parent.mkdir(exist_ok=True)
+            f.write_text(json.dumps({"n": name}))
+        p = self.bakehouse("record", "register", "-m", "the registers")
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        return self.names()
+
+    def test_record_register_commits_records_json_that_gitignore_does_not_name(self):
+        self.assertEqual(self.register(), ["registers/health.json", "registers/records.json"])
+
+    def test_record_register_leaves_records_json_that_gitignore_names(self):
+        with (self.records / ".gitignore").open("a") as f:
+            f.write("registers/records.json\n")
+        self.assertEqual(self.register(), ["registers/health.json"])
+
+    def test_record_ops_commits_the_single_files_last_lines_and_setup_migrate_then_runs(self):
+        self.assertEqual(self.note().returncode, 0)
+        self.writer()
+        self.assertEqual(self.note("mine").returncode, 0)
+        p = self.bakehouse("record", "ops", "-m", "the last lines")
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertIn(f"committed {SINGLE}", p.stdout)
+        self.assertEqual(self.names("HEAD~1"), [SINGLE])
+        self.assertEqual(self.names(), [MINE])
+        self.commit_records("the rest")  # the single file is clean already
+        self.migrate("--writer", "alpha")
+
+    def test_record_ops_refuses_a_single_file_that_removes_a_committed_line(self):
+        self.assertEqual(self.note().returncode, 0)
+        self.commit_records()
+        (self.records / SINGLE).unlink()
+        self.writer()
+        self.assertEqual(self.note("mine").returncode, 0)
+        head = self.rgit("rev-parse", "HEAD")
+        p = self.bakehouse("record", "ops", "-m", "rows")
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+        self.assertIn(ops_ledger.REFUSALS["changed"], p.stdout + p.stderr)
+        self.assertEqual(self.rgit("rev-parse", "HEAD"), head)
+
+    def test_record_ops_with_no_writer_id_takes_one_lock_and_does_not_hang(self):
+        self.assertEqual(self.note().returncode, 0)
+        p = subprocess.run([sys.executable, twf.BAKEHOUSE, "record", "ops", "-m", "rows"], cwd=self.repo,
+                           capture_output=True, text=True, env=self.env, timeout=60, check=False)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertEqual(self.names(), [SINGLE])
+
+
 if __name__ == "__main__":
     unittest.main()

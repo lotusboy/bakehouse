@@ -1938,9 +1938,8 @@ def backfill(reg: dict, binding: dict, repo: Path, project, ledger, write: bool)
             break
     else:
         print(f"Written: {len(todo)} close-receipt event(s).")
-    if written and project is not None and (
-            locator.records_format(project.records) == locator.FORMAT):
-        # records format 2: commit the writer file that holds them, by path, as close commits its
+    if written and project is not None:
+        # commit the writer file that holds them, by path, as close commits its
         # own line; a run that failed part-way commits the lines it did write before it returns 1
         out = pg.write_ledger(project)
         ol = pg.ledger_module()

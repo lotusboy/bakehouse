@@ -283,14 +283,16 @@ def health_register(project) -> Path:
 
 
 def register_list(project):
-    """record register's list: the health register, and in records format 1 registers/records.json."""
+    """record register's list: the health register, and registers/records.json in a records folder with no FORMAT file
+    whose .gitignore does not name it yet (each machine rewrites its own: records_sync.untrack_register)."""
     regs = [health_register(project)]
     try:
-        fmt = locator.records_format(project.records)
+        frozen = locator.has_format(project.records)
     except locator.BadFormat as e:
         raise Refused(str(e))
-    if fmt == 1:  # in format 2 records.json is ignored: each machine rewrites its own
-        regs.append(Path(project.records) / "registers" / "records.json")
+    gi = Path(project.records) / ".gitignore"
+    if not frozen and records_sync.REGISTER not in (gi.read_text() if gi.is_file() else "").splitlines():
+        regs.append(Path(project.records) / records_sync.REGISTER)
     files = in_records(project, regs)
     return lambda x: x in files
 
@@ -310,6 +312,11 @@ def ops_list(project):
         raise Refused(f"{path} holds {len(loose)} sealed line(s) that no commit holds yet (the first: {ev.get('kind')} "
                       f"{ev.get('task')} round {ev.get('round')}, {ev.get('path')}). {ops_ledger.REFUSALS['sealed']}, "
                       "then run this again")
+    done, why = records_sync.finish_single(project.records)  # BK92 (11); ledgers() holds this writer's lock
+    if why:
+        raise Refused(f"{why}, then run this again")
+    if done:
+        say(f"committed {locator.LEDGERS['ops_ledger']}'s last lines on the {locator.RECORDS_BRANCH} branch")
     files = in_records(project, [path])
     return lambda x: x in files
 
