@@ -194,6 +194,23 @@ class Usage(Two):
                          f"its agents together: not measured: no calls {span}")
 
 
+class CallTime(Two):
+    """Fix round 1, F1: a call whose time is not YYYY-MM-DDTHH:MM... does not read."""
+
+    def check(self, odd):
+        other = json.loads(line("odd"))
+        other["timestamp"] = odd
+        self.put(self.record, line("a"), json.dumps(other))
+        got = bu.calls(self.record)
+        self.assertEqual((sorted(got["calls"]), got["skipped"]), (["a"], 1))
+
+    def test_a_space_for_the_t_is_skipped_and_counted(self):
+        self.check(f"{DAY} 08:00:00.000Z")
+
+    def test_a_time_with_no_clock_part_is_skipped_and_counted(self):
+        self.check(DAY)
+
+
 class ReadWhat(unittest.TestCase):
     """Expected (7)."""
 

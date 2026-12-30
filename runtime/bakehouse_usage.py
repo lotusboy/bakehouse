@@ -25,6 +25,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -36,6 +37,7 @@ KINDS = {"input": "input_tokens", "read": "cache_read_input_tokens", "write": "c
 # The API's price ratios, input as 1 ("write": the 5-minute kind, "hour": the 1-hour kind). They may not match how a
 # subscription's limit counts.
 RATIOS = {"input": 1, "read": 0.1, "write": 1.25, "hour": 2, "output": 5}
+TIMED = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}")  # how a call's time starts; a day compares it
 
 
 def call(r):
@@ -50,7 +52,7 @@ def call(r):
     c = {"model": m.get("model"), "at": r.get("timestamp"), **{k: u.get(name) for k, name in KINDS.items()},
          "hour": parts.get("ephemeral_1h_input_tokens") if isinstance(parts, dict) else 0}
     if not all(isinstance(x, str) for x in (m.get("id"), c["model"], c["at"])) or \
-            not all(type(c[k]) is int for k in (*KINDS, "hour")):
+            not TIMED.match(c["at"]) or not all(type(c[k]) is int for k in (*KINDS, "hour")):
         raise ValueError("a usage line that does not read")
     return m["id"], c
 
