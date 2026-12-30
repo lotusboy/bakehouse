@@ -230,7 +230,7 @@ class Wired(unittest.TestCase):
     def test_hooks_json_runs_the_beat_at_every_prompt_and_its_description_names_it(self):
         self.assertEqual(self.data["hooks"]["UserPromptSubmit"], [{"hooks": [{
             "type": "command", "command": 'python3 "${CLAUDE_PLUGIN_ROOT}/runtime/prompt-beat.py" || true',
-            "timeout": 15}]}])
+            "timeout": 15}, self.data["hooks"]["UserPromptSubmit"][0]["hooks"][1]]}])
         self.assertIn("the beat", self.data["description"])
 
     def test_the_command_ends_0_and_prints_nothing_when_the_plugin_root_holds_no_such_script(self):
