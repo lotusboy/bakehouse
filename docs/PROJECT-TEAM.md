@@ -576,11 +576,12 @@ The binding can name runs that must never run in parallel: `gates.oneAtATime` ([
    names `--pointer`.
 2. **Its labels.** Each lane's commands carry `BAKEHOUSE_LANE=<lane>` and `BAKEHOUSE_WO=<work order id>`.
    The change and refactor briefs say so, with the PM filling in the lane.
-3. **A lock per lane.** `runtime/heavy-run.sh <resource> <command>` runs one heavy job, such as the full
-   test suite, under the lock `<resource>.lane<BAKEHOUSE_LANE>` in the machine folder's `locks/`
+3. **A lock per lane.** `bakehouse run heavy-run.sh <resource> <command>` runs one heavy job, such as the
+   full test suite, under the lock `<resource>.lane<BAKEHOUSE_LANE>` in the machine folder's `locks/`
    (`main` when the variable is unset). Heavy jobs in one lane take turns. A lane never waits for
-   another lane.
-4. **A lane ledger.** `runtime/lane-event.sh <kind> [key=value ...]` appends one event to
+   another lane. Both lane scripts, this one and the one in 4, are run through `bakehouse run`: another
+   tool on the computer can hold an old copy of the script.
+4. **A lane ledger.** `bakehouse run lane-event.sh <kind> [key=value ...]` appends one event to
    `ops/lanes.jsonl` in the records: `lane-opened`, `lane-closed`, `footprint-judged`,
    `resource-waited`, `resource-started`, `resource-ended`, `merge`, `remeasure`, `question-asked`,
    `question-answered`. `heavy-run.sh` writes its resource events itself. No tool reads the ledger yet; it is
@@ -596,7 +597,7 @@ The binding can name runs that must never run in parallel: `gates.oneAtATime` ([
    changes them too.
 2. Make the lane's clone, and in it run `bakehouse setup --pointer <main clone>`.
 3. Run the job there, with `BAKEHOUSE_LANE` and `BAKEHOUSE_WO` on its commands, and heavy jobs through
-   `heavy-run.sh`.
+   `bakehouse run heavy-run.sh <resource> <command>`.
 4. Close it as the job says: `predict-gate.sh close <id>` before the pull request, then, after the merge
    into the default branch, `predict-gate.sh close <id> --merged` (`/bakehouse:change` steps 9 and 10).
 
@@ -1678,7 +1679,13 @@ The spend ledger has rows for agents and none for the PM session. An agent's tok
 turn, not its cost: every model call reads its whole context again, so a run's cost grows with its calls too.
 
 `bakehouse usage [--day YYYY-MM-DD] [--transcript <path>]` (BK81, `runtime/bakehouse_usage.py`) reads the usage lines
-of the PM session's own record and of its agents' records, for one day in UTC (default today). It writes nothing.
+of the PM session's own record and of its agents' records, for one day (default today). It writes nothing.
+
+**What a day is.** A day is the UTC date. With a weekly reset kept (the readings of `bakehouse team reading`, below, hold
+its time), a day is the 24 hours from the reset's clock time, in UTC; the reset's date does not count. With no `--day`,
+it is the day that now is in; `--day D` is the 24 hours from D at that time. The first line then names the day's two ends
+in place of the date, and a line that says there are no calls names them too. A readings file that does not read leaves
+the UTC date, and one `problem:` line names the file and says why.
 
 | Figure | What it is |
 |---|---|
@@ -1686,7 +1693,7 @@ of the PM session's own record and of its agents' records, for one day in UTC (d
 | average context | the mean over those calls of a call's context: its input, cache read and cache write tokens |
 | tokens | the sum over those calls by kind: input, cache read, cache write (with its 1-hour part), output |
 | context now, highest context | the PM session's context at its last call of the day, and its highest that day; both are of any model, and the print names the model of the last call |
-| first call, last call | the times, in UTC, of the PM session's first and last call of the day |
+| first call, last call | the times, in UTC, of the PM session's first and last call of the day; with a reset kept, each names its date before the time |
 | share | the PM session's part of what it and its agents used of one model, three ways: at the API's price ratios (input 1, cache read 0.1, cache write 1.25, or 2 for its 1-hour part, output 5), at those ratios with cache reads counted as nothing, and unweighted |
 
 A figure that cannot be measured prints `not measured` with the reason, never 0.
@@ -1696,7 +1703,11 @@ Named limits:
 - The usage fields are Claude Code's and can change without notice. A usage line that does not read is left out, and
   the print says how many were.
 - The price ratios are the API's. They may not match how a subscription's limit counts.
-- A day is cut in UTC, so a working day that crosses midnight UTC shows as two.
+- A day starts at one clock time: midnight UTC with no reset kept, so a working day that crosses it shows as two.
+- The reset's time is the one last given with `--resets`, in UTC: when the usage page shows another clock time, the owner
+  gives it again.
+- `--day D` names another 24 hours on a computer with a reset kept than on one without.
+- The first day after a change of the reset's time can overlap the day before it.
 - A session that was compacted keeps one record, so the figures run across compactions.
 - The time of a full read grows with the record (2.3 seconds for 618 MB).
 - The record is looked for under `~/.claude/projects/`, so another Claude Code configuration folder needs
@@ -1709,9 +1720,14 @@ Named limits:
 ### The Team table: who cost what today, by role
 
 `bakehouse team [--repo <path>] [--day YYYY-MM-DD] [--transcript <path>] [--table-only]` (BK86,
-`runtime/bakehouse_team.py`) prints one row per role with calls on one day in UTC (default today): the PM session, each
+`runtime/bakehouse_team.py`) prints one row per role with calls on one day (default today): the PM session, each
 kind of agent it started, and the other sessions on this computer. It writes nothing. `templates/boards/team.md` is a
 board of it.
+
+**The day** is the one `bakehouse usage` counts ([above](#what-a-pm-session-itself-has-used)): the UTC date, or with a
+weekly reset kept the 24 hours from its clock time. The calls and the spend rows of the table are those of that day. With
+a reset kept, one more line stands at the end of the print, after a blank line: the day's two ends, and that a day starts
+at the weekly reset's time.
 
 | Column | What it is |
 |---|---|
@@ -1735,10 +1751,13 @@ the line after the table says what is missing.
 **The lines after the table.** With a rate, the first line gives both bars now, by this measure, and the owner's last
 reading. Between a reset and the next reading it says that the bar went back to 0 at the reset, and names no reading of
 the owner's. When session records or lines do not read, one more line counts them and says that the totals are low. A
-print of the table alone has none of these lines.
+print of the table alone has none of these lines, and no line that names the day.
 
 Named limits:
 
+- The reset's time is the one last given with `--resets`, in UTC: when the usage page shows another clock time, the owner
+  gives it again. `--day D` names another 24 hours on a computer with a reset kept than on one without. The first day
+  after a change of the reset's time can overlap the day before it.
 - The percent is a fit for this computer. The weekly bar counts every computer, so with use elsewhere since the reset
   the percents read high.
 - A reading is a whole percent, and the weights are a fit, not a published figure.

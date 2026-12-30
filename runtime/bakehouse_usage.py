@@ -1,8 +1,10 @@
 """`bakehouse usage` (BK81, the cost formula, work order 1 of 4): what a PM session itself has used on one day, beside
 its agents. Standard library only, Python 3.9 or later. Run through bin/bakehouse. It writes nothing.
 
-  bakehouse usage [--day YYYY-MM-DD] [--transcript <path>]     one day in UTC (default today) of one session record
+  bakehouse usage [--day YYYY-MM-DD] [--transcript <path>]     one day (default today) of one session record
                                                                (default: this session's, by CLAUDE_CODE_SESSION_ID)
+                                  A day is the UTC date, or with a weekly reset kept (`bakehouse team reading`) the 24
+                                  hours from its clock time (team_readings.day_of).
 
 calls() is the one reader of a session record's usage lines, and the one adapter to their form, which is Claude Code's
 and can change without notice. fold() gives the figures of one day, shares() weighs them, text() is the print.
@@ -23,15 +25,19 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 from datetime import date, datetime, timezone
 from pathlib import Path
+
+from team_readings import day_of, read_readings, readings_file, span
 
 KINDS = {"input": "input_tokens", "read": "cache_read_input_tokens", "write": "cache_creation_input_tokens",
          "output": "output_tokens"}
 # The API's price ratios, input as 1 ("write": the 5-minute kind, "hour": the 1-hour kind). They may not match how a
 # subscription's limit counts.
 RATIOS = {"input": 1, "read": 0.1, "write": 1.25, "hour": 2, "output": 5}
+TIMED = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}")  # how a call's time starts; a day compares it
 
 
 def call(r):
@@ -46,7 +52,7 @@ def call(r):
     c = {"model": m.get("model"), "at": r.get("timestamp"), **{k: u.get(name) for k, name in KINDS.items()},
          "hour": parts.get("ephemeral_1h_input_tokens") if isinstance(parts, dict) else 0}
     if not all(isinstance(x, str) for x in (m.get("id"), c["model"], c["at"])) or \
-            not all(type(c[k]) is int for k in (*KINDS, "hour")):
+            not TIMED.match(c["at"]) or not all(type(c[k]) is int for k in (*KINDS, "hour")):
         raise ValueError("a usage line that does not read")
     return m["id"], c
 
@@ -89,10 +95,12 @@ def context(c) -> int:
 
 
 def fold(by_id, day):
-    """The figures of the calls (by message id) of one day in UTC (YYYY-MM-DD), or None when it has none: "models"
-    (for each, its "calls", its "average" context and its tokens by kind), the context "now" (of the last call) and
-    that call's "model", the "highest" context, both of any model, and the times of the "first" and the "last" call."""
-    cs = sorted((c for c in by_id.values() if c["at"].startswith(day)), key=lambda c: c["at"])
+    """The figures of the calls (by message id) of one day (a date in UTC as YYYY-MM-DD, or the (start, end) that
+    team_readings.day_of gives), or None when it has none: "models" (for each, its "calls", its "average" context and
+    its tokens by kind), the context "now" (of the last call) and that call's "model", the "highest" context, both of
+    any model, and the times of the "first" and the "last" call."""
+    start, end = day_of(None, None, day) if isinstance(day, str) else day
+    cs = sorted((c for c in by_id.values() if start <= c["at"][:16] < end), key=lambda c: c["at"])
     if not cs:
         return None
     models = {}
@@ -120,17 +128,23 @@ def text(day, path) -> str:
     pm, its = calls(path), agents(path)
     own = fold(pm["calls"], day)
     their = fold({k: c for a in its for k, c in a["calls"].items()}, day)
-    none = f"not measured: no calls on {day}"
-    out = [f"bakehouse usage: {day}, one day in UTC, of {path}"]
+    if isinstance(day, str):
+        named, asked = f"{day}, one day in UTC", f"on {day}"
+    else:
+        named, asked = span(day), f"from {span(day)}"
+    none = f"not measured: no calls {asked}"
+    out = [f"bakehouse usage: {named}, of {path}"]
 
     def models(f):
         return [f"  {name}: calls {m['calls']:,}, average context {m['average']:,}; tokens: input {m['input']:,}, "
                 f"cache read {m['read']:,}, cache write {m['write']:,} (1-hour part {m['hour']:,}), "
                 f"output {m['output']:,}" for name, m in f["models"].items()]
 
-    if own:
+    if own:  # with a reset kept (two ends) a day holds two dates, so each call's time names its own
+        first, last = (t[11:19] if isinstance(day, str) else f"{t[:10]} {t[11:19]}"
+                       for t in (own["first"], own["last"]))
         out += [f"the PM session: context now {own['now']:,} ({own['model']}), highest context "
-                f"{own['highest']:,}, first call {own['first'][11:19]}, last call {own['last'][11:19]}", *models(own)]
+                f"{own['highest']:,}, first call {first}, last call {last}", *models(own)]
     else:
         out.append("the PM session: " + (f"not measured: {pm['problem']}" if pm["problem"] else none))
     if their:
@@ -171,7 +185,7 @@ def main(argv, root=None) -> int:
     ap = argparse.ArgumentParser(prog="bakehouse usage",
                                  description="What the PM session itself has used on one day, beside its agents.")
     ap.add_argument("--day", type=lambda s: date.fromisoformat(s).isoformat(), metavar="YYYY-MM-DD",
-                    help="the day, in UTC (default: today in UTC)")
+                    help="the date the day starts on, at 00:00 UTC or a kept reset's time (default: the day now is in)")
     ap.add_argument("--transcript", metavar="<path>", help="the session record (default: this session's)")
     a = ap.parse_args(argv)
     path, why = (a.transcript, None) if a.transcript else \
@@ -179,7 +193,12 @@ def main(argv, root=None) -> int:
     if why:
         print(f"bakehouse usage: not measured: {why}; name the session record with --transcript <path>")
         return 0
-    print(text(a.day or datetime.now(timezone.utc).strftime("%Y-%m-%d"), path))
+    kept, broken = read_readings(readings_file())
+    if kept:
+        day = day_of(kept["resets"], datetime.now(timezone.utc), a.day)
+    else:
+        day = a.day or datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    print("\n".join([text(day, path), *([f"problem: {broken}"] if broken else [])]))
     return 0
 
 

@@ -5,7 +5,7 @@
 # can read the ledger without knowing who wrote it. Unknown fields are left out, never guessed.
 #
 # Usage:
-#   lane-event.sh <kind> [key=value ...]
+#   bakehouse run lane-event.sh <kind> [key=value ...]
 # kinds (v0): lane-opened lane-closed footprint-judged resource-waited resource-started
 #             resource-ended merge remeasure question-asked question-answered
 # common keys: lane workOrder resource waitedS heldS exit outcome reason files note

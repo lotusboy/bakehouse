@@ -365,7 +365,8 @@ them, and each tool's header comment is its full reference.
 - **A lane's commands carry its lane and its work order.** Where work runs in lanes, set
   `BAKEHOUSE_LANE=<lane>` and `BAKEHOUSE_WO=<work order id>` in each lane's commands: `heavy-run.sh` takes
   that lane's lock and `lane-event.sh` labels the lane's events with them. The older lane variable names
-  are not read, so a lane without these shares the main lane's lock.
+  are not read, so a lane without these shares the main lane's lock. Run the two scripts as
+  `bakehouse run heavy-run.sh <resource> <command>` and `bakehouse run lane-event.sh <kind> [key=value ...]`.
 
 - **Decisions are recorded, so the agent's judgement can be measured.** Before sending the owner a
   question, record it with `bakehouse run decision.sh ask` (the question as sent, the options, the
@@ -418,8 +419,8 @@ them, and each tool's header comment is its full reference.
   `spend.sh record --correct`; its wave gets only what it added. `bakehouse run spend.sh` keeps a ceiling, an estimate
   and a `--predicted-tokens` for one wave; give and show them for this wave alone, never as a running total.
   Those figures are the agents' alone: when you price work or report what work cost, run `bakehouse usage`, which
-  prints what this PM session itself has used beside its agents. The print is one UTC day of the whole session, not
-  one work order's cost. Write a cost nobody measured as "not measured; it could be the largest".
+  prints what this PM session itself has used beside its agents. The print is one day of the whole session (the UTC date, or
+  with a weekly reset kept the 24 hours from its clock time), not one work order's cost. Write a cost nobody measured as "not measured; it could be the largest".
 - **The Team table shows who cost what today.** `bakehouse team` prints it by role, with the percent of the owner's
   week. When the owner gives a reading of the weekly bar, add it: `bakehouse team reading <all> <fable>`, in whole
   percent. The first reading also needs `--resets <YYYY-MM-DDTHH:MM>`, the reset time the usage page shows, in UTC. The

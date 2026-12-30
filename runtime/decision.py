@@ -579,8 +579,10 @@ def check_grounding(a, cfg):
             if report or blind_readers_record(path):
                 fail(f"--read {r}: that is an agent's record, not the source; open what it is about",
                      "decision:read-report")
-        if not a.read_what or not all(meaningful(w, 1) for w in a.read_what):
-            fail("--read-what is required: the rows, cells or lines you looked at in the --read file(s)",
+        unread = [w for w in a.read_what if not meaningful(w, 1)]
+        if not a.read_what or unread:
+            fail("--read-what is required: the rows, cells or lines you looked at in the --read file(s)"
+                 + (f". The text {unread[0]!r} holds no word of two letters or more" if unread else ""),
                  "decision:read-what")
     text = a.question.lower()
     # each sentence is judged on its own: a 'guess:' label clears only the sentence it is in
