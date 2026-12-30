@@ -6,6 +6,7 @@ nothing outside a temporary folder is read or written."""
 
 import json
 import os
+import signal
 import subprocess
 import sys
 import tempfile
@@ -253,6 +254,75 @@ class Plan(Folder):
     def test_row_5_with_no_count_and_no_date_the_date_is_not_named(self):
         self.assertEqual(self.view("measure: 41", "done: 60", count=numbers()),
                          ["measure: 41 (date not named); done when 60"])
+# the runner alone, in a process of its own: what it is given is a command and a limit
+RUNNER = """import json, sys
+sys.path.insert(0, sys.argv[1])
+import bakehouse_counts as bc
+print(json.dumps(bc.run(json.loads(sys.argv[2]), '.', float(sys.argv[3]))))
+"""
+# a program in a session of its own, which holds the count's output open and ends by itself
+APART = """import subprocess, sys, time
+subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(8)'], start_new_session=True)
+time.sleep(8)
+"""
+
+
+class Bounds(Folder):
+    """Expected (2) and (5) of the item, the first review's F1, F3 and F5."""
+
+    def runner(self, code, limit):
+        return [sys.executable, "-c", RUNNER, str(rf.RUNTIME), json.dumps(py(code)["command"]), str(limit)]
+
+    def test_past_1000000_bytes_on_either_output_a_count_is_ended_with_one_reason(self):
+        for output in ("stdout", "stderr"):
+            with self.subTest(output=output):
+                self.bind(ovens=py(f"import sys, time; sys.{output}.write('x' * 20000000); sys.{output}.flush(); "
+                                   "time.sleep(15)"))
+                start = time.monotonic()
+                got = bc.counter(self.project, lambda: 10)("ovens")
+                self.assertEqual(got, (None, "it printed more than 1,000,000 bytes"))
+                self.assertLess(time.monotonic() - start, 8)
+
+    def test_much_on_one_output_and_under_the_limit_is_read_as_before(self):
+        self.bind(ovens=py("import sys; sys.stderr.write('x' * 1000000); print(7)"))
+        self.assertEqual(bc.counter(self.project)("ovens"), (["7"], None))
+
+    def test_a_count_whose_caller_is_ended_ends_by_itself_after_its_limit(self):
+        code = "import os, time; open('count.pid', 'w').write(str(os.getpid())); time.sleep(15)"
+        for sig in (signal.SIGTERM, signal.SIGKILL):
+            with self.subTest(sig=sig.name):
+                pid_file = self.root / "count.pid"
+                pid_file.unlink(missing_ok=True)
+                caller = subprocess.Popen(self.runner(code, 1), cwd=self.root, start_new_session=True)
+                while not (pid_file.exists() and pid_file.read_text()):
+                    time.sleep(0.05)
+                os.killpg(caller.pid, sig)
+                caller.wait()
+                pid, until = int(pid_file.read_text()), time.monotonic() + 6
+                while alive(pid) and time.monotonic() < until:
+                    time.sleep(0.1)
+                self.assertFalse(alive(pid))
+
+    def test_the_callers_input_does_not_reach_a_count(self):
+        p = subprocess.run(self.runner("import sys; print(repr(sys.stdin.read()))", 10), cwd=self.root,
+                           input="words of the caller", capture_output=True, text=True)
+        self.assertEqual(json.loads(p.stdout), [["''"], None])
+
+    def test_after_the_limit_the_print_does_not_wait_for_a_program_in_a_session_of_its_own(self):
+        self.bind(ovens=py(APART))
+        start = time.monotonic()
+        self.assertEqual(bc.counter(self.project, lambda: 1)("ovens"), (None, "it ran out of time"))
+        self.assertLess(time.monotonic() - start, 5)
+
+
+# a count that runs `bakehouse plan`, and so would run itself; it stops by itself after a few starts
+AGAIN = """import subprocess, sys
+open('starts', 'a').write('x')
+if len(open('starts').read()) < 4:
+    p = subprocess.run([sys.executable, sys.argv[1], 'plan', '--repo', '.'], capture_output=True, text=True, timeout=10)
+    print(p.stdout.split('measure: again: ')[1].split(chr(10))[0])
+"""
+
 
 # a count that says it ran, in the root's file `runs`, then gives a number
 ONCE = "open('runs', 'a').write('x'); print(41)"
@@ -285,6 +355,23 @@ class Beat(rf.Project):
                             str(self.repo)], capture_output=True, text=True, env=self.env)
         self.assertEqual((p.returncode, p.stderr), (0, ""))
         self.assertIn("\nmeasure: loaves: 41 (counted now)\n", p.stdout)
+
+    def test_a_count_that_runs_bakehouse_starts_no_count(self):
+        self.bind({**rf.BINDING, "counts": {"again": py(AGAIN, str(rf.RUNTIME.parent / "bin" / "bakehouse"))}})
+        self.plan.write_text(head("measure: again", "count: again"), encoding="utf-8")
+        out = self.prompt()
+        self.assertIn("\nmeasure: again: not counted (a count starts no count) (counted now)\n", out)
+        self.assertEqual((self.repo / "starts").read_text(), "x")
+
+    def test_inside_a_count_a_name_the_binding_does_not_hold_keeps_its_own_reason(self):
+        self.counts("loaves", loaves=ONCE)
+        self.put("gone", "count gone")
+        self.env["BAKEHOUSE_COUNT"] = "1"
+        self.rows("plan | owner | 1 loop |", "gone | agent | 1 loop |")
+        out = self.prompt()
+        self.assertIn("\nmeasure: loaves: not counted (a count starts no count)\n", out)
+        self.assertIn("\nproblem: `from: count gone`: the binding holds no count `gone` that reads; nothing runs\n", out)
+        self.assertFalse((self.repo / "runs").exists())
 
     def test_the_beat_with_no_schedule_counts(self):
         self.counts("loaves", loaves="print(41)")
