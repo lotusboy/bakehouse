@@ -17,7 +17,9 @@ from unittest import mock
 TESTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(TESTS))
 sys.path.insert(0, str(TESTS.parent))
+import bakehouse_board as bb  # noqa: E402
 import bakehouse_counts as bc  # noqa: E402
+import test_board as tb  # noqa: E402
 
 
 def py(code, *args):
@@ -130,6 +132,45 @@ class Run(Folder):
         count = bc.counter(self.project)
         self.assertEqual([count("ovens"), count("ovens")], [(["2"], None)] * 2)
         self.assertEqual((self.root / "runs").read_text(), "x")
+
+
+class Board(Folder):
+    """Expected (3): a board with `from: count <name>`."""
+
+    def put_board(self, **over):
+        path = self.records / "boards" / "queue.md"
+        path.write_text(tb.board(source="command", from_="count ovens", **over), encoding="utf-8")
+        return bb.read(path)
+
+    def test_it_shows_what_the_count_prints_as_the_other_command_boards_do(self):
+        self.bind(ovens=py("print('two ovens'); print('  41 of 60')"))
+        d = bb.data(self.put_board(), self.project)
+        self.assertEqual((d["output"], d["note"], d["problems"]), (["two ovens", "  41 of 60"], None, []))
+        self.assertEqual(bb.beat_lines(d), ["Queue", "two ovens", "  41 of 60"])
+        self.assertIn("  rows (what `count ovens` prints):\n    two ovens\n      41 of 60", bb.render(d))
+
+    def test_a_count_that_fails_is_one_line_in_place_of_its_rows(self):
+        self.bind(ovens=py("import sys; print('half'); sys.exit('cold')"))
+        self.assertEqual(bb.beat_lines(bb.data(self.put_board(), self.project)),
+                         ["Queue", "note: `count ovens`: it ended with exit 1: cold"])
+
+    def test_a_name_the_binding_does_not_hold_is_a_problem_line_and_nothing_runs(self):
+        self.bind(loaves=py("print(1)"))
+        b = self.put_board()
+        with mock.patch.object(bc.subprocess, "Popen", side_effect=AssertionError("ran a count")):
+            for fetch in (True, False):
+                d = bb.data(b, self.project, fetch=fetch)
+                self.assertEqual((d["output"], d["note"], d["problems"]),
+                                 (None, None, ["`from: count ovens`: the binding holds no count `ovens` that reads; "
+                                               "nothing runs"]))
+
+    def test_with_no_command_run_it_is_named_and_not_run(self):
+        self.bind(ovens=py("print(1)"))
+        b = self.put_board()
+        with mock.patch.object(bc.subprocess, "Popen", side_effect=AssertionError("ran a count")):
+            d = bb.data(b, self.project, fetch=False)
+        self.assertEqual((d["note"], d["problems"]),
+                         ("`bakehouse board queue` prints its rows (what `count ovens` prints)", []))
 
 
 if __name__ == "__main__":
