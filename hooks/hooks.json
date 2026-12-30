@@ -1,5 +1,5 @@
 {
-  "description": "bakehouse: the role tables on every agent dispatch, the stop line in an agent's brief, the session-start PM instruction, and the beat: the plan at every prompt, at the size that is due.",
+  "description": "bakehouse: the role tables on every agent dispatch, the stop line in an agent's brief, the session-start PM instruction, the beat: the plan at every prompt, at the size that is due; and compact support: a reminder at a set context size, and instructions for a compaction's summary.",
   "hooks": {
     "SessionStart": [
       {
@@ -12,7 +12,8 @@
     "UserPromptSubmit": [
       {
         "hooks": [
-          { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/runtime/prompt-beat.py\" || true", "timeout": 15 }
+          { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/runtime/prompt-beat.py\" || true", "timeout": 15 },
+          { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/runtime/compact_support.py\" remind || true", "timeout": 15 }
         ]
       }
     ],
@@ -34,6 +35,13 @@
       {
         "hooks": [
           { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/runtime/agent-roles.py\"", "timeout": 60 }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/runtime/compact_support.py\" summary || true", "timeout": 15 }
         ]
       }
     ]

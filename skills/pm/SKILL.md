@@ -267,6 +267,8 @@ later.
 
 **Write back before the context is gone.** **A task that moved and was not written down did not move.**
 
+**When the compact reminder appears, save the state at the next natural break, then ask the owner to compact.**
+
 ## 6. What the PM owes the owner
 
 - **Plain writing.** One idea per sentence. State conclusions outright; never leave them implied.
