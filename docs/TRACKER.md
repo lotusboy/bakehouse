@@ -1923,6 +1923,7 @@ fix round 1: five findings (owner, 2026-12-30, d20261230-2cf9d6): F1 `call` take
 review of fix round 1: findings-fix1.md in the record folder (at ec9472d): F1, F2, F3, F4 and F7 closed; ready to merge; one new P2, N1, reach 0, in code of BK86; 3 mutants, 3 killed.
 fix round 2: N1 and F5 (owner, 2026-12-30, d20261230-065cc7), one class: `bakehouse team` returns early and says nothing of what was not read. N1: with no call left on the day it counts the lines and records that do not read; F5: with a session record that does not read it names a readings file that does not read either. `--table-only` leaves both lines out. A third exception to expected (5): N1's line, printed with no readings file too. Built: 3c85505.
 review of fix round 2: findings-fix2.md in the record folder (at 3c85505): N1 and F5 closed; ready to merge; no fault in the code; one new P2, N2, reach 0: no test holds the count of session records that do not read on a day with no calls; it goes to the backlog; 2 mutants, 1 killed.
+done: BK88 done, 2026-12-30; merged by pull request #90 (39e005f); closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
 
 ## BK91: a README a newcomer can read in five minutes, and every line of it true
 
@@ -1944,6 +1945,7 @@ BASE: 779ef05
 record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-30-BK91-step1-review
 review: findings.md in the record folder (2026-12-30, at 22eac82): ready to merge; no untrue sentence; two P3, facts of the old page that stood in no linked document.
 fix: both facts are back on the page, by the PM. The owner left the page to the PM and asked that it encourages the reader (2026-12-30, d20261230-d15c2f): "Is it for you?", the cost, the status and the install's first line are worded so, with every figure and limit kept.
+done: BK91 done, 2026-12-30; merged by pull request #93 (2756a14); closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
 
 ## BK89: compact support in bakehouse itself: a reminder at a set context size, and instructions for the summary; silent where another tool already does the job
 
@@ -1993,6 +1995,7 @@ result: expected (1) to (9) are built. 2f07292: the read takes the function that
 review: findings.md in the record folder (2026-12-30, at 39cca0e): ANDON 0, P1 1 (F1), P2 2 (F2, F3), P3 4 (F4 to F7); not ready to merge; 7 mutants, 6 killed.
 fix round 1: all seven (owner, 2026-12-30, d20261230-b2b71a): F1 to F3 in `window()`; F4 to F6 as named limits in docs/PROJECT-TEAM.md; F7 a test. Built: 12b5129, 8977235. Re-check at 8977235 (findings-fix1.md): all seven closed; new N1 (P2) and N2 (P3), reach 0; 4 mutants, 2 killed.
 fix round 2: N1 (owner, 2026-12-30, d20261230-440566): two tests, no code change. N2 stays a named limit: a size saved under an alias is not seen. Built: d7fb5a9. Re-check at d7fb5a9 (findings-fix2.md): N1 closed, no new finding; 2 mutants, 2 killed; ready to merge.
+done: BK89 done, 2026-12-30; merged by pull request #91 (779ef05); closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
 
 ## BK90: the owner's rule and more than one measure in the plan, and a number that code counts at each print
 
@@ -2034,3 +2037,4 @@ review: findings.md in the record folder (2026-12-30, at 160583b): ANDON 0, P1 2
 fix round 1: all six (owner, 2026-12-30, d20261230-dcfe81): F1 to F3 in runtime/bakehouse_counts.py; F4 in the plan's head; F5 and F6 are tests. Built: ab6b0f5, 5085cbd, cf2cf79. Re-check at cf2cf79 (findings-fix1.md): all six closed; new N1 to N3 (P2), reach 0; 6 mutants, 5 killed.
 fix round 2: N1 to N3 (owner, 2026-12-30, d20261230-43b4fa): a clause in two documents and two edits in the new test file, no code change. A named limit: a program that handles or ignores the alarm signal (one written in Go does) may outlive a stopped prompt. Built: 99c3a96. Re-check at 99c3a96 (findings-fix2.md): N1 to N3 closed, no new finding; 2 mutants, 2 killed; ready to merge.
 fix round 3: one line of the new test file (owner, 2026-12-30, d20261230-21c92c), no code change: GitHub's Linux run on f977906 failed 1 test of 3,781, because its temporary folder holds the test file's name, and the test took a line with that path for a note on counts. Built: ccebc59. Run by the PM in a folder named that way: it fails before the change and passes after it. No agent read this line.
+done: BK90 done, 2026-12-30; merged by pull request #92 (8612448); closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
