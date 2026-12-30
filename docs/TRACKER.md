@@ -1937,8 +1937,11 @@ cases: the window in force, by what is known; the first row that fits decides.
 | what is known | the window | the limit with no setting |
 |---|---|---|
 | CLAUDE_CODE_AUTO_COMPACT_WINDOW, or a saved auto-compact size for the model or for every model in the user settings file, gives a size | that size, at most the model's own window | 60 percent of it, at most 250,000 |
+| the variable gives no size, and the size saved for the model is "auto" | the model's own, by the two rows below, whatever is saved for every model | as in that row |
 | CLAUDE_CODE_DISABLE_1M_CONTEXT is on, or the model is on the short list of those with 200,000 | 200,000 | 120,000 |
 | any other model, a name not known included | 1,000,000 | 250,000 |
+
+the size's forms (owner, 2026-12-30, d20261230-b2b71a, from Claude Code's documentation): the variable takes a whole number, alone or with k (thousands) or M (millions) in either case, and one under 100,000 counts as 100,000; a size is saved for a model under its name without a date or [1m], so the two names are compared without them.
 
 cases: who prints, by what the user settings file wires.
 
@@ -1957,7 +1960,7 @@ serves: a person who installs bakehouse alone gets the help with long sessions t
 ground: "runtime/compact_support.py" "runtime/pm_base.py" "hooks/hooks.json" "skills/pm/SKILL.md" "docs/PROJECT-TEAM.md" "docs/TOOLS.md" "runtime/tests/test_bk89_compact_support.py" "runtime/tests/test_bk83_prompt_beat.py"
 not this item: a count of the agent's own slips; a log of compactions; any change to the user's auto-compact size; a `bakehouse` command for the setting; a plugin `userConfig` value (it asks every user a question when the plugin is enabled); any change to the other tool; any gate, refusal, binding field or registered rule sentence.
 steps: tests first, one commit each, in one engineer brief; new tests in runtime/tests/test_bk89_compact_support.py, under a temporary home and machine folder (a written path uses /Users/Bob): (a) runtime/pm_base.py: the read from a transcript's end takes the function that judges a row, with no change of behaviour; (b) expected (1) to (4), one test per row of the window table; (c) expected (5) to (7), one test per row of the second table, and one that runs each command of hooks.json with the script gone; (d) expected (8) and (9).
-named limits: a session started with `--autocompact`, or under managed settings or a project's own settings file that sets a size, may compact before the reminder; with a window of 100,000 a session that opens with many tools may be past 60,000 from its first turn; the reminder comes with the owner's next prompt, not in the middle of a long turn; a counterpart wired in a project's settings file is not seen; with the other tool's reminder switched off but still wired in, bakehouse stays silent too.
+named limits: a session started with `--autocompact`, or under managed settings or a project's own settings file that sets a size, may compact before the reminder; with a window of 100,000 a session that opens with many tools may be past 60,000 from its first turn; the reminder comes with the owner's next prompt, not in the middle of a long turn; a counterpart wired in a project's settings file is not seen; with the other tool's reminder switched off but still wired in, bakehouse stays silent too; with no size saved, Claude Code compacts a current model with a 1M window at about 367,000 tokens, so a setting above that is not reached; CLAUDE_AUTOCOMPACT_PCT_OVERRIDE is not read; a size saved under an alias or a provider's name for the model is not seen; a counterpart reached through `cd`, `bash -c`, a variable other than HOME or a path with a `#` is not seen; the matcher of a PreCompact entry is not read.
 not touched: "runtime/bakehouse_roles.py": it uses `last` and `LAST_READ` of pm_base.py, which do not change
 not touched: "runtime/session-start.py": it uses `read` of pm_base.py, which gives the same base
 not touched: "runtime/tests/test_pm_base.py": a released test; it holds the base that `read` gives, which does not change
@@ -1965,3 +1968,6 @@ branch: fix/BK89-compact-support
 route: normal (bakehouse door --task BK89, 2026-12-30).
 BASE: 39e005f
 record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-30-BK89-step1-review
+result: expected (1) to (9) are built. 2f07292: the read takes the function that judges a row. 4bcac78: the reminder. 112cf5d: the summary's text, silence beside a counterpart, exit 0. c3bb413: the hooks, the rule and the documents. 2ce1581: the one released assertion. 39cca0e (the PM): the binding's route lines (the owner's decision d20261230-eb9de9).
+review: findings.md in the record folder (2026-12-30, at 39cca0e): ANDON 0, P1 1 (F1), P2 2 (F2, F3), P3 4 (F4 to F7); not ready to merge; 7 mutants, 6 killed.
+fix round 1: all seven (owner, 2026-12-30, d20261230-b2b71a): F1 to F3 in `window()`; F4 to F6 as named limits in docs/PROJECT-TEAM.md; F7 a test.
