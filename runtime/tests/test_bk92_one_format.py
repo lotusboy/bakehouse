@@ -428,6 +428,29 @@ class RecordsSyncRound1(trs.Base):
         self.assertNotIn("nothing to commit", p.stdout)
         self.assertEqual(self.tip(), self.rgit("rev-parse", "HEAD"))
 
+    def test_f8_the_syncs_own_commit_is_never_signed(self):
+        self.published()
+        self.assertEqual(self.note().returncode, 0)
+        self.rgit("config", "bakehouse.writer", "alpha")
+        self.rgit("config", "commit.gpgsign", "true")
+        self.rgit("config", "gpg.program", "false")
+        self.assertIn("level with", self.sync(self.repo))
+        self.assertEqual(ops_ledger.committed(self.records / SINGLE), (self.records / SINGLE).read_bytes())
+
+
+class SealCode(Base):
+    """F9."""
+
+    def test_f9_seal_code_commits_the_single_files_last_lines(self):
+        self.writer()
+        self.prediction()
+        for name in ("moves.prediction.json", "moves.baseline.json"):
+            self.assertEqual(self.seal("first", name), 0)
+        with (self.records / SINGLE).open("a") as f:  # a session on an older bakehouse appends
+            f.write('{"kind": "note"}\n')
+        self.code("W-1: the change", {"src/app.py": "v = 2\n"})
+        self.assertEqual(ops_ledger.committed(self.records / SINGLE), (self.records / SINGLE).read_bytes())
+
 
 if __name__ == "__main__":
     unittest.main()
