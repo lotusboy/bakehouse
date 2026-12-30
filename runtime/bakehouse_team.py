@@ -40,6 +40,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import bakehouse_usage  # noqa: E402
 import locator  # noqa: E402
+from team_readings import BARS, TIME, fault, read_readings, readings_file, when  # noqa: E402,F401
 
 # How a model family's tokens weigh against another's: (what a call is given or gives, a re-read from the cache). A
 # fit, not a published figure. A model of no family here weighs as opus.
@@ -47,9 +48,7 @@ WEIGHTS = {"fable": (8, 0.2), "opus": (4, 0.2), "sonnet": (2, 0.1), "haiku": (0.
 PM, AGENT, OTHER = "PM", "agent", "Other sessions here"  # who a record is of; a role is (one of these, its name)
 HEAD = ("| Role | Ran on today | Runs today | Used of your week, today | Tokens today | New (not re-read) | "
         "Share of today | Against told size |")
-TIME = "%Y-%m-%dT%H:%M"  # a time in the readings file, in UTC
 WEEK = timedelta(days=7)
-BARS = ("all", "fable")  # the two weekly bars a reading holds
 
 
 # The model
@@ -127,27 +126,6 @@ def told_sizes(events, day) -> dict:
             tokens, told = sums.get(r["kind"], (0, 0))
             sums[r["kind"]] = (tokens + r["tokens"], told + r["told"])
     return {kind: tokens / told for kind, (tokens, told) in sums.items()}
-
-
-def when(text) -> datetime:
-    """A readings file's time. ValueError: it is not in the one form, whose times compare as text."""
-    t = datetime.strptime(text, TIME)
-    if t.strftime(TIME) != text:
-        raise ValueError(text)
-    return t
-
-
-def fault(kept):
-    """Why the data of a readings file does not hold its form, or None."""
-    try:
-        for t in (kept["last_reset"], kept["resets"], *(r["at"] for r in kept["readings"])):
-            when(t)
-        if all(type(r[b]) is int and 0 <= r[b] <= 100 for r in kept["readings"] for b in BARS):
-            return None
-    except (KeyError, TypeError, ValueError):
-        pass
-    return ("does not hold last_reset, resets and readings, each reading with at, all and fable (times as "
-            "YYYY-MM-DDTHH:MM, percents whole and 0 to 100)")
 
 
 def week_to(kept, resets) -> dict:
@@ -296,24 +274,6 @@ def spend_rows(repo) -> tuple:
         return spend.read_events(project) if project else [], None
     except (locator.SetupNeeded, OSError, ValueError) as e:
         return [], str(e)
-
-
-def readings_file() -> Path:
-    return locator.machine_dir() / "team-readings.json"
-
-
-def read_readings(path) -> tuple:
-    """(the readings data in time order, None), (None, None) with no such file, or (None, why it is not read)."""
-    if not os.path.lexists(path):
-        return None, None
-    try:
-        kept = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError, RecursionError) as e:
-        return None, f"{path} cannot be read ({e.__class__.__name__})"
-    why = fault(kept)
-    if why:
-        return None, f"{path} {why}"
-    return {**kept, "readings": sorted(kept["readings"], key=lambda r: r["at"])}, None
 
 
 def reading(argv, now) -> int:
