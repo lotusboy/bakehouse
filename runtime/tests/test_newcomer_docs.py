@@ -1,5 +1,5 @@
-"""BK25 (backlog 6, the outside review's newcomer list): README's status agrees with docs/GETTING-STARTED.md section 10
-(more than one machine or person works in records format 2, after `bakehouse setup migrate`); the newcomer pages give
+"""BK25 (backlog 6, the outside review's newcomer list): README's status names one person on one machine and links
+to docs/GETTING-STARTED.md section 10, which holds the steps for more (`bakehouse setup migrate`); the newcomer pages give
 commands a user can run (`bakehouse run <script>`, never a bare script name with arguments, nor runtime/<script>);
 GETTING-STARTED holds one glossary of at most 20 terms. Standard library only."""
 
@@ -22,9 +22,9 @@ class Newcomer(unittest.TestCase):
     def test_readme_status_agrees_with_section_10(self):
         readme = norm((ROOT / "README.md").read_text(encoding="utf-8"))
         status = readme[readme.index("Status:"):readme.index("## Docs")]
-        self.assertNotIn("on one machine", status)
-        self.assertIn("Two or more machines, or two or more people, work once the records are in format 2 "
-                      "(`bakehouse setup migrate`)", status)
+        self.assertIn("It works for one person on one machine; for a second machine or person, see [Getting started, "
+                      "section 10]", status)
+        self.assertNotIn("format 2", readme)
         self.assertIn("(docs/GETTING-STARTED.md#10-a-second-machine-or-a-second-developer)", status)
         guide = (ROOT / "docs" / "GETTING-STARTED.md").read_text(encoding="utf-8")
         self.assertIn("## 10. A second machine or a second developer", guide)

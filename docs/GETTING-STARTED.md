@@ -14,12 +14,12 @@ To try bakehouse before you write any of these files, copy the finished project:
 ## What you need
 
 - Claude Code.
-- Python 3.10 or later, and Git 2.42 or later ([README, "Requirements"](../README.md#requirements)).
+- Python 3.10 or later, and Git 2.42 or later, for `git worktree add --orphan` ([README,
+  "Requirements"](../README.md#requirements)).
 - The project in git, with a remote `origin`. Setup asks `origin` whether it already holds the team's
   records branch.
 - This guide starts on one machine. A second machine, or a second developer, comes in at
-  [section 10](#10-a-second-machine-or-a-second-developer)
-  ([README, "People and machines"](../README.md#people-and-machines)).
+  [section 10](#10-a-second-machine-or-a-second-developer).
 
 ## Words this guide uses
 
@@ -290,7 +290,13 @@ ground: "src/api/summarise.js" "test/summarise.test.js"
      these files once, with `bakehouse setup migrate`
      ([One records file per writer](PROJECT-TEAM.md#one-records-file-per-writer)).
    - `bakehouse setup --pre-commit` also installs the commit gate. `bakehouse setup --help` lists every
-     option. When to use `--no-remote-check`: [README, "Install"](../README.md#install), step 4.
+     option.
+   - Before it makes a new records branch, setup asks `origin` whether it already holds one. If `origin`
+     needs a login setup cannot give, setup refuses. Add `--no-remote-check` only when `origin` has never
+     held the `bakehouse-records` branch: by giving it, you assert that, and setup makes the new branch
+     locally without asking `origin`.
+   - A new session in the project is told to load the `bakehouse:pm` skill. To turn that off on this
+     machine, write `none` into `~/.local/state/bakehouse/role`.
 
 4. Check the binding and the team's state:
 
@@ -359,7 +365,10 @@ clone writes its own records files. bakehouse moves them through the `bakehouse-
 
 ### Once per project, on the first machine
 
-1. Every machine that runs bakehouse in this project runs the same bakehouse version.
+1. Every machine that runs bakehouse in this project runs the same bakehouse version. In format 1 (a
+   project set up before 0.8.0 and not migrated), run bakehouse on one machine only. Each main clone
+   would keep its own records branch, nothing would move them, and each machine's status and gates would
+   see only its own records.
 2. Move the records to format 2:
 
    ```bash
