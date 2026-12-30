@@ -140,9 +140,11 @@ def text(day, path) -> str:
                 f"cache read {m['read']:,}, cache write {m['write']:,} (1-hour part {m['hour']:,}), "
                 f"output {m['output']:,}" for name, m in f["models"].items()]
 
-    if own:
+    if own:  # with a reset kept (two ends) a day holds two dates, so each call's time names its own
+        first, last = (t[11:19] if isinstance(day, str) else f"{t[:10]} {t[11:19]}"
+                       for t in (own["first"], own["last"]))
         out += [f"the PM session: context now {own['now']:,} ({own['model']}), highest context "
-                f"{own['highest']:,}, first call {own['first'][11:19]}, last call {own['last'][11:19]}", *models(own)]
+                f"{own['highest']:,}, first call {first}, last call {last}", *models(own)]
     else:
         out.append("the PM session: " + (f"not measured: {pm['problem']}" if pm["problem"] else none))
     if their:

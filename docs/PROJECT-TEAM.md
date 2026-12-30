@@ -1693,7 +1693,7 @@ the UTC date, and one `problem:` line names the file and says why.
 | average context | the mean over those calls of a call's context: its input, cache read and cache write tokens |
 | tokens | the sum over those calls by kind: input, cache read, cache write (with its 1-hour part), output |
 | context now, highest context | the PM session's context at its last call of the day, and its highest that day; both are of any model, and the print names the model of the last call |
-| first call, last call | the times, in UTC, of the PM session's first and last call of the day |
+| first call, last call | the times, in UTC, of the PM session's first and last call of the day; with a reset kept, each names its date before the time |
 | share | the PM session's part of what it and its agents used of one model, three ways: at the API's price ratios (input 1, cache read 0.1, cache write 1.25, or 2 for its 1-hour part, output 5), at those ratios with cache reads counted as nothing, and unweighted |
 
 A figure that cannot be measured prints `not measured` with the reason, never 0.

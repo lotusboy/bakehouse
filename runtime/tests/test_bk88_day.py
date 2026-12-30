@@ -176,7 +176,7 @@ class Usage(Two):
         self.keep(self.KEPT)
         got = self.usage()
         self.check(got, SPAN, 4)  # start, late, night, last
-        self.assertIn("first call 09:00:00, last call 08:59:59", got[1])
+        self.assertIn("first call 2026-03-09 09:00:00, last call 2026-03-10 08:59:59", got[1])
 
     def test_a_reset_and_a_day_is_the_24_hours_from_that_day_at_the_resets_time(self):
         self.keep(self.KEPT)
