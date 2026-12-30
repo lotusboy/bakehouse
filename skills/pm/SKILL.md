@@ -419,8 +419,8 @@ them, and each tool's header comment is its full reference.
   `spend.sh record --correct`; its wave gets only what it added. `bakehouse run spend.sh` keeps a ceiling, an estimate
   and a `--predicted-tokens` for one wave; give and show them for this wave alone, never as a running total.
   Those figures are the agents' alone: when you price work or report what work cost, run `bakehouse usage`, which
-  prints what this PM session itself has used beside its agents. The print is one UTC day of the whole session, not
-  one work order's cost. Write a cost nobody measured as "not measured; it could be the largest".
+  prints what this PM session itself has used beside its agents. The print is one day of the whole session (the UTC date, or
+  with a weekly reset kept the 24 hours from its clock time), not one work order's cost. Write a cost nobody measured as "not measured; it could be the largest".
 - **The Team table shows who cost what today.** `bakehouse team` prints it by role, with the percent of the owner's
   week. When the owner gives a reading of the weekly bar, add it: `bakehouse team reading <all> <fable>`, in whole
   percent. The first reading also needs `--resets <YYYY-MM-DDTHH:MM>`, the reset time the usage page shows, in UTC. The
