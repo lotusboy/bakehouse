@@ -2591,8 +2591,8 @@ def main_follows_note(project, b: dict, seal_events: list, roots) -> str | None:
 
 def in_read_order(project, ledger: Path, make):
     """make for ops_ledger.append to the writer's file ledger, given every ops ledger event in read order: each
-    other file's events as they are now, and the writer's own file's as append reads them under its lock. In
-    with no writer id the one file is the writer's, so make gets exactly what append read, as before."""
+    other file's events as they are now, and the writer's own file's as append reads them under its lock. With
+    no writer id the one file is the writer's, so make gets exactly what append read, as before."""
     files = read_ledger(project)
     at = next((i for i, f in enumerate(files) if f.resolve() == ledger.resolve()), len(files))
     ol = ledger_module()

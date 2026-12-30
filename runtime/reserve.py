@@ -4,7 +4,7 @@ docs/PROJECT-TEAM.md, "Work-order ids reserved before use", is the reference.
   bakehouse reserve [--repo <folder>]           print the next free work-order id, and record it
   bakehouse reserve --start [--repo <folder>]   once per project: record the floor
 
-On only when the binding has `tracker.reserve` ({"prefix": "A"}) ; preflight's check 7 judges a records folder
+On only when the binding has `tracker.reserve` ({"prefix": "A"}); preflight's check 7 judges a records folder
 with no FORMAT file once it holds a floor. An id is the prefix
 and a number; a tracker id with a letter after the number (A1063b) counts as its number.
 
