@@ -2329,8 +2329,11 @@ Two hooks of the plugin help with long sessions, in every project, with a team o
 
 The limit is the smaller of your setting (250,000 tokens with none) and 60 percent of the window in force. That window is
 the auto-compaction size you have set (`CLAUDE_CODE_AUTO_COMPACT_WINDOW`, else your user settings file), at most the
-model's own window. With no size set it is the model's own: 200,000 or 1,000,000. So the limit with no setting of any
-kind is 120,000 or 250,000.
+model's own window. The variable takes a whole number, alone or with `k` or `M`, and one under 100,000 counts as
+100,000. With no size set, or with `auto` saved for the model, it is the model's own: 200,000 or 1,000,000.
+`CLAUDE_CODE_DISABLE_1M_CONTEXT` makes the model's own window 200,000. So the limit with no setting of any kind is
+120,000 or 250,000. With no size saved, Claude Code compacts a current model with a 1M window at about 367,000 tokens,
+so a setting above that is not reached.
 
 **The setting** is one line in the file `compact-at` in the machine folder (`~/.local/state/bakehouse/` by default): a
 whole number of tokens with no separators, such as `200000`, or `paused until <time>`. A line that reads as neither
@@ -2350,7 +2353,9 @@ sets a size, may compact before the reminder; with a window of 100,000 a session
 60,000 from its first turn; the reminder comes with your next prompt, not in the middle of a long turn; a counterpart
 wired in a project's settings file is not seen; with the other tool's reminder switched off but still wired in, this one
 stays silent too; `claude-opus-4-6` and `claude-sonnet-4-6` are taken as 200,000, so a session that runs one with
-1,000,000 is reminded early.
+1,000,000 is reminded early. Also: `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` is not read; a size saved under an alias or a
+provider's name for the model is not seen; a counterpart reached through `cd`, `bash -c`, a variable other than `HOME`
+or a path with a `#` is not seen; the matcher of a `PreCompact` entry is not read.
 
 ## Reading team state
 
