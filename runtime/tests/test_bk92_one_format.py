@@ -459,17 +459,20 @@ class FrozenMerge(trs.Base):
         self.assertIn("lines the freeze did not see", self.sync(self.repo, rc=1))
         self.assertEqual((self.rgit("rev-parse", "HEAD"), self.rgit("status", "--porcelain", "--", SINGLE)), before)
 
-    def old_git(self):
-        """A git on PATH that ends merge-tree as a git older than 2.38 does."""
+    def old_git(self, code, words):
+        """A git on PATH whose merge-tree ends with code, saying words."""
         bin_ = self.repo.parent / "oldgit"
-        bin_.mkdir()
-        (bin_ / "git").write_text('#!/bin/sh\nfor a in "$@"; do [ "$a" = merge-tree ] && { echo "usage: git merge-tree" '
-                                  f'>&2; exit 129; }}; done\nexec {shutil.which("git")} "$@"\n')
+        bin_.mkdir(exist_ok=True)
+        (bin_ / "git").write_text('#!/bin/sh\nfor a in "$@"; do [ "$a" = merge-tree ] && { echo "' + words + '" '
+                                  f'>&2; exit {code}; }}; done\nexec {shutil.which("git")} "$@"\n')
         (bin_ / "git").chmod(0o755)
-        self.env["PATH"] = f"{bin_}{os.pathsep}{self.env['PATH']}"
+        if not self.env["PATH"].startswith(str(bin_)):
+            self.env["PATH"] = f"{bin_}{os.pathsep}{self.env['PATH']}"
 
     def test_n1_an_old_git_merges_nothing_it_cannot_judge_and_says_why(self):
-        self.old_git()
+        # a git older than 2.38 ends the sync's call 128 (O1), and close's longer call 129
+        old = ((128, "fatal: unknown rev --write-tree"), (129, "usage: git merge-tree"))
+        self.old_git(*old[0])
         self.local_commit(self.other, "TOOLS.md", "a lesson\n")
         self.g(self.other, "push", "-q")
         self.level()  # neither side holds a FORMAT file
@@ -477,10 +480,17 @@ class FrozenMerge(trs.Base):
         self.freeze(self.other)
         self.g(self.other, "push", "-q")
         before = self.state()
-        out = self.sync(self.repo, rc=1)
-        self.assertIn("(bakehouse asks for git 2.42 or later)", out)
-        self.assertIn("nothing is merged or pushed", out)
-        self.assertEqual(self.state(), before)
+        for code, words in (*old, (128, "fatal: unknown rev nosuch")):
+            with self.subTest(words=words):
+                self.old_git(code, words)
+                out = self.sync(self.repo, rc=1)
+                self.assertIn("nothing is merged or pushed", out)
+                if (code, words) in old:
+                    self.assertIn("(bakehouse asks for git 2.42 or later)", out)
+                else:
+                    self.assertIn(f"git merge-tree failed ({words})", out)
+                    self.assertNotIn("2.42", out)
+                self.assertEqual(self.state(), before)
 
     def test_a_machine_that_is_only_behind_is_brought_level(self):
         self.local_commit(self.other, self.REL, "{}\n{}\n")

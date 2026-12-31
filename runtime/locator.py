@@ -382,8 +382,9 @@ def writer_file(records, field: str) -> Path:
 
 def lacks_merge_tree(returncode: int, stderr: str) -> bool:
     """Whether `git merge-tree --write-tree` ended as a git older than 2.38 ends it, which does not know the option:
-    the one rule, for close's --merged check (predict-gate.py) and the records sync."""
-    return returncode == 129 or "usage" in stderr.lower()
+    the one rule, for close's --merged check (predict-gate.py) and the records sync. Such a git ends a call with more
+    than three arguments with its usage (129), and reads the sync's three as revisions (128, unknown rev)."""
+    return returncode == 129 or "usage" in stderr.lower() or "unknown rev --write-tree" in stderr
 
 
 def main_clone_problem(top: Path, main: Path) -> str | None:
