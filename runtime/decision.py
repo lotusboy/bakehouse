@@ -418,7 +418,9 @@ def cmd_ask(a):
         fail(f"--approves must be one of the --option values: {given}", "decision:approves")
     says = RAISE_WORD.search(a.approves or "")
     if a.waves and says:  # BK93: wave raise refuses such a decision, after the owner has answered
-        fail(f"--approves {a.approves!r} says {says[0]}, and --waves is given: {WAVES_ROUTE}", "decision:approves")
+        fail(f"--approves {a.approves!r} says {says[0]}, and --waves is given: to close the waves and raise nothing, "
+             f"keep --waves and word the option without raise, raises, raised or raising; {WAVES_ROUTE}",
+             "decision:approves")
     if a.opener is not None and a.fix_round is None:
         fail("--opener goes with --fix-round: it says what opened the round", "decision:opener")
     if a.opener is not None and a.opener not in OPENERS:

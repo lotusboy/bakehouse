@@ -77,6 +77,14 @@ class AskApproves(tge.Scratch):
                 err = self.refused("--approves", option, "--waves", "a,b", options=(option, "no"))
                 self.assertIn(repr(option), err)
                 self.assertTrue(err.endswith(decision.WAVES_ROUTE), err)
+        # F1: a close that says "no raise" is also told how to word it, and doing that records it
+        option = "accept both overruns, no raise"
+        err = self.refused("--approves", option, "--waves", "beta,gamma", options=(option, "no"))
+        self.assertIn("to close the waves and raise nothing, keep --waves and word the option without raise, raises, "
+                      "raised or raising; " + decision.WAVES_ROUTE, err)
+        option = "accept both overruns"
+        row, _ = self.recorded("--approves", option, "--waves", "beta,gamma", options=(option, "no"))
+        self.assertEqual((row["approves"], row["waves"]), (option, ["beta", "gamma"]))
 
     def test_row4_waves_and_an_approving_option_with_no_raise_is_recorded_with_the_note(self):
         option = "accept the fundraiser's overrun"  # "raise" inside a longer word is not the word
