@@ -2131,6 +2131,25 @@ fix round 3: O1 (owner, 2026-12-31, d20261231-3db518; the wave at 705,000). The 
 result of fix round 3: 2c993b6 (O1). Re-check at 2c993b6 (findings-fix3.md): O1 closed for both callers; no new finding; 1 mutant, 1 killed. Run with a stand-in for an old git, not with a real one.
 done: BK92 done, 2026-12-31; merged by pull request #95 (a1ad88b); closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
 
+## BK94: the reminder to compact and the day's start tell the truth in four cases
+
+id: BK94
+need: a person who trusts the reminder to compact, or the times in `bakehouse team` and `bakehouse usage`, is never misled without a word. Four cases where they are today: (1) a limit the person set is lowered without telling them; (2) a smaller window saved in the project's own settings files is not seen, so no reminder comes; (3) a model that the person saved with the 1,000,000 window is treated as one with 200,000, so the reminder comes far too early; (4) the file with the weekly reset cannot be reached, because its folder cannot be opened, and both commands start the day at midnight UTC and say nothing of it.
+evidence: a trial of 31 Dec 2026, each case run by hand on 0.18.83 with Claude Code 2.1.330. (1) `compact-at` 150000, a 200,000 model at 130,000: the line says 120,000. (2) autoCompactWindow 200000 in the project's .claude/settings.json or .claude/settings.local.json, a 1,000,000 model at 160,000: silent; the same in the user's settings: the line comes. (3) model claude-opus-4-6[1m] saved in the user's settings, 130,000 used: the line comes at 120,000. (4) a machine folder with no rights: neither command says that the reset could not be read.
+layer: runtime/compact_support.py for 1 to 3; runtime/team_readings.py, the one reader of the readings file, for 4.
+gates: unit, test-moves, suite, home-scan
+expected: the four cases above come out right, and only they. How is the builder's choice.
+mustNotMove: what the reminder says in every other case, and that it exits 0 and never holds back a prompt; that it is silent where another tool's reminder is wired in; what `bakehouse team` and `bakehouse usage` print with a readings file that reads, and with none; every gate id; .team/binding.json. A released test whose assertion states one of the four wrong answers is named to the owner before it is changed.
+decided: owner, 2026-12-31 (the four faults, built the light way: the need in plain words, one builder, one blind check against the need; d20261231-81df52).
+serves: a person gets the reminder at the size they chose, and a time that is right or says that it is not; in scope: 4 cases, in the 3 projects that use bakehouse and for anyone who installs it.
+ground: "runtime/compact_support.py" "runtime/team_readings.py" "docs/PROJECT-TEAM.md" "runtime/tests/test_bk94_honest_limits.py" "runtime/tests/test_bk89_compact_support.py" "runtime/tests/test_bk88_day.py"
+not this item: a 1,000,000 window chosen by a flag alone, which neither the session record nor a settings file shows.
+not touched: "runtime/bakehouse_team.py": it prints the reader's `why` already; if the builder finds that it does not, this line goes
+not touched: "runtime/bakehouse_usage.py": as bakehouse_team.py
+branch: fix/BK94-honest-limits
+BASE: 346c475; record folder: runs/2026-12-31-BK94-step1-review
+route: normal (bakehouse door --task BK94, 2026-12-31).
+
 ## BK93: `decision.sh ask` stops a question whose yes could not raise the wave
 
 id: BK93
