@@ -2142,13 +2142,13 @@ expected: the four cases above come out right, and only they. How is the builder
 mustNotMove: what the reminder says in every other case, and that it exits 0 and never holds back a prompt; that it is silent where another tool's reminder is wired in; what `bakehouse team` and `bakehouse usage` print with a readings file that reads, and with none; every gate id; .team/binding.json. A released test whose assertion states one of the four wrong answers is named to the owner before it is changed.
 decided: owner, 2026-12-31 (the four faults, built the light way: the need in plain words, one builder, one blind check against the need; d20261231-81df52).
 serves: a person gets the reminder at the size they chose, and a time that is right or says that it is not; in scope: 4 cases, in the 3 projects that use bakehouse and for anyone who installs it.
-ground: "runtime/compact_support.py" "runtime/team_readings.py" "docs/PROJECT-TEAM.md" "runtime/tests/test_bk94_honest_limits.py" "runtime/tests/test_bk89_compact_support.py" "runtime/tests/test_bk88_day.py"
+ground: "runtime/compact_support.py" "runtime/team_readings.py" "runtime/bakehouse_team.py" "runtime/pm_base.py" "docs/PROJECT-TEAM.md" "runtime/tests/test_bk94_honest_limits.py" "runtime/tests/test_bk89_compact_support.py" "runtime/tests/test_bk88_day.py"
 not this item: a 1,000,000 window chosen by a flag alone, which neither the session record nor a settings file shows.
-not touched: "runtime/bakehouse_team.py": it prints the reader's `why` already; if the builder finds that it does not, this line goes
 not touched: "runtime/bakehouse_usage.py": as bakehouse_team.py
 branch: fix/BK94-honest-limits
 BASE: 346c475; record folder: runs/2026-12-31-BK94-step1-review
 route: normal (bakehouse door --task BK94, 2026-12-31).
+first review: ANDON 0, P1 0, P2 2 (F1, F2), P3 4 (F3 to F6). Fix round 1 (d20261231-a95468): F1, the reminder with auto-compaction off; F2, the 400,000 window that Claude Code gives a current model with no saved size from 2.1.334 on; F5 and F6, two more places where a reset that cannot be read is not mentioned. F3 and F4 are named in docs/PROJECT-TEAM.md.
 
 ## BK93: `decision.sh ask` stops a question whose yes could not raise the wave
 
