@@ -84,11 +84,11 @@ class CompactionOff(Home):
                 self.assert_off(**env)
                 file.unlink()
 
-    def test_with_auto_compaction_off_a_saved_size_does_not_count_and_the_variables_does(self):
+    def test_with_auto_compaction_off_no_size_that_is_set_counts(self):
         self.save(autoCompactEnabled=False, autoCompactWindow=200_000)
         self.put(self.project, modelSettings={BIG: {"autoCompactWindow": 200_000}})
         self.assert_limit(250_000)
-        self.assert_limit(120_000, CLAUDE_CODE_AUTO_COMPACT_WINDOW="200000")
+        self.assert_limit(250_000, CLAUDE_CODE_AUTO_COMPACT_WINDOW="200000")
         self.compact_at.write_text("967000\n", encoding="utf-8")
         self.assert_limit(967_000)
         self.compact_at.write_text("967001\n", encoding="utf-8")
