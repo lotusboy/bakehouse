@@ -70,6 +70,7 @@ QUOTED = re.compile(r"(?<!\w)'[^']*'(?!\w)|\"[^\"]*\"|\u2018[^\u2019]*\u2019|\u2
 BANDS = ((0.0, 0.5), (0.5, 0.7), (0.7, 0.8), (0.8, 0.9), (0.9, 1.0001))
 WAVES_ROUTE = ("a decision that names waves approves only the over-ceiling close of each named wave, never a raise; "
                "a raise needs its own ask with --approves <the option that names it> and no --waves")  # BK62 (63)
+RAISE_WORD = re.compile(r"\brais(?:e|es|ed|ing)\b", re.I)  # BK93: an approving option that says raise
 STEP_BACK_ROUND = 3  # stepBackRound's default, when a project's value does not read (decision-config.json says 3)
 FIX = re.compile(r"findings-fix([0-9]+)\.md")  # the re-check of fix round N (agents/reviewer.md)
 REVIEW_ROUND = re.compile(r"review-r([0-9]+)")  # review N, as the first project names them: round N-1 (fix1 F4)
@@ -359,6 +360,9 @@ def fold(events):
 # ---------- record ----------
 
 def cmd_ask(a):
+    # BK93: --approves collects, so that a second one is seen; from here on it is one text (the last) or None
+    approvals = a.approves or []
+    a.approves = approvals[-1] if approvals else None
     project = resolve_project(a.repo, write=True)
     loose = backfill()
     if not a.category.strip():
@@ -407,8 +411,16 @@ def cmd_ask(a):
     if a.recommendation and a.option and a.recommendation not in a.option and not loose:
         fail(f"--recommendation must be one of the --option values: {given}" + also("decision:recommendation"),
              "decision:recommendation")
+    if len(approvals) > 1:  # BK93: before this, the last one was kept without a word
+        fail("--approves is given once: one option approves, and another option's raise needs its own ask",
+             "decision:approves")
     if a.approves is not None and a.approves not in a.option:
         fail(f"--approves must be one of the --option values: {given}", "decision:approves")
+    says = RAISE_WORD.search(a.approves or "")
+    if a.waves and says:  # BK93: wave raise refuses such a decision, after the owner has answered
+        fail(f"--approves {a.approves!r} says {says[0]}, and --waves is given: to close the waves and raise nothing, "
+             f"keep --waves and word the option without raise, raises, raised or raising; {WAVES_ROUTE}",
+             "decision:approves")
     if a.opener is not None and a.fix_round is None:
         fail("--opener goes with --fix-round: it says what opened the round", "decision:opener")
     if a.opener is not None and a.opener not in OPENERS:
@@ -1636,7 +1648,9 @@ def main():
     s.add_argument("--read-what", action="append", default=[],
                    help="the rows, cells or lines you looked at in it; repeat, one per --read in order, or one for all")
     s.add_argument("--task", help="the work order id the question serves")
-    s.add_argument("--approves", help="the option that approves a close exception (predict-gate.sh close); one of --option")
+    s.add_argument("--approves", action="append", help="the option that approves a close exception (predict-gate.sh "
+                   "close) or a wave's raise or over-ceiling close (spend.sh wave raise, wave close); one of --option, "
+                   "given once")
     s.add_argument("--waves", help="the waves an over-ceiling close question names, comma-separated (a,b,c): an "
                    "approving answer closes each of them once (spend.sh wave close <wave> --decision <id>); "
                    + WAVES_ROUTE)

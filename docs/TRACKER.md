@@ -2130,3 +2130,54 @@ result of fix round 2: 6185f17 (N1), bd6f3ae (N2), e82faf3 (N3, N4), 158a93b (N1
 fix round 3: O1 (owner, 2026-12-31, d20261231-3db518; the wave at 705,000). The cause is the PM's brief of fix round 2: it gave exit 129 for an old git, which is so for the close check's call and not for the sync's three arguments.
 result of fix round 3: 2c993b6 (O1). Re-check at 2c993b6 (findings-fix3.md): O1 closed for both callers; no new finding; 1 mutant, 1 killed. Run with a stand-in for an old git, not with a real one.
 done: BK92 done, 2026-12-31; merged by pull request #95 (a1ad88b); closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
+
+## BK93: `decision.sh ask` stops a question whose yes could not raise the wave
+
+id: BK93
+need: an ask whose recorded approval cannot do what its approving option says is stopped when it is asked, not after the owner has answered.
+evidence: BACKLOG 188 (the PM's backlog). `--approves` given twice keeps the last one without a word (runtime/decision.py:1639, a plain argument): d20261230-0c56f7, 30 Dec 2026, where `wave raise` refused the owner's yes and the owner was asked again (d20261230-877ab3). An ask that names waves takes an approving option that raises one, and `wave raise` refuses the decision after the answer (runtime/spend.py:424): d20261215-ff376c and d20261226-97f90c here, each logged again, and one question logged twice in another project on 31 Dec 2026, although the ask has printed a note on it since BK62; two more there on 19 Dec 2026, before the note (BK62's evidence). Counted in this project's ledger, 31 Dec 2026: 7 of 560 asks name waves; the approving option of 2 of them says raise, and those 2 are the raises.
+layer: runtime/decision.py `cmd_ask`, the one place where an approval is written down. Pattern: a gate is a pure decision over the arguments, before the row is written.
+gates: unit, test-moves, suite, home-scan
+expected: (1) `decision.sh ask` with `--approves` given more than once is refused, whatever the values, with gate `decision:approves`; the text says that one option approves, that it is given once, and that another option's raise needs its own ask. (2) `decision.sh ask` with `--waves` and an approving option that holds the word raise, raises, raised or raising, in any case, is refused with gate `decision:approves`; the text names the word's option and ends with the one route sentence, WAVES_ROUTE. (3) Each refusal writes no row in the ledger and one refusal event, as every refusal of `ask` does. (4) `--help` says of `--approves` that it is given once and also approves a wave's raise or over-ceiling close. (5) docs/PROJECT-TEAM.md: the gate table's row for `decision:approves` names the two new causes, and the paragraph on closing a wave over its ceiling says that such an ask is refused.
+cases: what an ask does; the first row that fits decides.
+
+| `--approves` | `--waves` | the approving option says raise | the ask |
+|---|---|---|---|
+| twice or more | any | any | refused, new |
+| once, not one of the options | any | any | refused, as now |
+| once | given | yes | refused, new |
+| once | given | no | recorded, with the note, as now |
+| once | not given | any | recorded, as now |
+| not given | any | any | as now |
+
+mustNotMove: every other refusal of `ask`, its text and its order; the row an accepted ask writes, byte for byte (`approves` stays one text); the note an ask with `--waves` prints; `wave raise` and `wave close`, their refusals and texts; WAVES_ROUTE; every gate id and the gate count; runtime/rules.json; .team/binding.json (a route line for the new test is the PM's commit, on the owner's yes); every assertion of a released test, but for runtime/tests/test_gate_events.py, on the owner's decision: two new rows in its refusal list, and its count of decision.py's refusals from 77 to 79 (a trial build, 31 Dec 2026: 8 lines of decision.py, 52 of the 53 test files that name it passed, and these two assertions moved).
+decided: owner, 2026-12-31 (write BK93 with the two stops and bring the build price, d20261231-418e5c). The build, the two refusals, and the two rows and the count in test_gate_events.py: owner, 2026-12-31 (a wave of 280,000, d20261231-ea0cc0).
+serves: the owner is not asked again for a yes already given; in scope: 6 asks seen, 3 here and 3 in another project, in the 3 projects that use bakehouse.
+ground: "runtime/decision.py" "docs/PROJECT-TEAM.md" "runtime/tests/test_bk93_ask_approves.py" "runtime/tests/test_gate_events.py"
+not this item: more than one approving option in an ask, each with its own ceiling (34 asks had a second option that also says raise or no raise; the owner chose the other option in 2); an ask that raises and names no approving option (no way to tell it from the 30 asks since 8 Dec that only mention a raise); `--waves` given twice (not seen); a check of the ceiling's number against the option's text.
+steps: tests first, one commit each: (a) runtime/tests/test_bk93_ask_approves.py, one test per row of the case table, with expected (3), and the two rows and the count in test_gate_events.py; (b) the two refusals and the help; (c) the documents.
+named limits: an approving option that raises without that word ("to 330,000") is recorded, with the note as now; one that closes a wave and holds the word for another reason ("no raise", a wave "raised to 300,000 on 3 Dec", "its raised ceiling") is refused, and the PM words it again and keeps `--waves`; if the owner chooses a second option that also raises, one more ask is still needed.
+not touched: "runtime/bakehouse_door.py": it reads the ledger or a helper of decision.py; the row and the helpers do not change
+not touched: "runtime/bakehouse_ground.py": it reads the ledger or a helper of decision.py; the row and the helpers do not change
+not touched: "runtime/bakehouse_scents.py": it reads the ledger or a helper of decision.py; the row and the helpers do not change
+not touched: "runtime/bakehouse_status.py": it reads the ledger or a helper of decision.py; the row and the helpers do not change
+not touched: "runtime/predict-gate.py": it reads the ledger or a helper of decision.py; the row and the helpers do not change
+not touched: "runtime/run_mode.py": it reads the ledger or a helper of decision.py; the row and the helpers do not change
+not touched: "runtime/spend.py": it reads WAVES_ROUTE and the row, which do not change
+not touched: "runtime/tests/test_bk62_small_fixes.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_bk63_small_fixes.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_bk68_ops_events.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_bk88_day.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_decision_int_ts.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_decision_refusal_order.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_records_commit_race.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_round_count.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_spend_latest_answer.py": a released test; no assertion of it moves
+branch: fix/BK93-ask-approves
+route: look-around (bakehouse door --task BK93, 2026-12-31: BK92 reached fix round 3 in runtime/decision.py).
+look: the architect look of BK62 (2026-12-20, runs/2026-12-20-BK62-step1-review/architect-report.md, inside the door's 14 days) read this rule: it names the ask's `--waves` path, the one route sentence in runtime/decision.py and the released tests that pin it. BK92's trouble was the records format, not this rule. So no new look is asked for; `--approves` given twice, which that report does not cover, has one site, and the trial build moved only test_gate_events.py.
+BASE: 391b9f1
+record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-31-BK93-step1-review
+review: findings.md in the record folder (2026-12-31, at c4157d0): ANDON 0, P1 0, P2 1 (F1), P3 2 (F2, F3); 17 ways into `ask` the same on BASE and head; 5 mutants, 4 killed.
+fix round 1: F1 and F2 (owner, 2026-12-31, d20261231-b3fdec). F1: the refusal of expected (2) also says what to do when the option closes the waves: word it without that word and keep `--waves`; the text still ends with WAVES_ROUTE. F2: the named limit above. The cause of both is this item: the limit said that the PM words it again, and expected (2) left that out of the text. F3 goes to the backlog: closing it changes the texts of the other refusals (mustNotMove).
+result of fix round 1: 5dd7667 (F1), df7f4c1 (F2). Re-check at 5dd7667 (findings-fix1.md): F1 and F2 closed; F3 open on purpose; no new finding; 2 mutants, 2 killed.

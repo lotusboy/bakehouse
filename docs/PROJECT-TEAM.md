@@ -2037,6 +2037,8 @@ waves (`decision.sh ask --waves a,b,c`, BK9) approves one over-ceiling close of 
 and a raise still needs its own decision. Each refusal is gate
 `spend:over-ceiling` and writes nothing. A wave at or under its ceiling closes as before. Before 0.18.40 a wave
 closed at any spend and only printed the percent.
+An ask with `--waves` whose approving option says raise, raises, raised or raising is refused when it is asked (BK93,
+gate `decision:approves`): a raise takes its own ask.
 Before 0.18.6 a raise was a new wave (close the wave, open one with the new ceiling); those waves stay as they are.
 
 ### Decision triggers
@@ -2217,7 +2219,7 @@ refusals can be counted per tool and per check. The event is ops-event.sh's, wit
 | `decision:blind-autonomous` | decision.sh | `--blind` with `--autonomous` |
 | `decision:options` | decision.sh | fewer than two `--option` |
 | `decision:recommendation` | decision.sh | no `--recommendation`, or it is not one of the options |
-| `decision:approves` | decision.sh | `--approves` is not one of the options |
+| `decision:approves` | decision.sh | `--approves` is not one of the options; it is given more than once; or it says raise and `--waves` is given (BK93) |
 | `decision:confidence` | decision.sh | `--confidence` missing or outside 0 to 1 |
 | `decision:evidence-kind` | decision.sh | `--evidence-kind` missing or unknown |
 | `decision:evidence` | decision.sh | `--evidence` missing |
