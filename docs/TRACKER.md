@@ -2131,6 +2131,30 @@ fix round 3: O1 (owner, 2026-12-31, d20261231-3db518; the wave at 705,000). The 
 result of fix round 3: 2c993b6 (O1). Re-check at 2c993b6 (findings-fix3.md): O1 closed for both callers; no new finding; 1 mutant, 1 killed. Run with a stand-in for an old git, not with a real one.
 done: BK92 done, 2026-12-31; merged by pull request #95 (a1ad88b); closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
 
+## BK94: the reminder to compact and the day's start tell the truth in four cases
+
+id: BK94
+need: a person who trusts the reminder to compact, or the times in `bakehouse team` and `bakehouse usage`, is never misled without a word. Four cases where they are today: (1) a limit the person set is lowered without telling them; (2) a smaller window saved in the project's own settings files is not seen, so no reminder comes; (3) a model that the person saved with the 1,000,000 window is treated as one with 200,000, so the reminder comes far too early; (4) the file with the weekly reset cannot be reached, because its folder cannot be opened, and both commands start the day at midnight UTC and say nothing of it.
+evidence: a trial of 31 Dec 2026, each case run by hand on 0.18.83 with Claude Code 2.1.330. (1) `compact-at` 150000, a 200,000 model at 130,000: the line says 120,000. (2) autoCompactWindow 200000 in the project's .claude/settings.json or .claude/settings.local.json, a 1,000,000 model at 160,000: silent; the same in the user's settings: the line comes. (3) model claude-opus-4-6[1m] saved in the user's settings, 130,000 used: the line comes at 120,000. (4) a machine folder with no rights: neither command says that the reset could not be read.
+layer: runtime/compact_support.py for 1 to 3; runtime/team_readings.py, the one reader of the readings file, for 4.
+gates: unit, test-moves, suite, home-scan
+expected: the four cases above come out right, and only they. How is the builder's choice.
+mustNotMove: what the reminder says in every other case, and that it exits 0 and never holds back a prompt; that it is silent where another tool's reminder is wired in; what `bakehouse team` and `bakehouse usage` print with a readings file that reads, and with none; every gate id; .team/binding.json. A released test whose assertion states one of the four wrong answers is named to the owner before it is changed.
+decided: owner, 2026-12-31 (the four faults, built the light way: the need in plain words, one builder, one blind check against the need; d20261231-81df52).
+serves: a person gets the reminder at the size they chose, and a time that is right or says that it is not; in scope: 4 cases, in the 3 projects that use bakehouse and for anyone who installs it.
+ground: "runtime/compact_support.py" "runtime/team_readings.py" "runtime/bakehouse_team.py" "docs/PROJECT-TEAM.md" "runtime/tests/test_bk94_honest_limits.py" "runtime/tests/test_bk89_compact_support.py" "runtime/tests/test_bk88_day.py"
+not this item: a 1,000,000 window chosen by a flag alone, which neither the session record nor a settings file shows.
+not touched: "runtime/bakehouse_usage.py": it prints the reader's `why` already
+not touched: "runtime/tests/test_bk86_team.py": a released test of what stays as it is
+branch: fix/BK94-honest-limits
+BASE: 346c475; record folder: runs/2026-12-31-BK94-step1-review
+route: normal (bakehouse door --task BK94, 2026-12-31). The door recorded look-around for fix round 1 while runtime/pm_base.py stood in the ground; the owner lets the round go on without an architect look, with that file left unchanged (d20261231-83f7a1).
+first review: ANDON 0, P1 0, P2 2 (F1, F2), P3 4 (F3 to F6). Fix round 1 (d20261231-a95468): F1, the reminder with auto-compaction off; F2, the 400,000 window that Claude Code gives a current model with no saved size from 2.1.334 on; F5 and F6, two more places where a reset that cannot be read is not mentioned. F3 and F4 are named in docs/PROJECT-TEAM.md.
+result of fix round 1: de02409c (tests), 978cd6c0 (F1, F2), f9c1c6df (F5), 9bc038b6 (F6), 30671468 (the document; F3 and F4 named there). The new file, BK76, BK86, BK88, BK89, pm_base and usage: 258 tests in 11 files, 2 failed, both in runtime/tests/test_bk88_day.py: they say that `--table-only` prints nothing on the error output with a readings file that does not read, which F6 changes; the owner said yes to changing both (d20261231-fcfe3f).
+re-check of fix round 1: F2, F5 and F6 closed, F1 in part; P2 1 (F7), P3 2 (F8, F9). Fix round 2 (d20261231-e25524): F7, with auto-compaction off the session is full about 33,000 tokens before the window's end and not 3,000; F8, a saved size does not count then. F9, a model newer than its Claude Code, is named in docs/PROJECT-TEAM.md.
+result of fix round 2: 9a37ead5 (tests), 6b04995a (F7, F8), e31f4f83 (the document; F9 named there). With the switch off a session on a 1,000,000 model also goes on past CLAUDE_CODE_AUTO_COMPACT_WINDOW (200,000 set, 250,000 used, 2.1.330 and 2.1.358), so the variable counts as little as a saved size. The new file, BK76, BK86, BK88, BK89, pm_base and usage: 259 tests in 11 files, 0 failed.
+re-check of fix round 2: F7 and F8 closed; 3 mutants, 3 killed. Filled on 2.1.358 with the switch off, a session on a 1,000,000 model goes on at 967,000 and is refused at 978,000. P3 1 (F10, older than this work order, not mended): with DISABLE_COMPACT=1 the reminder still says to type /compact, which that variable switches off too.
+
 ## BK93: `decision.sh ask` stops a question whose yes could not raise the wave
 
 id: BK93

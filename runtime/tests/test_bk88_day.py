@@ -58,19 +58,19 @@ class Two(Kept):
         super().setUp()
         self.record = self.pm(*(line(i, day=d, at=at) for i, d, at in self.CALLS))
 
-    def run_main(self, main, *args, **kw):
+    def run_main(self, main, *args, error="", **kw):
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             rc = main(list(args), **kw)
-        self.assertEqual((rc, err.getvalue()), (0, ""))
+        self.assertEqual((rc, err.getvalue()), (0, error))
         return out.getvalue()
 
 
 class Team(Two):
     """Expected (2), (4) and (5), one test for each row of the case table."""
 
-    def run_team(self, *args, now=NIGHT):
-        return self.run_main(bt.main, "--repo", str(self.home), *args, now=now)
+    def run_team(self, *args, now=NIGHT, error=""):
+        return self.run_main(bt.main, "--repo", str(self.home), *args, now=now, error=error)
 
     def steps(self, out):
         return next(x for x in out.splitlines() if x.startswith("| PM |")).split("|")[3].strip()
@@ -103,7 +103,7 @@ class Team(Two):
         self.assertNotIn("day shown", out)
         self.assertEqual(self.run_team("--day", "2026-03-01"),
                          f"bakehouse team: not measured: no calls on 2026-03-01\n{problem}\n")
-        self.assertEqual(self.run_team("--day", "2026-03-01", "--table-only"),
+        self.assertEqual(self.run_team("--day", "2026-03-01", "--table-only", error=f"{problem}\n"),
                          "bakehouse team: not measured: no calls on 2026-03-01\n")
 
     def test_the_day_is_the_last_line_after_a_blank_one_and_table_only_leaves_it_out(self):
@@ -232,8 +232,8 @@ class Help(unittest.TestCase):
 class NotRead(Two):
     """Fix round 2: the two returns before the table say what was not read, as a full print does."""
 
-    def team(self, *args):
-        return self.run_main(bt.main, "--repo", str(self.home), *args, now=NIGHT)
+    def team(self, *args, error=""):
+        return self.run_main(bt.main, "--repo", str(self.home), *args, now=NIGHT, error=error)
 
     def test_a_day_with_no_calls_still_says_what_did_not_read(self):  # N1
         self.put(self.record, line("a"), '{"usage": ')
@@ -248,7 +248,8 @@ class NotRead(Two):
         none = f"bakehouse team: not measured: {absent} is not a regular file\n"
         self.assertEqual(self.team("--transcript", str(absent)),
                          f"{none}problem: {self.file} cannot be read (JSONDecodeError)\n")
-        self.assertEqual(self.team("--transcript", str(absent), "--table-only"), none)
+        self.assertEqual(self.team("--transcript", str(absent), "--table-only",
+                                   error=f"problem: {self.file} cannot be read (JSONDecodeError)\n"), none)
 
 
 class ReadWhat(unittest.TestCase):

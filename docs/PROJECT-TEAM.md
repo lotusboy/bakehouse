@@ -2349,13 +2349,27 @@ Two hooks of the plugin help with long sessions, in every project, with a team o
 - **The summary.** Before every compaction, typed or automatic, Claude Code is given a fixed text of instructions for the
   summary: what to keep, what to list apart, and what to drop.
 
-The limit is the smaller of your setting (250,000 tokens with none) and 60 percent of the window in force. That window is
-the auto-compaction size you have set (`CLAUDE_CODE_AUTO_COMPACT_WINDOW`, else your user settings file), at most the
-model's own window. The variable takes a whole number, alone or with `k` or `M`, and one under 100,000 counts as
-100,000. With no size set, or with `auto` saved for the model, it is the model's own: 200,000 or 1,000,000.
+**The limit** is your setting, as you wrote it. With no setting it is 250,000 tokens or 60 percent of the window in force,
+the smaller of the two. Claude Code compacts about 33,000 tokens before the window is full; with auto-compaction off, it
+takes no further prompt from about that point, and no size you have set counts. A setting above that point
+cannot work: the reminder then comes at 60 percent of the window, names your number and gives the reason.
+
+**The window in force** is the auto-compaction size you have set, at most the model's own window. The first of these that
+gives a size counts:
+
+1. `CLAUDE_CODE_AUTO_COMPACT_WINDOW`: a whole number, alone or with `k` or `M`; one under 100,000 counts as 100,000;
+2. `.claude/settings.local.json` at the top of the repository (from a linked worktree, that of the main checkout), then the
+   one in the folder where the session started;
+3. `.claude/settings.json` in the folder where the session started;
+4. your user settings file.
+
+In one file, the size saved for the model comes before `autoCompactWindow`. A project file that is missing, does not read,
+or gives a size under 100,000 is passed over, as Claude Code does. With no size set, or with `auto` saved for the model,
+the window is the model's own: 200,000 or 1,000,000. `claude-opus-4-6` and `claude-sonnet-4-6` have 1,000,000 when the
+model you set (`ANTHROPIC_MODEL`, else `model` in the same files) is that one with `[1m]`, and 200,000 otherwise.
 `CLAUDE_CODE_DISABLE_1M_CONTEXT` makes the model's own window 200,000. So the limit with no setting of any kind is
-120,000 or 250,000. With no size saved, Claude Code compacts a current model with a 1M window at about 367,000 tokens,
-so a setting above that is not reached.
+120,000 or 250,000. From Claude Code 2.1.334, the window of a current 1M model with no size saved is 400,000, so there
+the limit with no setting is 240,000, and a setting above 367,000 cannot work. The session record gives the version.
 
 **The setting** is one line in the file `compact-at` in the machine folder (`~/.local/state/bakehouse/` by default): a
 whole number of tokens with no separators, such as `200000`, or `paused until <time>`. A line that reads as neither
@@ -2370,12 +2384,17 @@ count. Neither file is opened.
 **To switch the reminder off for a time**, write `paused until 2027-01-15` (a date, or a time as
 `2027-01-15T09:00Z`, in UTC) in `compact-at`. It comes back by itself. The summary's instructions stay on.
 
-Named limits: a session started with `--autocompact`, or under managed settings or a project's own settings file that
-sets a size, may compact before the reminder; with a window of 100,000 a session that opens with many tools may be past
+Named limits: a session started with `--autocompact`, or under managed settings that set a size,
+may compact before the reminder; with a window of 100,000 a session that opens with many tools may be past
 60,000 from its first turn; the reminder comes with your next prompt, not in the middle of a long turn; a counterpart
 wired in a project's settings file is not seen; with the other tool's reminder switched off but still wired in, this one
-stays silent too; `claude-opus-4-6` and `claude-sonnet-4-6` are taken as 200,000, so a session that runs one with
-1,000,000 is reminded early. Also: `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` is not read; a size saved under an alias or a
+stays silent too; the session record names `claude-opus-4-6` and `claude-sonnet-4-6` without `[1m]`, so a window
+chosen by `--model` alone is not seen: with `[1m]` in the flag alone the reminder is early, and with `[1m]` saved and
+left out of the flag, or saved by another session while this one runs on, it is late; `opus[1m]` on a provider where that
+is Opus 4.6 is early. A settings file with a byte order mark is passed over, one with a wrong value in another field is
+read, and a size under 100,000 in your user settings counts, where Claude Code does the opposite in all three.
+A model newer than the Claude Code that runs it is taken as one it knows, so a setting above 367,000 is replaced there by
+the reminder at 240,000 until Claude Code is updated. Also: `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` is not read; a size saved under an alias or a
 provider's name for the model is not seen; a counterpart reached through `cd`, `bash -c`, a variable other than `HOME`
 or a path with a `#` is not seen; the matcher of a `PreCompact` entry is not read.
 

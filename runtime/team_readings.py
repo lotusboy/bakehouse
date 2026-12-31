@@ -53,8 +53,13 @@ def readings_file() -> Path:
 
 def read_readings(path) -> tuple:
     """(the readings data in time order, None), (None, None) with no such file, or (None, why it is not read)."""
-    if not os.path.lexists(path):
-        return None, None
+    try:
+        os.lstat(path)  # not lexists: that calls a file in a folder that cannot be opened missing
+    except FileNotFoundError:
+        if not any(os.path.islink(p) and not os.path.exists(p) for p in path.parents):  # a link that leads nowhere
+            return None, None
+    except OSError:
+        pass  # the read below names it
     try:
         kept = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError, RecursionError) as e:
