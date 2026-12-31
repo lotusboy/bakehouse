@@ -27,9 +27,9 @@ are examples with made-up rows; change or delete them. `bakehouse board` lists e
   columns `block`, `reader` (`owner` or `agent`), `every` (`<N> loops`; one prompt is one loop), `state` and `why`.
   The PM puts the owner's group into its reply as printed; the agent's group stays with the PM. After an hour away
   every row that is not paused is due. A row is paused with `paused until <time>` in `state`, and the pause ends by itself.
-- Start a schedule: copy bakehouse's `templates/schedule.md` to `schedule.md`, and `usage.md` into this folder. With no
-  `schedule.md` you get the plan alone, at every 1, 5 and 20 loops. Chat mode and a setup that writes them are not in
-  this release.
+- Start a schedule: `bakehouse setup` writes one in a new project, with a plan and boards. In a project that was set up
+  earlier, copy them from bakehouse's `templates/setup/`. With no `schedule.md` you get the plan alone, at every 1, 5
+  and 20 loops.
 - Pause a board: set `state: paused` and `until:` to a date (`2026-12-31`) or a time (`2026-12-31T14:30Z`, UTC). A
   date alone means the start of that day, UTC. A pause needs one of these two: words do not pause a board.
 - A temporary board: `state: until`, with `until:` saying when it ends: a date, a time or a condition in words.
