@@ -56,7 +56,8 @@ def read_readings(path) -> tuple:
     try:
         os.lstat(path)  # not lexists: that calls a file in a folder that cannot be opened missing
     except FileNotFoundError:
-        return None, None
+        if not any(os.path.islink(p) and not os.path.exists(p) for p in path.parents):  # a link that leads nowhere
+            return None, None
     except OSError:
         pass  # the read below names it
     try:
