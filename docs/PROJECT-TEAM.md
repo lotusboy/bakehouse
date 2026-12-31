@@ -2350,8 +2350,8 @@ Two hooks of the plugin help with long sessions, in every project, with a team o
   summary: what to keep, what to list apart, and what to drop.
 
 **The limit** is your setting, as you wrote it. With no setting it is 250,000 tokens or 60 percent of the window in force,
-the smaller of the two. Claude Code compacts about 33,000 tokens before the window is full; with auto-compaction off, the
-session is full about 3,000 tokens before the end of the model's own window. A setting above that point
+the smaller of the two. Claude Code compacts about 33,000 tokens before the window is full; with auto-compaction off, it
+takes no further prompt from about that point, and no size you have set counts. A setting above that point
 cannot work: the reminder then comes at 60 percent of the window, names your number and gives the reason.
 
 **The window in force** is the auto-compaction size you have set, at most the model's own window. The first of these that
@@ -2393,7 +2393,8 @@ chosen by `--model` alone is not seen: with `[1m]` in the flag alone the reminde
 left out of the flag, or saved by another session while this one runs on, it is late; `opus[1m]` on a provider where that
 is Opus 4.6 is early. A settings file with a byte order mark is passed over, one with a wrong value in another field is
 read, and a size under 100,000 in your user settings counts, where Claude Code does the opposite in all three.
-A model newer than the Claude Code that runs it is taken as one it knows. Also: `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` is not read; a size saved under an alias or a
+A model newer than the Claude Code that runs it is taken as one it knows, so a setting above 367,000 is replaced there by
+the reminder at 240,000 until Claude Code is updated. Also: `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` is not read; a size saved under an alias or a
 provider's name for the model is not seen; a counterpart reached through `cd`, `bash -c`, a variable other than `HOME`
 or a path with a `#` is not seen; the matcher of a `PreCompact` entry is not read.
 
