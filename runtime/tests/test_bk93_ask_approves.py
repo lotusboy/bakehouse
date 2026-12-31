@@ -102,6 +102,15 @@ class AskApproves(tge.Scratch):
         for part in ("given once", "a wave's raise or over-ceiling close", "predict-gate.sh close"):
             self.assertIn(part, text)
 
+    def test_the_document_names_both_new_causes_and_the_refused_ask(self):
+        doc = (Path(__file__).resolve().parents[2] / "docs" / "PROJECT-TEAM.md").read_text()
+        (row,) = [x for x in doc.splitlines() if x.startswith("| `decision:approves` |")]
+        for part in ("given more than once", "says raise and `--waves` is given"):
+            self.assertIn(part, row)
+        closing = " ".join(doc.split("**Closing a wave over its ceiling**")[1].split("\n\n")[0].split())
+        self.assertIn("An ask with `--waves` whose approving option says raise, raises, raised or raising is refused",
+                      closing)
+
 
 if __name__ == "__main__":
     unittest.main()
