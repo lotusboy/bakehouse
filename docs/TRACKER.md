@@ -2154,6 +2154,7 @@ not touched: "runtime/tests/test_record_register_ops.py": it uses functions of s
 not this item: a single switch that pauses all the boards at once.
 branch: fix/BK95-setup-defaults
 BASE: c28ce037; record folder: runs/2026-12-31-BK95-step1-review
+first review and fix round 1: ANDON 0, P1 0, P2 2 (F1, F3), P3 2 (F2, F4). F1, setup said nothing about the plan, the schedule and the boards where the records have a commit: one line now, 14398f8c. F2, an empty file in boards/ counted as setup's own, so the set was written beside it: 143cb24b. F3, a question written on one machine did not reach the other: the upkeep row says to sync, and docs/PROJECT-TEAM.md names the conflict that is left, 1118ec19. F4, a pause that does not read, is older than this item and is logged apart.
 
 ## BK94: the reminder to compact and the day's start tell the truth in four cases
 
