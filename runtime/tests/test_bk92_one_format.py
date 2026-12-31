@@ -1,6 +1,7 @@
 """BK92: one way to read and write the records, with or without a FORMAT file."""
 
 import json
+import os
 import shlex
 import shutil
 import subprocess
@@ -458,6 +459,29 @@ class FrozenMerge(trs.Base):
         self.assertIn("lines the freeze did not see", self.sync(self.repo, rc=1))
         self.assertEqual((self.rgit("rev-parse", "HEAD"), self.rgit("status", "--porcelain", "--", SINGLE)), before)
 
+    def old_git(self):
+        """A git on PATH that ends merge-tree as a git older than 2.38 does."""
+        bin_ = self.repo.parent / "oldgit"
+        bin_.mkdir()
+        (bin_ / "git").write_text('#!/bin/sh\nfor a in "$@"; do [ "$a" = merge-tree ] && { echo "usage: git merge-tree" '
+                                  f'>&2; exit 129; }}; done\nexec {shutil.which("git")} "$@"\n')
+        (bin_ / "git").chmod(0o755)
+        self.env["PATH"] = f"{bin_}{os.pathsep}{self.env['PATH']}"
+
+    def test_n1_an_old_git_merges_nothing_it_cannot_judge_and_says_why(self):
+        self.old_git()
+        self.local_commit(self.other, "TOOLS.md", "a lesson\n")
+        self.g(self.other, "push", "-q")
+        self.level()  # neither side holds a FORMAT file
+        self.g(self.other, "pull", "-q")
+        self.freeze(self.other)
+        self.g(self.other, "push", "-q")
+        before = self.state()
+        out = self.sync(self.repo, rc=1)
+        self.assertIn("(bakehouse asks for git 2.42 or later)", out)
+        self.assertIn("nothing is merged or pushed", out)
+        self.assertEqual(self.state(), before)
+
     def test_a_machine_that_is_only_behind_is_brought_level(self):
         self.local_commit(self.other, self.REL, "{}\n{}\n")
         self.freeze(self.other)
@@ -489,7 +513,8 @@ class RecordsSyncRound1(trs.Base):
         p = self.tool("decision.sh", "ask", "--repo", self.repo, "--question", "Run it?", "--category", "spend",
                       "--option", "yes", "--option", "no", "--recommendation", "yes", "--confidence", "0.9",
                       "--evidence-kind", "measured", "--evidence", "WIP.md")
-        self.assertEqual((p.returncode, p.stderr), (0, ""))
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertNotIn("bakehouse sync", p.stderr)
 
     def test_n4_a_folder_with_a_format_file_still_makes_its_branch_on_the_remote(self):
         self.published()

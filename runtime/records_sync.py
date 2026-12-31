@@ -320,7 +320,6 @@ def frozen_stop(records, ref: str) -> str | None:
     if found is None:
         return None
     bad, absent = found
-    name = ref.removeprefix("refs/remotes/")
     g = f"git -C {records}"
     if locator.has_format(records):
         undo = f"rm -f -q -- {bad}" if absent else f"checkout HEAD -- {bad}"
