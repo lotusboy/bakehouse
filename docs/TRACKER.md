@@ -2151,7 +2151,7 @@ cases: what an ask does; the first row that fits decides.
 | not given | any | any | as now |
 
 mustNotMove: every other refusal of `ask`, its text and its order; the row an accepted ask writes, byte for byte (`approves` stays one text); the note an ask with `--waves` prints; `wave raise` and `wave close`, their refusals and texts; WAVES_ROUTE; every gate id and the gate count; runtime/rules.json; .team/binding.json (a route line for the new test is the PM's commit, on the owner's yes); every assertion of a released test, but for runtime/tests/test_gate_events.py, on the owner's decision: two new rows in its refusal list, and its count of decision.py's refusals from 77 to 79 (a trial build, 31 Dec 2026: 8 lines of decision.py, 52 of the 53 test files that name it passed, and these two assertions moved).
-decided: owner, 2026-12-31 (write BK93 with the two stops and bring the build price, d20261231-418e5c). The build, the two refusals, and the two rows and the count in test_gate_events.py, wait for the owner's go.
+decided: owner, 2026-12-31 (write BK93 with the two stops and bring the build price, d20261231-418e5c). The build, the two refusals, and the two rows and the count in test_gate_events.py: owner, 2026-12-31 (a wave of 280,000, d20261231-ea0cc0).
 serves: the owner is not asked again for a yes already given; in scope: 6 asks seen, 3 here and 3 in another project, in the 3 projects that use bakehouse.
 ground: "runtime/decision.py" "docs/PROJECT-TEAM.md" "runtime/tests/test_bk93_ask_approves.py" "runtime/tests/test_gate_events.py"
 not this item: more than one approving option in an ask, each with its own ceiling (34 asks had a second option that also says raise or no raise; the owner chose the other option in 2); an ask that raises and names no approving option (no way to tell it from the 30 asks since 8 Dec that only mention a raise); `--waves` given twice (not seen); a check of the ceiling's number against the option's text.
@@ -2176,3 +2176,5 @@ not touched: "runtime/tests/test_spend_latest_answer.py": a released test; no as
 branch: fix/BK93-ask-approves
 route: look-around (bakehouse door --task BK93, 2026-12-31: BK92 reached fix round 3 in runtime/decision.py).
 look: the architect look of BK62 (2026-12-20, runs/2026-12-20-BK62-step1-review/architect-report.md, inside the door's 14 days) read this rule: it names the ask's `--waves` path, the one route sentence in runtime/decision.py and the released tests that pin it. BK92's trouble was the records format, not this rule. So no new look is asked for; `--approves` given twice, which that report does not cover, has one site, and the trial build moved only test_gate_events.py.
+BASE: 391b9f1
+record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-31-BK93-step1-review
