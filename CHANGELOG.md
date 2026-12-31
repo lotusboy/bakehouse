@@ -7,6 +7,52 @@ CI's Tag Release job tags the merge commit `vX.Y.Z` (message `vX.Y.Z — <title>
 "bakehouse X.Y.Z", whose notes are the line "bakehouse X.Y.Z: <title>" and then the section. With no section for the
 version, the job refuses and tags nothing. Releases before 0.18.52 have their notes on their tags and GitHub Releases.
 
+## [0.18.83] — every project's records are read and written one way
+
+One work order, BK92 (#95), built in the owner's fast running mode. An architect read the design before the build. A
+two-pass review by an agent followed, which re-checked the work after each of three fix rounds. The whole suite ran on
+Linux and on macOS for the pull request (3,825 tests). It closed, and passed close --merged, under the running mode with
+no override.
+
+Why: bakehouse knew two layouts for a project's records, and a new project still started in the first one. There, a
+decision or a spend line was not committed by its tool, nothing synced between machines, and `bakehouse reserve` refused.
+
+What changes in a records folder with no `FORMAT` file:
+
+1. Each ledger is read as its single file first, then each writer's own file. With a writer id, a line goes into the
+   writer's own file. With none, it goes into the single file, as before.
+2. Each tool commits its own line in the records.
+3. The records sync at its fixed points, once the records branch is on the remote. While it is not on a remote, nothing
+   is fetched, merged or pushed. A records branch that was deleted from the remote is not made again by a sync.
+4. `bakehouse reserve` works with a writer id.
+5. When a project gets a writer id, the single ops file's last lines, which no commit holds yet, are committed by the next
+   seal, `bakehouse record ops` or sync.
+
+What changes with a `FORMAT` file is one thing:
+
+6. A sync that would leave a frozen file changed merges and pushes nothing, and prints the commands that put it right.
+   Before, git could join the two machines with no conflict, and every records command then refused. This check needs git
+   2.38 or later; with an older git the sync stops and names the version.
+
+`bakehouse setup migrate` stays. It freezes the single files, for a project where an older bakehouse may still write. No
+project has to run it.
+
+This release adds one stop, the one in point 6. It changes no hook file and moves no record. Eleven released tests changed,
+each named in the work order.
+
+Upgrading: reload every open session of a project before its next records write. In a project with a writer id and no
+`FORMAT` file, a session that still runs an older bakehouse reads and writes the single files alone, so it does not see a
+line in a writer's file. Where two machines both added lines to a single file, bring them level before the update. A
+project whose records branch is already on its remote starts to sync by itself, and pushes its earlier local records
+commits too.
+
+Named limits: two machines with no writer id write one shared file, until `bakehouse setup` runs on each. The full list
+is in docs/PROJECT-TEAM.md, "One records file per writer".
+
+Tried on a copy of one real project's records, with two made-up machines: eight prints were the same as 0.18.82's, each
+line was committed by its tool, and no old line was lost. Not seen yet: a project in daily use on this version, and a
+real git older than 2.38 (a stand-in was used).
+
 ## [0.18.82] — a day that starts at your weekly reset, compact support, and numbers the plan counts itself
 
 Four work orders on four pull requests: BK88 (#90), BK89 (#91), BK90 (#92) and BK91 (#93), built in the owner's fast
