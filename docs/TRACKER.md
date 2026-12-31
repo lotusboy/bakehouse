@@ -2143,6 +2143,7 @@ mustNotMove: records that hold a plan.md, a schedule.md or a boards folder alrea
 decided: owner, 2026-12-31 (setup writes the plan, the schedule and the boards, built the light way; d20261231-baebbc).
 serves: a new project keeps its thread from the first prompt; in scope: each project set up from now on, 0 of 3 in use today.
 ground: "runtime/bakehouse_setup.py" "templates" "docs/GETTING-STARTED.md" "docs/PROJECT-TEAM.md" "docs/TOOLS.md" "skills/pm/SKILL.md" "runtime/setup_defaults.py" "runtime/tests/test_bk95_setup_defaults.py"
+not touched: "runtime/tests/test_setup.py": a released test; if the need calls one of its assertions wrong, the owner decides first
 not touched: "runtime/session-start.py": it uses functions of setup that stay as they are
 not touched: "runtime/tests/test_commit_advice_records_path.py": it uses functions of setup that stay as they are
 not touched: "runtime/tests/test_hook_launcher.py": it uses functions of setup that stay as they are
