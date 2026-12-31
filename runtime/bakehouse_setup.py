@@ -445,12 +445,15 @@ def make_records(top: Path, remote_check=True) -> Path | None:
             say(f"created {folder} on the new branch {BRANCH}")
     if git(folder, "rev-parse", "-q", "--verify", "HEAD").returncode:
         (folder / ".gitignore").write_text(GITIGNORE)
-        git(folder, "add", ".gitignore")
+        import setup_defaults
+        files, line = setup_defaults.write(folder)  # BK95: a new project's plan, schedule and boards
+        git(folder, "add", "-f", "--", ".gitignore", *files)
         p = git(folder, "commit", "-q", "-m", "bakehouse records: the branch's first commit")
         if p.returncode:
             say(f"could not make the branch's first commit in {folder} (is this repo's git identity set?):\n"
                 f"{(p.stderr or p.stdout).strip()}\nThen run `bakehouse setup` again.")
             return None
+        say(line)
     return folder
 
 
