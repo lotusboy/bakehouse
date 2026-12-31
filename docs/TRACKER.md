@@ -2150,7 +2150,7 @@ branch: fix/BK94-honest-limits
 BASE: 346c475; record folder: runs/2026-12-31-BK94-step1-review
 route: normal (bakehouse door --task BK94, 2026-12-31). The door recorded look-around for fix round 1 while runtime/pm_base.py stood in the ground; the owner lets the round go on without an architect look, with that file left unchanged (d20261231-83f7a1).
 first review: ANDON 0, P1 0, P2 2 (F1, F2), P3 4 (F3 to F6). Fix round 1 (d20261231-a95468): F1, the reminder with auto-compaction off; F2, the 400,000 window that Claude Code gives a current model with no saved size from 2.1.334 on; F5 and F6, two more places where a reset that cannot be read is not mentioned. F3 and F4 are named in docs/PROJECT-TEAM.md.
-result of fix round 1: de02409c (tests), 978cd6c0 (F1, F2), f9c1c6df (F5), 9bc038b6 (F6), 30671468 (the document; F3 and F4 named there). The new file, BK76, BK86, BK88, BK89, pm_base and usage: 258 tests in 11 files, 2 failed, both in runtime/tests/test_bk88_day.py: they say that `--table-only` prints nothing on the error output with a readings file that does not read, which F6 changes; the owner decides on them.
+result of fix round 1: de02409c (tests), 978cd6c0 (F1, F2), f9c1c6df (F5), 9bc038b6 (F6), 30671468 (the document; F3 and F4 named there). The new file, BK76, BK86, BK88, BK89, pm_base and usage: 258 tests in 11 files, 2 failed, both in runtime/tests/test_bk88_day.py: they say that `--table-only` prints nothing on the error output with a readings file that does not read, which F6 changes; the owner said yes to changing both (d20261231-fcfe3f).
 
 ## BK93: `decision.sh ask` stops a question whose yes could not raise the wave
 
