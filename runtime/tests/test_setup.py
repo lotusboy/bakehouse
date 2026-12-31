@@ -92,7 +92,8 @@ class Setup(Base):
         self.assertEqual(self.git(rec, "symbolic-ref", "--short", "HEAD").stdout.strip(), "bakehouse-records")
         self.assertEqual(self.git(rec, "log", "--format=%s").stdout.splitlines(),
                          ["bakehouse records: the branch's first commit"])
-        self.assertEqual(self.git(rec, "ls-tree", "--name-only", "HEAD").stdout.split(), [".gitignore"])
+        self.assertEqual(self.git(rec, "ls-tree", "--name-only", "HEAD").stdout.split(),
+                         [".gitignore", "boards", "plan.md", "schedule.md"])
         # the branch shares no history with main
         self.assertNotEqual(self.git(self.repo, "merge-base", "main", "bakehouse-records", check=False).returncode, 0)
         self.assertEqual(self.config(self.repo, "bakehouse.records"), str(rec))
@@ -706,7 +707,11 @@ class SessionStart(Base):
     def test_pm_and_a_missing_role_file_print_the_instruction(self):
         self.setup_in(self.repo)
         want = ("bakehouse: this project has a team. Be its PM: load the `bakehouse:pm` skill now and follow it "
-                "for the whole session.\n")
+                "for the whole session.\n"
+                f"The plan ({self.records(self.repo) / 'plan.md'}; `bakehouse plan` prints it):\n"
+                "aim: not named\nmeasure: not named\n"
+                "└─ this project has no plan yet: Claude asks you what it is for (serves: a plan in your own words) "
+                "<- the step in hand\n")
         self.assertEqual(self.run_hook(self.repo), want)
         self.role("pm\n")
         self.assertEqual(self.run_hook(self.repo), want)
@@ -720,7 +725,7 @@ class SessionStart(Base):
         self.setup_in(self.repo)
         self.role("boss\n")
         lines = self.run_hook(self.repo).splitlines()
-        self.assertEqual(len(lines), 2, lines)
+        self.assertEqual(len(lines), 6, lines)  # the last four are the plan
         self.assertIn("holds 'boss', not `pm` or `none`; treating it as `pm`", lines[0])
         self.assertIn("load the `bakehouse:pm` skill", lines[1])
 
