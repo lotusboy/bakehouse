@@ -14,9 +14,10 @@ Which settings file counts, and where it stands, is as Claude Code 2.1.330 was m
 
 Named limits: a counterpart wired in a project's settings file is not seen; with the other tool's reminder switched off
 but still wired in, the reminder here stays silent too; a session started with --autocompact, or under managed settings
-that set a size, may compact before the reminder; [1m] given or left out by --model alone is not seen; with a window of 100,000 a session
-that opens with many tools may be past 60,000 from its first turn; the reminder comes with the owner's next prompt, not
-in the middle of a long turn.
+that set a size, may compact before the reminder; [1m] given or left out by --model alone is not seen; a model newer
+than the Claude Code that runs it is taken as one it knows; with a window of 100,000 a session that opens with many
+tools may be past 60,000 from its first turn; the reminder comes with the owner's next prompt, not in the middle of a
+long turn.
 """
 import json
 import os
@@ -38,6 +39,11 @@ NUMBER = re.compile(r"[0-9]{1,12}")
 FULL, SMALL = 1_000_000, 200_000  # the two windows a model has
 VARIABLE_LEAST = 100_000  # Claude Code raises a smaller size in the variable to this; a saved size is not raised
 BUFFER = 33_000  # Claude Code compacts this many tokens before the window is full
+ROOM = 3_000  # with auto-compaction off, what it keeps free at the window's end
+TUNED = 400_000  # the window of a TUNED_MODELS session with no size saved, from TUNED_SINCE on
+TUNED_SINCE = (2, 1, 334)
+TUNED_MODELS = re.compile(r"claude-(fable-|opus-4-[789]|(opus|sonnet|haiku)-[5-9])")
+ON = ("1", "true", "yes", "on")  # the values that switch a variable on
 WITH_1M = ("claude-opus-4-6", "claude-sonnet-4-6")  # small, and 1,000,000 when chosen as <name>[1m]
 SMALL_MODELS = ("claude-opus-4-6", "claude-sonnet-4-6", "claude-opus-4-5", "claude-opus-4-1", "claude-opus-4-2025",
                 "claude-opus-4@", "claude-sonnet-4-5", "claude-sonnet-4-2025", "claude-sonnet-4@", "claude-haiku-4-5")
@@ -96,14 +102,30 @@ def chosen(env, scopes) -> str:
     return pinned.lower() + (alias[2] or "") if pinned else name
 
 
-def window(model, env, scopes) -> int:
-    """The window in force for a session on model: env is the process's variables, scopes the objects of the settings
-    files, the one that wins first and the user's last. The variable's size wins; then the first file with a size, in it
-    the model's own before the one for every model. "auto" saved for the model is the model's own window."""
-    off = str(env.get("CLAUDE_CODE_DISABLE_1M_CONTEXT", "")).strip().lower() in ("1", "true", "yes", "on")
+def switched(env, name) -> bool:
+    return str(env.get(name, "")).strip().lower() in ON
+
+
+def own_window(model, env, scopes) -> int:
+    """The window model itself has in this session."""
     name = chosen(env, scopes)
     wide = model.startswith(WITH_1M) and (model.endswith("[1m]") or name.endswith("[1m]") and bare(name) == bare(model))
-    own = SMALL if off or model.startswith(SMALL_MODELS) and not wide else FULL
+    small = switched(env, "CLAUDE_CODE_DISABLE_1M_CONTEXT") or model.startswith(SMALL_MODELS) and not wide
+    return SMALL if small else FULL
+
+
+def compaction_off(env, scopes, beside) -> bool:
+    """Whether auto-compaction is off: by a variable, else by the first file that says on or off. beside is the object
+    of .claude.json, which comes last."""
+    said = [x["autoCompactEnabled"] for x in (*scopes, beside) if type(x.get("autoCompactEnabled")) is bool]
+    return switched(env, "DISABLE_AUTO_COMPACT") or switched(env, "DISABLE_COMPACT") or said[:1] == [False]
+
+
+def window(model, env, scopes, own, unset) -> int:
+    """The window in force for a session on model: env is the process's variables, scopes the objects of the settings
+    files, the one that wins first and the user's last. The variable's size wins; then the first file with a size, in it
+    the model's own before the one for every model. own is the most it can be; with
+    no size, or "auto" saved for the model, it is unset."""
     given = variable_size(env.get("CLAUDE_CODE_AUTO_COMPACT_WINDOW", ""))
     if given:
         return min(given, own)
@@ -113,13 +135,16 @@ def window(model, env, scopes) -> int:
             if type(size) is int and size >= least:
                 return min(size, own)
             if size == "auto" and size == saved_size(model, settings):
-                return own
-    return own
+                return unset
+    return unset
 
 
-def reminder(size, window, setting, now, path):
+def reminder(size, window, setting, now, path, room=None):
     """The reminder's line, or None. size is the context and window the window in force, in tokens; setting is the line
-    of the setting's file, None with no such file; now is a time in UTC; path is that file, as the line names it."""
+    of the setting's file, None with no such file; now is a time in UTC; path is that file, as the line names it. room is the
+    model's own window when auto-compaction is off, else None."""
+    end, first = (room - ROOM, "auto-compaction is off and the session is full first") if room else \
+        (max(window - BUFFER, 0), "Claude Code compacts first")
     asked, unread, late = None, False, False
     if setting is not None:
         pause = re.fullmatch(r"paused until (\S+)", setting)
@@ -133,7 +158,7 @@ def reminder(size, window, setting, now, path):
             unread = True
     limit = min(asked or LIMIT, window * SHARE // 100)
     if asked and asked > limit:
-        late = asked > window - BUFFER
+        late = asked > end
         limit = limit if late else asked
     if size < limit:
         return None
@@ -141,8 +166,7 @@ def reminder(size, window, setting, now, path):
             f"write down what is not yet in a file, then ask the owner to type /compact. The limit's setting, {path}, "
             f"takes a whole number of tokens, or `paused until <time>` (YYYY-MM-DD or YYYY-MM-DDTHH:MMZ).")
     if late:
-        line += (f" Its {asked:,} cannot work here: Claude Code compacts first, at about {max(window - BUFFER, 0):,} "
-                 f"of a window of {window:,}, so the limit is {SHARE} percent of the window.")
+        line += (f" Its {asked:,} cannot work here: {first}, at about {end:,} of a window of {room or window:,}, so the limit is {SHARE} percent of the window.")
     return line + (" Its line does not read, so it counts as no setting." if unread else "")
 
 
@@ -158,6 +182,16 @@ def settings_in(folder, name="settings.json") -> dict:
     except (OSError, ValueError, TypeError, RecursionError):  # TypeError: not a regular file, so no text
         return {}
     return got if isinstance(got, dict) else {}
+
+
+def version_row(line):
+    """The version of Claude Code that wrote a row of the session record, as three numbers, else None."""
+    try:
+        r = json.loads(line)
+    except ValueError:
+        return None
+    found = re.match(r"([0-9]{1,9})\.([0-9]{1,9})\.([0-9]{1,9})", str(r.get("version"))) if isinstance(r, dict) else None
+    return found and tuple(map(int, found.groups()))
 
 
 def main_checkout(folder):
@@ -238,7 +272,15 @@ def remind(env, stream, settings):
     model, size = row
     path = locator.machine_dir(env) / SETTING
     scopes = [*project_settings(env, given.get("cwd")), settings]
-    return reminder(size, window(model, env, scopes), setting_line(path), datetime.now(timezone.utc), path)
+    beside = settings_in(env.get("CLAUDE_CONFIG_DIR") or home(env), ".claude.json")
+    own = own_window(model, env, scopes)
+    room = own if compaction_off(env, scopes, beside) else None
+    # past 400,000 the session runs in a larger window (a resumed one does); the percent makes the default the model's own
+    tuned = (own == FULL and size <= TUNED and not room and TUNED_MODELS.match(model)
+             and not env.get("CLAUDE_AUTOCOMPACT_PCT_OVERRIDE")
+             and (pm_base.last_row(given.get("transcript_path"), version_row) or ()) >= TUNED_SINCE)
+    in_force = window(model, env, scopes, own, TUNED if tuned else own)
+    return reminder(size, in_force, setting_line(path), datetime.now(timezone.utc), path, room)
 
 
 def main(argv, env=os.environ, stream=sys.stdin):
