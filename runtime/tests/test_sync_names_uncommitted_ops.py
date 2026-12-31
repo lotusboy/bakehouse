@@ -98,7 +98,9 @@ class UncommittedOps(trs.Base):
         self.origin_setup(migrate=False)
         self.add_lines("ops/events.jsonl", 3)
         p = self.run_sync()
-        self.assertEqual((p.returncode, p.stdout, p.stderr), (0, "", ""))
+        self.assertEqual((p.returncode, p.stdout, p.stderr), (0, LEVEL + "bakehouse sync: 3 of this writer's ops lines "
+                         "are in no commit, so no sync moves them: `bakehouse record ops -m \"<message>\"` commits "
+                         "them\n", ""))
 
 
 if __name__ == "__main__":

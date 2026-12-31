@@ -28,7 +28,7 @@ class Newcomer(unittest.TestCase):
         self.assertIn("(docs/GETTING-STARTED.md#10-a-second-machine-or-a-second-developer)", status)
         guide = (ROOT / "docs" / "GETTING-STARTED.md").read_text(encoding="utf-8")
         self.assertIn("## 10. A second machine or a second developer", guide)
-        self.assertIn("Move the records to format 2: ```bash bakehouse setup migrate ```", norm(guide))
+        self.assertIn("freeze the old single files: ```bash bakehouse setup migrate ```", norm(guide))
 
     def test_the_newcomer_pages_give_runnable_commands(self):
         bare = []

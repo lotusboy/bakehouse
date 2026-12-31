@@ -228,7 +228,7 @@
    "id": "pm-24",
    "file": "skills/pm/SKILL.md",
    "sentences": [
-    "- **The records folder is always committed: after each close, and before the session ends.** The tools write the records but commit only the ops ledger's seal anchors and close lines, and, in records format 2, the decision and spend lines (each tool commits its own writer file and syncs), so the PM commits the rest of what the work order wrote in the records worktree with two commands."
+    "- **The records folder is always committed: after each close, and before the session ends.** The tools write the records but commit only the ops ledger's seal anchors and close lines, and the decision and spend lines (each tool commits its own file and syncs), so the PM commits the rest of what the work order wrote in the records worktree with two commands."
    ],
    "enforcer": "prompt",
    "proof": "prompt only: no tool, hook or review brief checks it",

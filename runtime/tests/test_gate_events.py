@@ -967,6 +967,8 @@ class TestSpendKinds(SpendScratch):
         rt.mkdir()
         shutil.copy(RUNTIME / "spend.py", rt / "spend.py")
         shutil.copy(RUNTIME / "locator.py", rt / "locator.py")
+        shutil.copy(RUNTIME / "records_sync.py", rt / "records_sync.py")
+        shutil.copy(RUNTIME / "ops_ledger.py", rt / "ops_ledger.py")  # records_sync imports it
         t = self.table()
         t["roles"]["scribe"] = {"providers": []}
         (rt / "agent-roles.json").write_text(json.dumps(t))

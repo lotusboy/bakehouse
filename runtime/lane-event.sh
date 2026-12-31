@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Append ONE lane event to <records>/ops/lanes.jsonl (in records format 2, this writer's
+# Append ONE lane event to <records>/ops/lanes.jsonl (with a writer id,
 # <records>/ops/lanes/<writer>.jsonl): the record of parallel work inside one
 # project (Lanes v0). One JSON object per line, a stable shape, so a later stats recorder or monitor
 # can read the ledger without knowing who wrote it. Unknown fields are left out, never guessed.

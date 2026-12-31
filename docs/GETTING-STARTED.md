@@ -41,7 +41,7 @@ To try bakehouse before you write any of these files, copy the finished project:
 | close | the last check of a work order (`bakehouse run predict-gate.sh close <id>`) |
 | records worktree | the `bakehouse-records` branch, checked out beside the main clone, holding the team's records |
 | record folder | one run's folder under `runs/` in the records worktree |
-| records format | 1: one file per ledger; 2: one file per writer, so machines can share the records |
+| writer id | the name of the records files a machine writes, so machines can share the records |
 | door | `bakehouse door`: the route a work order takes (fast, normal or look-around) |
 | lane | a second clone of the project, so work can run side by side |
 | stop line | the token count in a dispatch at which an agent must stop and report |
@@ -286,8 +286,8 @@ ground: "src/api/summarise.js" "test/summarise.test.js"
    - It sets the records worktree's writer id, the git config `bakehouse.writer`: `w` and 8 random hex
      characters, or the name you give with `bakehouse setup --writer <name>` (1 to 32 letters, digits or
      hyphens). Each tool writes its records to files named by this id, so two machines never write the
-     same file. Lane clones share the main clone's id. A project set up before bakehouse 0.8.0 moves to
-     these files once, with `bakehouse setup migrate`
+     same file. Lane clones share the main clone's id. A project with older records writes them
+     once it has a writer id
      ([One records file per writer](PROJECT-TEAM.md#one-records-file-per-writer)).
    - `bakehouse setup --pre-commit` also installs the commit gate. `bakehouse setup --help` lists every
      option.
@@ -365,11 +365,9 @@ clone writes its own records files. bakehouse moves them through the `bakehouse-
 
 ### Once per project, on the first machine
 
-1. Every machine that runs bakehouse in this project runs the same bakehouse version. In format 1 (a
-   project set up before 0.8.0 and not migrated), run bakehouse on one machine only. Each main clone
-   would keep its own records branch, nothing would move them, and each machine's status and gates would
-   see only its own records.
-2. Move the records to format 2:
+1. Every machine that runs bakehouse in this project runs the same bakehouse version. Step 2 freezes the
+   old single files. It is for a project where an older bakehouse may still write.
+2. Where an older bakehouse may still write these records, freeze the old single files:
 
    ```bash
    bakehouse setup migrate

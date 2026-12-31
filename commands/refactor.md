@@ -323,10 +323,10 @@ After the last step's pull request **has merged**:
 - **The owner's repo**: the last step's entry, written by the engineer, marks the whole tracker item
   done. Check that it is there on `origin/<default>`.
 - Commit the ops ledger with `bakehouse record ops -m "<id>: ops ledger"`. No other tool commits its door,
-  agent-run and gate-refused rows, and close commits its own line only in records format 2. It commits this
+  agent-run and gate-refused rows, and close commits its own line. It commits this
   writer's ops ledger file by its path, and says so when nothing changed. It stops, naming the line, when the
   file holds a sealed line no commit holds yet: only an anchor commits such a line, with its trailer (a seal,
-  revise, retire or seal-code of that file, or a close in records format 2), so seal that file again first.
+  revise, retire or seal-code of that file, or a close), so seal that file again first.
 
 ## The two gate types
 

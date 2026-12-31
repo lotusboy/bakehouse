@@ -722,6 +722,9 @@ class Local(rf.Project):
         for ts, n in (("2026-10-31T23:59:00+00:00", 0), ("2026-11-01T00:00:00+00:00", 1)):
             with self.subTest(ts=ts):
                 self.close_before_receipts(ts)
+                rc, out = self.run_tool(["git", "-C", str(self.ledger.parent.parent), "commit", "-q", "-m",
+                                         "W-1: a close from before receipts", "--", "ops/events.jsonl"])
+                self.assertEqual(rc, 0, out)
                 rc, out = self.backfill("--write")
                 self.assertEqual(rc, 0, out)
                 self.assertIn(f"Closes at or after 2026-11-01: {n}; with a receipt: 0; to write: {n}", out)

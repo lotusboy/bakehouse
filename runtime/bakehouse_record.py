@@ -29,13 +29,13 @@ Exit 0 committed; 1 the gate refused, or git did not commit (its message is show
 command does not commit.
 
 `bakehouse record ledgers` (BK29) is the PM's records commit after `record commit`: the tools commit their own lines
-(the seal anchors and close lines, and in records format 2 each decision and spend line), and this commits the rest of
+(the seal anchors and close lines, and each decision and spend line), and this commits the rest of
 what a work order writes in the records worktree, by name, and nothing else:
 1. The records worktree is the project's, found from the current folder through the locator (locator.records_owner,
    else locator.find), as `record commit` finds it: no path is typed. No project, or no usable records worktree (no
    pointer, or one that is not a records worktree): exit 2, with the locator's reason.
-2. The fixed list: the lane, decisions, spend and ratify ledgers' files (locator.ledger_files: the legacy file, and in
-   records format 2 every writer file), TOOLS.md (locator `tool_lessons`), the driver register (the binding's
+2. The fixed list: the lane, decisions, spend and ratify ledgers' files (locator.ledger_files: the single file and
+   every writer file), TOOLS.md (locator `tool_lessons`), the driver register (the binding's
    `drivers.register`, resolved as driver-signal.py resolves it; registers/drivers.json by default), the project's
    plan (BK80: `plan.md` at the top of the records, runtime/bakehouse_plan.py) and every file under modes/. The ops
    ledger is never on it: the seal anchors and close lines
@@ -54,7 +54,7 @@ what a work order writes in the records worktree, by name, and nothing else:
    index.lock is retried as `record commit` retries it (retried, below).
 5. The status, the add and the commit hold this writer's ops ledger lock (records_sync.writer_lock), as the seal anchors, close
    commits and decision and spend commits do, so they never run between another tool's line and its commit. After a
-   commit it syncs (records_sync.quiet), outside that lock, since the sync's merge takes it: in records format 2 the
+   commit it syncs (records_sync.quiet), outside that lock, since the sync's merge takes it: where the branch is on its remote the
    records go to the other machines; a sync that fails is its one line, and the commit stays local.
 Each -m passes to git as `record commit` passes it.
 
@@ -62,12 +62,13 @@ Each -m passes to git as `record commit` passes it.
 committed the same way (points 1 and 3 to 5: the locator, the lock, the add and `commit --only` by name, the reset of
 only that file on a refusal, the sync after; nothing to commit is exit 0):
 - register: the health register, the binding's `register` resolved as commands/health.md resolves it,
-  `{records}/registers/<register>` (registers/health.json when the binding names none), and in records format 1
-  registers/records.json, which health.md step 9 writes (in format 2 it is ignored). health.md steps 7 and 9 and
+  `{records}/registers/<register>` (registers/health.json when the binding names none), and in a folder with no FORMAT
+  file whose .gitignore does not name it yet, registers/records.json, which health.md step 9 writes. health.md steps 7 and 9 and
   refactor.md's register commits run it.
-- ops: this writer's ops ledger file (locator.writer_file: in records format 2 ops/events/<writer id>.jsonl, in format
-  1 ops/events.jsonl). ops-event.sh appends the door, agent-run and gate-refused rows and commits none, and close
-  commits its own line only in records format 2 and only when its commit works, so change.md's and refactor.md's
+- ops: this writer's ops ledger file (locator.writer_file: ops/events/<writer id>.jsonl, or ops/events.jsonl with no
+  writer id). It first commits the last lines of an ops/events.jsonl that is no longer this writer's file
+  (records_sync.finish_single). ops-event.sh appends the door, agent-run and gate-refused rows and commits none, and close
+  commits its own line only when its commit works, so change.md's and refactor.md's
   close steps run it. A sealed, revised or retired line goes into git only through an anchor of its file (its seal's,
   a later seal's, or a close's), with its Sealed-line trailer (ops_ledger.anchor, BK33): under the lock, a file holding such a line that HEAD's file does not hold
   (an anchor that failed) is refused, exit 1, naming the line, and nothing is committed: seal again, and the anchor
@@ -283,14 +284,16 @@ def health_register(project) -> Path:
 
 
 def register_list(project):
-    """record register's list: the health register, and in records format 1 registers/records.json."""
+    """record register's list: the health register, and registers/records.json in a records folder with no FORMAT file
+    whose .gitignore does not name it yet (each machine rewrites its own: records_sync.untrack_register)."""
     regs = [health_register(project)]
     try:
-        fmt = locator.records_format(project.records)
+        frozen = locator.has_format(project.records)
     except locator.BadFormat as e:
         raise Refused(str(e))
-    if fmt == 1:  # in format 2 records.json is ignored: each machine rewrites its own
-        regs.append(Path(project.records) / "registers" / "records.json")
+    gi = Path(project.records) / ".gitignore"
+    if not frozen and records_sync.REGISTER not in (gi.read_text() if gi.is_file() else "").splitlines():
+        regs.append(Path(project.records) / records_sync.REGISTER)
     files = in_records(project, regs)
     return lambda x: x in files
 
@@ -310,8 +313,15 @@ def ops_list(project):
         raise Refused(f"{path} holds {len(loose)} sealed line(s) that no commit holds yet (the first: {ev.get('kind')} "
                       f"{ev.get('task')} round {ev.get('round')}, {ev.get('path')}). {ops_ledger.REFUSALS['sealed']}, "
                       "then run this again")
+    done, why = records_sync.finish_single(project.records)  # BK92 (11); ledgers() holds this writer's lock
+    if why:
+        raise Refused(f"{why}, then run this again")
+    if done:
+        say(f"committed {locator.LEDGERS['ops_ledger']}'s last lines on the {locator.RECORDS_BRANCH} branch")
     files = in_records(project, [path])
-    return lambda x: x in files
+    on_list = lambda x: x in files  # noqa: E731
+    on_list.committed = done  # BK92 F3: a commit was made before the list's own
+    return on_list
 
 
 def ledgers(argv, listing=ledgers_list) -> int:
@@ -326,7 +336,7 @@ def ledgers(argv, listing=ledgers_list) -> int:
         return 2
     rec = project.records
     m = [x for msg in msgs for x in ("-m", msg)]
-    # the list (in records format 2 it globs the writer files) and git status are read under the lock, so no seal
+    # the list (it globs the writer files) and git status are read under the lock, so no seal
     # anchor or ledger commit moves the files or the index between the read and the commit (BK29 fix round 1, F5)
     with records_sync.writer_lock(rec):
         try:
@@ -362,11 +372,12 @@ def ledgers(argv, listing=ledgers_list) -> int:
     if why:
         say(f"nothing committed: git did not commit in {rec}: {why}")
         return 1
-    if not mine:
+    if not mine and not getattr(on_list, "committed", False):
         say("nothing to commit: no file on the list changed" + (f"; {leftline}" if left else ""))
         return 0
-    say(f"committed {', '.join(mine)} on the {locator.RECORDS_BRANCH} branch: "
-        f"{git(rec, 'rev-parse', '--short', 'HEAD').stdout.strip()} in {rec}")
+    if mine:
+        say(f"committed {', '.join(mine)} on the {locator.RECORDS_BRANCH} branch: "
+            f"{git(rec, 'rev-parse', '--short', 'HEAD').stdout.strip()} in {rec}")
     if left:
         say(leftline)
     line = records_sync.quiet(rec)

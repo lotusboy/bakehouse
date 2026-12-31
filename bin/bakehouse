@@ -14,7 +14,7 @@
                                   branch (runtime/bakehouse_record.py)
   bakehouse record ledgers -m <message> [-m ...]   commit the ledgers' files, modes/, TOOLS.md, plan.md and the driver
                                   register on the records branch, by name, and nothing else (runtime/bakehouse_record.py)
-  bakehouse sync [--repo <folder>]   fetch, merge and push the records branch, in records format 2
+  bakehouse sync [--repo <folder>]   fetch, merge and push the records branch
                                   (runtime/records_sync.py)
   bakehouse reserve [--start] [--repo <folder>]   print the next free work-order id and record it on the records
                                   branch; --start, once per project, records the floor (runtime/reserve.py)

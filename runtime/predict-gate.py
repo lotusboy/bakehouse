@@ -1126,7 +1126,8 @@ def merged_at(repo: Path, commit: str, job: str, commit_tree: str | None = None)
                         "-c", "merge.renameLimit=7000", "merge-tree", "--write-tree", "-z", "--name-only", commit, job],
                        capture_output=True, check=False)
     if p.returncode not in (0, 1):
-        if p.returncode == 129 or b"usage" in p.stderr.lower():
+        import locator
+        if locator.lacks_merge_tree(p.returncode, p.stderr.decode("utf-8", "replace")):
             raise OldGit(git(repo, "--version", check=False).stdout.strip() or "this git")
         raise NoMerge((p.stderr.decode("utf-8", "replace").strip().split("\n") or [""])[0]
                       or f"exit {p.returncode}")
@@ -2261,7 +2262,7 @@ def run_close(wo: str, repo_arg: str | None, binding_arg: str | None, merged: bo
         print(f"Result: REFUSED. The close could not be recorded in the ops ledger ({err}).")
         return 1
     print(f"Result: CLOSED. Recorded in {ledger} as {kind}, with each file's sha256.")
-    if project is not None:  # records format 2: the close commits its own line, then syncs; neither changes the result
+    if project is not None:  # the close commits its own line, then syncs; neither changes the result
         try:
             why = commit_close_line(project, ledger, kind, wo)
         except Exception as e:  # noqa: BLE001 - the close is recorded; its commit never changes the result
@@ -2327,7 +2328,7 @@ def reader_module(name):
 
 
 def sync_records(project):
-    """A fixed point of the records sync (runtime/records_sync.py; records format 2 only): print its failure line,
+    """A fixed point of the records sync (runtime/records_sync.py): print its failure line,
     if any. It never changes the tool's own result."""
     try:
         import records_sync
@@ -2338,12 +2339,18 @@ def sync_records(project):
         print(line, file=sys.stderr)
 
 
+def finish_single(project) -> None:
+    """BK92 (11): a seal also commits the single ops file's last lines (records_sync.finish_single), under the writer
+    lock its append holds. A failure is one line; the seal's own anchor and result stay as they are."""
+    import records_sync
+    _, why = records_sync.finish_single(project.records)
+    if why:
+        print(f"bakehouse: the single ops file's last lines are not committed: {why}", file=sys.stderr)
+
+
 def commit_close_line(project, ledger: Path, kind: str, wo: str) -> str | None:
-    """In records format 2, commit the writer file that holds the close's own line, by path, as an anchor does
-    (trailer Closed-line). None when committed or in format 1; else why not."""
-    import locator
-    if locator.records_format(project.records) != locator.FORMAT:
-        return None
+    """Commit the writer file that holds the close's own line, by path, as an anchor does (trailer Closed-line). None
+    when committed; else why not."""
     ol = ledger_module()
     with ol.locked(ledger):  # as the sealers' anchors: one writer of git's index at a time
         lines = ol.lines_of(ledger.read_bytes() if ledger.is_file() else b"")
@@ -2585,8 +2592,8 @@ def main_follows_note(project, b: dict, seal_events: list, roots) -> str | None:
 
 def in_read_order(project, ledger: Path, make):
     """make for ops_ledger.append to the writer's file ledger, given every ops ledger event in read order: each
-    other file's events as they are now, and the writer's own file's as append reads them under its lock. In
-    format 1 the one file is the writer's, so make gets exactly what append read, as before."""
+    other file's events as they are now, and the writer's own file's as append reads them under its lock. With
+    no writer id the one file is the writer's, so make gets exactly what append read, as before."""
     files = read_ledger(project)
     at = next((i for i, f in enumerate(files) if f.resolve() == ledger.resolve()), len(files))
     ol = ledger_module()
@@ -2718,6 +2725,7 @@ def run_seal(cmd: str, wo: str, rnd: str, file: str, repo_arg: str | None, repor
 
     def anchor(line: bytes):  # under the ledger lock: sealers never race each other for git's index
         ev = json.loads(line)
+        finish_single(project)
         unanchored.append(ledger_module().anchor(
             ledger, line, f"ops ledger: {ev['kind']} {wo} round {rnd} {ev['fileKind']} (predict-gate.sh {cmd})"))
 
@@ -2732,7 +2740,7 @@ def run_seal(cmd: str, wo: str, rnd: str, file: str, repo_arg: str | None, repor
                       f"the {ev['kind']} line of {rel} is written to the ledger but is not in a commit | {unanchored[0]}",
                       wo, None, path)
         return 1
-    sync_records(project)  # after the anchor commit (records format 2 only)
+    sync_records(project)  # after the anchor commit
     if rc:
         print("The sealed check REFUSED: the seal records it, and close needs an approved retire for it.")
     return rc
@@ -2830,6 +2838,7 @@ def run_seal_code(wo: str, rnd: str, repo_arg: str | None, commit_args: list) ->
     unanchored = []
 
     def anchor(line: bytes):
+        finish_single(project)
         unanchored.append(ledger_module().anchor(
             ledger, line, f"ops ledger: sealed {wo} round {rnd} code commit {commit[:8]} (predict-gate.sh seal-code)"))
 
@@ -2842,7 +2851,7 @@ def run_seal_code(wo: str, rnd: str, repo_arg: str | None, commit_args: list) ->
                       f"the code seal of {commit[:8]} is written to the ledger but is not in a commit | {unanchored[0]}",
                       wo, None, repo)
         return 1
-    sync_records(project)  # after the anchor commit (records format 2 only)
+    sync_records(project)  # after the anchor commit
     return 0
 
 
@@ -2856,15 +2865,13 @@ def run_verify_chain(repo_arg: str | None, ledger_arg: str | None) -> int:
             raise BadInput(f"{repo_arg or os.getcwd()} has no team (no .team/binding.json): give --repo or --ledger")
         files = read_ledger(project)
         import locator
-        if locator.records_format(project.records) == locator.FORMAT:  # each writer file is its own chain
-            have = [f for f in files if f.is_file()]
-            if not have:
-                raise BadInput(f"no ledger at {files[0]}")
-            results = [(locator.ledger_name(f, project), *ledger_module().verify(f)) for f in have]
-            for name, _, text in results:
-                print("\n".join(f"{name}: {x}" for x in text.split("\n")))
-            return 0 if all(ok for _, ok, _ in results) else 1
-        ledger = files[0]
+        have = [f for f in files if f.is_file()]  # each writer file is its own chain
+        if not have:
+            raise BadInput(f"no ledger at {files[0]}")
+        results = [(locator.ledger_name(f, project), *ledger_module().verify(f)) for f in have]
+        for name, _, text in results:
+            print("\n".join(f"{name}: {x}" for x in text.split("\n")))
+        return 0 if all(ok for _, ok, _ in results) else 1
     if not ledger.is_file():
         raise BadInput(f"no ledger at {ledger}")
     ok, text = ledger_module().verify(ledger)

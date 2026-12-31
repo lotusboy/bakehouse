@@ -224,7 +224,7 @@ def loose_sealed(path: Path) -> list:
 REFUSALS = {
     "changed": "changes or removes lines its last commit holds, and the ops ledger only grows: put those lines back "
                "as they were committed",
-    "sealed": "Only an anchor of this file (a seal, revise, retire or seal-code, or a close in records format 2) "
+    "sealed": "Only an anchor of this file (a seal, revise, retire or seal-code, or a close) "
               "commits such a line, with its Sealed-line trailer, so close can check it: seal that file again once "
               "the anchor's cause is gone",
 }

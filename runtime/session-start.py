@@ -25,7 +25,7 @@ hook must never stop a session from starting.
    choice `pm`, one instruction to load the PM skill; nothing with `none`.
 3. With a team whose binding names `mainFollows`: one line when the main clone's branch has engine commits (commits
    touching the code roots) that this checkout's HEAD does not have; nothing when it has none.
-4. With a team in records format 2: the records sync (runtime/records_sync.py), within its bound; one line when it
+4. With a team: the records sync (runtime/records_sync.py), within its bound; one line when it
    fails, naming why. It never stops the session.
 5. With a team whose records hold a running mode (runtime/run_mode.py, BK39): one line, the mode, its decision and its
    dials, or why the mode written is not in force; nothing when none is set.

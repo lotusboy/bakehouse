@@ -1,4 +1,4 @@
-"""Records sync (records format 2, bakehouse 0.9.0): move the records branch between machines at fixed points.
+"""Records sync (bakehouse 0.9.0): move the records branch between machines at fixed points.
 Standard library only. docs/PROJECT-TEAM.md, "Records sync", is the reference.
 
   bakehouse sync [--repo <folder>]   (default folder: the current one)
@@ -11,7 +11,7 @@ commits that writer's file first), after `bakehouse record ledgers` commits (bak
 1. takes the sync lock, a file in the records worktree's git folder; when another sync holds it, it skips. Lanes on
    one machine share the records worktree, so they share the lock;
 2. untracks the derived register `registers/records.json` once (it is rewritten on each machine, so it is never
-   committed in format 2): adds it to .gitignore and removes it from git, in one commit;
+   committed): adds it to .gitignore and removes it from git, in one commit;
 3. finds the upstream: the branch's own upstream (git config branch.bakehouse-records.remote and .merge), else the
    remote `origin` with the branch's own name (setup's worktree from origin/bakehouse-records may have none set);
    neither: it does nothing and says nothing;
@@ -31,7 +31,9 @@ It never prompts (GIT_TERMINAL_PROMPT=0; for SSH, BatchMode=yes and a connect ti
 GIT_SSH_COMMAND, GIT_SSH or core.sshCommand) and its network steps share one bound, BOUND seconds. A failure leaves
 the commits local and returns one line naming why (offline, refused, no credential, conflict, failed); the last one,
 with its time, is kept in the records worktree's git folder for `bakehouse status`, and cleared by a sync that
-ends level. Format 1 (no FORMAT file): nothing is fetched, merged or pushed.
+ends level. With no FORMAT file and no records branch on a remote it does nothing and makes no commit (idle). With no
+FORMAT file it commits, before the merge, the last lines of a single ops file that is no longer this writer's file
+(finish_single).
 """
 
 from __future__ import annotations
@@ -59,6 +61,7 @@ except ImportError:  # no fcntl on native Windows: no lock, as ops_ledger
 BOUND = 20  # seconds: every network step of one sync shares it
 BRANCH = locator.RECORDS_BRANCH
 REGISTER = "registers/records.json"
+# IGNORE and the untrack commit keep their words: a folder with a FORMAT file gets the same file and commit as before
 IGNORE = ("# The records register, rewritten by records-check on each machine: not committed in records format 2.\n"
           f"{REGISTER}\n")
 LOCK = "bakehouse-sync.lock"
@@ -73,7 +76,7 @@ LOCAL = ("-c", "commit.gpgsign=false", "-c", "merge.autoStash=false")
 
 
 class Result(NamedTuple):
-    state: str  # "level", "none" (format 1, or no upstream and no remote), "skipped" (locked), "failed"
+    state: str  # "level", "none" (no upstream and no remote), "skipped" (locked), "failed"
     line: str | None  # what to print: the failure line; for "level" and "skipped", bakehouse sync's own line
 
 
@@ -248,6 +251,27 @@ def untrack_register(records) -> tuple[bool, str | None]:
     return True, None
 
 
+def finish_single(records, config: tuple = ()) -> tuple[bool, str | None]:
+    """BK92 (11): the single ops file's last lines, which this writer no longer appends to, committed through
+    ops_ledger.anchor, each loose sealed line with its Sealed-line trailer. The caller holds this writer's lock
+    (writer_lock, or a seal's append); the single file's lock is taken inside it, in that order. Nothing to do with a
+    FORMAT file (a frozen file never differs from its commit), or when the single file is this writer's file: one
+    path, one lock, which the caller holds. (committed, why not)."""
+    if locator.has_format(records):
+        return False, None
+    single = Path(records) / locator.LEDGERS["ops_ledger"]
+    if ops_ledger.lock_path(single) == ops_ledger.lock_path(locator.writer_file(records, "ops_ledger")):
+        return False, None
+    with ops_ledger.locked(single):
+        n, why, _ = ops_ledger.record_ops_check(single)
+        if why == "changed":
+            return False, f"{single} {ops_ledger.REFUSALS['changed']}"
+        if not n:
+            return False, None
+        why = ops_ledger.anchor(single, None, "ops ledger: the single file's last lines", trailer=None, config=config)
+    return why is None, why
+
+
 @contextlib.contextmanager
 def writer_lock(records):
     """This writer's ops ledger lock (ops_ledger.locked), which every seal anchor and close commit holds: a step that
@@ -262,12 +286,85 @@ def writer_lock(records):
         yield
 
 
+def frozen_stop(records, ref: str) -> str | None:
+    """BK92 F1: the failure text when merging ref would leave a folder with a FORMAT file holding a ledger unlike the
+    one it froze, else None. Judged before anything is committed or merged: `git stash create` makes a commit of the
+    tracked files as they are on disk and `git merge-tree` the tree of its merge with ref, and neither changes the
+    folder, its branch or its index. A conflict is left to the merge, which aborts."""
+    name = ref.removeprefix("refs/remotes/")
+    if git(records, "merge-base", "--is-ancestor", ref, "HEAD").returncode == 0:
+        return None  # nothing to merge
+    if not locator.has_format(records) and git(records, "cat-file", "-e", f"{ref}:{locator.FORMAT_FILE}").returncode:
+        return None  # neither side has a FORMAT file, so nothing is frozen
+    ours = git(records, *LOCAL, "stash", "create").stdout.strip() or "HEAD"
+    p = git(records, "merge-tree", "--write-tree", ours, ref)
+    if p.returncode == 1:
+        return None
+    if p.returncode:  # not judged, so not merged
+        why = (f"{git(records, '--version').stdout.strip() or 'this git'} cannot run `git merge-tree --write-tree` "
+               "(bakehouse asks for git 2.42 or later)" if locator.lacks_merge_tree(p.returncode, p.stderr)
+               else f"git merge-tree failed ({detail(p.stderr)})")
+        return (f"failed: {why}, so the merge of {name} cannot be judged against the frozen ledgers: nothing is merged "
+                "or pushed")
+    tree = p.stdout.split()[0]
+
+    def read(rel):
+        got = subprocess.run(["git", "-C", str(records), "cat-file", "blob", f"{tree}:{rel}"], capture_output=True,
+                             env=locator.git_env(), check=False)
+        if got.returncode == 0:
+            return got.stdout
+        here = Path(records) / rel  # in no tree: a file git does not hold stays on disk through a merge
+        return here.read_bytes() if here.is_file() else None
+
+    found = locator.would_break(read)
+    if found is None:
+        return None
+    bad, absent = found
+    g = f"git -C {records}"
+    if locator.has_format(records):
+        undo = f"rm -f -q -- {bad}" if absent else f"checkout HEAD -- {bad}"
+        way = (f"{name}'s {bad} has lines the freeze did not see. Run `{g} merge --no-ff --no-commit {name}`, `{g} {undo}`, "
+               f"`{g} commit --no-edit`, then sync and record those lines again")
+    else:
+        in_head = git(records, "cat-file", "-e", f"HEAD:{bad}").returncode == 0
+        if not absent:
+            steps = [f"checkout {name} -- {bad}"]
+            commit = git(records, "diff", "--quiet", "HEAD", name, "--", bad).returncode != 0
+        elif in_head or git(records, "ls-files", "--", bad).stdout.strip():
+            steps, commit = [f"rm -f -q -- {bad}"], in_head
+        else:
+            steps, commit = [f"clean -f -q -- {bad}"], False  # git does not hold it: out of the folder
+        if commit:  # none where HEAD holds it as the step leaves it: git would find nothing to commit
+            steps.append(f"commit -m records -- {bad}")
+        run = " and ".join(f"`{g} {x}`" for x in steps)
+        way = (f"this machine's {bad} has lines the freeze did not see. Copy the file, run {run}, then sync and record "
+               "those lines again")
+    return (f"conflict: merging {name} would change a frozen ledger, so nothing is merged or pushed: {way} "
+            "(docs/PROJECT-TEAM.md, \"One records file per writer\")")
+
+
+def before_merge(records) -> str | None:
+    """With no FORMAT file, the sync's own commits, made once the fetch found the branch and the merge is judged: the
+    derived register untracked, and the single ops file's last lines (finish_single). The caller holds the writer
+    lock. The failure text, or None."""
+    if locator.has_format(records):
+        return None  # untracked before the fetch (sync_held), and a frozen file has no last lines
+    _, err = untrack_register(records)
+    if err:
+        return f"failed: could not stop committing {REGISTER}: {detail(err)}"
+    _, why = finish_single(records, LOCAL)
+    return f"failed: could not commit the single ops file's last lines: {why}" if why else None
+
+
 def merge(records, ref: str) -> str | None:
     """Merge ref into the records branch, under this writer's ops ledger lock; None when merged (or nothing to merge),
     else the failure text. A merge with a conflict is aborted, so the local commits stay as they were; an abort that
     fails is reported, since the worktree is then mid-merge."""
     name = ref.removeprefix("refs/remotes/")
     with writer_lock(records):
+        stop = frozen_stop(records, ref) or before_merge(records)
+        if stop:
+            return stop
         p = git(records, *LOCAL, "merge", "-q", "--no-edit", ref)
         if p.returncode == 0:
             return None
@@ -304,7 +401,12 @@ def exchange(records, remote: str, branch: str) -> tuple[str | None, bool]:
         return git(records, *helper, *args, env=env, timeout=left)
 
     text = level(records, remote, branch, ref, net)
+    if text == GONE:
+        return text, False
     return (f"{problem}; then {text}" if problem and text else problem or text), text is None
+
+
+GONE = "gone"  # level's answer for a branch the fetch did not find, with no FORMAT file: no failure, nothing done
 
 
 def level(records, remote: str, branch: str, ref: str, net) -> str | None:
@@ -313,6 +415,8 @@ def level(records, remote: str, branch: str, ref: str, net) -> str | None:
         p = net("fetch", "-q", remote, f"+refs/heads/{branch}:{ref}")
         if p.returncode != 0 and "couldn't find remote ref" not in (p.stderr or "").lower():
             return why(p, remote, "fetch")  # a remote with no records branch yet: nothing to merge, the push makes it
+        if p.returncode != 0 and not locator.has_format(records):
+            return GONE  # BK92 F2: the branch is not on the remote, and only a folder with a FORMAT file makes it there
         if p.returncode == 0:
             m = merge(records, ref)
             if m:
@@ -327,11 +431,14 @@ def level(records, remote: str, branch: str, ref: str, net) -> str | None:
     return None
 
 
+def idle(records) -> bool:
+    """No FORMAT file and no records branch on a remote (upstream): the sync does nothing here and makes no commit."""
+    return not locator.has_format(records) and upstream(records) is None
+
+
 def sync(records) -> Result:
     """The one sync step (the module's header). Never raises for a git failure; every failure is a Result."""
     records = Path(records)
-    if locator.records_format(records) != locator.FORMAT:
-        return Result("none", None)
     lock = git_dir(records) / LOCK
     with lock.open("a") as f:
         if fcntl:
@@ -344,15 +451,23 @@ def sync(records) -> Result:
 
 def sync_held(records) -> Result:
     """sync's steps 2 to 4, for a caller that holds the sync lock already (sync, and bakehouse reserve, which holds it
-    from its sync to its last push)."""
-    with writer_lock(records):
-        _, err = untrack_register(records)
-    if err:
-        return failed(records, f"failed: could not stop committing {REGISTER}: {detail(err)}")
+    from its sync to its last push). With no FORMAT file the sync's commits come after the fetch (before_merge)."""
+    if idle(records):
+        return Result("none", None)
+    if locator.has_format(records):
+        with writer_lock(records):
+            _, err = untrack_register(records)
+        if err:
+            return failed(records, f"failed: could not stop committing {REGISTER}: {detail(err)}")
     up = upstream(records)
     if up is None:
         return Result("none", None)
     text, even = exchange(records, *up)
+    if text == GONE:  # said by `bakehouse sync`; quiet, for the other tools, prints a failure only
+        remote, branch = up
+        name = BRANCH if branch == BRANCH else f"{BRANCH}:{branch}"
+        return Result("none", f"bakehouse sync: the records branch is not on {remote} now, so nothing was pushed: "
+                              f"publish it with `git -C {records} push -u {remote} {name}`")
     if text:
         return failed(records, text, even)
     (git_dir(records) / FAILURE).unlink(missing_ok=True)
@@ -370,9 +485,9 @@ def quiet(records) -> str | None:
 
 
 def commit_own(records, path, subject: str, line: str) -> None:
-    """Records format 2: after decision.sh or spend.sh appends a line to this writer's file `path`, commit that file
+    """After decision.sh or spend.sh appends a line to this writer's file `path`, commit that file
     alone, by path (ops_ledger.anchor, no trailer), under this writer's ops ledger lock, as the seal anchors and close
-    commits are, with LOCAL's settings (no signing); then sync, outside the lock. Format 1: nothing. A commit that
+    commits are, with LOCAL's settings (no signing); then sync, outside the lock. A commit that
     fails while HEAD's file holds `line`, this call's own line, as many times as the file does (and at least once) is
     a commit (another call's commit took this line too), whether or not a later call's line is in the file by then.
     The file's index entry is HEAD's after, commit or not. A commit that
@@ -380,8 +495,6 @@ def commit_own(records, path, subject: str, line: str) -> None:
     of it carries it. A sync that fails is its one line on stderr. Never raises, so the tool's own exit code and
     stdout stay as they are."""
     try:
-        if locator.records_format(records) != locator.FORMAT:
-            return
         with writer_lock(records):
             why = ops_ledger.anchor(Path(path), None, subject, trailer=None, config=LOCAL)
             rel = Path(path).resolve().relative_to(Path(records).resolve()).as_posix()
@@ -404,10 +517,8 @@ def commit_own(records, path, subject: str, line: str) -> None:
 
 
 def status(records) -> dict | None:
-    """`bakehouse status`'s sync field, from local refs only: None in format 1; else the upstream, the number of local
-    records commits not on it, and the last failure line with its time."""
-    if locator.records_format(records) != locator.FORMAT:
-        return None
+    """`bakehouse status`'s sync field, from local refs only: the upstream, the number of local records commits not on
+    it, and the last failure line with its time."""
     up = upstream(records)
     waiting = None
     if up:
@@ -421,10 +532,10 @@ def status(records) -> dict | None:
 def ops_uncommitted(records) -> tuple:
     """BK59: (how many lines this writer's ops file (locator.writer_file, as `bakehouse record ops` finds it) has that
     no commit holds, why record ops would refuse the file or None); BK62 (59): both from ops_ledger.record_ops_check,
-    record ops' own check, counted by line, not by git's '+' lines. (0, None) in records format 1, and when the file
-    or git cannot be read: `bakehouse sync` then says nothing more."""
+    record ops' own check, counted by line, not by git's '+' lines. (0, None) where the sync does nothing (idle), and
+    when the file or git cannot be read: `bakehouse sync` then says nothing more."""
     try:
-        if locator.records_format(records) != locator.FORMAT:
+        if idle(records):
             return 0, None
         path = locator.writer_file(records, "ops_ledger")
         if not path.is_file():

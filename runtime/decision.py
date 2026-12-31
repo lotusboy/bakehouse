@@ -156,7 +156,7 @@ def backfill():
 
 def resolve_project(repo, write=False):
     """The project of --repo, else of the current folder (runtime/locator.py). write: the command appends to the
-    ledger, so its records must name a file to append to (locator.writer_file: in records format 2, a writer id)."""
+    ledger, so its records must name a file to append to (locator.writer_file)."""
     env = {k: v for k, v in os.environ.items() if k != "CLAUDE_PROJECT_DIR"} if repo else os.environ
     try:
         project = locator.find(repo, env)
@@ -250,8 +250,8 @@ def proper_fix(text, strict=True):
 
 
 def read_events(project, keep_undated=False, files=False):
-    """Every event, from the ledger's files in read order (locator.ledger_files): the ledger itself, then in
-    records format 2 each writer's file. An ask with no ts (only a hand edit makes one) is skipped with a note, so
+    """Every event, from the ledger's files in read order (locator.ledger_files): the single file, then
+    each writer's file. An ask with no ts (only a hand edit makes one) is skipped with a note, so
     it cannot stop a command after its row is written (0.18.20); keep_undated keeps it, for `bakehouse status`,
     which names such a ledger as one it cannot read. files: each answer carries "_file", its file's place in read
     order (decisions(), for predict-gate's latest-answer rule)."""
@@ -319,9 +319,7 @@ def append(project, event):
     event = locator.scrub(event, roots(project))  # no absolute home paths in a record
     with locked(project):
         _append(project, event)
-    if locator.records_format(project.records) != locator.FORMAT:
-        return  # format 1 commits nothing, and needs no more of the runtime than locator
-    # records format 2: this writer's file, committed by path and synced (records_sync.commit_own)
+    # this writer's file, committed by path and synced (records_sync.commit_own)
     import records_sync
     what = event.get("id") or event.get("action") or ""
     records_sync.commit_own(project.records, project.write_file("decisions_ledger"),
@@ -346,7 +344,7 @@ def heading_question(line):
 
 def fold(events):
     """id -> {ask, answers, outcomes}. Later answers do not erase earlier ones; the latest one counts. Two passes,
-    asks first: in records format 2 an answer in one writer's file can come, in read order, before its ask in
+    asks first: an answer in one writer's file can come, in read order, before its ask in
     another's."""
     out = {}
     for e in events:

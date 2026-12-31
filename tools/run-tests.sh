@@ -23,7 +23,7 @@ done
 one() {  # one test file, with its own HOME, git config, temp folder and machine folder
   local f="$1" name w rc=0
   name="$(basename "$f" .py)"
-  w="$(mktemp -d)"
+  w="$(mktemp -d -t "$name.XXXXXX")"  # BK92: the file's name in the path, as CI's folders have (ci.yml)
   mkdir -p "$w/home/machine" "$w/tmp"
   printf '[user]\n\temail = ci@example.invalid\n\tname = CI\n[init]\n\tdefaultBranch = main\n' > "$w/home/.gitconfig"
   (cd "$top/runtime/tests" && HOME="$w/home" GIT_CONFIG_GLOBAL="$w/home/.gitconfig" TMPDIR="$w/tmp" \

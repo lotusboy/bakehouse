@@ -86,8 +86,8 @@ class LooseSealTrailers(twf.Base):
         self.failed_seal("W-2", folder=W2)
         head = self.rgit("rev-parse", "HEAD")
         self.assertCloses()
-        self.assertEqual(self.rgit("rev-parse", "HEAD"), head)
-        self.assertIn(LOOSE.format("W-2"), self.refusals("W-2"))
+        self.assertEqual(self.rgit("rev-parse", "HEAD~1"), head)
+        self.assertNotIn(LOOSE.format("W-2"), self.refusals("W-2"))
 
     # ---- expected (2): a second seal after a failed anchor ----
 

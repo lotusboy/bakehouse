@@ -3,7 +3,7 @@ library only. Run through bin/bakehouse.
 
   bakehouse setup [--writer <name>] [--pre-commit] [--no-remote-check]   in the main clone
   bakehouse setup --pointer <main clone> [--pre-commit]                  in a lane clone
-  bakehouse setup migrate [--writer <name>]   once per project: one records file per writer (records format 2)
+  bakehouse setup migrate [--writer <name>]   freeze the single files, where an older bakehouse may still write
 
 In the main clone it makes the records worktree in the sibling folder `<repo>.bakehouse-records`, on the
 orphan branch `bakehouse-records` (checked out instead when the branch already exists, here or on origin),
@@ -24,7 +24,7 @@ writes or deletes the machine folder's git-hook, the launcher before BK26: older
 The writer id: in the main clone setup also sets the records worktree's git config `bakehouse.writer`, when it is
 unset, to --writer <name> (1 to 32 letters, digits or hyphens), else `w` and 8 random hex characters. It names the
 records worktree, so every lane clone that points at it shares it. `bakehouse setup migrate` freezes the five
-legacy ledgers in place and writes `FORMAT` (locator.records_format; docs/PROJECT-TEAM.md, "One records file per
+single ledger files in place and writes `FORMAT` (locator.has_format; docs/PROJECT-TEAM.md, "One records file per
 writer"), committed by path in the records worktree only; from then on each tool appends to its writer's own file.
 Before that commit it stops committing the derived register `registers/records.json` (records_sync.untrack_register).
 """
@@ -64,9 +64,9 @@ usage: bakehouse setup [--pointer <main clone>] [--pre-commit] [--no-remote-chec
                      config; each sync reads NAME from the KEY=VALUE file and gives it to git for that command only.
   --writer <name>    main clone only. The writer id of this clone's records worktree (1 to 32 letters, digits or
                      hyphens), set when it has none. Without it, setup sets `w` and 8 random hex characters.
-  migrate            move the project's records to one file per writer (records format 2): freeze the five
-                     legacy ledgers, write and commit FORMAT in the records worktree, and set the writer id when it
-                     is unset. Every machine runs bakehouse 0.8.0 or later first. A second run changes nothing.
+  migrate            freeze the five single ledger files, for a project where an older bakehouse may still write:
+                     write and commit FORMAT in the records worktree, and set the writer id when it is unset. Every
+                     machine runs bakehouse 0.8.0 or later first. A second run changes nothing.
   --help             print this text and exit 0. setup changes nothing."""
 GITIGNORE = """\
 # The ledger lock files (ops_ledger.lock_path, decision.locked): never committed.
@@ -519,7 +519,7 @@ def commit_advice(rec: Path, files: list) -> str:
 
 
 def migrate(top: Path, env, writer: str | None) -> int:
-    """`bakehouse setup migrate`: records format 2. Writes FORMAT (the format, the bakehouse version that reads it,
+    """`bakehouse setup migrate`: freeze the single files. Writes FORMAT (the format, the bakehouse version that reads it,
     each legacy ledger's sha256 or "absent"), commits it by path in the records worktree only, and sets the writer
     id when unset. A second run changes nothing and says so. Refused: no project here, a records worktree with
     uncommitted changes to tracked files, a legacy ledger git does not hold, or a writer id given that differs from
@@ -533,7 +533,7 @@ def migrate(top: Path, env, writer: str | None) -> int:
         say(f"{top} has no team: no .team/binding.json, and no bakehouse.sidecar in its git config. Nothing migrated.")
         return 1
     rec = project.records
-    if locator.records_format(rec) == locator.FORMAT:
+    if locator.has_format(rec):
         if not ensure_writer(rec, writer):
             return 1
         say(f"the records in {rec} are already in records format {locator.FORMAT} ({locator.FORMAT_FILE} is there): "
@@ -555,7 +555,7 @@ def migrate(top: Path, env, writer: str | None) -> int:
         return 1
     if writer_conflict(rec, writer):
         return 1
-    # the derived register is not committed in format 2: untracked first, in its own commit (records_sync)
+    # with a FORMAT file the derived register is not committed: untracked first, in its own commit (records_sync)
     untracked, err = records_sync.untrack_register(rec)
     if err:
         say(f"could not stop committing {records_sync.REGISTER} in {rec}:\n{err}\nNothing migrated.")

@@ -310,8 +310,8 @@ later.
 
 - **The team's plan** lives in the project — a tracker, a wiki, a plan in the repo. Read it when it
   matters to a decision.
-- **A new work order's id comes from `bakehouse reserve`** when the binding has `tracker.reserve`
-  (records format 2). Run it before writing the tracker row, and write the id it prints. The id must be
+- **A new work order's id comes from `bakehouse reserve`** when the binding has `tracker.reserve`.
+  Run it before writing the tracker row, and write the id it prints. The id must be
   reserved first: preflight fails `/bakehouse:change` for an id above the floor with no reservation.
   Offline, no new id can be had: tell the owner, and start the work order once the remote answers.
 
@@ -348,8 +348,8 @@ and the PM does not start one unasked — offer it once when the need first show
 them, and each tool's header comment is its full reference.
 
 - **The records folder is always committed: after each close, and before the session ends.** The tools
-  write the records but commit only the ops ledger's seal anchors and close lines, and, in records format 2, the
-  decision and spend lines (each tool commits its own writer file and syncs), so the PM commits the rest of what the
+  write the records but commit only the ops ledger's seal anchors and close lines, and the
+  decision and spend lines (each tool commits its own file and syncs), so the PM commits the rest of what the
   work order wrote in the records worktree with two commands. First the work order's run folder:
   `bakehouse record commit <the run folder> -m "<work order>: records"` in records mode (in tree mode, git by path:
   `git add -- <the run folder>`, then `git commit -m "<work order>: records" -- <the run folder>`). Then the rest:
@@ -359,7 +359,8 @@ them, and each tool's header comment is its full reference.
   `drivers.register` (`registers/drivers.json` by default). It finds the records worktree itself, names each changed
   file it left, makes no commit when nothing on its list changed, and exits non-zero with git's message when git
   turns down the commit: mend the cause and run it again. After its commit it syncs the records with the other
-  machines (records format 2); a line starting `bakehouse sync:` says why it could not, and the commit stays local.
+  machines (where the records branch is on its remote);
+  a line starting `bakehouse sync:` says why it could not, and the commit stays local.
   The ops ledger's door and agent-run rows are committed by `bakehouse record ops -m "<work order>: ops ledger"`:
   a close runs it, and the PM runs it before a session ends outside a close.
   Never `git add -A`: other sessions may have writes in flight. A record left uncommitted is lost to a `git clean`
