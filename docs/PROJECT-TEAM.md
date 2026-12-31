@@ -2867,6 +2867,10 @@ top of the records, in the records branch's first commit. Another machine gets t
   them already. Then copy `plan.md`, `schedule.md` and the folder `boards/` from the
   plugin's `templates/setup/` to the top of the records, each one that is missing there. Set `changed:` in each
   board to the date, and commit the files with git, by path, in the records worktree.
+- **A row reaches another machine** when its file is committed, by path, and `bakehouse sync` has run on both. The
+  `upkeep` board reminds the agent of it. What is left: when two machines both change one board before either syncs, the
+  second sync stops at a conflict and names the file. Merge it by hand: run `git pull --no-rebase` in the records worktree,
+  keep the rows of both, commit, then run `bakehouse sync`.
 
 ## How bakehouse's tools are designed
 

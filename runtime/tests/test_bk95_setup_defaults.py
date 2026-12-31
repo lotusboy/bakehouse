@@ -60,11 +60,11 @@ class Defaults(ts.Base):
         with open(self.rec / "boards" / f"{board}.md", "a", encoding="utf-8") as f:
             f.write(row + "\n")
 
-    def prompt(self, n=1):
-        for _ in range(n):
-            p = subprocess.run([sys.executable, str(ts.RUNTIME / "prompt-beat.py")], capture_output=True, text=True,
-                               env={**self.env, "CLAUDE_PROJECT_DIR": str(self.repo)},
-                               input=json.dumps({"session_id": "s-1", "cwd": str(self.repo)}))
+    def prompt(self, repo=None):
+        repo = repo or self.repo
+        p = subprocess.run([sys.executable, str(ts.RUNTIME / "prompt-beat.py")], capture_output=True, text=True,
+                           env={**self.env, "CLAUDE_PROJECT_DIR": str(repo)},
+                           input=json.dumps({"session_id": "s-1", "cwd": str(repo)}))
         self.assertEqual(p.stderr, "")
         return p.stdout
 
@@ -196,7 +196,15 @@ class Defaults(ts.Base):
         self.assert_one_line(out, "plan.md, schedule.md, boards already in")
         heads = [self.git(r, "rev-parse", "HEAD").stdout for r in (self.rec, self.records(two))]
         self.assertEqual(heads[0], heads[1])
-        self.assertTrue((self.records(two) / "boards" / "waiting.md").is_file())
+        # a question written, committed by path and synced as the upkeep row says is in the other machine's prompt
+        row = (self.rec / "boards" / "upkeep.md").read_text("utf-8").splitlines()[-1]
+        self.assertLess(row.index("commit it with git, by path"), row.index("run `bakehouse sync`"))
+        self.add_row("waiting", "| 2 May | Rye or wheat? | the order |")
+        self.commit(self.rec, "-q", "-m", "a question", "--", "boards/waiting.md")
+        self.assertNotIn("Rye or wheat?", self.prompt(two))
+        for repo in (self.repo, two):
+            subprocess.run([str(ts.BAKEHOUSE), "sync"], cwd=repo, env=self.env, check=True, capture_output=True)
+        self.assertIn("Rye or wheat?", self.prompt(two))
 
     def test_a_lane_clones_setup_writes_nothing(self):
         self.older()
