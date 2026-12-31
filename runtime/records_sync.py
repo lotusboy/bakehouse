@@ -291,10 +291,21 @@ def frozen_stop(records, ref: str) -> str | None:
     one it froze, else None. Judged before anything is committed or merged: `git stash create` makes a commit of the
     tracked files as they are on disk and `git merge-tree` the tree of its merge with ref, and neither changes the
     folder, its branch or its index. A conflict is left to the merge, which aborts."""
+    name = ref.removeprefix("refs/remotes/")
+    if git(records, "merge-base", "--is-ancestor", ref, "HEAD").returncode == 0:
+        return None  # nothing to merge
+    if not locator.has_format(records) and git(records, "cat-file", "-e", f"{ref}:{locator.FORMAT_FILE}").returncode:
+        return None  # neither side has a FORMAT file, so nothing is frozen
     ours = git(records, *LOCAL, "stash", "create").stdout.strip() or "HEAD"
     p = git(records, "merge-tree", "--write-tree", ours, ref)
-    if p.returncode:
+    if p.returncode == 1:
         return None
+    if p.returncode:  # not judged, so not merged
+        why = (f"{git(records, '--version').stdout.strip() or 'this git'} cannot run `git merge-tree --write-tree` "
+               "(bakehouse asks for git 2.42 or later)" if locator.lacks_merge_tree(p.returncode, p.stderr)
+               else f"git merge-tree failed ({detail(p.stderr)})")
+        return (f"failed: {why}, so the merge of {name} cannot be judged against the frozen ledgers: nothing is merged "
+                "or pushed")
     tree = p.stdout.split()[0]
 
     def read(rel):

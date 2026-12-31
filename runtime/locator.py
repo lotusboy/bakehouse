@@ -380,6 +380,12 @@ def writer_file(records, field: str) -> Path:
                       "<name>`, or unset it and run `bakehouse setup` in the main clone")
 
 
+def lacks_merge_tree(returncode: int, stderr: str) -> bool:
+    """Whether `git merge-tree --write-tree` ended as a git older than 2.38 ends it, which does not know the option:
+    the one rule, for close's --merged check (predict-gate.py) and the records sync."""
+    return returncode == 129 or "usage" in stderr.lower()
+
+
 def main_clone_problem(top: Path, main: Path) -> str | None:
     """Why the clone at main is not the main clone of the clone at top, or None when it is: a shallow top's HEAD
     commit is not in main, or the two share no root commit. The one rule for `bakehouse setup --pointer` and for

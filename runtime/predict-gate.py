@@ -1126,7 +1126,8 @@ def merged_at(repo: Path, commit: str, job: str, commit_tree: str | None = None)
                         "-c", "merge.renameLimit=7000", "merge-tree", "--write-tree", "-z", "--name-only", commit, job],
                        capture_output=True, check=False)
     if p.returncode not in (0, 1):
-        if p.returncode == 129 or b"usage" in p.stderr.lower():
+        import locator
+        if locator.lacks_merge_tree(p.returncode, p.stderr.decode("utf-8", "replace")):
             raise OldGit(git(repo, "--version", check=False).stdout.strip() or "this git")
         raise NoMerge((p.stderr.decode("utf-8", "replace").strip().split("\n") or [""])[0]
                       or f"exit {p.returncode}")
