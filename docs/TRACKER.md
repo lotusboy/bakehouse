@@ -2144,7 +2144,11 @@ decided: owner, 2026-12-31 (the four faults, built the light way: the need in pl
 serves: a person gets the reminder at the size they chose, and a time that is right or says that it is not; in scope: 4 cases, in the 3 projects that use bakehouse and for anyone who installs it.
 ground: "runtime/compact_support.py" "runtime/team_readings.py" "runtime/bakehouse_team.py" "runtime/pm_base.py" "docs/PROJECT-TEAM.md" "runtime/tests/test_bk94_honest_limits.py" "runtime/tests/test_bk89_compact_support.py" "runtime/tests/test_bk88_day.py"
 not this item: a 1,000,000 window chosen by a flag alone, which neither the session record nor a settings file shows.
-not touched: "runtime/bakehouse_usage.py": as bakehouse_team.py
+not touched: "runtime/bakehouse_usage.py": it prints the reader's `why` already
+not touched: "runtime/bakehouse_roles.py": it reads the base through pm_base.read(), which stays as it is
+not touched: "runtime/session-start.py": as bakehouse_roles.py
+not touched: "runtime/tests/test_pm_base.py": a released test of what stays as it is
+not touched: "runtime/tests/test_bk86_team.py": a released test of what stays as it is
 branch: fix/BK94-honest-limits
 BASE: 346c475; record folder: runs/2026-12-31-BK94-step1-review
 route: normal (bakehouse door --task BK94, 2026-12-31).
