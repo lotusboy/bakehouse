@@ -449,6 +449,15 @@ class FrozenMerge(trs.Base):
         self.g(self.other, "push", "-q")
         self.printed_way_back(self.REL)
 
+    def test_n3_a_stopped_sync_commits_nothing_of_a_line_no_commit_holds(self):
+        self.freeze(self.other)
+        self.g(self.other, "push", "-q")
+        self.assertEqual(self.note().returncode, 0)
+        self.rgit("config", "bakehouse.writer", "alpha")
+        before = self.rgit("rev-parse", "HEAD"), self.rgit("status", "--porcelain", "--", SINGLE)
+        self.assertIn("lines the freeze did not see", self.sync(self.repo, rc=1))
+        self.assertEqual((self.rgit("rev-parse", "HEAD"), self.rgit("status", "--porcelain", "--", SINGLE)), before)
+
     def test_a_machine_that_is_only_behind_is_brought_level(self):
         self.local_commit(self.other, self.REL, "{}\n{}\n")
         self.freeze(self.other)
@@ -481,6 +490,13 @@ class RecordsSyncRound1(trs.Base):
                       "--option", "yes", "--option", "no", "--recommendation", "yes", "--confidence", "0.9",
                       "--evidence-kind", "measured", "--evidence", "WIP.md")
         self.assertEqual((p.returncode, p.stderr), (0, ""))
+
+    def test_n4_a_folder_with_a_format_file_still_makes_its_branch_on_the_remote(self):
+        self.published()
+        FrozenMerge.freeze(self, self.records)
+        self.g(self.origin, "update-ref", "-d", "refs/heads/bakehouse-records")
+        self.assertIn("level with", self.sync(self.repo))
+        self.assertEqual(self.tip(), self.rgit("rev-parse", "HEAD"))
 
     def test_f3_record_ops_with_only_the_single_files_lines_says_so_and_syncs(self):
         self.published()
