@@ -361,6 +361,8 @@ def main(argv, root=None, now=None) -> int:
         return not_measured(f"{why}; name the session record with --transcript <path>")
     kept, broken = read_readings(readings_file())
     unreadable = [f"problem: {broken}"] if broken else []
+    if a.table_only and unreadable:  # the table stands alone on the output
+        print(*unreadable, file=sys.stderr)
     kept = kept and moved_on(kept, now.replace(tzinfo=None))
     fitted = kept and fit(kept)
     day = day_of(kept and kept["resets"], now, a.day)
