@@ -143,14 +143,15 @@ class Defaults(ts.Base):
 
     def test_what_lies_there_before_the_first_commit_stops_the_whole_set(self):
         set_plan = (ts.ROOT / "templates" / "setup" / "plan.md").read_text("utf-8")
-        cases = {"plan.md": "", "schedule.md": "mine\n", "boards": None, "boards/README.md": "mine\n"}
+        cases = {"plan.md": "", "schedule.md": "mine\n", "boards": None, "boards/README.md": "mine\n",
+                 "boards/.gitkeep": "", "boards/mine.md": "mine\n"}
         for name, text in cases.items():
             with self.subTest(name=name):
                 self.unborn()
                 own = self.rec / name
                 own.parent.mkdir(exist_ok=True)
                 own.mkdir() if text is None else own.write_text(text)
-                if name == "schedule.md":  # a file of the set beside it changes nothing
+                if name in ("schedule.md", "boards/.gitkeep"):  # a file of the set beside it changes nothing
                     (self.rec / "plan.md").write_text(set_plan, "utf-8")
                 before = sorted(p.as_posix() for p in self.rec.rglob("*"))
                 self.assertIn(f"{name.split('/')[0]} already in", self.run_setup())

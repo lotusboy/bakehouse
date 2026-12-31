@@ -53,7 +53,8 @@ def write(records) -> tuple:
     if "boards" in here:
         boards = records / "boards"
         lying += boards.iterdir() if boards.is_dir() and not boards.is_symlink() else [boards]
-    if here and not (lying and all(as_written(p, texts.get(p.relative_to(records).as_posix(), "")) for p in lying)):
+    names = {p: p.relative_to(records).as_posix() for p in lying}
+    if here and not (lying and all(n in texts and as_written(p, texts[n]) for p, n in names.items())):
         return [], left(records)
     for name, text in texts.items():
         if not (records / name).exists():
