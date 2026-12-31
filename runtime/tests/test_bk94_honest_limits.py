@@ -17,7 +17,7 @@ BIG, SHORT, OPUS = bk89.BIG, bk89.SHORT, "claude-opus-4-6"
 class Home(bk89.Home):
     def setUp(self):
         super().setUp()
-        self.env = {k: v for k, v in self.env.items() if not k.startswith("ANTHROPIC_")}
+        self.env = {k: v for k, v in self.env.items() if not k.startswith(("ANTHROPIC_", "DISABLE_"))}
         self.project = self.t / "project"
         self.sub = self.project / "sub"
         self.sub.mkdir(parents=True)
@@ -48,6 +48,83 @@ class OwnLimit(Home):
             self.assertIn(f"Its {asked:,} cannot work here: Claude Code compacts first, at about 167,000", out)
 
 
+class CompactionOff(Home):
+    """Fix round 1, F1."""
+
+    def assert_kept(self, **env):
+        self.compact_at.write_text("180000\n", encoding="utf-8")
+        self.assert_limit(180_000, SHORT, **env)
+        self.assertNotIn("cannot work", self.remind(180_000, SHORT, **env))
+
+    def test_with_auto_compaction_off_a_limit_near_the_windows_end_holds(self):
+        for name in ("DISABLE_AUTO_COMPACT", "DISABLE_COMPACT"):
+            with self.subTest(name):
+                self.assert_kept(**{name: "1"})
+        with self.subTest("the user's settings, whatever size is saved"):
+            self.save(autoCompactEnabled=False, autoCompactWindow=100_000)
+            self.assert_kept()
+        with self.subTest("a project file comes first"):
+            self.save(autoCompactEnabled=True)
+            self.put(self.project, autoCompactEnabled=False)
+            self.assert_kept()
+        with self.subTest("the file beside the settings folder"):
+            self.save()
+            self.put(self.project)
+            for folder, env in ((self.home, {}), (self.t, {"CLAUDE_CONFIG_DIR": str(self.t)})):
+                file = folder / ".claude.json"
+                file.write_text('{"autoCompactEnabled": false}', encoding="utf-8")
+                self.assert_kept(**env)
+                file.unlink()
+
+    def test_a_limit_the_model_has_no_room_for_gets_a_true_reason(self):
+        self.compact_at.write_text("200000\n", encoding="utf-8")
+        out = self.remind(120_000, SHORT, DISABLE_AUTO_COMPACT="1")
+        self.assertIn("Its 200,000 cannot work here: auto-compaction is off and the session is full first, at about "
+                      "197,000 of a window of 200,000", out)
+        self.assertNotIn("Claude Code compacts first", out)
+
+    def test_switched_on_again_by_a_file_that_comes_first_or_a_variable_of_0_it_is_on(self):
+        self.compact_at.write_text("180000\n", encoding="utf-8")
+        self.save(autoCompactEnabled=False)
+        self.put(self.project, autoCompactEnabled=True)
+        self.assertIn("Claude Code compacts first", self.remind(120_000, SHORT, DISABLE_AUTO_COMPACT="0"))
+
+
+class NewerVersion(Home):
+    """Fix round 1, F2."""
+
+    def at(self, size, version="2.1.334", model=BIG, **env):
+        self.rows({**bk89.turn(size, model), "version": version}, {"type": "last-prompt"})
+        return self.run_script("remind", **env)
+
+    def test_with_no_size_saved_the_window_is_400000_and_a_limit_past_367000_says_why(self):
+        self.assertEqual(self.at(239_999), "")
+        self.assertIn("limit of 240,000", self.at(240_000))
+        self.compact_at.write_text("367001\n", encoding="utf-8")
+        for saved in ({}, {"modelSettings": {BIG: {"autoCompactWindow": "auto"}}}):
+            self.save(**saved)
+            out = self.at(240_000, "2.2.0")
+            self.assertIn("Its 367,001 cannot work here: Claude Code compacts first, at about 367,000 of a window of "
+                          "400,000", out)
+        self.compact_at.write_text("367000\n", encoding="utf-8")
+        self.assertEqual(self.at(366_999), "")
+        self.assertIn("limit of 367,000", self.at(367_000))
+
+    def test_every_other_session_keeps_the_models_own_window(self):
+        for version in ("2.1.333", "2.0.999", None, 5, "new"):
+            with self.subTest(version=version):
+                self.assertEqual(self.at(249_999, version), "")
+        for model in ("a-model-nobody-knows", "claude-opus-4-6"):
+            self.save(model="claude-opus-4-6[1m]")
+            self.assertEqual(self.at(249_999, model=model), "")
+        for env in ({"DISABLE_AUTO_COMPACT": "1"}, {"CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "90"}):
+            self.assertEqual(self.at(249_999, **env), "")
+        self.compact_at.write_text("500000\n", encoding="utf-8")
+        self.assertEqual(self.at(400_001), "")  # past 400,000 the window is a larger one
+        self.save(autoCompactWindow=1_000_000)
+        self.assertEqual(self.at(300_000), "")
+
+
 class ProjectSettings(Home):
     def test_a_size_in_either_project_file_counts_and_the_local_one_wins(self):
         self.save(autoCompactWindow=400_000, modelSettings={BIG: {"autoCompactWindow": 390_000}})
@@ -65,7 +142,8 @@ class ProjectSettings(Home):
     def test_a_project_file_that_gives_no_size_leaves_it_to_the_next(self):
         self.save(autoCompactWindow=200_000)
         path = self.local(self.project)
-        for text in ("{", "[]", *(json.dumps({"autoCompactWindow": v}) for v in (99_999, "auto", "100000", True, None))):
+        sizes = [json.dumps({"autoCompactWindow": v}) for v in (99_999, "auto", "100000", True, None)]
+        for text in ("{", "[]", *sizes):
             with self.subTest(text):
                 path.write_text(text, encoding="utf-8")
                 self.assert_limit(120_000)
@@ -113,6 +191,36 @@ class SavedModel(Home):
         self.assert_limit(120_000, OPUS, ANTHROPIC_MODEL=OPUS)
         self.put(self.project, model=OPUS)
         self.assert_limit(120_000, OPUS)
+
+
+class ResetElsewhere(Home):
+    """Fix round 1, F5 and F6."""
+
+    def run_day(self, *args):
+        self.rows({**bk89.turn(1000), "timestamp": "2026-12-01T10:00:00.000Z", "requestId": "r1"})
+        p = subprocess.run([str(bk89.ROOT / "bin" / "bakehouse"), *args, "--transcript", str(self.record)],
+                           capture_output=True, text=True, env=self.env, cwd=self.t, timeout=60)
+        return p.stdout, p.stderr
+
+    def test_a_machine_folder_that_is_a_link_to_nowhere_is_named_and_no_folder_is_silent(self):
+        self.machine.rmdir()
+        file = self.machine / "team-readings.json"
+        for command in ("team", "usage"):
+            self.assertNotIn(str(file), self.run_day(command, "--day", "2026-12-01")[0])
+        self.machine.symlink_to(self.t / "nowhere")
+        for command in ("team", "usage"):
+            self.assertIn(f"problem: {file} cannot be read (FileNotFoundError)",
+                          self.run_day(command, "--day", "2026-12-01")[0])
+
+    def test_the_table_alone_gives_the_reason_on_the_error_output(self):
+        file = self.machine / "team-readings.json"
+        for day in ("2026-12-01", "2026-12-05"):  # with a row, and with none
+            args = ("team", "--table-only", "--day", day)
+            alone, quiet = self.run_day(*args)
+            self.assertEqual(quiet, "")
+            file.write_text("{", encoding="utf-8")
+            self.assertEqual(self.run_day(*args), (alone, f"problem: {file} cannot be read (JSONDecodeError)\n"))
+            file.unlink()
 
 
 @unittest.skipIf(os.geteuid() == 0, "root opens every folder")
