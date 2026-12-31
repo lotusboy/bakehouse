@@ -185,7 +185,7 @@ class Reminder(Home):
         self.compact_at.write_text("100000\n", encoding="utf-8")
         self.assert_limit(100_000)
         self.compact_at.write_text("900000\n", encoding="utf-8")
-        self.assert_limit(600_000)
+        self.assert_limit(900_000)
 
     def test_a_pause_holds_the_reminder_back_and_ends_by_itself(self):
         for until in ("2999-01-01", "2999-01-01T10:00Z"):
