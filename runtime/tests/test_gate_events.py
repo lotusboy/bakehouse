@@ -1414,7 +1414,9 @@ SITE_GATES = [
     ("decision.py", "cmd_ask", "--andon-path is empty: name the file the", "decision:andon"),
     # BK68 fix round 2, F1 (owner's yes 23 Dec, d20261223-13c5f1)
     ("decision.py", "cmd_ask", "--andon-path {}: not under {}, the repos", "decision:andon"),
+    ("decision.py", "cmd_ask", "--approves is given once: one option app", "decision:approves"),
     ("decision.py", "cmd_ask", "--approves must be one of the --option v", "decision:approves"),
+    ("decision.py", "cmd_ask", "--approves {} says {}, and --waves is gi", "decision:approves"),
     ("decision.py", "cmd_ask", "--category is empty", "decision:category"),
     ("decision.py", "cmd_ask", "--confidence (0-1) is required", "decision:confidence"),
     (
@@ -1770,7 +1772,7 @@ class TestGateIds(unittest.TestCase):
                 # fix round 2: was 76, now 77 (the andon path outside the repository; d20261223-13c5f1)
                 # BK72: was 34, now 36 (the --look-level site and the --look-findings count site)
                 # (owner's yes 24 Dec, d20261224-d0244d)
-                self.assertEqual(found, {"decision.py": 77, "spend.py": 36}[name])  # BK69: spend.py was 24 (8 look sites; 2 more in fix round 1)  # 0.18.40: spend.py was 21 (owner's yes 4 Dec 20:11)  # 0.18.7: decision.py was 62 (owner's yes 1 Dec 09:22)
+                self.assertEqual(found, {"decision.py": 79, "spend.py": 36}[name])  # BK69: spend.py was 24 (8 look sites; 2 more in fix round 1)  # 0.18.40: spend.py was 21 (owner's yes 4 Dec 20:11)  # 0.18.7: decision.py was 62 (owner's yes 1 Dec 09:22)
 
     def test_each_refusal_site_carries_its_own_gate_id(self):
         """Each site, found by its function and message, names the gate it is documented with. A site that
