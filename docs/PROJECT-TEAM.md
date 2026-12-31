@@ -2859,11 +2859,12 @@ top of the records, in the records branch's first commit. Another machine gets t
 | `boards/upkeep.md`, `boards/frame.md` | two reminders for the agent: keep these files true, and the parts of a reply |
 
 - **A new project is one whose records branch has no commit yet.** Setup leaves records that have a commit as they are, so
-  a file taken away later stays away.
+  a file taken away later stays away. In the main clone it says so in one line, with the names of what is there.
 - **What lies in the records folder before that commit decides.** With a `plan.md`, a `schedule.md` or a `boards` folder
   there, in any state, setup writes none of the set and says so in a line. When an earlier setup was stopped before the
   commit, or git turned the commit down, the next setup goes on with the files it left.
-- **A project that was set up earlier** gets them by hand: copy `plan.md`, `schedule.md` and the folder `boards/` from the
+- **A project that was set up earlier** gets them by hand. Run `bakehouse sync` first, as another machine may have added
+  them already. Then copy `plan.md`, `schedule.md` and the folder `boards/` from the
   plugin's `templates/setup/` to the top of the records, each one that is missing there. Set `changed:` in each
   board to the date, and commit the files with git, by path, in the records worktree.
 

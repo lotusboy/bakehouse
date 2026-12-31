@@ -43,6 +43,12 @@ class Defaults(ts.Base):
         return self.git(self.rec, "rev-parse", "HEAD").stdout, {
             p.relative_to(self.rec).as_posix(): p.read_bytes() for p in self.rec.rglob("*") if p.is_file()}
 
+    def assert_one_line(self, out, start):
+        """Setup's output says one line on the plan, the schedule and the boards, and it starts so."""
+        said = [x for x in out.splitlines() if "schedule" in x]
+        self.assertEqual(len(said), 1, out)
+        self.assertTrue(said[0].startswith(f"bakehouse setup: {start}"), said)
+
     def origin(self):
         bare = self.tmp / "origin.git"
         self.git(self.tmp, "init", "-q", "--bare", "-b", "main", str(bare))
@@ -63,7 +69,7 @@ class Defaults(ts.Base):
         return p.stdout
 
     def test_a_new_project_gets_the_set_in_the_first_commit_and_twenty_prompts_print_no_fault(self):
-        self.assertIn("wrote a plan, a schedule and boards", self.run_setup())
+        self.assert_one_line(self.run_setup(), "wrote a plan, a schedule and boards")
         self.assertEqual(self.committed(), SET)
         self.assertEqual(self.git(self.rec, "log", "--format=%s").stdout,
                          "bakehouse records: the branch's first commit\n")
@@ -112,12 +118,22 @@ class Defaults(ts.Base):
         bare.rename(self.tmp / "away.git")
         self.assertEqual(self.run_setup(), said)
         self.assertEqual(self.state(), before)
-        self.assertNotIn("schedule", said)
+        self.assert_one_line(said, f"no plan, schedule or boards in {self.rec}: setup gives them to a new project alone")
+        (self.rec / "schedule.md").write_text("")
+        self.assert_one_line(self.run_setup(), f"schedule.md already in {self.rec}: setup leaves what is there as it is")
+        self.assertEqual((self.rec / "schedule.md").read_text(), "")
+
+    def test_a_main_clone_moved_alone_is_told_of_its_files_too(self):
+        self.run_setup()
+        moved = self.repo.rename(self.tmp / "moved")
+        rc, out = self.setup_in(moved, pre_commit=False)
+        self.assertEqual(rc, 0, out)
+        self.assert_one_line(out, "plan.md, schedule.md, boards already in")
 
     def test_a_second_run_and_a_file_taken_away_change_nothing(self):
         self.run_setup()
         before = self.state()
-        self.run_setup()
+        self.assert_one_line(self.run_setup(), f"plan.md, schedule.md, boards already in {self.rec}")
         self.assertEqual(self.state(), before)
         self.git(self.rec, "rm", "-q", "plan.md")
         self.commit(self.rec, "-q", "-m", "no plan")
@@ -176,7 +192,7 @@ class Defaults(ts.Base):
         self.git(self.tmp, "clone", "-q", str(self.tmp / "origin.git"), str(two))
         rc, out = self.setup_in(two, pre_commit=False)
         self.assertEqual(rc, 0, out)
-        self.assertNotIn("wrote a plan", out)
+        self.assert_one_line(out, "plan.md, schedule.md, boards already in")
         heads = [self.git(r, "rev-parse", "HEAD").stdout for r in (self.rec, self.records(two))]
         self.assertEqual(heads[0], heads[1])
         self.assertTrue((self.records(two) / "boards" / "waiting.md").is_file())
@@ -188,6 +204,7 @@ class Defaults(ts.Base):
         for args in (("--pointer", str(self.repo)), ()):
             rc, out = self.setup_in(lane, *args, pre_commit=False)
             self.assertEqual((rc, self.committed()), (0, []), out)
+            self.assertNotIn("schedule", out)
 
 
 if __name__ == "__main__":

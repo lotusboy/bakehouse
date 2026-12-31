@@ -1,5 +1,6 @@
 """BK95: the plan, the schedule and the boards of a new project: `bakehouse setup` puts a copy of templates/setup/ into the
-first commit of a new records branch (bakehouse_setup.make_records, the one caller). Standard library only, Python 3.9
+first commit of a new records branch (bakehouse_setup.make_records). For records that have a commit it writes nothing,
+and left() gives the one line that setup says. Standard library only, Python 3.9
 or later; there is no command.
 
 What lies in the folder before that commit decides. A plan.md, a schedule.md or a boards folder, whatever is in it, is
@@ -32,6 +33,16 @@ def as_written(path, text) -> bool:
         return False
 
 
+def left(records) -> str:
+    """The line for records that setup gives none of the set: what they hold of it, or where to copy it from."""
+    here = [n for n in NAMES if os.path.lexists(records / n)]
+    if here:
+        return (f"{', '.join(here)} already in {records}: setup leaves what is there as it is, and writes no plan, schedule "
+                "or board")
+    return (f"no plan, schedule or boards in {records}: setup gives them to a new project alone. \"What setup writes\" in "
+            "bakehouse's docs/PROJECT-TEAM.md says how to copy them")
+
+
 def write(records) -> tuple:
     """(the set's files, now in the records folder and to be committed; the line that says so), or ([], the line that
     says why none is written)."""
@@ -43,8 +54,7 @@ def write(records) -> tuple:
         boards = records / "boards"
         lying += boards.iterdir() if boards.is_dir() and not boards.is_symlink() else [boards]
     if here and not (lying and all(as_written(p, texts.get(p.relative_to(records).as_posix(), "")) for p in lying)):
-        return [], (f"{', '.join(here)} already in {records}: setup leaves what is there as it is, and writes no plan, "
-                    "schedule or board")
+        return [], left(records)
     for name, text in texts.items():
         if not (records / name).exists():
             (records / name).parent.mkdir(exist_ok=True)
