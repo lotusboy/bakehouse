@@ -464,8 +464,11 @@ def sync_held(records) -> Result:
     if up is None:
         return Result("none", None)
     text, even = exchange(records, *up)
-    if text == GONE:
-        return Result("none", None)
+    if text == GONE:  # said by `bakehouse sync`; quiet, for the other tools, prints a failure only
+        remote, branch = up
+        name = BRANCH if branch == BRANCH else f"{BRANCH}:{branch}"
+        return Result("none", f"bakehouse sync: the records branch is not on {remote} now, so nothing was pushed: "
+                              f"publish it with `git -C {records} push -u {remote} {name}`")
     if text:
         return failed(records, text, even)
     (git_dir(records) / FAILURE).unlink(missing_ok=True)

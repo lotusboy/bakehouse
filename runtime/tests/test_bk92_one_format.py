@@ -470,6 +470,18 @@ class RecordsSyncRound1(trs.Base):
         self.assertEqual(self.g(self.origin, "for-each-ref", "refs/heads/bakehouse-records"), "")
         self.assertEqual(self.rgit("rev-parse", "HEAD"), before)
 
+    def test_n2_bakehouse_sync_says_a_gone_branch_and_the_other_tools_say_nothing(self):
+        self.published()
+        self.g(self.origin, "update-ref", "-d", "refs/heads/bakehouse-records")
+        out = self.sync(self.repo)
+        self.assertEqual(len(out.splitlines()), 1, out)
+        self.assertIn("not on origin now, so nothing was pushed", out)
+        self.assertIn(f"git -C {self.records} push -u origin bakehouse-records", out)
+        p = self.tool("decision.sh", "ask", "--repo", self.repo, "--question", "Run it?", "--category", "spend",
+                      "--option", "yes", "--option", "no", "--recommendation", "yes", "--confidence", "0.9",
+                      "--evidence-kind", "measured", "--evidence", "WIP.md")
+        self.assertEqual((p.returncode, p.stderr), (0, ""))
+
     def test_f3_record_ops_with_only_the_single_files_lines_says_so_and_syncs(self):
         self.published()
         self.assertEqual(self.note().returncode, 0)
