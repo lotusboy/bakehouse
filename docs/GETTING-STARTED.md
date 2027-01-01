@@ -291,8 +291,9 @@ ground: "src/api/summarise.js" "test/summarise.test.js"
      ([One records file per writer](PROJECT-TEAM.md#one-records-file-per-writer)).
    - In a new project it puts a plan with no aim yet (`plan.md`), a schedule (`schedule.md`) and boards (`boards/`) at
      the top of the records worktree, in the branch's first commit. From the next prompt you see the step in hand, the
-     questions that wait for you and the queue, and Claude asks you what the project is for. `boards/README.md` there
-     says what each file is, how to change it and how to pause it for a time
+     questions that wait for you and the queue. Once you have said what the project is for, Claude drafts the plan in
+     your words and asks you once whether it is right; the aim reads "draft, not yet agreed" until you answer.
+     `boards/README.md` there says what each file is, how to change it and how to pause it for a time
      ([What setup writes](PROJECT-TEAM.md#what-setup-writes)).
    - `bakehouse setup --pre-commit` also installs the commit gate. `bakehouse setup --help` lists every
      option.
