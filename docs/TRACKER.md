@@ -2131,6 +2131,21 @@ fix round 3: O1 (owner, 2026-12-31, d20261231-3db518; the wave at 705,000). The 
 result of fix round 3: 2c993b6 (O1). Re-check at 2c993b6 (findings-fix3.md): O1 closed for both callers; no new finding; 1 mutant, 1 killed. Run with a stand-in for an old git, not with a real one.
 done: BK92 done, 2026-12-31; merged by pull request #95 (a1ad88b); closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
 
+## BK97: a new project's plan is drafted by Claude and asked about once
+
+id: BK97
+need: in a new project, the plan holds an aim in the owner's own words and real steps from the reply to the first message that says what the project is for. It is marked as a draft until the owner agrees. The owner is asked about it once, and the same question does not stand in every reply.
+evidence: a job of 14 messages played on 1 Jan 2027 on a made-up project set up by 0.18.84: 19 of 19 answers said "this project has no plan yet" and asked what the project is for, though message 1 had said it. plan.md was unchanged at the end. The first row of templates/setup/boards/upkeep.md tells Claude to ask, and says nothing for the time without an answer.
+layer: templates/setup/boards/upkeep.md.
+gates: unit, test-moves, suite, home-scan
+expected: the first row of templates/setup/boards/upkeep.md says so (one row or two), and the two documents that describe it; no other move.
+mustNotMove: all code; every released test; templates/setup/plan.md; every other row and file of the set; an aim is never made up where the owner has said nothing of it.
+decided: owner, 2027-01-01 (Claude drafts the plan and asks once; d20270101-3ac508).
+serves: a new project has a plan to keep to from its first job; in scope: each project set up from now on, 0 of 3 in use today.
+ground: "templates/setup/boards/upkeep.md" "docs/GETTING-STARTED.md" "docs/PROJECT-TEAM.md"
+branch: fix/BK97-plan-draft
+BASE: 0606f06a; record folder: runs/2027-01-01-BK97-step1-review
+
 ## BK96: a project with no remote is not told to push its records
 
 id: BK96
