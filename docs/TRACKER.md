@@ -2131,6 +2131,32 @@ fix round 3: O1 (owner, 2026-12-31, d20261231-3db518; the wave at 705,000). The 
 result of fix round 3: 2c993b6 (O1). Re-check at 2c993b6 (findings-fix3.md): O1 closed for both callers; no new finding; 1 mutant, 1 killed. Run with a stand-in for an old git, not with a real one.
 done: BK92 done, 2026-12-31; merged by pull request #95 (a1ad88b); closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
 
+## BK95: a new project gets a working plan, schedule and boards from setup
+
+id: BK95
+need: a person who runs `bakehouse setup` on a new project and starts to talk gets, from the first prompt and with nothing copied by hand, the plan's step, the queue and what waits for them. Each file says in plain words what it is, how to change it and how to pause it for a time. A question to them that has no answer yet stays in sight until they answer it. What the files say at the start is true of a project with no plan yet.
+evidence: `bakehouse setup` at 346c475 on a made-up project, 31 Dec 2026: the records hold .gitignore and nothing else, and the prompt hook prints nothing. templates/schedule.md, templates/plan.md and templates/boards/ are there to be copied by hand; the plan is a bakery's example, and the schedule has no queue row. In a trial of the same day a project set up this way ran a whole job with no reminder, and one unanswered question to the owner was lost.
+layer: runtime/bakehouse_setup.py and templates/.
+gates: unit, test-moves, suite, home-scan
+expected: a new project's records hold the plan, the schedule and the boards after setup, in a commit; the first prompt prints them. How is the builder's choice.
+mustNotMove: records that hold a plan.md, a schedule.md or a boards folder already, in any state, stay byte for byte as they are, and what their project's prompts print stays the same; a lane clone's setup; setup migrate; what setup says and does in every other respect; the formats the plan, schedule and board readers take; every gate id. A released test that the need calls wrong is named to the owner before it is changed.
+decided: owner, 2026-12-31 (setup writes the plan, the schedule and the boards, built the light way; d20261231-baebbc).
+serves: a new project keeps its thread from the first prompt; in scope: each project set up from now on, 0 of 3 in use today.
+ground: "runtime/bakehouse_setup.py" "templates" "docs/GETTING-STARTED.md" "docs/PROJECT-TEAM.md" "docs/TOOLS.md" "skills/pm/SKILL.md" "runtime/setup_defaults.py" "runtime/tests/test_bk95_setup_defaults.py"
+not touched: "runtime/tests/test_setup.py": a released test; if the need calls one of its assertions wrong, the owner decides first
+not touched: "runtime/session-start.py": it uses functions of setup that stay as they are
+not touched: "runtime/tests/test_commit_advice_records_path.py": it uses functions of setup that stay as they are
+not touched: "runtime/tests/test_hook_launcher.py": it uses functions of setup that stay as they are
+not touched: "runtime/tests/test_migrate_commit_advice.py": it uses functions of setup that stay as they are
+not touched: "runtime/tests/test_preflight_id_history.py": it uses functions of setup that stay as they are
+not touched: "runtime/tests/test_record_ledgers.py": it uses functions of setup that stay as they are
+not touched: "runtime/tests/test_record_register_ops.py": it uses functions of setup that stay as they are
+not this item: a single switch that pauses all the boards at once.
+branch: fix/BK95-setup-defaults
+BASE: c28ce037; record folder: runs/2026-12-31-BK95-step1-review
+first review and fix round 1: ANDON 0, P1 0, P2 2 (F1, F3), P3 2 (F2, F4). F1, setup said nothing about the plan, the schedule and the boards where the records have a commit: one line now, 14398f8c. F2, an empty file in boards/ counted as setup's own, so the set was written beside it: 143cb24b. F3, a question written on one machine did not reach the other: the upkeep row says to sync, and docs/PROJECT-TEAM.md names the conflict that is left, 1118ec19. F4, a pause that does not read, is older than this item and is logged apart.
+re-check and fix round 2: F1, F2 and F3 closed; P2 1 (F5): before the records branch is first pushed, `bakehouse sync` sends nothing and says nothing, and the new words said that another machine has the row. Three sentences corrected, in docs/PROJECT-TEAM.md and templates/setup/boards/upkeep.md, in the commit that adds this line (2fbfd2a6 names it).
+
 ## BK94: the reminder to compact and the day's start tell the truth in four cases
 
 id: BK94

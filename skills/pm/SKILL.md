@@ -335,8 +335,10 @@ or `3`).
   The agent's group is for you: read it, and leave it out of the reply. After an hour away every row that is not
   paused is due. With no such file, the beat prints the plan alone: size 1 at each loop, 2 at every 5th, 3 at every 20th.
 - **The columns are `block`, `reader`, `every`, `state` and `why`.** To pause a row, write `paused until <time>`
-  in `state`; the pause ends by itself. A project starts by copying the plugin's `templates/schedule.md` and
-  `templates/boards/usage.md` into its records. Chat mode and a setup that writes them are not in this release.
+  in `state`; the pause ends by itself. `bakehouse setup` gives a new project a plan with no aim
+  yet, a schedule and boards. Ask the owner for the aim first, and fill in the plan with them. A question to the owner
+  goes into `boards/waiting.md` in the turn that asks it, and comes out once it is answered. For a project that was set
+  up earlier, docs/PROJECT-TEAM.md, "What setup writes", names the files to copy.
 - `schedule.md` is not in the ledgers commit's list in this release: commit it with git, by path, in the records
   worktree. Pass a `problem:` line in the print on to the owner, in your reply.
 

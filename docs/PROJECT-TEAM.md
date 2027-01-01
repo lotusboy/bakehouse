@@ -2653,14 +2653,14 @@ The two commands. Both write nothing. Exit codes: 0; 3, no team here; 4, setup i
 end, and its last line then says so and names `bakehouse frame`. Nothing calls it in this release.
 
 The plugin's `templates/boards/` holds a README for the owner and four example boards: `queue.md` and `temporary.md`
-with made-up rows, and `team.md` and `usage.md`, whose rows a command of bakehouse prints. `bakehouse setup` does not
-copy them in this release.
+with made-up rows, and `team.md` and `usage.md`, whose rows a command of bakehouse prints. `bakehouse setup`
+gives a new project a set of its own ([What setup writes](#what-setup-writes)).
 
 ### The plan: one tree file with the owner's aim as its root
 
 A project's plan is one file, `plan.md`, at the top of the records worktree. It is not a board and it is not in
-`boards/`. The project writes it by hand. The plugin's `templates/plan.md` is an example with made-up words;
-`bakehouse setup` does not copy it in this release.
+`boards/`. `bakehouse setup` gives a new project one with no aim yet, and the project fills it in
+([What setup writes](#what-setup-writes)). The plugin's `templates/plan.md` is an example with made-up words.
 
 The file has a header and a tree:
 
@@ -2811,9 +2811,8 @@ is the plan at a size, or a board. A board does not hold how often the beat prin
 with no schedule file gets the plan alone: size 1 at each loop, size 2 at every 5th and size 3 at every 20th and after
 an hour away.
 
-To start, a project copies two templates of the plugin into its records: `templates/schedule.md` to `schedule.md`, and
-`templates/boards/usage.md` to `boards/usage.md`. This release has no setup that writes them, and no chat mode. The
-ledgers commit does not name `schedule.md` in this release: commit it with git, by path, in the records worktree.
+A new project gets a schedule from `bakehouse setup` ([What setup writes](#what-setup-writes)).
+`templates/schedule.md` and `templates/boards/usage.md` are more examples, to copy by hand. The ledgers commit does not name `schedule.md` in this release: commit it with git, by path, in the records worktree.
 
 The schedule is the first table in the file whose heading names `block`, `reader` and `every`. The columns are in any
 order, and text around the table is not read.
@@ -2845,6 +2844,36 @@ order, and text around the table is not read.
   lines.
 - **The loop line** holds the time, the loop, the largest plan size printed (or `null`), the reason (`schedule`, or
   `gap` after a walk-away), the count of characters, and `owner` and `agent`: the names of the blocks printed whole.
+
+### What setup writes
+
+`bakehouse setup` gives a new project a working plan, schedule and boards: a copy of the plugin's `templates/setup/` at the
+top of the records, in the records branch's first commit. Another machine gets them with the branch, once the branch is
+on the remote: the first push is made once, by hand, with `git -C <records> push -u origin bakehouse-records`.
+
+| File | What it is |
+|---|---|
+| `plan.md` | a plan with no aim yet; its one step is that Claude asks the owner for the aim |
+| `schedule.md` | what the beat prints, for whom and how often |
+| `boards/README.md` | for the owner: the files, the reply frame with an example, how to change a thing and how to pause it for a time |
+| `boards/waiting.md`, `boards/queue.md` | the questions that wait for the owner, and the work; both empty |
+| `boards/upkeep.md`, `boards/frame.md` | two reminders for the agent: keep these files true, and the parts of a reply |
+
+- **A new project is one whose records branch has no commit yet.** Setup leaves records that have a commit as they are, so
+  a file taken away later stays away. In the main clone it says so in one line, with the names of what is there.
+- **What lies in the records folder before that commit decides.** With a `plan.md`, a `schedule.md` or a `boards` folder
+  there, in any state, setup writes none of the set and says so in a line. When an earlier setup was stopped before the
+  commit, or git turned the commit down, the next setup goes on with the files it left.
+- **A project that was set up earlier** gets them by hand. Run `bakehouse sync` first, as another machine may have added
+  them already. Then copy `plan.md`, `schedule.md` and the folder `boards/` from the
+  plugin's `templates/setup/` to the top of the records, each one that is missing there. Set `changed:` in each
+  board to the date, and commit the files with git, by path, in the records worktree.
+- **A row reaches another machine** when the records branch is on the remote (the one first push, above), the row's file
+  is committed, by path, and `bakehouse sync` has run on both. Before that push `bakehouse sync` sends nothing and says
+  nothing, and `git -C <records> ls-remote --heads origin bakehouse-records` prints nothing. The `upkeep` board reminds
+  the agent of it. What is left: when two machines both change one board before either syncs, the
+  second sync stops at a conflict and names the file. Merge it by hand: run `git pull --no-rebase` in the records worktree,
+  keep the rows of both, commit, then run `bakehouse sync`.
 
 ## How bakehouse's tools are designed
 

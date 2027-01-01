@@ -42,6 +42,7 @@ from pathlib import Path
 
 import locator
 import records_sync
+import setup_defaults
 
 BRANCH = "bakehouse-records"
 MARKER = "# installed-by: bakehouse"
@@ -394,7 +395,10 @@ def make_records(top: Path, remote_check=True) -> Path | None:
     used = None if os.path.lexists(folder) else registered_at(top)
     if used is not None and os.path.lexists(used):
         # the branch is checked out at another path that still exists: the main clone moved alone
-        return used if repair(top, used) else None
+        if not repair(top, used):
+            return None
+        say(setup_defaults.left(used))
+        return used
     if used is not None:
         # moved or deleted cannot be told apart from here, so nothing is pruned and no replacement is made
         say(f"this repo's {BRANCH} branch is checked out at {used}, which no longer exists. Refused, nothing "
@@ -445,12 +449,16 @@ def make_records(top: Path, remote_check=True) -> Path | None:
             say(f"created {folder} on the new branch {BRANCH}")
     if git(folder, "rev-parse", "-q", "--verify", "HEAD").returncode:
         (folder / ".gitignore").write_text(GITIGNORE)
-        git(folder, "add", ".gitignore")
+        files, line = setup_defaults.write(folder)  # BK95: a new project's plan, schedule and boards
+        git(folder, "add", "-f", "--", ".gitignore", *files)
         p = git(folder, "commit", "-q", "-m", "bakehouse records: the branch's first commit")
         if p.returncode:
             say(f"could not make the branch's first commit in {folder} (is this repo's git identity set?):\n"
                 f"{(p.stderr or p.stdout).strip()}\nThen run `bakehouse setup` again.")
             return None
+    else:
+        line = setup_defaults.left(folder)
+    say(line)
     return folder
 
 
@@ -640,6 +648,8 @@ def setup_main(top: Path, root, env, pre_commit, remote_check=True, writer=None,
         say(f"already set up: records at {project.records}. Installing the hooks again.")
         if not ensure_writer(project.records, writer) or not set_token(project.records, token):
             return 1
+        if is_worktree_here(top, project.records):  # not a lane clone, whose records are its main clone's (BK95)
+            say(setup_defaults.left(project.records))
         return finish(project, root, env, pre_commit)
     main_clone = origin_main_clone(top)
     if main_clone is not None:

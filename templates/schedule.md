@@ -1,8 +1,8 @@
 # The schedule: what the beat prints, for whom and how often (an example)
 
-Copy this file to `schedule.md` at the top of the records, and `boards/usage.md` into the records' `boards/`. From
-then on this table says what bakehouse prints at each prompt (one prompt is one loop). With no such file it prints the
-plan alone.
+`bakehouse setup` writes a `schedule.md` of its own in a new project (`templates/setup/schedule.md`). This one is another
+example, with rows to copy; the last row needs `boards/usage.md` in the records' `boards/`. The table says what bakehouse
+prints at each prompt (one prompt is one loop). With no `schedule.md` it prints the plan alone.
 
 - block: `step`, `road` or `plan` is the plan at size 1, 2 or 3; any other name is a board in `boards/`.
 - reader: `owner` goes into the PM's reply as printed; `agent` stays in the PM's context.
