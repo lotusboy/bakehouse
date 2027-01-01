@@ -2848,7 +2848,8 @@ order, and text around the table is not read.
 ### What setup writes
 
 `bakehouse setup` gives a new project a working plan, schedule and boards: a copy of the plugin's `templates/setup/` at the
-top of the records, in the records branch's first commit. Another machine gets them with the branch.
+top of the records, in the records branch's first commit. Another machine gets them with the branch, once the branch is
+on the remote: the first push is made once, by hand, with `git -C <records> push -u origin bakehouse-records`.
 
 | File | What it is |
 |---|---|
@@ -2867,8 +2868,10 @@ top of the records, in the records branch's first commit. Another machine gets t
   them already. Then copy `plan.md`, `schedule.md` and the folder `boards/` from the
   plugin's `templates/setup/` to the top of the records, each one that is missing there. Set `changed:` in each
   board to the date, and commit the files with git, by path, in the records worktree.
-- **A row reaches another machine** when its file is committed, by path, and `bakehouse sync` has run on both. The
-  `upkeep` board reminds the agent of it. What is left: when two machines both change one board before either syncs, the
+- **A row reaches another machine** when the records branch is on the remote (the one first push, above), the row's file
+  is committed, by path, and `bakehouse sync` has run on both. Before that push `bakehouse sync` sends nothing and says
+  nothing, and `git -C <records> ls-remote --heads origin bakehouse-records` prints nothing. The `upkeep` board reminds
+  the agent of it. What is left: when two machines both change one board before either syncs, the
   second sync stops at a conflict and names the file. Merge it by hand: run `git pull --no-rebase` in the records worktree,
   keep the rows of both, commit, then run `bakehouse sync`.
 
