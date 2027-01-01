@@ -2145,6 +2145,7 @@ serves: a new project has a plan to keep to from its first job; in scope: each p
 ground: "templates/setup/boards/upkeep.md" "docs/GETTING-STARTED.md" "docs/PROJECT-TEAM.md"
 branch: fix/BK97-plan-draft
 BASE: 0606f06a; record folder: runs/2027-01-01-BK97-step1-review
+result: the first row of templates/setup/boards/upkeep.md, for a plan whose aim is not named or is a draft. Not named: Claude writes the plan in the reply to the first message that says what the project is for (the aim in the owner's words, `draft, not yet agreed`, real steps), shows it and asks once, in that reply and not in boards/waiting.md; with nothing said, it asks. A draft: Claude goes by it and asks no more; an answer puts the owner's words, the decision and the measure in.
 
 ## BK96: a project with no remote is not told to push its records
 
