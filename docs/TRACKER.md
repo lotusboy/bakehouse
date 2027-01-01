@@ -2143,6 +2143,23 @@ mustNotMove: every released test; the words of each send-back; an agent that was
 decided: owner, 2027-01-01 (both together, the light way, with no architect look; d20270101-423d72).
 serves: a re-check costs one turn less and gives no wrong advice; in scope: each re-check by a continued reviewer, 5 of 5 on the last one here.
 ground: "runtime/agent-roles.py" "runtime/stop-line.py" "runtime/decision.py" "runtime/decision.sh" "docs/PROJECT-TEAM.md"
+not touched: "runtime/bakehouse_door.py": it reads a helper or the ledger through decision.py, not OPENERS, the one thing that changes there
+not touched: "runtime/bakehouse_ground.py": it reads a helper or the ledger through decision.py, not OPENERS, the one thing that changes there
+not touched: "runtime/bakehouse_scents.py": it reads a helper or the ledger through decision.py, not OPENERS, the one thing that changes there
+not touched: "runtime/bakehouse_status.py": it reads a helper or the ledger through decision.py, not OPENERS, the one thing that changes there
+not touched: "runtime/predict-gate.py": it reads a helper or the ledger through decision.py, not OPENERS, the one thing that changes there
+not touched: "runtime/run_mode.py": it reads a helper or the ledger through decision.py, not OPENERS, the one thing that changes there
+not touched: "runtime/spend.py": it reads a helper or the ledger through decision.py, not OPENERS, the one thing that changes there
+not touched: "runtime/tests/test_bk62_small_fixes.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_bk63_small_fixes.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_bk68_ops_events.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_bk88_day.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_bk93_ask_approves.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_decision_int_ts.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_decision_refusal_order.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_records_commit_race.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_round_count.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_spend_latest_answer.py": a released test; no assertion of it moves
 branch: fix/BK98-round-start
 BASE: fe5547bd; record folder: runs/2027-01-01-BK98-step1-review
 
