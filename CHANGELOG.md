@@ -7,6 +7,49 @@ CI's Tag Release job tags the merge commit `vX.Y.Z` (message `vX.Y.Z — <title>
 "bakehouse X.Y.Z", whose notes are the line "bakehouse X.Y.Z: <title>" and then the section. With no section for the
 version, the job refuses and tags nothing. Releases before 0.18.52 have their notes on their tags and GitHub Releases.
 
+## [0.18.84] — setup gives a new project its plan, schedule and boards
+
+Four work orders on four pull requests: BK93 (#97), BK94 (#98), BK95 (#99) and BK96 (#100), built in the owner's fast
+running mode. An agent that did not build them reviewed each one; BK93 had one fix round, BK94 and BK95 two each, and the
+same reviewer re-checked every round. The whole suite ran on Linux and on macOS for each pull request.
+Each closed, and passed close --merged, under the running mode with no override.
+
+What a new project gets (BK95, BK96):
+
+1. `bakehouse setup` writes a working `plan.md`, `schedule.md` and `boards/` in the first commit of a new project's
+   records. From the first prompt the owner sees the plan's step, the queue and what waits for an answer.
+2. Each file says in plain words what it is, how to change it and how to pause it for a time.
+3. The board "Waiting for your answer" keeps a question in sight until it is answered.
+4. Records that have a commit already stay byte for byte as they are. Setup says so in one line. docs/PROJECT-TEAM.md,
+   "What setup writes", says how to copy the files by hand.
+
+Reminders that say what is true (BK94):
+
+5. A `compact-at` limit counts as it was set, up to the point where the session would stop anyway. Above that point the
+   reminder to compact comes at 60 percent of the window, names the number and gives the reason.
+6. The window follows Claude Code: from 2.1.334 on, a current model with no saved size has 400,000 tokens. With
+   auto-compaction off, the model's own window counts.
+7. `bakehouse team` and `bakehouse usage` say when the file with the weekly reset does not read. Before, the day then
+   started at midnight UTC without a word.
+
+A question whose yes could not do what it says (BK93):
+
+8. `decision.sh ask` stops when `--approves` is given twice, and when `--waves` stands beside an approving option that
+   says raise. Each text says what to change. Before, the owner answered and the raise was then refused.
+
+This release adds one stop, the one in point 8, with the gate id `decision:approves` that exists already. It moves no
+record and changes no record format. Six assertions of released tests changed, and the count of the refusals in one, each
+on the owner's decision.
+
+Upgrading: reload each open session at the next gap. No hold is needed.
+
+Named limits: a new project's records reach another machine only after one first push, made by hand; the upkeep board has
+Claude say so once. The command
+it names expects the remote to be called `origin`. Two machines that both change one board before either syncs meet in a conflict that is merged by hand.
+A model newer than the Claude Code that runs it is taken as one it knows, until Claude Code is updated.
+
+Not seen yet: a real session that keeps the "Waiting for your answer" board true over a long job.
+
 ## [0.18.83] — every project's records are read and written one way
 
 One work order, BK92 (#95), built in the owner's fast running mode. An architect read the design before the build. A
