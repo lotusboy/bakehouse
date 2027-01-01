@@ -128,6 +128,12 @@ class RoundStart(unittest.TestCase):
                 self.write(1050, "findings.md")  # changed before the message
                 self.assertIn(CHANGED.format("findings.md"), self.stop(*t))
 
+    def test_3_a_message_queued_during_the_hand_back_starts_the_round_at_the_hand_back(self):
+        """Its record carries the time it was queued, here before the earlier round's files were written."""
+        t = self.rounds(0) + [parent(50, queued=True)] + back(1200)
+        self.write(1100, "findings-fix1.md", "mutations-fix1.json")
+        self.assertIsNone(self.stop(*t))
+
     def test_3_a_record_finished_after_a_hand_back_is_whole(self):
         self.write(100, "mutations.json")
         self.write(1100, "findings.md")
