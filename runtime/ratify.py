@@ -346,19 +346,21 @@ def cmd_record(a):
     evidence = str(Path(a.agreement).resolve())
     roots = locator.record_roots(path, project.root)  # no absolute home paths in a record (0.18.1)
     counts = {}
-    with path.open("a") as f:
-        for r in agreement["entries"]:
-            approved = r["id"] in owner
-            v = "ratified" if approved else r["verdict"]
-            row = {"ts": now(), "date": now()[:10], "id": r["id"], "patternHash": r["patternHash"],
-                   "patternKind": r["patternKind"], "pattern": r["pattern"], "class": r["class"], "verdict": v,
-                   "ratifiedBy": "owner" if approved else ("readers" if v == "ratified" else None),
-                   "readers": {n: (x or {}).get("label") for n, x in r["readers"].items()},
-                   "reason": r.get("reason") or None, "evidence": evidence, "reports": agreement["reports"]}
-            if approved:
-                row["note"] = a.note or "owner approved a held entry"
-            f.write(json.dumps(locator.scrub(row, roots), ensure_ascii=False) + "\n")
-            counts[v] = counts.get(v, 0) + 1
+    text = ""
+    for r in agreement["entries"]:
+        approved = r["id"] in owner
+        v = "ratified" if approved else r["verdict"]
+        row = {"ts": now(), "date": now()[:10], "id": r["id"], "patternHash": r["patternHash"],
+               "patternKind": r["patternKind"], "pattern": r["pattern"], "class": r["class"], "verdict": v,
+               "ratifiedBy": "owner" if approved else ("readers" if v == "ratified" else None),
+               "readers": {n: (x or {}).get("label") for n, x in r["readers"].items()},
+               "reason": r.get("reason") or None, "evidence": evidence, "reports": agreement["reports"]}
+        if approved:
+            row["note"] = a.note or "owner approved a held entry"
+        text += json.dumps(locator.scrub(row, roots), ensure_ascii=False) + "\n"
+        counts[v] = counts.get(v, 0) + 1
+    import ops_ledger
+    path = ops_ledger.add_text(path, text)
     print(f"recorded {len(agreement['entries'])} rows in {path}: " +
           ", ".join(f"{k} {v}" for k, v in sorted(counts.items())) +
           (f" ({len(owner)} ratified by the owner)" if owner else ""))

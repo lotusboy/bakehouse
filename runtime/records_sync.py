@@ -530,18 +530,16 @@ def status(records) -> dict | None:
 
 
 def ops_uncommitted(records) -> tuple:
-    """BK59: (how many lines this writer's ops file (locator.writer_file, as `bakehouse record ops` finds it) has that
-    no commit holds, why record ops would refuse the file or None); BK62 (59): both from ops_ledger.record_ops_check,
-    record ops' own check, counted by line, not by git's '+' lines. (0, None) where the sync does nothing (idle), and
-    when the file or git cannot be read: `bakehouse sync` then says nothing more."""
+    """BK59: (how many lines this writer's ops files (locator.writer_files, as `bakehouse record ops` finds them) have
+    that no commit holds, why record ops would refuse the first such file or None); BK62 (59): both from
+    ops_ledger.record_ops_check, record ops' own check, counted by line, not by git's '+' lines. (0, None) where the
+    sync does nothing (idle), and when the file or git cannot be read: `bakehouse sync` then says nothing more."""
     try:
         if idle(records):
             return 0, None
-        path = locator.writer_file(records, "ops_ledger")
-        if not path.is_file():
-            return 0, None
-        n, why, _ = ops_ledger.record_ops_check(path)
-        return n, why
+        found = [ops_ledger.record_ops_check(f)
+                 for f in locator.writer_files(locator.writer_file(records, "ops_ledger"))]
+        return sum(n for n, _, _ in found), next((why for _, why, _ in found if why), None)
     except Exception:  # noqa: BLE001 - never fails sync: a file it cannot count is not named
         return 0, None
 

@@ -65,8 +65,8 @@ only that file on a refusal, the sync after; nothing to commit is exit 0):
   `{records}/registers/<register>` (registers/health.json when the binding names none), and in a folder with no FORMAT
   file whose .gitignore does not name it yet, registers/records.json, which health.md step 9 writes. health.md steps 7 and 9 and
   refactor.md's register commits run it.
-- ops: this writer's ops ledger file (locator.writer_file: ops/events/<writer id>.jsonl, or ops/events.jsonl with no
-  writer id). It first commits the last lines of an ops/events.jsonl that is no longer this writer's file
+- ops: this writer's ops ledger files (locator.writer_files: ops/events/<writer id>.jsonl and its next files, or
+  ops/events.jsonl with no writer id). It first commits the last lines of an ops/events.jsonl that is no longer this writer's file
   (records_sync.finish_single). ops-event.sh appends the door, agent-run and gate-refused rows and commits none, and close
   commits its own line only when its commit works, so change.md's and refactor.md's
   close steps run it. A sealed, revised or retired line goes into git only through an anchor of its file (its seal's,
@@ -299,26 +299,30 @@ def register_list(project):
 
 
 def ops_list(project):
-    """record ops' list: this writer's ops ledger file alone. Refused when it changes or removes a line its last commit
-    holds (the ledger only grows), or holds a sealed line no commit holds."""
+    """record ops' list: this writer's ops ledger files alone (an older session may still add to one this writer left,
+    BK99). Refused when one changes or removes a line its last commit holds (the ledger only grows), or holds a sealed
+    line no commit holds."""
     try:
         path = locator.writer_file(project.records, "ops_ledger")
     except locator.SetupNeeded as e:
         raise Refused(str(e))
-    if ops_ledger.record_ops_check(path)[1] == "changed":  # BK62 (59): the check bakehouse sync reads too
-        raise Refused(f"{path} {ops_ledger.REFUSALS['changed']}, then run this again")
-    loose = ops_ledger.loose_sealed(path)  # record_ops_check's "sealed": the lines, read again (one owner, BK33)
-    if loose:
-        ev = ops_ledger.parse(loose[0])
-        raise Refused(f"{path} holds {len(loose)} sealed line(s) that no commit holds yet (the first: {ev.get('kind')} "
-                      f"{ev.get('task')} round {ev.get('round')}, {ev.get('path')}). {ops_ledger.REFUSALS['sealed']}, "
-                      "then run this again")
+    paths = locator.writer_files(path)
+    paths += [path] * (path not in paths)  # gone from the disk, or not made yet
+    for path in paths:
+        if ops_ledger.record_ops_check(path)[1] == "changed":  # BK62 (59): the check bakehouse sync reads too
+            raise Refused(f"{path} {ops_ledger.REFUSALS['changed']}, then run this again")
+        loose = ops_ledger.loose_sealed(path)  # record_ops_check's "sealed": the lines, read again (one owner, BK33)
+        if loose:
+            ev = ops_ledger.parse(loose[0])
+            raise Refused(f"{path} holds {len(loose)} sealed line(s) that no commit holds yet (the first: "
+                          f"{ev.get('kind')} {ev.get('task')} round {ev.get('round')}, {ev.get('path')}). "
+                          f"{ops_ledger.REFUSALS['sealed']}, then run this again")
     done, why = records_sync.finish_single(project.records)  # BK92 (11); ledgers() holds this writer's lock
     if why:
         raise Refused(f"{why}, then run this again")
     if done:
         say(f"committed {locator.LEDGERS['ops_ledger']}'s last lines on the {locator.RECORDS_BRANCH} branch")
-    files = in_records(project, [path])
+    files = in_records(project, paths)
     on_list = lambda x: x in files  # noqa: E731
     on_list.committed = done  # BK92 F3: a commit was made before the list's own
     return on_list

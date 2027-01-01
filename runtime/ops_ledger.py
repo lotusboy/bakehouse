@@ -26,6 +26,7 @@ import collections
 import contextlib
 import hashlib
 import json
+import os
 import subprocess
 import time
 from pathlib import Path
@@ -68,8 +69,9 @@ ANCHOR_TRIES = 5
 
 
 def lock_path(path: Path) -> Path:
-    """Beside the ledger itself: a symlinked path, to the ledger or to a folder above it, takes one lock."""
-    real = path.resolve()
+    """Beside the ledger itself: a symlinked path, to the ledger or to a folder above it, takes one lock, and so do
+    all the files of one writer (locator.first_file), so a command that waited sees the next file another started."""
+    real = locator.first_file(path.resolve())
     return real.with_name(f".{real.name}.lock")
 
 
@@ -97,6 +99,7 @@ def append(path: Path, make, start: bool = False, then=None, roots=()) -> dict:
     path.parent.mkdir(parents=True, exist_ok=True)
     known = locator.record_roots(path, *roots)  # git runs here, outside the lock
     with locked(path):
+        path = locator.line_file(path)
         raw = path.read_bytes() if path.exists() else b""
         lines = lines_of(raw)
         events = [parse(x) for x in lines]
@@ -110,6 +113,29 @@ def append(path: Path, make, start: bool = False, then=None, roots=()) -> dict:
         if then:
             then(line)
     return ev
+
+
+@contextlib.contextmanager
+def folder_locked(path: Path):
+    """Hold the lock of a ledger with no chain (spend, lanes, ratify): on its folder itself, so no lock file is left."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(path.parent, os.O_RDONLY) if fcntl else None
+    try:
+        if fcntl:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        if fcntl:
+            os.close(fd)
+
+
+def add_text(path: Path, text: str) -> Path:
+    """Append whole lines to a ledger with no chain under its lock; the file they went to."""
+    with folder_locked(path):
+        path = locator.line_file(path)
+        with path.open("a", encoding="utf-8") as f:
+            f.write(text)
+    return path
 
 
 def _top(path: Path):

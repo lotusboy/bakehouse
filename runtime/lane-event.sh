@@ -25,7 +25,8 @@ mkdir -p "$(dirname "$OUT")"
 "${_bakehouse_python:-python3}" - "$HERE" "$OUT" "$REPO" "$@" <<'PY'
 import datetime, json, os, sys
 sys.path.insert(0, sys.argv.pop(1))
-import locator
+from pathlib import Path
+import locator, ops_ledger
 out, repo, kind, *pairs = sys.argv[1:]
 KINDS = {"lane-opened", "lane-closed", "footprint-judged", "resource-waited", "resource-started",
          "resource-ended", "merge", "remeasure", "question-asked", "question-answered"}
@@ -44,6 +45,6 @@ for p in pairs:
     except ValueError:
         pass
     ev[k] = v
-with open(out, "a", encoding="utf-8") as f:
-    f.write(json.dumps(locator.scrub(ev, locator.record_roots(out, repo)), ensure_ascii=False, sort_keys=True) + "\n")
+ops_ledger.add_text(Path(out), json.dumps(locator.scrub(ev, locator.record_roots(out, repo)), ensure_ascii=False,
+                                         sort_keys=True) + "\n")
 PY

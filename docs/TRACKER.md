@@ -2131,6 +2131,88 @@ fix round 3: O1 (owner, 2026-12-31, d20261231-3db518; the wave at 705,000). The 
 result of fix round 3: 2c993b6 (O1). Re-check at 2c993b6 (findings-fix3.md): O1 closed for both callers; no new finding; 1 mutant, 1 killed. Run with a stand-in for an old git, not with a real one.
 done: BK92 done, 2026-12-31; merged by pull request #95 (a1ad88b); closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
 
+## BK99: a large ledger file closes by itself and the writer's next line starts the next one
+
+id: BK99
+need: a push of the records stays small however long a project runs: once a writer's ledger file is large and git holds every line of it, the writer's next line starts the next file, with nothing for the project to do.
+evidence: each decision and spend line, seal and close commits the writer's whole file and pushes it, and a host that keeps the packs it is sent stores a new copy of it each time; on a made-up project five decision lines on a 1.4 MB file made the remote grow by 3,720 KB, the same five in a new file by 60 KB. Two projects saw it on their host, one of them near its host's limit.
+layer: runtime/locator.py (writer_file, the one write path, and ledger_files, the one read order).
+gates: unit, test-moves, suite, home-scan
+expected: writer_file gives the writer's latest file, or the next one once the latest is over the limit and HEAD holds every line of it; the writer's lock holds across the change-over; one part of docs/PROJECT-TEAM.md; no other move.
+mustNotMove: every released test; the writer id and what reads it; the single file with no writer id; the frozen files of a FORMAT file; the order rules and every refusal's words; the files of a project whose ledgers are small, and the git calls for each of its lines; 0.18.85 reads the new files in the same order.
+decided: owner, 2027-01-01 (the light way, with no architect look; d20270101-1194f7).
+serves: a project's repository on its host does not fill up with copies of its records; in scope: every project whose records are pushed, 2 of 2 known.
+ground: "runtime/locator.py" "runtime/records_sync.py" "runtime/ops_ledger.py" "runtime/decision.py" "runtime/spend.py" "runtime/predict-gate.py" "docs/PROJECT-TEAM.md"
+not touched: "runtime/agent-roles.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/bakehouse_board.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/bakehouse_door.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/bakehouse_frame.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/bakehouse_ground.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/bakehouse_plan.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/bakehouse_record.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/bakehouse_roles.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/bakehouse_scents.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/bakehouse_setup.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/bakehouse_status.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/bakehouse_team.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/compact_support.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/driver-signal.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/gate_event.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/health-signal.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/mutate.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/pm_base.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/prompt-beat.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/ratify.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/records-check.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/reserve.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/run_mode.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/session-start.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/stop-line.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/team-preflight.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/team_levels.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/team_readings.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/team_roles.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/tests/test_bk62_small_fixes.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_bk63_small_fixes.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_bk64_dispatch_hook.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_bk68_ops_events.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_bk88_day.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_bk92_one_format.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_bk93_ask_approves.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_code_roots_agree.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_decision_int_ts.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_decision_refusal_order.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_failed_anchor_unstages.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_failed_commit_leaves_nothing_staged.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_git_env_and_scrub_review.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_item_branch.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_lighter_setup.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_locator.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_loose_seal_trailers.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_migrate_commit_advice.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_mutation_routes.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_no_home_paths.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_outcome_prompt.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_record_ledgers.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_record_register_ops.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_records_commit_race.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_records_race_2.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_records_self_commit.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_records_sync.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_round_count.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_run_folders.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_scrub_glued_home_paths.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_seal.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_sealed_close.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_setup.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_spend_latest_answer.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_spend_waves.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_writer_files.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_bk99_ledger_parts.py": the new test file of this item
+branch: fix/BK99-ledger-parts
+BASE: f2fc1ab6; record folder: runs/2027-01-01-BK99-step1-review
+result: locator.line_file leaves a writer's file of 256 KB, once HEAD holds all of it, for <id>0-0002 and so on, under the writer's one lock; lane-event.sh and ratify.py append under it too; 14 tests, each failing before. Fix round 1: bakehouse sync counts, and bakehouse record ops commits, the loose lines of every ops file of this writer (runtime/bakehouse_record.py too). Fix round 2 (the whole suite): spend, lanes and ratify lock the ledger's folder itself and leave no lock file; record ops calls ops_ledger.loose_sealed as before.
+
 ## BK98: a continued reviewer is judged by its own round, and two openers of a fix round get a word
 
 id: BK98

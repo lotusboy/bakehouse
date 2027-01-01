@@ -147,9 +147,8 @@ def read_events(project):
 def append(project, event):
     event = locator.scrub(event, locator.record_roots(project.records, project.root))  # no absolute home paths
     p = project.write_file("spend_ledger")  # the ledger, or this writer's own file; resolve_project(write=True) checked it
-    p.parent.mkdir(parents=True, exist_ok=True)
-    with p.open("a", encoding="utf-8") as f:
-        f.write(json.dumps(event, ensure_ascii=False) + "\n")
+    import ops_ledger
+    p = ops_ledger.add_text(p, json.dumps(event, ensure_ascii=False) + "\n")
     # this writer's file, committed by path and synced (records_sync.commit_own)
     import records_sync
     what = event.get("agent") or event.get("wave") or ""

@@ -69,6 +69,10 @@ ABSENT = "absent"
 WRITER_KEY = "bakehouse.writer"
 WRITER = re.compile(r"[A-Za-z0-9-]{1,32}")
 MIGRATE = "bakehouse setup migrate"
+# Bytes at which a writer's file is left for the next one (line_file). Measured: a pushed line adds about 60 KB to a
+# host at 256 KB (120 at 512, 240 at 1024), and each ops file adds 0.1 s to a close.
+PART_LIMIT = 256 * 1024
+PART = re.compile(r"(.+0-)([0-9]{4})")  # a later file's name without .jsonl: part_start, and its number from 0002
 
 
 def machine_dir(env=os.environ) -> Path:
@@ -360,15 +364,71 @@ def ledger_files(records, field: str) -> list:
     return [legacy] + [folder / n for n in sorted(names) if n.endswith(".jsonl") and WRITER.fullmatch(n[:-6])]
 
 
+def part_start(writer: str) -> str:
+    """What the names of a writer's later files start with. `0` sorts after the `.` of <writer>.jsonl, so they are read
+    after it. An id with no room for the six characters keeps its first part, its last letter there raised to z (so
+    the name still sorts after the id's), and a hash of the whole id, so two long ids do not share a file."""
+    if len(writer) <= 26:
+        return f"{writer}0-"
+    return f"{writer[:18].rstrip('z')[:-1]}z{hashlib.sha256(writer.encode()).hexdigest()[:7]}0-"
+
+
+def in_writer_folder(path: Path) -> bool:
+    return f"{path.parent.parent.name}/{path.parent.name}.jsonl" in LEDGERS.values()
+
+
+def first_file(path: Path) -> Path:
+    """The first of the files of path's writer in path's ledger: it names their one lock (ops_ledger.lock_path)."""
+    m = PART.fullmatch(path.stem)
+    if not m or not in_writer_folder(path):
+        return path
+    long = (p for p in path.parent.glob("*.jsonl") if len(p.stem) > 26 and part_start(p.stem) == m[1])
+    return next(long, path.with_name(f"{m[1][:-2]}.jsonl"))
+
+
+def writer_files(path: Path) -> list:
+    """The files on disk of path's writer in path's ledger, in the order they were written; path alone, when it is on
+    disk, outside the writer folders."""
+    if not in_writer_folder(path):
+        return [path] if path.is_file() else []
+    first = first_file(path)
+    start = part_start(first.stem)
+    parts = [p for p in path.parent.glob(f"{start}*.jsonl") if (m := PART.fullmatch(p.stem)) and m[1] == start]
+    return [first] * first.is_file() + sorted(parts)
+
+
+def latest_file(path: Path) -> Path:
+    """The last file on disk of path's writer in path's ledger; path itself when there is none."""
+    return (writer_files(path) or [path])[-1]
+
+
+def line_file(path: Path) -> Path:
+    """The file that takes the next line of path's writer (BK99): its latest one, or, once that one has PART_LIMIT
+    bytes and HEAD holds every byte of it, the next, which the line then makes. The one rule for the change of file.
+    A writer asks it again under the ledger's lock, since another command may have started the next file meanwhile."""
+    path = latest_file(path)
+    if not in_writer_folder(path) or not path.is_file() or path.stat().st_size < PART_LIMIT:
+        return path
+    data = path.read_bytes()
+    held = subprocess.run(["git", "-C", str(path.parent), "show", f"HEAD:./{path.name}"], capture_output=True,
+                          check=False, env=git_env())
+    if held.returncode or held.stdout != data:
+        return path
+    m = PART.fullmatch(path.stem)
+    after = path.with_name(f"{part_start(first_file(path).stem)}{int(m[2]) + 1 if m else 2:04d}.jsonl")
+    return after if after.name > path.name else path  # no name sorts after it (9999 files, an id of z's): go on in it
+
+
 def writer_file(records, field: str) -> Path:
     """The file this records worktree's writer appends to for the ledger `field`: with a valid writer id (1 to 32
-    letters, digits or hyphens), <writer folder>/<writer id>.jsonl; with none, the single file. SetupNeeded: a FORMAT
-    file, which freezes the single file, and no valid writer id; BadFormat: as has_format."""
+    letters, digits or hyphens), the one line_file gives from <writer folder>/<writer id>.jsonl; with
+    none, the single file. SetupNeeded: a FORMAT file, which freezes the single file, and no valid writer id;
+    BadFormat: as has_format."""
     legacy = Path(records) / LEDGERS[field]
     frozen = has_format(records)
     w = writer_id(records)
     if w and WRITER.fullmatch(w):
-        return writer_folder(legacy) / f"{w}.jsonl"
+        return line_file(writer_folder(legacy) / f"{w}.jsonl")
     if not frozen:
         return legacy
     if not w:
