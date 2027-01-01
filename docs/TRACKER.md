@@ -2247,3 +2247,5 @@ record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-31-BK93-ste
 review: findings.md in the record folder (2026-12-31, at c4157d0): ANDON 0, P1 0, P2 1 (F1), P3 2 (F2, F3); 17 ways into `ask` the same on BASE and head; 5 mutants, 4 killed.
 fix round 1: F1 and F2 (owner, 2026-12-31, d20261231-b3fdec). F1: the refusal of expected (2) also says what to do when the option closes the waves: word it without that word and keep `--waves`; the text still ends with WAVES_ROUTE. F2: the named limit above. The cause of both is this item: the limit said that the PM words it again, and expected (2) left that out of the text. F3 goes to the backlog: closing it changes the texts of the other refusals (mustNotMove).
 result of fix round 1: 5dd7667 (F1), df7f4c1 (F2). Re-check at 5dd7667 (findings-fix1.md): F1 and F2 closed; F3 open on purpose; no new finding; 2 mutants, 2 killed.
+
+done: BK93 done, 2026-12-31; merged by pull request #97 (346c475); closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
