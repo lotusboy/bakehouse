@@ -1502,13 +1502,17 @@ the control too.
 **The stop check.** The reviewer role has `run_record`. Its stop check also reads the reviewer
 contract: each folder under the run folders' place (`runs/` in the records worktree in records mode; the
 binding's `reviews` in tree mode), at any depth, in which the reviewer wrote a `findings*.md`
-during its run must hold the paired mutations files and pass the same check (read from the working
-tree, before it is committed). Each findings file written during the run needs its mutations file
-written during the run too. A findings-like file written during the run under an undeclared name is
-refused, naming the pair to write. Each findings file written during the run must not be empty, and
+during its round must hold the paired mutations files and pass the same check (read from the working
+tree, before it is committed). Each findings file written during the round needs its mutations file
+written during the run too. A findings-like file written during the round under an undeclared name is
+refused, naming the pair to write. Each findings file written during the round must not be empty, and
 a contract (a `.md` whose name holds `contract`: `contract.md`, or a round's own such as
 `contract-fix1.md`) sits beside it or in a folder above it inside the folder checked. An `open:`
-survivor lets it stop. It is sent back once, with what is wrong.
+survivor lets it stop. It is sent back once, with what is wrong. The round is the whole run, or, for a
+reviewer its parent continued, the part since the parent's first message after its last delivered
+hand-back (BK98). An earlier round's findings or mutations file changed in this round is sent back. Three
+things count from the agent's own start, over the whole run: whether it wrote a record at all, which round
+is its latest, and whether a findings file's mutations file is its own.
 
 **Escalation.** A rule flagged on 2 or more work orders (overridden ones included) is written with
 `promoteToCode: true` and `for: "owner"`: a candidate to be enforced in code rather than in a prompt.
