@@ -2853,7 +2853,7 @@ on the remote: the first push is made once, by hand, with `git -C <records> push
 
 | File | What it is |
 |---|---|
-| `plan.md` | a plan with no aim yet; its one step is that Claude asks the owner for the aim |
+| `plan.md` | a plan with no aim yet; its one step is that Claude asks the owner for the aim. Once the owner has said what the project is for, Claude drafts the plan in the owner's words, marks it `draft, not yet agreed` and asks about it once |
 | `schedule.md` | what the beat prints, for whom and how often |
 | `boards/README.md` | for the owner: the files, the reply frame with an example, how to change a thing and how to pause it for a time |
 | `boards/waiting.md`, `boards/queue.md` | the questions that wait for the owner, and the work; both empty |
