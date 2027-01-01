@@ -2164,6 +2164,8 @@ branch: fix/BK98-round-start
 BASE: fe5547bd; record folder: runs/2027-01-01-BK98-step1-review
 result: the stop check reads the round's start from the agent's transcript (round_start in runtime/stop-line.py: the first parent message after a hand-back that reached the parent) and holds a continued agent to the files written since then; whether a record was written is judged from the agent's own start, as before. `suite-at-merge` and `pm-before-review` stand after the four openers in the tuple, the usage text, two rows of docs/PROJECT-TEAM.md and the line of commands/change.md that lists them. Fix round 1: "The stop check" in docs/PROJECT-TEAM.md says what a round is and what counts from the agent's own start (F2), and a test holds a message queued during a hand-back to the hand-back's time (F3).
 
+done: BK98 done, 2027-01-01; merged by pull request #103 (60d7974); closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
+
 ## BK97: a new project's plan is drafted by Claude and asked about once
 
 id: BK97
