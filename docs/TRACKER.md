@@ -2208,6 +2208,7 @@ not touched: "runtime/tests/test_setup.py": a released test; no assertion of it 
 not touched: "runtime/tests/test_spend_latest_answer.py": a released test; no assertion of it moves
 not touched: "runtime/tests/test_spend_waves.py": a released test; no assertion of it moves
 not touched: "runtime/tests/test_writer_files.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_bk99_ledger_parts.py": the new test file of this item
 branch: fix/BK99-ledger-parts
 BASE: f2fc1ab6; record folder: runs/2027-01-01-BK99-step1-review
 result: locator.line_file leaves a writer's file of 256 KB, once HEAD holds all of it, for <id>0-0002 and so on, under the writer's one lock; lane-event.sh and ratify.py append under it too; 14 tests, each failing before.
