@@ -26,7 +26,8 @@
 #   decision.sh render [--repo R]                    # regenerate DECISIONS.md
 #   decision.sh backfill-rounds [--repo R]           # BK68: one fix-round ops event per past fix-round ask with none
 #       (back-dated to the ask, note "backfilled from decisions <id>"); refused when none is missing
-#   decision.sh ask ... --fix-round N [--opener review|owner-blind-review|andon|recheck-of-round] [--findings F]
+#   decision.sh ask ... --fix-round N [--opener review|owner-blind-review|andon|recheck-of-round|suite-at-merge|
+#       pm-before-review] [--findings F]
 #       also writes one fix-round ops event; ask ... --task <id> --andon <kind> --andon-path <file> writes one andon
 #       event (kinds: commands/change.md step 6, item 4)
 #

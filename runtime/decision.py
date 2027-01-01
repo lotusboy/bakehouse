@@ -42,7 +42,8 @@ import locator  # noqa: E402
 
 EVIDENCE_KINDS = ("measured", "blind-readers-agreed", "source-read", "inference")
 VERDICTS = ("held", "reversed", "refined")
-OPENERS = ("review", "owner-blind-review", "andon", "recheck-of-round")  # BK68: what opened a fix round
+OPENERS = ("review", "owner-blind-review", "andon", "recheck-of-round", "suite-at-merge",
+           "pm-before-review")  # BK68, BK98: what opened a fix round
 # BK68: the andons change.md names (step 6, item 4, and the brief's owning-layer line)
 ANDONS = ("unpredicted-move", "mustnotmove-moved", "gate-cannot-pass", "wrong-layer", "brief-contradicts",
           "need-not-shown")
