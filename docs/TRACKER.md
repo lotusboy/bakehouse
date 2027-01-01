@@ -2131,6 +2131,39 @@ fix round 3: O1 (owner, 2026-12-31, d20261231-3db518; the wave at 705,000). The 
 result of fix round 3: 2c993b6 (O1). Re-check at 2c993b6 (findings-fix3.md): O1 closed for both callers; no new finding; 1 mutant, 1 killed. Run with a stand-in for an old git, not with a real one.
 done: BK92 done, 2026-12-31; merged by pull request #95 (a1ad88b); closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
 
+## BK98: a continued reviewer is judged by its own round, and two openers of a fix round get a word
+
+id: BK98
+need: a reviewer continued for a re-check hands back at the first try when it wrote only its own round's files, and is still sent back when it changed an earlier round's findings or mutations file in this round. A fix round opened by the suite at the merge, or by the PM before the review, is recorded with its own word.
+evidence: five of five continued hand-backs of one reviewer were sent back on 31 Dec 2026 and 1 Jan 2027 over files it had not touched, and a second project saw the same. run_started in runtime/agent-roles.py takes the birth time of the agent's transcript, which a continued agent keeps, so the files of every earlier round count as this run's. OPENERS in runtime/decision.py has four words; a project took the nearest one for two openers that have none.
+layer: runtime/agent-roles.py (the stop check); runtime/decision.py (OPENERS).
+gates: unit, test-moves, suite, home-scan
+expected: the stop check counts a file as this round's from the round's start, read from the agent's transcript; two words added after the four openers in the tuple, the usage text, commands/change.md and two rows of docs/PROJECT-TEAM.md; no other move.
+mustNotMove: every released test; the words of each send-back; an agent that was never continued; whether a record was written at all, judged from the agent's own start; the stop line in force for an agent; the four openers, their order and the gate id; a transcript that cannot be read gives today's reading.
+decided: owner, 2027-01-01 (both together, the light way, with no architect look; d20270101-423d72).
+serves: a re-check costs one turn less and gives no wrong advice; in scope: each re-check by a continued reviewer, 5 of 5 on the last one here.
+ground: "runtime/agent-roles.py" "runtime/stop-line.py" "runtime/decision.py" "runtime/decision.sh" "commands/change.md" "docs/PROJECT-TEAM.md"
+not touched: "runtime/bakehouse_door.py": it reads a helper or the ledger through decision.py, not OPENERS, the one thing that changes there
+not touched: "runtime/bakehouse_ground.py": it reads a helper or the ledger through decision.py, not OPENERS, the one thing that changes there
+not touched: "runtime/bakehouse_scents.py": it reads a helper or the ledger through decision.py, not OPENERS, the one thing that changes there
+not touched: "runtime/bakehouse_status.py": it reads a helper or the ledger through decision.py, not OPENERS, the one thing that changes there
+not touched: "runtime/predict-gate.py": it reads a helper or the ledger through decision.py, not OPENERS, the one thing that changes there
+not touched: "runtime/run_mode.py": it reads a helper or the ledger through decision.py, not OPENERS, the one thing that changes there
+not touched: "runtime/spend.py": it reads a helper or the ledger through decision.py, not OPENERS, the one thing that changes there
+not touched: "runtime/tests/test_bk62_small_fixes.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_bk63_small_fixes.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_bk68_ops_events.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_bk88_day.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_bk93_ask_approves.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_decision_int_ts.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_decision_refusal_order.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_records_commit_race.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_round_count.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_spend_latest_answer.py": a released test; no assertion of it moves
+branch: fix/BK98-round-start
+BASE: fe5547bd; record folder: runs/2027-01-01-BK98-step1-review
+result: the stop check reads the round's start from the agent's transcript (round_start in runtime/stop-line.py: the first parent message after a hand-back that reached the parent) and holds a continued agent to the files written since then; whether a record was written is judged from the agent's own start, as before. `suite-at-merge` and `pm-before-review` stand after the four openers in the tuple, the usage text, two rows of docs/PROJECT-TEAM.md and the line of commands/change.md that lists them. Fix round 1: "The stop check" in docs/PROJECT-TEAM.md says what a round is and what counts from the agent's own start (F2), and a test holds a message queued during a hand-back to the hand-back's time (F3).
+
 ## BK97: a new project's plan is drafted by Claude and asked about once
 
 id: BK97

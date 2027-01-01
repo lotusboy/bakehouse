@@ -1502,13 +1502,17 @@ the control too.
 **The stop check.** The reviewer role has `run_record`. Its stop check also reads the reviewer
 contract: each folder under the run folders' place (`runs/` in the records worktree in records mode; the
 binding's `reviews` in tree mode), at any depth, in which the reviewer wrote a `findings*.md`
-during its run must hold the paired mutations files and pass the same check (read from the working
-tree, before it is committed). Each findings file written during the run needs its mutations file
-written during the run too. A findings-like file written during the run under an undeclared name is
-refused, naming the pair to write. Each findings file written during the run must not be empty, and
+during its round must hold the paired mutations files and pass the same check (read from the working
+tree, before it is committed). Each findings file written during the round needs its mutations file
+written during the run too. A findings-like file written during the round under an undeclared name is
+refused, naming the pair to write. Each findings file written during the round must not be empty, and
 a contract (a `.md` whose name holds `contract`: `contract.md`, or a round's own such as
 `contract-fix1.md`) sits beside it or in a folder above it inside the folder checked. An `open:`
-survivor lets it stop. It is sent back once, with what is wrong.
+survivor lets it stop. It is sent back once, with what is wrong. The round is the whole run, or, for a
+reviewer its parent continued, the part since the parent's first message after its last delivered
+hand-back (BK98). An earlier round's findings or mutations file changed in this round is sent back. Three
+things count from the agent's own start, over the whole run: whether it wrote a record at all, which round
+is its latest, and whether a findings file's mutations file is its own.
 
 **Escalation.** A rule flagged on 2 or more work orders (overridden ones included) is written with
 `promoteToCode: true` and `for: "owner"`: a candidate to be enforced in code rather than in a prompt.
@@ -1812,7 +1816,7 @@ look (BK69), written by `spend.sh`; never by hand:
 
 | kind | written by | its own fields |
 |---|---|---|
-| `fix-round` | `decision.sh ask --fix-round N` (after the ask row; a refused ask writes none), and `decision.sh backfill-rounds` | `round`, `ask` (the ask's id), `opener` (review, owner-blind-review, andon, recheck-of-round, or null), `findings` (the findings file relative to the root that holds the project's run folders: the records worktree in records mode, the repository in tree or local mode; or null) |
+| `fix-round` | `decision.sh ask --fix-round N` (after the ask row; a refused ask writes none), and `decision.sh backfill-rounds` | `round`, `ask` (the ask's id), `opener` (review, owner-blind-review, andon, recheck-of-round, suite-at-merge, pm-before-review, or null), `findings` (the findings file relative to the root that holds the project's run folders: the records worktree in records mode, the repository in tree or local mode; or null) |
 | `andon` | `decision.sh ask --task <id> --andon <kind> --andon-path <file>` | `round` (the task's latest fix round, or null), `andonKind` (one of the six in commands/change.md step 6, item 4), `path` (from the repository root, with `~`, `..` and links resolved; a path outside the repository is refused), `ask`, `outsideGround` (the path under none of the work order's `ground:` paths; null with no ground line) |
 | `look` | `spend.sh record --kind architect --look-report <file> --look-area <slug> --look-signs <list> --look-verdict <v> --look-findings <n> [--look-reach <paths>] [--look-read <paths>] [--look-level R1\|R2\|R3\|R4]` (after the spend row, with `--repo` and `--no-ops` too; a refused record writes no row, no event and no file) | `look` (the look id, `l<YYYYMMDD>-<area>-<n>`, n counting up for that area and date), `area` (a slug), `signs` (look-visits, look-findings, look-fix-round, look-altitude, asked), `reach` and `read` (paths from the repository root; a path outside it is refused), `report` (`looks/<look id>.md` in the records, saved by save-report and committed by path), `verdict` (restructure, redesign, refactor, method, accept, partial; BK72: six), `tally` (`{"findings": n, "disposed": null}`; BK72: when the report holds a findings table, a `Findings table` heading and then the columns id, finding, origin, where, disposition, n is its row count, or the record is refused; fix round 1: the heading's words may differ in case, follow a number or end with a colon, the column names may differ in case, and lines may stand between the heading and the columns; a row with every cell empty is not counted; a table that does not read is said on stdout, not refused), and, last and only when `--look-level` is given, `reachLevel` (R1 to R4, the reach level the look ended at; BK72: a look event without it stays valid and reads as R1); the look's task is the event's own `task` |
 
@@ -2236,7 +2240,7 @@ refusals can be counted per tool and per check. The event is ops-event.sh's, wit
 | `decision:fix-round-number` | decision.sh | a round below 1, or a round number already used (the message adds that a question inside a round needs no `--fix-round`) |
 | `decision:rechecked` | decision.sh | fix round 2 or later with no `--rechecked` |
 | `decision:stepped-back` | decision.sh | fix round 3 or later (or a third round asked), or a fix round where the fix-of-fix, outside-ground or pm-cause trigger fired, with no `--stepped-back` |
-| `decision:opener` | decision.sh | `--opener` without `--fix-round`, or `--opener` not one of the four (`review`, `owner-blind-review`, `andon`, `recheck-of-round`) |
+| `decision:opener` | decision.sh | `--opener` without `--fix-round`, or `--opener` not one of the six (`review`, `owner-blind-review`, `andon`, `recheck-of-round`, `suite-at-merge`, `pm-before-review`) |
 | `decision:findings` | decision.sh | `--findings` without `--fix-round`, or `--findings` names no file, or a file outside the root that holds the run folders (the records worktree in records mode, the repository in tree or local mode) |
 | `decision:andon-kind` | decision.sh | `--andon` not one of the six (`unpredicted-move`, `mustnotmove-moved`, `gate-cannot-pass`, `wrong-layer`, `brief-contradicts`, `need-not-shown`) |
 | `decision:andon` | decision.sh | `--andon` without `--task` and `--andon-path`, `--andon-path` without `--andon`, an empty `--andon-path`, or an `--andon-path` outside the repository |
