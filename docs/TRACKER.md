@@ -2131,6 +2131,21 @@ fix round 3: O1 (owner, 2026-12-31, d20261231-3db518; the wave at 705,000). The 
 result of fix round 3: 2c993b6 (O1). Re-check at 2c993b6 (findings-fix3.md): O1 closed for both callers; no new finding; 1 mutant, 1 killed. Run with a stand-in for an old git, not with a real one.
 done: BK92 done, 2026-12-31; merged by pull request #95 (a1ad88b); closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
 
+## BK99: a large ledger file closes by itself and the writer's next line starts the next one
+
+id: BK99
+need: a push of the records stays small however long a project runs: once a writer's ledger file is large and git holds every line of it, the writer's next line starts the next file, with nothing for the project to do.
+evidence: each decision and spend line, seal and close commits the writer's whole file and pushes it, and a host that keeps the packs it is sent stores a new copy of it each time; on a made-up project five decision lines on a 1.4 MB file made the remote grow by 3,720 KB, the same five in a new file by 60 KB. Two projects saw it on their host, one of them near its host's limit.
+layer: runtime/locator.py (writer_file, the one write path, and ledger_files, the one read order).
+gates: unit, test-moves, suite, home-scan
+expected: writer_file gives the writer's latest file, or the next one once the latest is over the limit and HEAD holds every line of it; the writer's lock holds across the change-over; one part of docs/PROJECT-TEAM.md; no other move.
+mustNotMove: every released test; the writer id and what reads it; the single file with no writer id; the frozen files of a FORMAT file; the order rules and every refusal's words; the files of a project whose ledgers are small, and the git calls for each of its lines; 0.18.85 reads the new files in the same order.
+decided: owner, 2027-01-01 (the light way, with no architect look; d20270101-1194f7).
+serves: a project's repository on its host does not fill up with copies of its records; in scope: every project whose records are pushed, 2 of 2 known.
+ground: "runtime/locator.py" "runtime/records_sync.py" "runtime/ops_ledger.py" "runtime/decision.py" "runtime/spend.py" "runtime/predict-gate.py" "docs/PROJECT-TEAM.md"
+branch: fix/BK99-ledger-parts
+BASE: f2fc1ab6; record folder: runs/2027-01-01-BK99-step1-review
+
 ## BK98: a continued reviewer is judged by its own round, and two openers of a fix round get a word
 
 id: BK98
