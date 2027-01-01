@@ -318,22 +318,63 @@ def message(r):
     return None
 
 
-def parent_texts(lines):
-    """The text of each later message from the agent's parent, in transcript order: a record with string text and
-    origin.kind "coordinator" (BK4), of type "user" or a queued_command attachment (review F3; message()), after
-    the dispatch prompt (BK42)."""
-    for raw in lines[(prompt_at(lines) or 0) + 1:]:
+def parent_messages(lines):
+    """(index in lines, record, text) of each later message from the agent's parent, in transcript order: a record
+    with string text and origin.kind "coordinator" (BK4), of type "user" or a queued_command attachment (review F3;
+    message()), after the dispatch prompt (BK42)."""
+    first = (prompt_at(lines) or 0) + 1
+    for i, raw in enumerate(lines[first:], first):
         if b'"coordinator"' not in raw:  # most lines: no parse
             continue
         try:
-            m = message(json.loads(raw))
+            r = json.loads(raw)
+            m = message(r)
             if m is None or m[1] != "coordinator":
                 continue
             c = m[0]
         except (ValueError, KeyError, TypeError, AttributeError):
             continue
         if isinstance(c, str):
-            yield c
+            yield i, r, c
+
+
+def parent_texts(lines):
+    """The text of each later message from the agent's parent (parent_messages)."""
+    for _, _, c in parent_messages(lines):
+        yield c
+
+
+def handed_back(lines):
+    """The timestamp of the last hand-back in lines, or None: an assistant record with a SubagentHandback tool_use.
+    One that a stop hook blocked (its tool result says "success":false) did not reach the parent, and does not count."""
+    at = call = None
+    for raw in lines:
+        if call and call in raw and b'"tool_result"' in raw and b'\\"success\\":false' in raw:
+            at = call = None
+        elif b'"SubagentHandback"' in raw:
+            try:
+                r = json.loads(raw)
+                ids = [b.get("id") for b in r["message"]["content"]
+                       if b.get("type") == "tool_use" and b.get("name") == "SubagentHandback"]
+                if r["type"] == "assistant" and ids and r["timestamp"]:
+                    at, call = r["timestamp"], str(ids[-1] or "").encode()
+            except (ValueError, KeyError, TypeError, AttributeError):
+                continue
+    return at
+
+
+def round_start(lines):
+    """When the agent's round began (BK98), in seconds since the epoch: the first parent message after the latest
+    hand-back that a parent message followed. None for an agent never continued after a hand-back. A parent message
+    in the middle of a round begins none."""
+    from datetime import datetime
+    start, at = None, 0
+    for i, r, _ in parent_messages(lines):
+        back = handed_back(lines[at:i])
+        if back:  # a message queued while the agent was handing back can carry an earlier time than the hand-back
+            start = max(back, r.get("timestamp") or back)
+        at = i
+    return datetime.fromisoformat(start.replace("Z", "+00:00")).timestamp() if start else None
 
 
 def unread(lines):

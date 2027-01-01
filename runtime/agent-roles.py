@@ -1403,6 +1403,16 @@ def run_started(d):
         return time.time() - 3600
 
 
+def round_started(d):
+    """When the agent's round began (BK98; stop-line.py's round_start): a continued agent keeps one transcript, so
+    run_started is its first round's. None for an agent never continued, or a transcript that cannot be read."""
+    try:
+        return stop_line_module().round_start(Path(d["agent_transcript_path"]).read_bytes().splitlines())
+    except Exception as e:  # noqa: BLE001 - fail open, as the hook does
+        log(f"WARN the round's start could not be read: {e!r}")
+        return None
+
+
 def fresh_folders(runs, started):
     """Record folders under runs with a file written since the agent started."""
     if not runs.is_dir():
@@ -1709,11 +1719,12 @@ def branch_reader(rc, binding, code, name):
     return BranchReader(code, tip, rc) if tip else None
 
 
-def record_problems(rname, root, folder, started, binding, code=None):
+def record_problems(rname, root, folder, started, binding, code=None, began=None):
     """[what is wrong] in the record folders this run wrote, against the role's job contract; [] when
-    the role is not a job in the record contracts. code: the checkout the record's code paths (tests, gate files)
-    are read in, when it is not root (records mode); there a mutation row's gate path may also name a file in
-    root, a driver in the record folder. Fail open: an error is logged and passes."""
+    the role is not a job in the record contracts. began: when the agent's round began (BK98), for an agent its
+    parent continued: only the files written since then are held to the contract. code: the checkout the record's
+    code paths (tests, gate files) are read in, when it is not root (records mode); there a mutation row's gate path
+    may also name a file in root, a driver in the record folder. Fail open: an error is logged and passes."""
     try:
         rc = records_check()
         contracts = rc.load_contracts()
@@ -1722,12 +1733,17 @@ def record_problems(rname, root, folder, started, binding, code=None):
         if not job or not any(r.get("active") is not False for r in job["require"]):
             return []
         runs = root / folder
-        made, wrote = {}, {}
+        # BK98: ran is what the agent wrote since its own start, wrote what it wrote in this round; made is ran's
+        # marked files, in the folders this round wrote in
+        ran, wrote, made = {}, {}, {}
         for q in runs.rglob("*"):
-            if q.is_file() and not locator.BRIEF.fullmatch(q.name) and q.stat().st_mtime >= started - 5:
-                wrote.setdefault(q.parent, set()).add(q.name)
-                if any(fnmatch.fnmatchcase(q.name, g) for g in job["marks"]):
-                    made.setdefault(q.parent, set()).add(q.name)
+            if q.is_file() and not locator.BRIEF.fullmatch(q.name) and (at := q.stat().st_mtime) >= started - 5:
+                ran.setdefault(q.parent, set()).add(q.name)
+                if at >= (began or started) - 5:
+                    wrote.setdefault(q.parent, set()).add(q.name)
+        for f in wrote:
+            if marked_names := {n for n in ran[f] if any(fnmatch.fnmatchcase(n, g) for g in job["marks"])}:
+                made[f] = marked_names
         others = rc.claimed(jobs, rname)
         # a findings file under a name no round declares is read by nothing: refuse it while it can be renamed
         out = [f"{f.relative_to(root)}: {n} is not a declared findings name; write it as {exp} and its rows as "
@@ -1737,7 +1753,7 @@ def record_problems(rname, root, folder, started, binding, code=None):
         # BK67 (R3b): a fix round never edits an earlier round's findings or mutations file; it settles an earlier
         # survivor with a settles row in its own mutations file
         for f in sorted(made):
-            k = max((r for n in wrote[f] if (r := rc.declared(n, job)) is not None), default=0)
+            k = max((r for n in ran[f] if (r := rc.declared(n, job)) is not None), default=0)
             for n in sorted(wrote[f]) if k else []:
                 j = rc.declared(n, job)
                 j = rc.mutations_round(job, n) if j is None else j
@@ -1777,7 +1793,7 @@ def record_problems(rname, root, folder, started, binding, code=None):
             # a findings file this run wrote owes rows this run wrote, not an earlier round's file
             out += [f"{f.relative_to(root)}: {n} was not written during this run (owed by {m})"
                     for r in job["require"] if r.get("per") and r.get("active") is not False
-                    for m in sorted(made[f]) if fnmatch.fnmatchcase(m, r["per"])
+                    for m in sorted(made[f] & wrote[f]) if fnmatch.fnmatchcase(m, r["per"])
                     for n in [rc.owed_name(r, m)] if n in files and files[n].stat().st_mtime < started - 5]
             # a review writes its contract first: beside its findings file, or in a folder above it in the record
             above = [f] + [p for p in f.parents if p == runs or runs in p.parents]
@@ -1859,7 +1875,8 @@ def subagent_stop(d):
         return with_note(None, note)
     bfile = binding_path(line[4], named=True) if kind == "repo" and line[4] else binding_path(cwd)
     code = code_root(cwd, checks[0][0].resolve(), bfile) if mode == "records" else None
-    bad = [x for root, f, b in checks for x in record_problems(rname, root, f, started, b, code)]
+    began = round_started(d)
+    bad = [x for root, f, b in checks for x in record_problems(rname, root, f, started, b, code, began)]
     fix = (f" Role '{rname}' must also leave its job's artefacts in each record folder it wrote: "
            + "; ".join(bad) + ". A reviewer writes mutations.json beside findings.md (a re-check's "
            "findings-fix1.md: its own mutations-fix1.json, written in this run): one row per mutation "
