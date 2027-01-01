@@ -226,12 +226,24 @@ machines then never write the same file, so a plain `git pull` merges their reco
      the last lines of `ops/events.jsonl`, each sealed line with its `Sealed-line` trailer.
    - The hash chain is unchanged. Each ops writer file is its own chain. A seal's anchor commits that
      writer file, by path. `predict-gate.sh verify-chain` reports each file on its own line.
+   - **A large file closes by itself.** Once a writer's file has 512 KB and the records worktree's HEAD holds
+     every line of it, the writer's next line starts the next file (`runtime/locator.py` `line_file`). A push
+     then carries a small file, so the host's copy of the records grows slowly. A project has nothing to run
+     or set, and the writer id stays as it is. Each of the five ledgers changes file on its own.
+   - The next files are `<writer>0-0002.jsonl`, `<writer>0-0003.jsonl` and so on. Each name sorts after the
+     one before it, so the files read in the order they were written, on an older bakehouse too. A writer id
+     over 26 characters is shortened in these names and gets a hash.
+   - While a line of the file is in no commit (a door row, or a seal whose anchor failed), the writer goes on
+     in that file. All files of one writer share one lock, so two commands at the same moment agree on the file.
+   - Limits. A session that still runs bakehouse 0.18.85 or older goes on in the old file: reload every open
+     session after the update. Such a bakehouse also reads a backfilled answer in the old file as later than
+     a real one in the next file. A records folder with no writer id keeps its single file, however large.
 3. **The read order.** Every reader reads the single file first, then every writer file, sorted by
    name (`runtime/locator.py` `ledger_files`, the one helper every reader uses).
    - A writer file is read from disk, and also from the records worktree's HEAD. So a deleted writer
      file is still read as git holds it.
    - Order rules (for example "the prediction was sealed before the code") are judged within one
-     file's order. They are never judged across writers by timestamp.
+     writer's files, in the order they are read. They are never judged across writers by timestamp.
    - A work order whose events began in the single file and go on in a writer file reads in that
      order. So its seal and close order holds across the two.
 4. **Freezing the old single files.** `bakehouse setup migrate [--writer <name>]` freezes them, for a

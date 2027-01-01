@@ -69,7 +69,9 @@ ABSENT = "absent"
 WRITER_KEY = "bakehouse.writer"
 WRITER = re.compile(r"[A-Za-z0-9-]{1,32}")
 MIGRATE = "bakehouse setup migrate"
-PART_LIMIT = 256 * 1024  # bytes: a writer's file this large is left for the next one (BK99, line_file)
+# Bytes at which a writer's file is left for the next one (line_file). Measured: a pushed line adds about 120 KB to a
+# host at 512 KB (60 at 256, 240 at 1024), and each ops file adds 0.1 s to a close.
+PART_LIMIT = 512 * 1024
 PART = re.compile(r"(.+0-)([0-9]{4})")  # a later file's name without .jsonl: part_start, and its number from 0002
 
 
@@ -413,8 +415,9 @@ def line_file(path: Path) -> Path:
 
 def writer_file(records, field: str) -> Path:
     """The file this records worktree's writer appends to for the ledger `field`: with a valid writer id (1 to 32
-    letters, digits or hyphens), the one line_file gives from <writer folder>/<writer id>.jsonl; with none, the single file. SetupNeeded: a FORMAT
-    file, which freezes the single file, and no valid writer id; BadFormat: as has_format."""
+    letters, digits or hyphens), the one line_file gives from <writer folder>/<writer id>.jsonl; with
+    none, the single file. SetupNeeded: a FORMAT file, which freezes the single file, and no valid writer id;
+    BadFormat: as has_format."""
     legacy = Path(records) / LEDGERS[field]
     frozen = has_format(records)
     w = writer_id(records)

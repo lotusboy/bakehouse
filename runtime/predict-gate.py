@@ -2593,12 +2593,11 @@ def main_follows_note(project, b: dict, seal_events: list, roots) -> str | None:
             f"measured together at the next work order's baseline, once {branch} is merged into this branch")
 
 
-def in_read_order(project, ledger: Path, make):
-    """make for ops_ledger.append to the writer's file ledger, given every ops ledger event in read order: each
-    other file's events as they are now, and the writer's own file's as append reads them under its lock. With
-    no writer id the one file is the writer's, so make gets exactly what append read, as before."""
+def in_read_order(project, make):
+    """make for ops_ledger.append, given every ops ledger event in read order. The files are read when append calls
+    it, under the writer's lock: a command that waited there sees the lines, and the next file, written meanwhile."""
     ol = ledger_module()
-    return lambda own: make([ol.parse(x) for f in read_ledger(project) or [ledger]
+    return lambda own: make([ol.parse(x) for f in read_ledger(project)
                              for x in ol.lines_of(f.read_bytes() if f.is_file() else b"")])
 
 
@@ -2728,7 +2727,7 @@ def run_seal(cmd: str, wo: str, rnd: str, file: str, repo_arg: str | None, repor
         unanchored.append(ledger_module().anchor(
             ledger, line, f"ops ledger: {ev['kind']} {wo} round {rnd} {ev['fileKind']} (predict-gate.sh {cmd})"))
 
-    ev = ledger_module().append(ledger, in_read_order(project, ledger, make), start=True, then=anchor)
+    ev = ledger_module().append(ledger, in_read_order(project, make), start=True, then=anchor)
     print(f"{ev['kind'].capitalize()}: {wo} round {rnd}, {ev['fileKind']} {rel}, sha256:{digest[:12]}, "
           f"in {ledger}.")
     if unanchored[0]:
@@ -2843,7 +2842,7 @@ def run_seal_code(wo: str, rnd: str, repo_arg: str | None, commit_args: list) ->
         unanchored.append(ledger_module().anchor(
             ledger, line, f"ops ledger: sealed {wo} round {rnd} code commit {commit[:8]} (predict-gate.sh seal-code)"))
 
-    ledger_module().append(ledger, in_read_order(project, ledger, make), start=True, then=anchor)
+    ledger_module().append(ledger, in_read_order(project, make), start=True, then=anchor)
     print(f"Sealed: {wo} round {rnd}, code commit {commit[:8]}, in {ledger}.")
     if unanchored[0]:
         print(f"ANCHOR REFUSED: the code seal is written to the ledger but is not in a commit ({unanchored[0]}). "
