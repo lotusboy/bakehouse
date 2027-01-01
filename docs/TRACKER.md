@@ -2147,6 +2147,8 @@ branch: fix/BK96-no-remote
 BASE: 83b822bf; record folder: runs/2027-01-01-BK96-step1-review
 result: the last row of templates/setup/boards/upkeep.md asks for a remote first (`git remote` names it), then for a sync that says nothing and an `ls-remote` that prints nothing; then Claude tells the owner of the first push once, not at each change. Its commands were run on a made-up project in four states: no remote, records branch not pushed, pushed, remote not reachable.
 
+done: BK96 done, 2027-01-01; merged by pull request #100 (c6c5228); closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
+
 ## BK95: a new project gets a working plan, schedule and boards from setup
 
 id: BK95
