@@ -2139,10 +2139,10 @@ evidence: a job of 14 messages played on 1 Jan 2027 on a made-up project set up 
 layer: templates/setup/boards/upkeep.md.
 gates: unit, test-moves, suite, home-scan
 expected: the first row of templates/setup/boards/upkeep.md says so (one row or two), and the two documents that describe it; no other move.
-mustNotMove: all code; every released test; templates/setup/plan.md; every other row and file of the set; an aim is never made up where the owner has said nothing of it.
+mustNotMove: all code; every released test; templates/setup/plan.md; every other row and file of the set but one sentence of its boards/README.md (added 2027-01-01 with the PM skill's sentence: both told Claude to ask first, found by the builder); an aim is never made up where the owner has said nothing of it.
 decided: owner, 2027-01-01 (Claude drafts the plan and asks once; d20270101-3ac508).
 serves: a new project has a plan to keep to from its first job; in scope: each project set up from now on, 0 of 3 in use today.
-ground: "templates/setup/boards/upkeep.md" "docs/GETTING-STARTED.md" "docs/PROJECT-TEAM.md"
+ground: "templates/setup/boards/upkeep.md" "templates/setup/boards/README.md" "skills/pm/SKILL.md" "docs/GETTING-STARTED.md" "docs/PROJECT-TEAM.md"
 branch: fix/BK97-plan-draft
 BASE: 0606f06a; record folder: runs/2027-01-01-BK97-step1-review
 result: the first row of templates/setup/boards/upkeep.md, for a plan whose aim is not named or is a draft. Not named: Claude writes the plan in the reply to the first message that says what the project is for (the aim in the owner's words, `draft, not yet agreed`, real steps), shows it and asks once, in that reply and not in boards/waiting.md; with nothing said, it asks. A draft: Claude goes by it and asks no more; an answer puts the owner's words, the decision and the measure in.
