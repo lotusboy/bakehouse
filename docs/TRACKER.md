@@ -2138,11 +2138,11 @@ need: a reviewer continued for a re-check hands back at the first try when it wr
 evidence: five of five continued hand-backs of one reviewer were sent back on 31 Dec 2026 and 1 Jan 2027 over files it had not touched, and a second project saw the same. run_started in runtime/agent-roles.py takes the birth time of the agent's transcript, which a continued agent keeps, so the files of every earlier round count as this run's. OPENERS in runtime/decision.py has four words; a project took the nearest one for two openers that have none.
 layer: runtime/agent-roles.py (the stop check); runtime/decision.py (OPENERS).
 gates: unit, test-moves, suite, home-scan
-expected: the stop check counts a file as this round's from the round's start, read from the agent's transcript; two words added after the four openers in the tuple, the usage text and two rows of docs/PROJECT-TEAM.md; no other move.
+expected: the stop check counts a file as this round's from the round's start, read from the agent's transcript; two words added after the four openers in the tuple, the usage text, commands/change.md and two rows of docs/PROJECT-TEAM.md; no other move.
 mustNotMove: every released test; the words of each send-back; an agent that was never continued; whether a record was written at all, judged from the agent's own start; the stop line in force for an agent; the four openers, their order and the gate id; a transcript that cannot be read gives today's reading.
 decided: owner, 2027-01-01 (both together, the light way, with no architect look; d20270101-423d72).
 serves: a re-check costs one turn less and gives no wrong advice; in scope: each re-check by a continued reviewer, 5 of 5 on the last one here.
-ground: "runtime/agent-roles.py" "runtime/stop-line.py" "runtime/decision.py" "runtime/decision.sh" "docs/PROJECT-TEAM.md"
+ground: "runtime/agent-roles.py" "runtime/stop-line.py" "runtime/decision.py" "runtime/decision.sh" "commands/change.md" "docs/PROJECT-TEAM.md"
 not touched: "runtime/bakehouse_door.py": it reads a helper or the ledger through decision.py, not OPENERS, the one thing that changes there
 not touched: "runtime/bakehouse_ground.py": it reads a helper or the ledger through decision.py, not OPENERS, the one thing that changes there
 not touched: "runtime/bakehouse_scents.py": it reads a helper or the ledger through decision.py, not OPENERS, the one thing that changes there
