@@ -2180,6 +2180,8 @@ branch: fix/BK97-plan-draft
 BASE: 0606f06a; record folder: runs/2027-01-01-BK97-step1-review
 result: the first row of templates/setup/boards/upkeep.md, for a plan whose aim is not named or is a draft. Not named: Claude writes the plan in the reply to the first message that says what the project is for (the aim in the owner's words, `draft, not yet agreed`, real steps), shows it and asks once, in that reply and not in boards/waiting.md; with nothing said, it asks once, on no board, goes on with the job, and drafts when a message says it. A draft: Claude goes by it and asks no more; an answer puts the owner's words, the decision and the measure in. skills/pm/SKILL.md and templates/setup/boards/README.md say the same: a draft from the owner's words, asked about once. Fix round 1: F1, the question with nothing said is asked once; F2, the skill's line on the aim's words names the draft as its exception.
 
+done: BK97 done, 2027-01-01; merged by pull request #102 (fe5547b); closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
+
 ## BK96: a project with no remote is not told to push its records
 
 id: BK96
