@@ -3,7 +3,7 @@
 bakehouse keeps Claude on track. At each message you send, it shows the step in hand, the questions that wait for you
 and the queue. `bakehouse setup` wrote the files for that. They are yours to change.
 
-**On the first day** the plan is empty. Claude asks you what this project is for, and fills in the rest with you.
+**On the first day** the plan is empty. Say what this project is for: Claude drafts the plan in your words and asks you once if it is right.
 
 | File | What it is |
 |---|---|
