@@ -326,7 +326,8 @@ or `3`).
 - **Move the mark when the step changes.** ` <- in hand` sits at the end of the line of the step in
   hand, and nowhere else.
 - **The aim's words are the owner's.** The owner changes the `aim:` line, with a decision. Write that
-  decision's id on the `decision:` line.
+  decision's id on the `decision:` line. A new project's draft is the exception: you write its aim, in words the owner
+  has said, and mark it `draft, not yet agreed`.
 - The ledgers commit of section 8 commits the file too, by name; that section's list does not name it
   yet. The form and an example are in
   docs/PROJECT-TEAM.md, "The reply frame and its boards", and in the plugin's `templates/plan.md`.
