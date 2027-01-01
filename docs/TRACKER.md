@@ -2173,6 +2173,8 @@ BASE: c28ce037; record folder: runs/2026-12-31-BK95-step1-review
 first review and fix round 1: ANDON 0, P1 0, P2 2 (F1, F3), P3 2 (F2, F4). F1, setup said nothing about the plan, the schedule and the boards where the records have a commit: one line now, 14398f8c. F2, an empty file in boards/ counted as setup's own, so the set was written beside it: 143cb24b. F3, a question written on one machine did not reach the other: the upkeep row says to sync, and docs/PROJECT-TEAM.md names the conflict that is left, 1118ec19. F4, a pause that does not read, is older than this item and is logged apart.
 re-check and fix round 2: F1, F2 and F3 closed; P2 1 (F5): before the records branch is first pushed, `bakehouse sync` sends nothing and says nothing, and the new words said that another machine has the row. Three sentences corrected, in docs/PROJECT-TEAM.md and templates/setup/boards/upkeep.md, in the commit that adds this line (2fbfd2a6 names it).
 
+done: BK95 done, 2027-01-01; merged by pull request #99 (83b822b); closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
+
 ## BK94: the reminder to compact and the day's start tell the truth in four cases
 
 id: BK94
