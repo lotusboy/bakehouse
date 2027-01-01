@@ -309,9 +309,9 @@ def ops_list(project):
     paths = locator.writer_files(path)
     paths += [path] * (path not in paths)  # gone from the disk, or not made yet
     for path in paths:
-        _, why, loose = ops_ledger.record_ops_check(path)  # BK62 (59): the check bakehouse sync reads too
-        if why == "changed":
+        if ops_ledger.record_ops_check(path)[1] == "changed":  # BK62 (59): the check bakehouse sync reads too
             raise Refused(f"{path} {ops_ledger.REFUSALS['changed']}, then run this again")
+        loose = ops_ledger.loose_sealed(path)  # record_ops_check's "sealed": the lines, read again (one owner, BK33)
         if loose:
             ev = ops_ledger.parse(loose[0])
             raise Refused(f"{path} holds {len(loose)} sealed line(s) that no commit holds yet (the first: "

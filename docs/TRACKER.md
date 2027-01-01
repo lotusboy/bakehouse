@@ -2211,7 +2211,7 @@ not touched: "runtime/tests/test_writer_files.py": a released test; no assertion
 not touched: "runtime/tests/test_bk99_ledger_parts.py": the new test file of this item
 branch: fix/BK99-ledger-parts
 BASE: f2fc1ab6; record folder: runs/2027-01-01-BK99-step1-review
-result: locator.line_file leaves a writer's file of 256 KB, once HEAD holds all of it, for <id>0-0002 and so on, under the writer's one lock; lane-event.sh and ratify.py append under it too; 14 tests, each failing before. Fix round 1: bakehouse sync counts, and bakehouse record ops commits, the loose lines of every ops file of this writer (runtime/bakehouse_record.py too).
+result: locator.line_file leaves a writer's file of 256 KB, once HEAD holds all of it, for <id>0-0002 and so on, under the writer's one lock; lane-event.sh and ratify.py append under it too; 14 tests, each failing before. Fix round 1: bakehouse sync counts, and bakehouse record ops commits, the loose lines of every ops file of this writer (runtime/bakehouse_record.py too). Fix round 2 (the whole suite): spend, lanes and ratify lock the ledger's folder itself and leave no lock file; record ops calls ops_ledger.loose_sealed as before.
 
 ## BK98: a continued reviewer is judged by its own round, and two openers of a fix round get a word
 

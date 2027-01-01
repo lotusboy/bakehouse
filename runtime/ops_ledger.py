@@ -26,6 +26,7 @@ import collections
 import contextlib
 import hashlib
 import json
+import os
 import subprocess
 import time
 from pathlib import Path
@@ -114,10 +115,23 @@ def append(path: Path, make, start: bool = False, then=None, roots=()) -> dict:
     return ev
 
 
-def add_text(path: Path, text: str) -> Path:
-    """Append whole lines to a ledger with no chain (spend, lanes, ratify) under its lock; the file they went to."""
+@contextlib.contextmanager
+def folder_locked(path: Path):
+    """Hold the lock of a ledger with no chain (spend, lanes, ratify): on its folder itself, so no lock file is left."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    with locked(path):
+    fd = os.open(path.parent, os.O_RDONLY) if fcntl else None
+    try:
+        if fcntl:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        if fcntl:
+            os.close(fd)
+
+
+def add_text(path: Path, text: str) -> Path:
+    """Append whole lines to a ledger with no chain under its lock; the file they went to."""
+    with folder_locked(path):
         path = locator.line_file(path)
         with path.open("a", encoding="utf-8") as f:
             f.write(text)

@@ -227,9 +227,10 @@ class Parts(b92.Base):
 
     def test_a_command_that_waited_writes_to_the_file_started_meanwhile(self):
         """The waiting process worked its path out while the old file was the latest."""
-        for field, cmd in (("ops_ledger", ["ops-event.sh", "note", "-", "n"]), ("spend_ledger", self.spend("W2"))):
+        for field, cmd, lock in (("ops_ledger", ["ops-event.sh", "note", "-", "n"], ops_ledger.locked),
+                                 ("spend_ledger", self.spend("W2"), ops_ledger.folder_locked)):
             old = self.big(field, commit=False)
-            with ops_ledger.locked(old):
+            with lock(old):
                 p = self.start(cmd)
                 time.sleep(2)
                 self.assertIsNone(p.poll(), "it waits for the lock")
