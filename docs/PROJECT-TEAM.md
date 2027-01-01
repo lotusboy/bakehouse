@@ -236,8 +236,11 @@ machines then never write the same file, so a plain `git pull` merges their reco
    - While a line of the file is in no commit (a door row, or a seal whose anchor failed), the writer goes on
      in that file. All files of one writer share one lock, so two commands at the same moment agree on the file.
    - Limits. A session that still runs bakehouse 0.18.85 or older goes on in the old file: reload every open
-     session after the update. Such a bakehouse also reads a backfilled answer in the old file as later than
-     a real one in the next file. A records folder with no writer id keeps its single file, however large.
+     session after the update. `bakehouse sync` names a line such a session added to a closed file, and
+     `bakehouse record ops` commits it. A writer id that ends in `0-` and four digits reads as a next file of
+     the writer named before that ending, so two writers with such names would share files. An older bakehouse
+     also reads a backfilled answer in the old file as later than a real one in the next file. A records folder
+     with no writer id keeps its single file, however large.
 3. **The read order.** Every reader reads the single file first, then every writer file, sorted by
    name (`runtime/locator.py` `ledger_files`, the one helper every reader uses).
    - A writer file is read from disk, and also from the records worktree's HEAD. So a deleted writer

@@ -104,6 +104,52 @@ class Parts(b92.Base):
         self.note()
         self.assertEqual((len(self.rows(old)), len(self.rows(self.wfile("ops_ledger", NEXT)))), (2, 1))
 
+    def test_a_loose_line_after_committed_ones_keeps_the_file(self):
+        old = self.big()
+        with old.open("a") as f:
+            f.write('{"kind": "note"}\n')
+        self.note()
+        self.assertEqual((len(self.rows(old)), self.wfile("ops_ledger", NEXT).exists()), (3, False))
+
+    def left_behind(self, row):
+        """An older session's row in the file this writer has left, and one loose row in the next file."""
+        old = self.big()
+        self.note()
+        with old.open("a") as f:
+            f.write(json.dumps(row) + "\n")
+        self.rgit("remote", "add", "origin", str(self.tmp_remote()))
+        self.rgit("push", "-q", "-u", "origin", "HEAD:refs/heads/bakehouse-records")
+        return old
+
+    def tmp_remote(self):
+        d = Path(tempfile.mkdtemp(dir=self.records.parent)) / "remote.git"
+        subprocess.run(["git", "init", "-q", "--bare", str(d)], env=self.env, check=True)
+        return d
+
+    def test_sync_counts_and_record_ops_commits_a_line_an_older_session_added_to_the_old_file(self):
+        old = self.left_behind({"kind": "note", "note": "late"})
+        other = self.wfile("ops_ledger", "beta")
+        other.write_text('{"kind": "note"}\n')
+        p = self.bakehouse("sync", "--repo", self.repo)
+        self.assertIn("2 of this writer's ops lines are in no commit", p.stdout + p.stderr)
+        before = self.rgit("rev-parse", "HEAD")
+        p = self.bakehouse("record", "ops", "-m", "ops")
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertEqual(self.rgit("rev-parse", "HEAD^"), before)
+        self.assertEqual(sorted(self.names()), [f"ops/events/{n}.jsonl" for n in ("alpha", NEXT)])
+        self.assertEqual(ops_ledger.committed(old), old.read_bytes())
+        self.assertNotIn("in no commit", self.bakehouse("sync", "--repo", self.repo).stdout)
+
+    def test_a_loose_sealed_line_in_the_old_file_is_refused_by_name(self):
+        old = self.left_behind({"kind": "sealed", "task": "W-1", "round": "first", "path": "p", "prev": None})
+        head = self.rgit("rev-parse", "HEAD")
+        p = self.bakehouse("record", "ops", "-m", "ops")
+        self.assertEqual(p.returncode, 1)
+        self.assertIn(f"{old.resolve()} holds 1 sealed line(s) that no commit holds yet", p.stdout)
+        self.assertIn(ops_ledger.REFUSALS["sealed"], p.stdout)
+        self.assertEqual(self.rgit("rev-parse", "HEAD"), head)
+        self.assertIn("no commit can take them yet", self.bakehouse("sync", "--repo", self.repo).stdout)
+
     def crosses(self, at):
         self.prediction()
         for n, f in enumerate(("moves.prediction.json", "moves.baseline.json")):

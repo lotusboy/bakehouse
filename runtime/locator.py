@@ -386,14 +386,20 @@ def first_file(path: Path) -> Path:
     return next(long, path.with_name(f"{m[1][:-2]}.jsonl"))
 
 
-def latest_file(path: Path) -> Path:
-    """The last file on disk of path's writer in path's ledger; path itself when there is none, or no writer's."""
+def writer_files(path: Path) -> list:
+    """The files on disk of path's writer in path's ledger, in the order they were written; path alone, when it is on
+    disk, outside the writer folders."""
     if not in_writer_folder(path):
-        return path
+        return [path] if path.is_file() else []
     first = first_file(path)
     start = part_start(first.stem)
     parts = [p for p in path.parent.glob(f"{start}*.jsonl") if (m := PART.fullmatch(p.stem)) and m[1] == start]
-    return max(parts, default=first if first.is_file() else path)
+    return [first] * first.is_file() + sorted(parts)
+
+
+def latest_file(path: Path) -> Path:
+    """The last file on disk of path's writer in path's ledger; path itself when there is none."""
+    return (writer_files(path) or [path])[-1]
 
 
 def line_file(path: Path) -> Path:
