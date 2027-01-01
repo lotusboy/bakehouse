@@ -257,7 +257,7 @@ def read_events(project, keep_undated=False, files=False):
     it cannot stop a command after its row is written (0.18.20); keep_undated keeps it, for `bakehouse status`,
     which names such a ledger as one it cannot read. files: each answer carries "_file", its file's place in read
     order (decisions(), for predict-gate's latest-answer rule)."""
-    rows = []
+    rows, place = [], {}
     for k, p in enumerate(project.read_files("decisions_ledger")):
         if not p.exists():
             continue
@@ -273,7 +273,7 @@ def read_events(project, keep_undated=False, files=False):
                     print(f"decision: {p} line {n}: an ask with no ts; skipped", file=sys.stderr)
                     continue
                 if files and isinstance(row, dict) and row.get("kind") == "answer":
-                    row["_file"] = k
+                    row["_file"] = place.setdefault(locator.first_file(p), k)  # BK99: one writer, one place
                 rows.append(row)
     return rows
 
@@ -320,11 +320,11 @@ def roots(project) -> list:
 def append(project, event):
     event = locator.scrub(event, roots(project))  # no absolute home paths in a record
     with locked(project):
-        _append(project, event)
+        p = _append(project, event)
     # this writer's file, committed by path and synced (records_sync.commit_own)
     import records_sync
     what = event.get("id") or event.get("action") or ""
-    records_sync.commit_own(project.records, project.write_file("decisions_ledger"),
+    records_sync.commit_own(project.records, p,
                             f"decisions: {event.get('kind')} {what} (decision.sh)",
                             json.dumps(event, ensure_ascii=False) + "\n")
 
@@ -336,6 +336,7 @@ def _append(project, event):
         f.write(json.dumps(event, ensure_ascii=False) + "\n")
     print(json.dumps(event, ensure_ascii=False), file=sys.stderr)
     render(project)
+    return p
 
 
 def heading_question(line):

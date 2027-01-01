@@ -2353,12 +2353,15 @@ def commit_close_line(project, ledger: Path, kind: str, wo: str) -> str | None:
     when committed; else why not."""
     ol = ledger_module()
     with ol.locked(ledger):  # as the sealers' anchors: one writer of git's index at a time
-        lines = ol.lines_of(ledger.read_bytes() if ledger.is_file() else b"")
-        line = next((x for x in reversed(lines) if (ol.parse(x) or {}).get("kind") == kind
-                     and (ol.parse(x) or {}).get("task") == wo), None)
+        first = ol.locator.first_file(ledger)  # another command may have started the next file since the line
+        ledger, line = next(((f, x) for f in reversed(read_ledger(project)) if ol.locator.first_file(f) == first
+                             for x in reversed(ol.lines_of(f.read_bytes() if f.is_file() else b""))
+                             if (ev := ol.parse(x) or {}).get("kind") == kind and ev.get("task") == wo), (ledger, None))
         if line is None:
             return f"no {kind} line of {wo} in {ledger}"
-        return ol.anchor(ledger, line, f"ops ledger: {kind} {wo} (predict-gate.sh close)", trailer="Closed-line")
+        why = ol.anchor(ledger, line, f"ops ledger: {kind} {wo} (predict-gate.sh close)", trailer="Closed-line")
+        # another command's commit of the file may have taken the line already
+        return None if why and line in ol.lines_of(ol.committed(ledger) or b"") else why
 
 
 def file_round(name: str) -> tuple[str, str]:
@@ -2594,15 +2597,9 @@ def in_read_order(project, ledger: Path, make):
     """make for ops_ledger.append to the writer's file ledger, given every ops ledger event in read order: each
     other file's events as they are now, and the writer's own file's as append reads them under its lock. With
     no writer id the one file is the writer's, so make gets exactly what append read, as before."""
-    files = read_ledger(project)
-    at = next((i for i, f in enumerate(files) if f.resolve() == ledger.resolve()), len(files))
     ol = ledger_module()
-
-    def events(group):
-        return [ol.parse(x) for f in group for x in ol.lines_of(f.read_bytes() if f.is_file() else b"")]
-
-    before, after = events(files[:at]), events(files[at + 1:])
-    return lambda own: make(before + own + after)
+    return lambda own: make([ol.parse(x) for f in read_ledger(project) or [ledger]
+                             for x in ol.lines_of(f.read_bytes() if f.is_file() else b"")])
 
 
 def mode_refusal(project) -> str | None:
@@ -2725,6 +2722,8 @@ def run_seal(cmd: str, wo: str, rnd: str, file: str, repo_arg: str | None, repor
 
     def anchor(line: bytes):  # under the ledger lock: sealers never race each other for git's index
         ev = json.loads(line)
+        nonlocal ledger
+        ledger = ledger_module().locator.latest_file(ledger)  # the file append wrote to, under its lock
         finish_single(project)
         unanchored.append(ledger_module().anchor(
             ledger, line, f"ops ledger: {ev['kind']} {wo} round {rnd} {ev['fileKind']} (predict-gate.sh {cmd})"))
@@ -2838,6 +2837,8 @@ def run_seal_code(wo: str, rnd: str, repo_arg: str | None, commit_args: list) ->
     unanchored = []
 
     def anchor(line: bytes):
+        nonlocal ledger
+        ledger = ledger_module().locator.latest_file(ledger)  # the file append wrote to, under its lock
         finish_single(project)
         unanchored.append(ledger_module().anchor(
             ledger, line, f"ops ledger: sealed {wo} round {rnd} code commit {commit[:8]} (predict-gate.sh seal-code)"))
