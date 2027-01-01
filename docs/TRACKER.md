@@ -2131,6 +2131,22 @@ fix round 3: O1 (owner, 2026-12-31, d20261231-3db518; the wave at 705,000). The 
 result of fix round 3: 2c993b6 (O1). Re-check at 2c993b6 (findings-fix3.md): O1 closed for both callers; no new finding; 1 mutant, 1 killed. Run with a stand-in for an old git, not with a real one.
 done: BK92 done, 2026-12-31; merged by pull request #95 (a1ad88b); closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
 
+## BK96: a project with no remote is not told to push its records
+
+id: BK96
+need: in a project with no remote, a Claude that follows the boards setup wrote does not tell the owner to make a push that cannot work; in a project with a remote, the owner hears of the one first push once.
+evidence: templates/setup/boards/upkeep.md at 83b822bf, last row, run in four states on made-up projects (BK95's second re-check, F6, 1 Jan 2027): with no remote, `bakehouse sync` and `git ls-remote` print nothing of use, the row then has Claude name `git push -u origin bakehouse-records`, and git answers that 'origin' does not appear to be a git repository.
+layer: templates/setup/boards/upkeep.md.
+gates: unit, test-moves, suite, home-scan
+expected: the last row of templates/setup/boards/upkeep.md says so; no other move.
+mustNotMove: every other row and file of the set; all code; what the row has Claude do after the first push and when the remote is not reachable.
+decided: owner, 2027-01-01 (mend the sentence before the release; d20270101-424283).
+serves: a new project's owner is not sent to a push that fails; in scope: each new project with no remote, 0 in use today.
+ground: "templates/setup/boards/upkeep.md"
+branch: fix/BK96-no-remote
+BASE: 83b822bf; record folder: runs/2027-01-01-BK96-step1-review
+result: the last row of templates/setup/boards/upkeep.md asks for a remote first (`git remote` names it), then for a sync that says nothing and an `ls-remote` that prints nothing; then Claude tells the owner of the first push once, not at each change. Its commands were run on a made-up project in four states: no remote, records branch not pushed, pushed, remote not reachable.
+
 ## BK95: a new project gets a working plan, schedule and boards from setup
 
 id: BK95
