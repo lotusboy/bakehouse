@@ -2147,6 +2147,8 @@ branch: fix/BK96-no-remote
 BASE: 83b822bf; record folder: runs/2027-01-01-BK96-step1-review
 result: the last row of templates/setup/boards/upkeep.md asks for a remote first (`git remote` names it), then for a sync that says nothing and an `ls-remote` that prints nothing; then Claude tells the owner of the first push once, not at each change. Its commands were run on a made-up project in four states: no remote, records branch not pushed, pushed, remote not reachable.
 
+done: BK96 done, 2027-01-01; merged by pull request #100 (c6c5228); closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
+
 ## BK95: a new project gets a working plan, schedule and boards from setup
 
 id: BK95
@@ -2173,6 +2175,8 @@ BASE: c28ce037; record folder: runs/2026-12-31-BK95-step1-review
 first review and fix round 1: ANDON 0, P1 0, P2 2 (F1, F3), P3 2 (F2, F4). F1, setup said nothing about the plan, the schedule and the boards where the records have a commit: one line now, 14398f8c. F2, an empty file in boards/ counted as setup's own, so the set was written beside it: 143cb24b. F3, a question written on one machine did not reach the other: the upkeep row says to sync, and docs/PROJECT-TEAM.md names the conflict that is left, 1118ec19. F4, a pause that does not read, is older than this item and is logged apart.
 re-check and fix round 2: F1, F2 and F3 closed; P2 1 (F5): before the records branch is first pushed, `bakehouse sync` sends nothing and says nothing, and the new words said that another machine has the row. Three sentences corrected, in docs/PROJECT-TEAM.md and templates/setup/boards/upkeep.md, in the commit that adds this line (2fbfd2a6 names it).
 
+done: BK95 done, 2027-01-01; merged by pull request #99 (83b822b); closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
+
 ## BK94: the reminder to compact and the day's start tell the truth in four cases
 
 id: BK94
@@ -2196,6 +2200,8 @@ result of fix round 1: de02409c (tests), 978cd6c0 (F1, F2), f9c1c6df (F5), 9bc03
 re-check of fix round 1: F2, F5 and F6 closed, F1 in part; P2 1 (F7), P3 2 (F8, F9). Fix round 2 (d20261231-e25524): F7, with auto-compaction off the session is full about 33,000 tokens before the window's end and not 3,000; F8, a saved size does not count then. F9, a model newer than its Claude Code, is named in docs/PROJECT-TEAM.md.
 result of fix round 2: 9a37ead5 (tests), 6b04995a (F7, F8), e31f4f83 (the document; F9 named there). With the switch off a session on a 1,000,000 model also goes on past CLAUDE_CODE_AUTO_COMPACT_WINDOW (200,000 set, 250,000 used, 2.1.330 and 2.1.358), so the variable counts as little as a saved size. The new file, BK76, BK86, BK88, BK89, pm_base and usage: 259 tests in 11 files, 0 failed.
 re-check of fix round 2: F7 and F8 closed; 3 mutants, 3 killed. Filled on 2.1.358 with the switch off, a session on a 1,000,000 model goes on at 967,000 and is refused at 978,000. P3 1 (F10, older than this work order, not mended): with DISABLE_COMPACT=1 the reminder still says to type /compact, which that variable switches off too.
+
+done: BK94 done, 2026-12-31; merged by pull request #98 (9b3968e); closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
 
 ## BK93: `decision.sh ask` stops a question whose yes could not raise the wave
 
@@ -2247,3 +2253,5 @@ record folder: ~/workspaces/bakehouse.bakehouse-records/runs/2026-12-31-BK93-ste
 review: findings.md in the record folder (2026-12-31, at c4157d0): ANDON 0, P1 0, P2 1 (F1), P3 2 (F2, F3); 17 ways into `ask` the same on BASE and head; 5 mutants, 4 killed.
 fix round 1: F1 and F2 (owner, 2026-12-31, d20261231-b3fdec). F1: the refusal of expected (2) also says what to do when the option closes the waves: word it without that word and keep `--waves`; the text still ends with WAVES_ROUTE. F2: the named limit above. The cause of both is this item: the limit said that the PM words it again, and expected (2) left that out of the text. F3 goes to the backlog: closing it changes the texts of the other refusals (mustNotMove).
 result of fix round 1: 5dd7667 (F1), df7f4c1 (F2). Re-check at 5dd7667 (findings-fix1.md): F1 and F2 closed; F3 open on purpose; no new finding; 2 mutants, 2 killed.
+
+done: BK93 done, 2026-12-31; merged by pull request #97 (346c475); closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
