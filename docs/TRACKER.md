@@ -2213,6 +2213,8 @@ branch: fix/BK99-ledger-parts
 BASE: f2fc1ab6; record folder: runs/2027-01-01-BK99-step1-review
 result: locator.line_file leaves a writer's file of 256 KB, once HEAD holds all of it, for <id>0-0002 and so on, under the writer's one lock; lane-event.sh and ratify.py append under it too; 14 tests, each failing before. Fix round 1: bakehouse sync counts, and bakehouse record ops commits, the loose lines of every ops file of this writer (runtime/bakehouse_record.py too). Fix round 2 (the whole suite): spend, lanes and ratify lock the ledger's folder itself and leave no lock file; record ops calls ops_ledger.loose_sealed as before.
 
+done: BK99 done, 2027-01-01; merged by pull request #105 (c664380); closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
+
 ## BK98: a continued reviewer is judged by its own round, and two openers of a fix round get a word
 
 id: BK98
