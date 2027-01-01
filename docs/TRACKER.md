@@ -2143,6 +2143,71 @@ mustNotMove: every released test; the writer id and what reads it; the single fi
 decided: owner, 2027-01-01 (the light way, with no architect look; d20270101-1194f7).
 serves: a project's repository on its host does not fill up with copies of its records; in scope: every project whose records are pushed, 2 of 2 known.
 ground: "runtime/locator.py" "runtime/records_sync.py" "runtime/ops_ledger.py" "runtime/decision.py" "runtime/spend.py" "runtime/predict-gate.py" "docs/PROJECT-TEAM.md"
+not touched: "runtime/agent-roles.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/bakehouse_board.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/bakehouse_door.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/bakehouse_frame.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/bakehouse_ground.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/bakehouse_plan.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/bakehouse_record.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/bakehouse_roles.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/bakehouse_scents.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/bakehouse_setup.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/bakehouse_status.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/bakehouse_team.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/compact_support.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/driver-signal.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/gate_event.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/health-signal.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/mutate.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/pm_base.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/prompt-beat.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/ratify.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/records-check.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/reserve.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/run_mode.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/session-start.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/stop-line.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/team-preflight.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/team_levels.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/team_readings.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/team_roles.py": it calls these modules' functions, whose arguments and results keep their form
+not touched: "runtime/tests/test_bk62_small_fixes.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_bk63_small_fixes.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_bk64_dispatch_hook.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_bk68_ops_events.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_bk88_day.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_bk92_one_format.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_bk93_ask_approves.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_code_roots_agree.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_decision_int_ts.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_decision_refusal_order.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_failed_anchor_unstages.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_failed_commit_leaves_nothing_staged.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_git_env_and_scrub_review.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_item_branch.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_lighter_setup.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_locator.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_loose_seal_trailers.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_migrate_commit_advice.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_mutation_routes.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_no_home_paths.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_outcome_prompt.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_record_ledgers.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_record_register_ops.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_records_commit_race.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_records_race_2.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_records_self_commit.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_records_sync.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_round_count.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_run_folders.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_scrub_glued_home_paths.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_seal.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_sealed_close.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_setup.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_spend_latest_answer.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_spend_waves.py": a released test; no assertion of it moves
+not touched: "runtime/tests/test_writer_files.py": a released test; no assertion of it moves
 branch: fix/BK99-ledger-parts
 BASE: f2fc1ab6; record folder: runs/2027-01-01-BK99-step1-review
 
