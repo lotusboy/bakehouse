@@ -2197,6 +2197,8 @@ re-check of fix round 1: F2, F5 and F6 closed, F1 in part; P2 1 (F7), P3 2 (F8, 
 result of fix round 2: 9a37ead5 (tests), 6b04995a (F7, F8), e31f4f83 (the document; F9 named there). With the switch off a session on a 1,000,000 model also goes on past CLAUDE_CODE_AUTO_COMPACT_WINDOW (200,000 set, 250,000 used, 2.1.330 and 2.1.358), so the variable counts as little as a saved size. The new file, BK76, BK86, BK88, BK89, pm_base and usage: 259 tests in 11 files, 0 failed.
 re-check of fix round 2: F7 and F8 closed; 3 mutants, 3 killed. Filled on 2.1.358 with the switch off, a session on a 1,000,000 model goes on at 967,000 and is refused at 978,000. P3 1 (F10, older than this work order, not mended): with DISABLE_COMPACT=1 the reminder still says to type /compact, which that variable switches off too.
 
+done: BK94 done, 2026-12-31; merged by pull request #98 (9b3968e); closed under the running mode fast (d20261210-bbda92) with no override, and passed close --merged.
+
 ## BK93: `decision.sh ask` stops a question whose yes could not raise the wave
 
 id: BK93
