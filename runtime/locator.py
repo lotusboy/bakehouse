@@ -69,9 +69,9 @@ ABSENT = "absent"
 WRITER_KEY = "bakehouse.writer"
 WRITER = re.compile(r"[A-Za-z0-9-]{1,32}")
 MIGRATE = "bakehouse setup migrate"
-# Bytes at which a writer's file is left for the next one (line_file). Measured: a pushed line adds about 120 KB to a
-# host at 512 KB (60 at 256, 240 at 1024), and each ops file adds 0.1 s to a close.
-PART_LIMIT = 512 * 1024
+# Bytes at which a writer's file is left for the next one (line_file). Measured: a pushed line adds about 60 KB to a
+# host at 256 KB (120 at 512, 240 at 1024), and each ops file adds 0.1 s to a close.
+PART_LIMIT = 256 * 1024
 PART = re.compile(r"(.+0-)([0-9]{4})")  # a later file's name without .jsonl: part_start, and its number from 0002
 
 

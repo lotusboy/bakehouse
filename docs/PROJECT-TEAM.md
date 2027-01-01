@@ -226,7 +226,7 @@ machines then never write the same file, so a plain `git pull` merges their reco
      the last lines of `ops/events.jsonl`, each sealed line with its `Sealed-line` trailer.
    - The hash chain is unchanged. Each ops writer file is its own chain. A seal's anchor commits that
      writer file, by path. `predict-gate.sh verify-chain` reports each file on its own line.
-   - **A large file closes by itself.** Once a writer's file has 512 KB and the records worktree's HEAD holds
+   - **A large file closes by itself.** Once a writer's file has 256 KB and the records worktree's HEAD holds
      every line of it, the writer's next line starts the next file (`runtime/locator.py` `line_file`). A push
      then carries a small file, so the host's copy of the records grows slowly. A project has nothing to run
      or set, and the writer id stays as it is. Each of the five ledgers changes file on its own.
