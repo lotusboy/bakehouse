@@ -7,6 +7,42 @@ CI's Tag Release job tags the merge commit `vX.Y.Z` (message `vX.Y.Z — <title>
 "bakehouse X.Y.Z", whose notes are the line "bakehouse X.Y.Z: <title>" and then the section. With no section for the
 version, the job refuses and tags nothing. Releases before 0.18.52 have their notes on their tags and GitHub Releases.
 
+## [0.18.85] — a continued reviewer is no longer stopped for files it did not touch
+
+Two work orders on two pull requests: BK97 (#102) and BK98 (#103), built in the owner's fast running mode. An agent
+that did not build them reviewed each one, and re-checked its one fix round. The whole suite ran on Linux and on macOS
+for each pull request. Each closed, and passed close --merged, under the running mode with no override.
+
+A reviewer that is continued for a re-check (BK98):
+
+1. The stop check counts the files written since this round began: since the parent's first message after the last
+   hand-back. Before, it counted from the agent's first start, so it sent the reviewer back once at each re-check and
+   told it to put back `findings.md` and `mutations.json`, which it had not touched.
+2. A reviewer that does change an earlier round's file is still sent back, in the same words.
+
+What opened a fix round (BK98):
+
+3. `decision.sh ask --opener` takes two more words: `suite-at-merge`, for a fault the whole suite finds at the merge,
+   and `pm-before-review`, for a fault the PM finds before the review.
+
+The plan of a new project (BK97):
+
+4. Claude writes a first plan from the owner's own words, in the reply to the first message that says what the project
+   is for. The plan is marked "draft, not yet agreed". Claude asks once whether it is right, and goes by it until the
+   owner answers. Before, the plan stayed empty and the same question stood in every reply.
+5. This is the row of the upkeep board that `bakehouse setup` writes. A project that is set up already keeps its own
+   board as it is.
+
+This release adds no stop and no gate id. It moves no record and changes no record format. No released test changed.
+
+Upgrading: reload each open session at the next gap. No hold is needed.
+
+Named limits: a message that the parent writes between a hand-back and its refusal starts a new round; it was seen in
+none of 529 real hand-backs. A reviewer that is continued on another work order is checked against the first work
+order's folder only.
+
+Not seen yet: a continued reviewer's hand-back in a live session with this version.
+
 ## [0.18.84] — setup gives a new project its plan, schedule and boards
 
 Four work orders on four pull requests: BK93 (#97), BK94 (#98), BK95 (#99) and BK96 (#100), built in the owner's fast
