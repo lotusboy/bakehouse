@@ -7,6 +7,37 @@ CI's Tag Release job tags the merge commit `vX.Y.Z` (message `vX.Y.Z — <title>
 "bakehouse X.Y.Z", whose notes are the line "bakehouse X.Y.Z: <title>" and then the section. With no section for the
 version, the job refuses and tags nothing. Releases before 0.18.52 have their notes on their tags and GitHub Releases.
 
+## [0.18.86] — a large record file closes by itself, so a push stays small
+
+One work order on one pull request: BK99 (#105), built in the owner's fast running mode. An agent that did not build it
+reviewed it and re-checked its two fix rounds. The whole suite ran on Linux and on macOS. It closed, and passed close
+--merged, under the running mode with no override.
+
+Why: each decision line, spend line, seal and close commits this computer's whole ledger file and pushes it. A host that
+keeps what it is sent stores a full new copy each time, so a project's repository grew faster the longer it ran.
+
+1. Once a writer's ledger file has 256 KB and git holds every line of it, the writer's next line starts a new file:
+   `<writer>0-0002.jsonl`, then `<writer>0-0003.jsonl`, and so on. Each of the five ledgers (ops, decisions, spend,
+   lanes, ratify) does this on its own. A file that is already larger closes at its next line in the same way.
+2. Measured on a made-up project: five decision lines on a 1.4 MB file made the remote grow by 3,720 KB, and the same
+   five in a new file by 60 KB.
+3. All files of one writer share one lock, so two commands at the same moment agree on the file.
+4. `bakehouse sync` and `bakehouse record ops` look at every ops file of the writer, not only the latest.
+
+Nothing to run or set: no command, no setting, no migration. The writer id stays as it is, and an older bakehouse reads
+the new files in the same order. A work order may be open across the update, with seals or without.
+
+This release adds no stop and no gate id, and changes no record format. No released test changed.
+
+Upgrading: at a gap with no agent running, commit and push what is loose (`bakehouse record ops -m "records: before the
+update"`, `bakehouse record ledgers -m "records: before the update"`, `bakehouse sync`), update, and reload every open
+session. A session that still runs 0.18.85 goes on in the old file; `bakehouse sync` names a line it added there, and
+`bakehouse record ops` commits it.
+
+Named limits: each further ops file adds about 0.1 s to a close. A writer id that ends in `0-` and four digits reads as
+a next file of another writer. A seal that an older session wrote to a closed file, and whose own commit failed, is
+refused by name by `bakehouse record ops`, and no command of this version commits it yet; the line itself is kept.
+
 ## [0.18.85] — a continued reviewer is no longer stopped for files it did not touch
 
 Two work orders on two pull requests: BK97 (#102) and BK98 (#103), built in the owner's fast running mode. An agent
